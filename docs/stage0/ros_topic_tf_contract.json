@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "summary": "Frozen ROS topic, frame, and transform contract for stage 0.",
+  "topics": {
+    "/rgb_img": {
+      "type": "sensor_msgs/Image",
+      "role": "RGB input for GS training and rendering",
+      "default_topic": true,
+      "required_fields": ["header", "height", "width", "encoding", "data"],
+      "time_source": "message header stamp by default"
+    },
+    "/aft_mapped_to_init": {
+      "type": "nav_msgs/Odometry",
+      "role": "Pose input converted to world-to-camera transform",
+      "default_topic": true,
+      "required_fields": ["header", "pose/pose/position", "pose/pose/orientation"],
+      "time_source": "message header stamp by default"
+    },
+    "/cloud_registered": {
+      "type": "sensor_msgs/PointCloud2",
+      "role": "Current registered LiDAR frame used as dynamic evidence source",
+      "default_topic": true,
+      "required_fields": ["header", "height", "width", "fields", "data"],
+      "time_source": "message header stamp by default"
+    }
+  },
+  "frames": {
+    "camera_init": {
+      "role": "Primary FAST-LIVO2 frame name for the current registered frame",
+      "status": "confirmed by code inspection, runtime bag validation pending"
+    },
+    "world": {
+      "role": "Reference world frame for odometry and map-related transforms",
+      "status": "must be verified against runtime bag and TF chain"
+    }
+  },
+  "transforms": {
+    "T_lidar_camera": {
+      "source": "config/pinhole_m3dgr.yaml",
+      "convention": "p_cam = T_lidar_camera @ p_lidar",
+      "status": "frozen as current calibration input"
+    },
+    "T_world_camera": {
+      "source": "ros_bridge.py",
+      "convention": "T_world_camera = T_lidar_camera @ inv(T_world_from_odom)",
+      "status": "frozen as current implementation contract"
+    }
+  },
+  "calibration": {
+    "calib_yaml": "config/pinhole_m3dgr.yaml",
+    "intrinsics": {
+      "fx": 607.79772949218,
+      "fy": 607.83526613281,
+      "cx": 328.79772949218,
+      "cy": 245.53321838378,
+      "width": 640,
+      "height": 480
+    },
+    "notes": "This is the authoritative intrinsics set currently recorded in the workspace; runtime verification remains required."
+  },
+  "notes": [
+    "Do not collapse header time, receive time, and source time into one dt.",
+    "Do not treat a matching frame name as proof that the transform chain is correct.",
+    "Do not use run_001 cloud timestamps as evidence for temporal filtering."
+  ]
+}
