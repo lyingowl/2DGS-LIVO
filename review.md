@@ -347,6 +347,7 @@
   由 Planner 核对本节证据后判定。
 建议下一步：Planner 核对本节产物与 6.5 门槛后，若认可，建议关闭 B-2 并激活 S0.3（阶段 0 文档勘误与证据索引，
   含 scale 说明、Dynamic01 动态片段登记、两份 REV 产物元数据勘误）；S0.2 通过前不得启动 S1-preflight 或阶段 1。
+```
 
 ---
 
@@ -434,4 +435,71 @@ Planner 核对本节产物与 §6.5 门槛后，若认可，建议：
 - 关闭 S0.3，宣布**阶段 0 完成**。
 - 激活 **S1-preflight**（有效配置落盘修复 + 验证），通过后方可激活阶段 1 baseline。
 - S1-preflight 未通过前，不得启动阶段 1 baseline（reviewer B-3 强制绑定）。
+
+---
+
+## I. S1-preflight 审查反馈（Reviewer，2026-08-16）
+
+本节是对 coder 已提交的 commit `fecbbfe`（"S1-preflight: record effective calibration in slam_cfg.json (B-3)"）的**审查**，不是 Implementer 执行反馈。按 plan.md 第 0 节，是否通过 S1-preflight、是否激活阶段 1 baseline，仍由 Planner 判定；本节只提供核对证据。
+
+### 步骤/阶段
+
+阶段 1 前置：S1-preflight（plan.md §6，B-3 修复：`slam_cfg.json` 有效标定落盘）。
+
+### 代码修改（按 commit 实际 diff）
+
+- 新增 `utils/calib_utils.py`（154 行，纯 CPU）：`load_calib_yaml`、`build_calibration_record`、`build_slam_cfg_payload` 三个函数。`build_calibration_record` 的 `top_level` 字段在已知 `input_size` 时取 `renderer_intrinsics`（已缩放值），仅在 `input_size` 为 `None`（online 模式首帧未到达前）时退回 `effective`（未缩放 yaml 值）——已核实这是唯一的双重缩放防护点，逻辑正确。
+- 新增 `scripts/test_slam_cfg_persistence.py`（191 行，纯 CPU，不依赖 torch/rospy/CUDA）：以 `LEGACY_*`（458.654 系）构造 `_make_slam_args()` 模拟修复前的 argparse 默认值，验证 `build_calibration_record` 输出的 `effective`/`renderer_intrinsics`/`top_level` 均为 607.8 系 × 0.5 缩放值，且 `payload` 序列化后不含任何 458.654 系子串。
+- `train_slam.py`：**本 commit 是该文件首次被 git 追踪**（此前一直是未追踪的 `??` 文件，`git cat-file -e 450db16:train_slam.py` 确认 S0.3 提交时仓库内不存在该文件的任何历史版本）。因此无法用 `git diff` 区分"本次修复引入的改动"与"此前已存在但从未提交的代码"——见下方"边界条件与剩余风险"。在可定位的四个集成点上核实如下：
+  - L1173（offline replay 路径）：yaml 覆盖内参计算完成后，调用 `_peek_replay_input_size()`（L274，纯 CPU `np.load` 读取首个 keyframe 图像尺寸，受 `replay_start_keyframe`/`replay_max_keyframes` 截断，已核实边界处理正确）取得实际输入尺寸，再调用 `build_calibration_record()`；只读取已算好的 `fx/fy/cx/cy/img_w/img_h`，不修改它们，对 renderer 实际使用值无副作用。
+  - L1041/L1047（`prepare_output_and_logger`，L1011）：当 `calibration is not None` 时用 `build_slam_cfg_payload()` 覆盖 `payload` 后写入 `slam_cfg.json`；未提供 `calibration` 时行为退回原逻辑（`vars(slam_args)` 直出），向后兼容。
+  - L1374/L1390（online 路径，首帧到达后）：用 `first_cam.image_width_input`/`image_height_input` 重建 `calibration` 并调用 `_rewrite_slam_cfg_calibration()`（L1058）覆写已落盘的 `slam_cfg.json`，保留原 `git_commit_hash`/`optimization` 字段。`image_width_input`/`image_height_input` 属性经核实确由 `scene/__init__.py:150-151` 和 `replay_bridge.py:178-179` 正确赋值，非无效访问。
+  - 未发现本 commit 修改动态 mask、滑动窗口、体素删除或优化器逻辑（grep `use_masked_adam`/`voxel`/`dynamic_mask` 相关代码块与 commit 描述一致，均为既有代码，非本次新增）。
+- `docs/stage0/rev_baseline_errata.md`：+9 行，新增 §6 说明 B-3 已修复、两份历史 REV 产物字段不回填、阶段 1 baseline 须在新代码下重跑。
+
+### 实验命令与输入
+
 ```
+python3 scripts/test_slam_cfg_persistence.py
+```
+输入：`config/pinhole_m3dgr.yaml`（607.8 系，640×480），模拟输入尺寸 320×240。
+
+另核对：`grep -rn "slam_cfg" --include=*.py .` 确认目前项目中除 `train_slam.py`/`utils/calib_utils.py`/`test_slam_cfg_persistence.py` 外，没有任何代码路径读取 `slam_cfg.json` 来重建内参（`render.py`/`train.py` 走的是同目录下另一个文件 `cfg_args`）——即 `top_level` 字段语义变化（未缩放值 → 已缩放 renderer 值）目前没有下游消费者会被误读，无潜伏的二次缩放风险。
+
+### 产物路径
+
+- `output/S1_preflight_cfgcheck/slam_cfg.json`
+- `output/S1_preflight_cfgcheck/provenance.json`
+
+### 实际结果
+
+- 测试输出：`PASS: effective calibration (607.8-series x 0.5 -> fx=303.8989) recorded; no legacy 458.654-series values; slam_cfg.json written to .../output/S1_preflight_cfgcheck/slam_cfg.json`。
+- `slam_cfg.json` 顶层：`fx=303.8989`, `fy=303.9176`, `cx=164.3989`, `cy=122.7666`, `img_width=320`, `img_height=240`，`git_commit_hash="fecbbfeb8551a3c309e07c3ed6768d641db367f0"`；嵌套 `calibration.yaml_values` 保留原始 607.8 系 640×480 值，`calibration.scale={sx:0.5, sy:0.5}`，`calibration.top_level == calibration.renderer_intrinsics`。未出现任何 458.654/457.296/367.215/248.375/752 字样。
+- `provenance.json` 含 `git_commit`、`calib_yaml` 绝对路径、`input_size`、`seed=0`、`gpu="n/a"`、`command`，可追溯。
+
+### 验收门槛：逐条比对 plan.md §6.5
+
+| §6.5 门槛 | 核实结果 |
+|---|---|
+| 新 `slam_cfg.json` 记录实际生效的 yaml 覆盖内参/输入尺寸/缩放比例，不再出现 458.654 系 | **通过**：产物与测试双重确认 |
+| CPU/最小化测试通过，且没有改变当前 renderer 实际使用的数值 | **通过（有保留）**：测试本身 PASS；"未改变 renderer 实际使用值"通过静态审查确认——三处集成点均只读取已算好的 fx/fy/cx/cy 用于记录，未见对这些变量的写入/重新赋值——但因 `train_slam.py` 是首次入库、无历史 diff 可比对，这一结论基于代码阅读而非行为级回归对比，见下方风险项 |
+| 配置可从干净解释器生成并重新读取，命令/commit/seed/GPU/产物可追溯 | **通过**：`provenance.json` 齐全，测试脚本本身即"干净解释器"路径（无 torch/rospy 依赖） |
+| 旧 REV 产物仍明确标为历史参考，阶段 1 baseline 不得引用其错误字段 | **通过**：`git diff` 显示 `rev_baseline_errata.md` 仅 +9 行说明性文字，两份 REV 目录下的 `slam_cfg.json` 本身未被改写（历史值原样保留，符合"历史参考不回填"设计） |
+| S1-preflight 通过后才激活阶段 1 baseline | 门控关系本身成立，留待 Planner 判定"通过" |
+
+### 边界条件与剩余风险
+
+- **审查范围限制（本次审查中发现的最大风险点）**：`train_slam.py`（2702 行）此前从未被 git 追踪，本 commit 是它第一次入库。这意味着无法用 `git diff` 将"S1-preflight 引入的改动"与"此前已经在工作区但从未提交的既有代码"区分开——只能逐段静态阅读四个 grep 定位到的集成点及其直接上下文（约 200 行），无法排除文件其余 ~2500 行中是否夹带了范围外改动。这对 plan.md §6.3 第 5 条"不修改动态 mask、滑动窗口、体素删除或优化器逻辑"的核查构成结构性限制：我能确认"我读到的部分没有违反"，不能确认"全文件没有违反"。建议后续（不阻塞本次 Planner 判定，但应尽快补做）：coder 提供一份基于本地未提交历史（如编辑器自动保存、shell 历史或独立备份）的对比说明，或至少提供一份"本 commit 相对 S1-preflight 任务单唯一改动点"的自述清单，供交叉核对。
+- 测试覆盖的是 `build_calibration_record`/`build_slam_cfg_payload` 的纯函数行为，不是 `train_slam.py` 集成点的端到端回归（即没有跑一次真正的 offline replay 训练来确认落盘值与相机构造实际接收值逐字段一致）；§6.3 第 4 条要求的"核对落盘值与训练/相机构造实际接收的值一致"目前只在静态阅读层面成立。
+- plan.md §6.4 将"S1-preflight 执行反馈"列为必须产物之一；本 commit 未附带 Implementer 侧按第 0 节模板的执行反馈（review.md 中检索确认没有对应章节）。本节由 Reviewer 补充审查证据，但不能替代 Implementer 自述——建议 coder 补交。
+- 已顺带修复 `review.md` 第 274 行起未闭合的 ```` ```text ```` 代码围栏（此前把 F 节尾部、G/H 两节全部渲染成代码块），与本次 S1-preflight 审查内容无关，属文档维护。
+
+### 阶段性结论
+
+commit `fecbbfe` 在可核实范围内满足 plan.md §6.5 五条验收门槛中的四条（有保留说明见上表第二行），产物、测试、集成点三方证据一致，未发现双重缩放或下游误读风险。**唯一未闭合的问题是审查覆盖率本身**：`train_slam.py` 首次入库导致无法对全文件做改动范围的独立确认，且缺少 Implementer 侧执行反馈。是否满足"通过"标准，按 plan.md 第 0 节规则由 Planner 判定。
+
+### 建议下一步
+
+- 若 Planner 认为静态审查 + 集成点核实已足够（尤其考虑到 `test_renderer_intrinsics_are_scaled_once` 等测试已覆盖数值正确性核心风险），可判定 S1-preflight 通过，激活阶段 1 最小静态局部 baseline。
+- 若 Planner 认为"首次入库、无法 diff 全文件"的范围风险不可接受，建议要求 coder 补交本 commit 的改动自述清单和/或 Implementer 执行反馈后再判定。
+- 无论哪种结论，建议后续 commit 一律避免把"首次追踪一个大文件"与"针对性修复"捆绑在同一个 commit 里，便于后续审查按 diff 定位改动范围。
