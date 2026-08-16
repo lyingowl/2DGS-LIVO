@@ -54,3 +54,12 @@
 ## 5. REV_BL01_rerun_seed0_1000it 补充说明
 
 该产物使用相同的错误内参（slam_cfg.json 同 BL01），迭代数仅 1000（`"iterations": 1000`），seed=0。1000 步结果不具备与 8000 步 BL01 直接对比的基础，仅作为同期调试快照保留。
+
+## 6. S1-preflight 修复状态（2026-08-16）
+
+`train_slam.py` 已修复 `slam_cfg.json` 落盘 bug（reviewer B-3）：在加载 `--calib_yaml` 后构造有效标定记录并写入配置，实际生效的 yaml 覆盖内参、输入图像尺寸、缩放比例和最终 renderer 内参全部落盘。修复验证见：
+
+- CPU 回归测试：`scripts/test_slam_cfg_persistence.py`（纯 CPU，无 torch/rospy/CUDA 依赖）。
+- 最小产物目录：`output/S1_preflight_cfgcheck/slam_cfg.json`（含 `provenance.json`）。
+
+**本勘误对象不变**：本节所述两份 REV 产物继续标记为历史参考，不作为阶段 1 baseline；其历史 `slam_cfg.json` 字段（458.654 系）不因本次修复而改写。阶段 1 baseline 必须在 S1-preflight 通过后以新代码重新运行。
