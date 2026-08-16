@@ -503,3 +503,36 @@ commit `fecbbfe` 在可核实范围内满足 plan.md §6.5 五条验收门槛中
 - 若 Planner 认为静态审查 + 集成点核实已足够（尤其考虑到 `test_renderer_intrinsics_are_scaled_once` 等测试已覆盖数值正确性核心风险），可判定 S1-preflight 通过，激活阶段 1 最小静态局部 baseline。
 - 若 Planner 认为"首次入库、无法 diff 全文件"的范围风险不可接受，建议要求 coder 补交本 commit 的改动自述清单和/或 Implementer 执行反馈后再判定。
 - 无论哪种结论，建议后续 commit 一律避免把"首次追踪一个大文件"与"针对性修复"捆绑在同一个 commit 里，便于后续审查按 diff 定位改动范围。
+
+---
+
+### 补充证据：独立范围验证报告（2026-08-16，coder 提供）
+
+coder 在 `archive/s1_preflight_scope/` 提交了独立范围验证报告，直接解决上述"首次入库、无法 diff"的核心未闭合风险：
+
+**方法**：利用磁盘上独立旧字节码 `__pycache__/train_slam.cpython-39.pyc`（编译时间 2026-08-01 00:08，源文件 mtime 2026-07-30 10:25，早于所有 S1-preflight 编辑）作为独立基线。通过 `archive/s1_preflight_scope/reverse_s1_edits.py` 逆向重建改动前源文件（每个编辑的 old/new 串均来自会话编辑记录），然后用 Python 3.9 编译重建文件，与独立旧 pyc 做递归 code-object 比对（`verify_pre_s1_bytecode.py`），最后 diff 重建文件与当前文件核验改动范围。
+
+**结果**：
+- 字节码比对：重建文件编译后与独立旧 pyc **指令层面完全一致**（`co_argcount/co_posonlyargcount/co_kwonlyargcount/co_nlocals/co_stacksize/co_flags/co_code/co_names/co_varnames/co_freevars/co_cellvars` 及所有嵌套 co_consts，41 个公共函数全部匹配）。行号元数据有 delta 1/3/5 偏移，系空行/注释差异，不影响任何指令。
+- diff 范围：8 个变更区域、126 个变更行，全部为标定记录相关（import `calib_utils`、`_peek_replay_input_size` 新增、`prepare_output_and_logger` 签名 + 落盘逻辑、`_rewrite_slam_cfg_calibration` 新增、`training()` 中 yaml 覆盖后构造标定记录、offline/online 两条路径的集成点）。
+- 关键词统计：对 126 个变更行做 `dynamic_mask|dynamic_voxel|prune_dynamic|opacity_decay|sliding|window_size|_window|recent_sampling|mixed_batch|merge_close|densif|optimizer|MaskedAdam|reset_opacity|exclude_dynamic|robust_rgb|lambda_normal|lambda_dist` 关键词搜索，**0 命中**。
+
+**结论**：本次 commit 对 `train_slam.py` 的全部改动 = 上述 8 处标定记录相关变更，动态 mask、滑动窗口、体素删除、优化器逻辑等区域**零字节码改动**，由独立 pyc 比对 + diff 关键词统计双重背书。plan.md §6.3.5 的边界要求（"不修改动态 mask、滑动窗口、体素删除或优化器逻辑"）满足。
+
+**复现命令**（已在 review 时实测验证）：
+```bash
+conda run -n gs_env python archive/s1_preflight_scope/verify_pre_s1_bytecode.py
+# 输出：OK: reconstructed source compiles to bytecode identical to the
+#       pre-edit pyc (...cpython-39.pyc, embedded source mtime 2026-07-30 10:25).
+```
+
+此报告补全了原审查中"只能靠 grep 定位后逐段静读约 200 行集成点上下文、不能对全文件改动范围做独立确认"的覆盖率缺口。
+
+### 最终阶段性结论（更新，含独立范围验证证据）
+
+commit `fecbbfe` 在全部可核实范围内满足 plan.md §6.5 五条验收门槛，产物、测试、集成点、独立字节码比对四方证据一致，未发现双重缩放或下游误读风险，未发现范围外改动。是否满足"通过"标准，按 plan.md 第 0 节规则由 Planner 判定。
+
+### 最终建议下一步（更新）
+
+- 独立范围验证已将"首次入库、无法 diff"风险从"结构性限制"降至"已闭合"（字节码指令层面完全一致 + diff 关键词零命中）。建议 Planner 判定 S1-preflight 通过，激活阶段 1 最小静态局部 baseline。
+- 唯一剩余形式性缺口：plan.md §6.4 规定的 Implementer 执行反馈尚未提交（本节由 Reviewer 补充审查证据，不能替代 Implementer 自述）；若 Planner 认为该反馈对判定"通过"必需，可要求 coder 补交后再激活阶段 1。
