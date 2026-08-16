@@ -1,0 +1,756 @@
+{
+  "schema_version": 2,
+  "generated_by": "scripts/stage0_calibration_closure.py",
+  "generated_at_utc": "2026-08-15T00:26:12.554413+00:00",
+  "repo_commit": "2f2002bc669e14cf11104ffb5dff47f304c8e496",
+  "repo_dirty": true,
+  "argv": [],
+  "calib_yaml": "/home/zcyf/Project/2d-gaussian-splatting/config/pinhole_m3dgr.yaml",
+  "fast_livo_camera_yaml_cross_check": "/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/config/m3dgr_mid360.yaml",
+  "run_dir": "/home/zcyf/Project/2d-gaussian-splatting/output/record_run_v2/recordings/run_002",
+  "intrinsics_authoritative": {
+    "fx": 607.79772949218,
+    "fy": 607.83526613281,
+    "cx": 328.79772949218,
+    "cy": 245.53321838378,
+    "width": 640,
+    "height": 480
+  },
+  "rasterizer_projection": {
+    "calib_yaml": "/home/zcyf/Project/2d-gaussian-splatting/config/pinhole_m3dgr.yaml",
+    "authoritative_intrinsics": {
+      "fx": 607.79772949218,
+      "fy": 607.83526613281,
+      "cx": 328.79772949218,
+      "cy": 245.53321838378,
+      "width": 640,
+      "height": 480
+    },
+    "n_keyframes_total": 526,
+    "n_keyframes_checked": 526,
+    "n_keyframes_excluded_resolution_mismatch": 0,
+    "excluded_keyframes": [],
+    "fx_recovery_error_max_pix": 3.751665644813329e-12,
+    "fy_recovery_error_max_pix": 9.764391961653018e-09,
+    "cx_recovery_error_max_pix": 3.751665644813329e-12,
+    "cy_recovery_error_max_pix": 4.533262654149439e-12,
+    "threshold_max_abs_error_pix": 0.01,
+    "passed": true
+  },
+  "T_lidar_camera_extrinsic": {
+    "calib_yaml": "/home/zcyf/Project/2d-gaussian-splatting/config/pinhole_m3dgr.yaml",
+    "T_lidar_camera": [
+      [
+        0.0722207,
+        -0.997387,
+        -0.0020542,
+        -0.0442358
+      ],
+      [
+        0.521005,
+        0.039482,
+        -0.85264,
+        -0.411712
+      ],
+      [
+        0.850493,
+        0.060508,
+        0.522494,
+        0.168568
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "rotation_det": 1.0000002130560244,
+    "rotation_det_ok": true,
+    "orthogonality_residual_max": 8.770151300740991e-07,
+    "orthogonality_ok": true,
+    "direction_convention": "p_cam = T_lidar_camera @ p_lidar (i.e. T_lidar_camera maps a point FROM the LiDAR frame INTO the camera frame)",
+    "direction_evidence": "Matches FAST-LIVO2's own extrin_calib/Rcl,Pcl semantics (Rci = Rcl @ Rli; Pci = Rcl @ Pli + Pcl, i.e. p_c = Rcl @ p_l + Pcl), and FAST-LIVO2's config yaml explicitly comments Rcl/Pcl as '# LidarToCamera'.",
+    "fastlivo2_cross_check": {
+      "available": true,
+      "source": "/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/config/m3dgr_mid360.yaml",
+      "source_semantics_comment": "FAST-LIVO2 yaml comments Rcl/Pcl as '# LidarToCamera'",
+      "rotation_max_abs_diff": 0.0,
+      "translation_max_abs_diff": 0.0,
+      "match_threshold": 1e-06,
+      "matches": true
+    },
+    "thresholds": {
+      "det_tol": 0.0001,
+      "orthogonality_tol": 0.0001,
+      "match_tol": 1e-06
+    },
+    "passed": true
+  },
+  "replay_depth_reprojection": {
+    "run_dir": "/home/zcyf/Project/2d-gaussian-splatting/output/record_run_v2/recordings/run_002",
+    "lidar_depth_max_dt": 0.3,
+    "candidate_pool_size": 12,
+    "candidate_keyframe_indices": [
+      0,
+      45,
+      82,
+      118,
+      155,
+      192,
+      232,
+      269,
+      306,
+      342,
+      379,
+      416
+    ],
+    "required_dispersed_samples": 3,
+    "min_valid_pixels_threshold": 50,
+    "n_keyframes_time_gate_excluded": 122,
+    "excluded_time_gate_sample": [
+      {
+        "keyframe_index": 18,
+        "nearest_cloud_dt_sec": 0.6219911575317383,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 19,
+        "nearest_cloud_dt_sec": 1.0473558902740479,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 20,
+        "nearest_cloud_dt_sec": 1.3507277965545654,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 21,
+        "nearest_cloud_dt_sec": 1.7281060218811035,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 22,
+        "nearest_cloud_dt_sec": 1.3704705238342285,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      "...(truncated)"
+    ],
+    "n_keyframes_time_gate_excluded_total": 122,
+    "candidates_evaluated": [
+      {
+        "keyframe_index": 0,
+        "keyframe_file": "000000.npz",
+        "cloud_index": 1,
+        "cloud_file": "000001.npz",
+        "nearest_cloud_dt_sec": 5.936622619628906e-05,
+        "cloud_point_count": 407,
+        "positive_depth_fraction": 1.0,
+        "valid_pixel_overlap": 407,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 45,
+        "keyframe_file": "000045.npz",
+        "cloud_index": 605,
+        "cloud_file": "000605.npz",
+        "nearest_cloud_dt_sec": 0.0036232471466064453,
+        "cloud_point_count": 10054,
+        "positive_depth_fraction": 0.5719116769444997,
+        "valid_pixel_overlap": 745,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 82,
+        "keyframe_file": "000082.npz",
+        "cloud_index": 708,
+        "cloud_file": "000708.npz",
+        "nearest_cloud_dt_sec": 0.022794723510742188,
+        "cloud_point_count": 8732,
+        "positive_depth_fraction": 0.5770728355474118,
+        "valid_pixel_overlap": 1097,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 118,
+        "keyframe_file": "000118.npz",
+        "cloud_index": 886,
+        "cloud_file": "000886.npz",
+        "nearest_cloud_dt_sec": 0.10148859024047852,
+        "cloud_point_count": 9018,
+        "positive_depth_fraction": 0.5055444666223109,
+        "valid_pixel_overlap": 653,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 155,
+        "keyframe_file": "000155.npz",
+        "cloud_index": 979,
+        "cloud_file": "000979.npz",
+        "nearest_cloud_dt_sec": 0.010462522506713867,
+        "cloud_point_count": 7963,
+        "positive_depth_fraction": 0.5952530453346728,
+        "valid_pixel_overlap": 1175,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 192,
+        "keyframe_file": "000192.npz",
+        "cloud_index": 1092,
+        "cloud_file": "001092.npz",
+        "nearest_cloud_dt_sec": 0.09489607810974121,
+        "cloud_point_count": 8577,
+        "positive_depth_fraction": 0.4713769383234231,
+        "valid_pixel_overlap": 592,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 232,
+        "keyframe_file": "000232.npz",
+        "cloud_index": 1165,
+        "cloud_file": "001165.npz",
+        "nearest_cloud_dt_sec": 0.0049860477447509766,
+        "cloud_point_count": 8947,
+        "positive_depth_fraction": 0.5687940091650833,
+        "valid_pixel_overlap": 1502,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 269,
+        "keyframe_file": "000269.npz",
+        "cloud_index": 1261,
+        "cloud_file": "001261.npz",
+        "nearest_cloud_dt_sec": 0.026324748992919922,
+        "cloud_point_count": 465,
+        "positive_depth_fraction": 1.0,
+        "valid_pixel_overlap": 459,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 306,
+        "keyframe_file": "000306.npz",
+        "cloud_index": 1365,
+        "cloud_file": "001365.npz",
+        "nearest_cloud_dt_sec": 0.07522082328796387,
+        "cloud_point_count": 162,
+        "positive_depth_fraction": 1.0,
+        "valid_pixel_overlap": 162,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 342,
+        "keyframe_file": "000342.npz",
+        "cloud_index": 1482,
+        "cloud_file": "001482.npz",
+        "nearest_cloud_dt_sec": 0.005598783493041992,
+        "cloud_point_count": 7585,
+        "positive_depth_fraction": 0.5375082399472644,
+        "valid_pixel_overlap": 867,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 379,
+        "keyframe_file": "000379.npz",
+        "cloud_index": 1579,
+        "cloud_file": "001579.npz",
+        "nearest_cloud_dt_sec": 0.02656269073486328,
+        "cloud_point_count": 8414,
+        "positive_depth_fraction": 0.417161873068695,
+        "valid_pixel_overlap": 367,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 416,
+        "keyframe_file": "000416.npz",
+        "cloud_index": 1666,
+        "cloud_file": "001666.npz",
+        "nearest_cloud_dt_sec": 0.11130642890930176,
+        "cloud_point_count": 680,
+        "positive_depth_fraction": 1.0,
+        "valid_pixel_overlap": 667,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      }
+    ],
+    "candidates_excluded": [],
+    "samples_accepted": [
+      {
+        "keyframe_index": 0,
+        "keyframe_file": "000000.npz",
+        "cloud_index": 1,
+        "cloud_file": "000001.npz",
+        "nearest_cloud_dt_sec": 5.936622619628906e-05,
+        "cloud_point_count": 407,
+        "positive_depth_fraction": 1.0,
+        "valid_pixel_overlap": 407,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 45,
+        "keyframe_file": "000045.npz",
+        "cloud_index": 605,
+        "cloud_file": "000605.npz",
+        "nearest_cloud_dt_sec": 0.0036232471466064453,
+        "cloud_point_count": 10054,
+        "positive_depth_fraction": 0.5719116769444997,
+        "valid_pixel_overlap": 745,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 82,
+        "keyframe_file": "000082.npz",
+        "cloud_index": 708,
+        "cloud_file": "000708.npz",
+        "nearest_cloud_dt_sec": 0.022794723510742188,
+        "cloud_point_count": 8732,
+        "positive_depth_fraction": 0.5770728355474118,
+        "valid_pixel_overlap": 1097,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 118,
+        "keyframe_file": "000118.npz",
+        "cloud_index": 886,
+        "cloud_file": "000886.npz",
+        "nearest_cloud_dt_sec": 0.10148859024047852,
+        "cloud_point_count": 9018,
+        "positive_depth_fraction": 0.5055444666223109,
+        "valid_pixel_overlap": 653,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 155,
+        "keyframe_file": "000155.npz",
+        "cloud_index": 979,
+        "cloud_file": "000979.npz",
+        "nearest_cloud_dt_sec": 0.010462522506713867,
+        "cloud_point_count": 7963,
+        "positive_depth_fraction": 0.5952530453346728,
+        "valid_pixel_overlap": 1175,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 192,
+        "keyframe_file": "000192.npz",
+        "cloud_index": 1092,
+        "cloud_file": "001092.npz",
+        "nearest_cloud_dt_sec": 0.09489607810974121,
+        "cloud_point_count": 8577,
+        "positive_depth_fraction": 0.4713769383234231,
+        "valid_pixel_overlap": 592,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 232,
+        "keyframe_file": "000232.npz",
+        "cloud_index": 1165,
+        "cloud_file": "001165.npz",
+        "nearest_cloud_dt_sec": 0.0049860477447509766,
+        "cloud_point_count": 8947,
+        "positive_depth_fraction": 0.5687940091650833,
+        "valid_pixel_overlap": 1502,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 269,
+        "keyframe_file": "000269.npz",
+        "cloud_index": 1261,
+        "cloud_file": "001261.npz",
+        "nearest_cloud_dt_sec": 0.026324748992919922,
+        "cloud_point_count": 465,
+        "positive_depth_fraction": 1.0,
+        "valid_pixel_overlap": 459,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 306,
+        "keyframe_file": "000306.npz",
+        "cloud_index": 1365,
+        "cloud_file": "001365.npz",
+        "nearest_cloud_dt_sec": 0.07522082328796387,
+        "cloud_point_count": 162,
+        "positive_depth_fraction": 1.0,
+        "valid_pixel_overlap": 162,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 342,
+        "keyframe_file": "000342.npz",
+        "cloud_index": 1482,
+        "cloud_file": "001482.npz",
+        "nearest_cloud_dt_sec": 0.005598783493041992,
+        "cloud_point_count": 7585,
+        "positive_depth_fraction": 0.5375082399472644,
+        "valid_pixel_overlap": 867,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 379,
+        "keyframe_file": "000379.npz",
+        "cloud_index": 1579,
+        "cloud_file": "001579.npz",
+        "nearest_cloud_dt_sec": 0.02656269073486328,
+        "cloud_point_count": 8414,
+        "positive_depth_fraction": 0.417161873068695,
+        "valid_pixel_overlap": 367,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      },
+      {
+        "keyframe_index": 416,
+        "keyframe_file": "000416.npz",
+        "cloud_index": 1666,
+        "cloud_file": "001666.npz",
+        "nearest_cloud_dt_sec": 0.11130642890930176,
+        "cloud_point_count": 680,
+        "positive_depth_fraction": 1.0,
+        "valid_pixel_overlap": 667,
+        "min_valid_pixels_threshold": 50,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "depth_residual_median_m": 0.0,
+        "depth_residual_p90_m": 0.0,
+        "depth_residual_min_m": 0.0,
+        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+      }
+    ],
+    "n_samples_accepted": 12,
+    "status": "passed",
+    "passed": true
+  },
+  "overall_passed": true,
+  "overall_status": "passed",
+  "notes": [
+    "This script supersedes the previous, source-lost stage0_calibration_closure.py (only a .pyc existed; see review.md B-2). It does not reuse any values from the old docs/stage0/calibration_closure.json -- thresholds and sample selection are fixed in this source file before execution.",
+    "replay_depth_reprojection's depth-residual figures are a software self-consistency check on the projection pipeline (pose+intrinsics used to build AND probe the z-buffer); they do not independently prove real-world sensor calibration accuracy (plan.md 6.6).",
+    "Observed on run_002: depth_residual_median_m/p90_m/min_m are exactly 0.0 for every evaluated candidate (all 12 in the pool). This means almost no two LiDAR points in these clouds project to the same output pixel at this point density/resolution, so the z-buffer occlusion-consistency metric found essentially no colliding pixels to compare and therefore carries very little discriminating signal on this dataset -- its 'passed' status here should not be read as strong evidence of anything beyond 'no pixel collisions were found to disagree'."
+  ]
+}

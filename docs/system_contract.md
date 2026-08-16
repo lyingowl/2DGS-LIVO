@@ -19,11 +19,13 @@
 ## 3. 坐标系与变换约定
 
 - 参考标定文件：`config/pinhole_m3dgr.yaml`。
-- 参考相机外参：`T_lidar_camera`，当前配置给出的是相机到 LiDAR 的固定变换；当前桥接代码使用它在位姿变换中构造 `T_world_camera`。
+- 参考相机外参：`T_lidar_camera`，当前配置给出的是 **LiDAR 到相机** 的固定变换（把一个 LiDAR 系下的点映射进相机系），命名遵循 `T_A_B`: `p_B = T_A_B @ p_A` 的约定；当前桥接代码使用它在位姿变换中构造 `T_world_camera`。
+  - 本条修正了此前文档中的错误表述（曾写作“相机到 LiDAR 的固定变换”，与下方公式方向相反，二者不能同时成立）。已用 FAST-LIVO2 自身证据裁决：其 `config/m3dgr_mid360.yaml` 在 `Rcl`/`Pcl` 字段上方显式注释 `# LidarToCamera`，`vio.cpp` 中 `Rci = Rcl @ Rli; Pci = Rcl @ Pli + Pcl`（即 `p_cam = Rcl @ p_lidar + Pcl`）与本项目 `T_lidar_camera` 的旋转/平移分量逐元素一致（数值闭环见 `docs/stage0/calibration_closure.json` 的 `T_lidar_camera_extrinsic.fastlivo2_cross_check`，`rotation_max_abs_diff = translation_max_abs_diff = 0.0`）。
 - 当前实现采用的约定为：
-  - `p_cam = T_lidar_camera @ p_lidar`（齐次坐标）
+  - `p_cam = T_lidar_camera @ p_lidar`（齐次坐标，LiDAR 系 -> 相机系）
   - `T_world_camera = T_lidar_camera @ inv(T_world_from_odom)`
   - 这意味着 odom 输入被解释为“世界到 LiDAR/传感器基准”的变换，而最终的 GS 训练相机位姿为“世界到相机”。
+  - 注意：`T_world_camera` 虽然命名遵循 `T_A_B`: `p_B = T_A_B @ p_A` 的方向（`p_camera = T_world_camera @ p_world`，即世界到相机的视图变换），但其构造中使用的 `T_world_from_odom` 是按标准 ROS Odometry 语义（父系 `camera_init` 下子系 `aft_mapped` 的位姿，`p_world = T_world_from_odom @ p_lidar`）直接搭建的——两种局部相反的命名方向在这条链路中被组合使用。本轮 S0.2 的审计范围仅限 `T_lidar_camera` 本身的方向文字与公式一致性（plan.md 6.3.4），未重新审计这一更广的命名约定不一致问题，留待后续文档清理项处理。
 
 ## 4. 时间约定
 

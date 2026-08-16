@@ -1,0 +1,257 @@
+# Review.md — 阶段 0 审核报告（Reviewer）
+
+审核人角色：项目 Reviewer（代码审核 + 实验验证）
+审核对象：阶段 0（需求、数据与接口冻结），对照 `plan.md` 第 6 节
+审核方法：逐项对照 `plan.md` 6.2/6.3/6.4 与 `docs/system_contract.md`、`docs/dataset_registry.md`、`docs/metrics_protocol.md`、`docs/stage0/*.json` 的实际内容，并回溯到代码（`train_slam.py`、`ros_bridge.py`、`scene/__init__.py`、`replay_bridge.py`）、FAST-LIVO2 源码（`/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2`）、原始 `Dynamic01.bag`（`rosbag info`）与 `output/record_run_v2/recordings/run_002` 实测数据、`output/REV_BL01_baseline`、`output/REV_BL01_rerun_seed0_1000it` 产物进行交叉验证。
+
+**结论先行：本报告不宣称阶段 0 完成或失败，是否推进阶段 1 由 Planner 依据下列证据决定。** 按 `plan.md` 第 0 节规则，本文件不自动覆盖计划；以下每条均按“意见 → 证据 → 影响阶段 → 建议动作”给出。
+
+---
+
+## A. 已核实为正确/一致的内容（供 Planner 确认，无需动作）
+
+1. **话题名称、类型、`frame_id`、单帧语义**：`/rgb_img`、`/aft_mapped_to_init`、`/cloud_registered` 的话题名、消息类型、`frame_id="camera_init"`、`pub_scan_num=1`（当前配准帧，非累计地图）均与 FAST-LIVO2 源码（`LIVMapper.cpp` 中 `publish_img_rgb`/`publish_frame_world`/`publish_odometry`）一致。
+2. **`T_lidar_camera` 外参数值**：`config/pinhole_m3dgr.yaml` 中的矩阵与 FAST-LIVO2 自身 `config/m3dgr_mid360.yaml` 的 `Rcl`/`Pcl` 数值一致。
+3. **权威内参数值**：`config/pinhole_m3dgr.yaml` 的 fx/fy/cx/cy/width/height 与 FAST-LIVO2 自身 `config/camera_pinhole_m3dgr.yaml` 中对应字段完全一致（fx≈607.798 等）。
+4. **BGR8 图像编码处理**：FAST-LIVO2 用 `BGR8` 发布，`ros_bridge.py::img_to_numpy()` 正确识别并转换为 RGB。
+5. **时间字段拆分**：`ros_bridge.py` 确实分别记录 `header_ts`/`odom_header_ts`/`recv_ts` 三类时间，未把 RGB--pose、RGB--cloud、发布延迟混为一个 `dt`，符合 6.4 的门槛文字要求（但见下文 B-1，"实测记录"仍缺失）。
+6. **`_keyframe_to_camera()` 的 0.5 缩放自适应**：即使 `config/pinhole_m3dgr.yaml` 未声明 FAST-LIVO2 内部的 `scale: 0.5`，代码按实际接收图像尺寸与标定尺寸的比例（sx/sy）自动重新缩放内参，实测 `run_002` 的 `000000.npz` 显示 fx=303.899=607.798×0.5，证明该自适应在实际 replay 数据上生效、结果正确。
+7. **REV_BL01_baseline 实际训练窗口未被 run_002 尾段退化污染**：该实验用 `replay_max_keyframes=416` + `window_size=64` 静态快照模式，实际取第 352–415 号关键帧；对这一窗口重新计算「关键帧→最近点云 dt」，100% 落在 `lidar_depth_max_dt`（默认 0.3s）门限内（min=1.14e-5s, median=0.076s, max=0.223s），不同于 run_002 整体后段最近点云 dt 可达 30s 的退化。
+
+---
+
+## B. 证据缺口 / 不一致（需 Planner 处理）
+
+### B-1【意见】阶段 0 声称的"真实话题字段/频率/单帧点数"尚未用 Dynamic01 实际运行验证，`docs/system_contract.md` 目前只是代码走查结论
+
+**证据**：
+- `plan.md` 6.2.1 明确写"仍需用 Dynamic01 实际运行记录验证字段、频率和单帧点数"。
+- `docs/system_contract.md` 第 6 节自陈："真实 bag/rosbag 中的字段、频率和单帧点数仍需运行时记录"；`docs/stage0/ros_topic_tf_contract.json` 中 `camera_init` frame 状态标注为 `"confirmed by code inspection, runtime bag validation pending"`。
+- 直接验证：对原始 `datasets/Dynamic01.bag` 执行 `rosbag info`（175.16s，175337 条消息），其话题列表为 `/camera/aligned_depth_to_color/image_raw/compressedDepth`、`/camera/color/image_raw/compressed`（5251 条）、`/camera/imu`、`/livox/avia/imu`、`/livox/avia/lidar`、`/livox/mid360/imu`、`/livox/mid360/lidar`（1752 条）、`/odom`、`/vrpn_client_node/UGV/pose`（52134 条）——**`/rgb_img`、`/aft_mapped_to_init`、`/cloud_registered` 均不存在于原始 bag 中**，它们只在 FAST-LIVO2 实际运行时作为输出话题产生。
+- 工作区内未找到任何针对 Dynamic01.bag 运行 FAST-LIVO2 并记录其三个输出话题实测频率/字段/单帧点数的产物（无 rosbag record、无 topic hz 日志、无相关 json/csv）。
+
+**影响阶段**：阶段 0（6.4 验收门槛"不存在...靠通常是 camera_init 的假设"实质仍是走查+推断，非运行时实测）；间接影响阶段 6（ROS 发布闭环的 30/10Hz 双速率门槛依赖对真实话题特性的了解）。
+
+**建议动作**：需要实际启动 FAST-LIVO2 消费 `Dynamic01.bag`，用 `rostopic hz`/`rostopic echo -n 1`/自定义记录脚本采集三个话题的真实频率、`header.frame_id`、单帧点数分布，并将结果并入 `docs/system_contract.md`。在此之前，6.4 第一条门槛只能视为"部分满足（代码走查）"，不能视为"运行时证据充分"。
+
+---
+
+### B-2【意见】`docs/stage0/calibration_closure.json` 的生成脚本已从工作区丢失，数值闭环结果目前不可复现、不可代码审查
+
+**证据**：
+- 通过 `find` 在 `scripts/__pycache__/` 下找到 `stage0_calibration_closure.cpython-39.pyc`，但对应源文件 `scripts/stage0_calibration_closure.py` 在当前磁盘和 `git log --all` 全部历史中均不存在。
+- 用 Python `marshal.load()` 反编译 pyc，仅能得到函数名列表（`_load_intrinsics`、`_intrinsics_rasterizer_check`、`_project_world_points`、`_zbuffer_depth_map`、`_replay_depth_closure`、`_extrinsic_sanity`、`main`），无法还原具体实现细节、判定阈值的选取依据。
+- `docs/stage0/calibration_closure.json` 中 `overall_passed: true`，其内部子项（`rasterizer_projection.passed`、`T_lidar_camera_extrinsic.passed`、`replay_depth_reprojection.passed`）均为 true，但由于源码丢失，无法核实这些 `passed` 判定的容差、边界条件处理和是否存在选择性报告（cherry-pick）风险。
+
+**影响阶段**：阶段 0（6.3"标定数值闭环结果"要求可核查，当前只有结果 JSON、无可审查源码，是可复现性缺口）。
+
+**建议动作**：要求代码实现者补回 `scripts/stage0_calibration_closure.py`（或等价重写），并重新运行以确认能复现 `calibration_closure.json` 中的数值；在补回前，`calibration_closure.json` 的结论应视为"待复核"而非最终证据。
+
+---
+
+### B-3【意见】`output/REV_BL01_baseline` 与 `output/REV_BL01_rerun_seed0_1000it` 的 `slam_cfg.json` 记录了错误的相机内参，是真实的日志/可追溯性 bug（训练本身未受影响）
+
+**证据**：
+- `train_slam.py` 中 `training()` 函数（约行 1074–1091）从 `--calib_yaml`（默认 `config/pinhole_m3dgr.yaml`）加载标定并覆盖**局部变量** `fx, fy, cx, cy, img_w, img_h`；`grep -n "setattr(slam_args"` 和 `grep -n "slam_args\.\(fx\|fy\|cx\|cy\|img_width\|img_height\)\s*="` 均无匹配——即 `slam_args` 对象本身从未被更新。
+- `prepare_output_and_logger()`（约行 981–1013）用 `vars(slam_args)` 落盘 `slam_cfg.json`，因此写入的是加载 yaml **之前**的 argparse 默认值：`fx=458.654, fy=457.296, cx=367.215, cy=248.375, img_width=752, img_height=480`（对应旧数据集的历史标定，非 Dynamic01/M3DGR 标定）。
+- 但下游相机/训练构造调用（约行 1200–1201）使用的是被正确覆盖的局部变量 `fx=fx, fy=fy, ...`；且实测 `run_002` 的 `000000.npz` 记录 fx=303.899=607.798×0.5，证明**实际训练用的是正确的 607.8 系标定**（经 `_keyframe_to_camera` 的 0.5 缩放自适应）。
+- 结论：这是一个纯粹的**日志/实验元数据 bug**——`REV_BL01_baseline`/`REV_BL01_rerun_seed0_1000it` 的训练本身没有用错标定，但任何仅凭 `slam_cfg.json` 审计/复现该实验的人会被误导为该实验使用了 458.654 系（错误）标定。
+
+**影响阶段**：阶段 0（6.2.6"归档现有 REV_BL01_baseline 的完整命令、代码版本...关键参数"——当前归档的关键参数字段本身有 bug，需先修正才能满足"可追溯"要求）；阶段 1（若后续以此 baseline 的 `slam_cfg.json` 作为对照基准的参数来源，将引入错误记录）。
+
+**建议动作**：修复 `train_slam.py`，在 calib_yaml 覆盖后同步 `setattr(slam_args, 'fx', fx)` 等（或在 `prepare_output_and_logger` 中改为记录覆盖后的有效值），并对已有的两份产物在 `docs`/归档记录中注明"`slam_cfg.json` 内参字段有误，训练实际使用 `config/pinhole_m3dgr.yaml`（fx≈607.8）+ 运行时自动缩放，非文件中记录的 458.654 系"。
+
+---
+
+### B-4【意见】`config/pinhole_m3dgr.yaml` 缺少 FAST-LIVO2 侧声明的 `scale: 0.5` 字段，属文档完整性缺口（运行时有自适应兜底，非阻断性 bug）
+
+**证据**：
+- FAST-LIVO2 自身 `config/camera_pinhole_m3dgr.yaml` 显式声明 `scale: 0.5`，并在 `rpg_vikit/vikit_common/src/pinhole_camera.cpp` 的 `PinholeCamera` 构造函数中用它缩放 fx/fy/cx/cy 和图像宽高，`vio.cpp` 中据此 `cv::resize` 图像。
+- 本项目 `config/pinhole_m3dgr.yaml` 没有该字段；`scene/__init__.py::_keyframe_to_camera()` 通过实际接收图像尺寸与标定 width/height 的比例反推 sx/sy 完成等效缩放，实测数据（`000000.npz`）证明结果正确。
+
+**影响阶段**：阶段 0（6.3 "标定数值闭环"文档完整性；不影响当前实际运行正确性，但若未来有人仅读该 yaml 而不读代码，容易误判内参与实际分辨率不匹配）。
+
+**建议动作**：建议在 `config/pinhole_m3dgr.yaml` 中补充注释或 `scale: 0.5` 字段并说明其与 `_keyframe_to_camera` 自适应逻辑的关系，属低优先级文档改进，不阻塞阶段 0 结论。
+
+---
+
+### B-5【意见】`docs/stage0/ros_topic_tf_contract.json` 对 `/rgb_img` 的编码字段未固定实测值，存在"泛化字段名代替具体验证值"的风险
+
+**证据**：该 json 中 `/rgb_img` 条目把 "encoding" 列为需要的字段名，但未写入 FAST-LIVO2 实际发布的编码值 `bgr8`（已在 `LIVMapper.cpp::publish_img_rgb()` 源码中确认，也已被 `ros_bridge.py` 正确处理）。
+
+**影响阶段**：阶段 0（6.4 门槛强调"不存在...假设"，此处属于可以立即补齐但尚未补齐的具体值缺口）。
+
+**建议动作**：在 `ros_topic_tf_contract.json` 中把 `/rgb_img.encoding` 的实测值 `bgr8` 显式写入，消除"字段名存在但值未锁定"的歧义。
+
+---
+
+### B-6【意见】`REV_BL01_baseline` 的收敛门控"fail"是早期迭代窗口的结果，不代表最终训练质量；但完整训练的最终质量本身也不理想，两者需要分开呈现，避免被误读为"通过"或被误读为"整体失败"
+
+**证据**：
+- `output/REV_BL01_baseline/convergence_report.json` 与 `output/REV_BL01_rerun_seed0_1000it/convergence_report.json` 均在 `iteration=20`（`convergence_max_iterations` 默认值）判定 `"status": "fail"`（train_psnr≈12.46，loss≈0.243，未达 `psnr_target=23.0`/`loss_target=0.05`）——这是训练早期的一个 gate 检查点，来自 `train_slam.py::_convergence_decision()`，不是对 8000 步/1000 步完整训练结果的评价。
+- 但 `output/REV_BL01_baseline/eval_log.csv` 显示，完整 8000 步训练过程中 test/all PSNR 大致在 17.8→18.4→18.07 之间波动，**未见显著提升趋势**——即最终训练质量本身也偏低，只是原因和"早期 fail 门控"是两件不同的事。
+
+**影响阶段**：阶段 0（6.2.6 baseline 归档要求准确反映实际结果）；阶段 1（若把 `REV_BL01_baseline` 当作"干净静态基线"的参照，需要明确其质量水平，不能被"早期 fail"标签掩盖，也不能忽视其后段 PSNR 停滞的独立问题）。
+
+**建议动作**：在 baseline 归档说明中同时注明：(a) 早期收敛门控 fail 仅代表 iteration=20 时的快照，不代表最终质量；(b) 完整训练的 held-out PSNR 在 1000–8000 步区间基本停滞在 ~17.8–18.4，本身未达到一般意义上的"高质量静态重建"，是否满足阶段 1 "干净 baseline" 的验收还需 Planner/后续阶段结合 `docs/metrics_protocol.md` 的 SSIM/LPIPS 等指标重新判定，当前证据不足以直接判定"可用"或"不可用"，标记为**无结论**。
+
+---
+
+## C. 对 6.4 验收门槛的逐条比对
+
+| 6.4 门槛原文 | 现状 | 判定 |
+|---|---|---|
+| 不存在未命名坐标系或"通常是 camera_init"的假设 | 代码走查确认 `frame_id=camera_init`，但未经 Dynamic01 实际运行验证（见 B-1）；`ros_topic_tf_contract.json` 自己标注"runtime bag validation pending" | **部分满足，未完全验证** |
+| RGB--pose 同步差、RGB--cloud 匹配差和源到发布延迟分别记录，不混成一个 dt | 代码层面（`ros_bridge.py`）已分离三类时间字段，逻辑上满足；但尚无 Dynamic01 实测运行下这三类 dt 的实际数值记录 | **代码满足，实测证据缺失** |
+| 所选静态/动态实验片段的时间戳均合法；depth 动态检测使用的帧满足预先冻结的时间门控 | `run_001` 已正确禁用（时间戳全零）；`run_002` 时间戳合法但后段严重退化，`REV_BL01_baseline` 实际窗口（352-415）验证 100% 在 0.3s 门限内（见 A-7），是目前唯一有严格实测支撑的片段 | **对已用片段满足，尚无独立的"动态片段"选定和验证记录** |
+| "动态区域剔除"的对象、时机、可逆性明确；发布者和消费者对空云、TTL、confidence 的解释一致 | `docs/system_contract.md` 第 5 节已冻结两级动作语义（先保护未来插入，再删除历史地图），文字层面明确；但目前没有实现代码或测试验证"发布者与消费者一致性"（阶段 4+ 尚未开始） | **语义已冻结，一致性未经代码验证（符合"当前不宣称算法有效"的阶段 0 定位）** |
+| baseline 的命令与产物可追溯，或被正式判为不可用并计划重跑 | 命令/环境/GPU/数据切片/git commit 可追溯；但关键参数字段（`slam_cfg.json` 内参）有记录错误（见 B-3），需先修正或标注才能称"可追溯" | **部分满足，需先修正日志 bug** |
+
+---
+
+## D. 给 Planner 的建议动作汇总（按优先级）
+
+1. **（阻塞级）** 补齐 Dynamic01.bag 上的 FAST-LIVO2 实际运行记录（B-1），这是 `plan.md` 6.2.1 明文要求且当前完全空白的项目。
+2. **（阻塞级）** 恢复/重写 `scripts/stage0_calibration_closure.py`（B-2），否则标定闭环结果不可独立复核。
+3. **（高优先级，不阻塞阶段 0 冻结但应在阶段 1 前修复）** 修复 `train_slam.py` 的 `slam_cfg.json` 内参记录 bug（B-3），并为已有两份 baseline 产物补充勘误说明。
+4. **（中优先级）** 明确 `REV_BL01_baseline` 是否可作为阶段 1 "干净 baseline"参照——当前只有"训练本身用了正确标定"和"完整训练质量停滞在 PSNR~18"两条事实，是否达标需要 Planner 结合 `docs/metrics_protocol.md` 判定，本报告不代为判定（B-6）。
+5. **（低优先级，文档完善）** `config/pinhole_m3dgr.yaml` 补充 `scale` 说明（B-4）；`ros_topic_tf_contract.json` 补齐 `/rgb_img.encoding=bgr8` 实测值（B-5）。
+
+**本报告不对阶段 0 的"通过/失败/已完成"做出判定，该权限保留给 Planner。** 依据以上证据，阶段 0 在"接口/坐标/时钟约定的代码层面冻结"和"部分数据登记"方面已有扎实进展，但在"Dynamic01 实际运行验证"和"标定闭环可复现性"两项存在明确的证据空白，建议 Planner 依据 `plan.md` 6.4 的门槛原文，将这两项列为阶段 0 转"已完成"前必须清除的阻塞项。
+
+---
+
+## E. S0.1 执行结果反馈（Implementer，2026-08-10）
+
+按 `plan.md` 第 0 节模板反馈，供 Planner 核对是否满足 6.5 验收门槛并决定是否关闭 B-1、是否激活 S0.2。**本节不自我判定 S0.1"已完成"，该权限保留给 Planner。**
+
+```text
+步骤/阶段：阶段 0 / S0.1（取得 Dynamic01 驱动 FAST-LIVO2 三个派生话题的运行时证据）
+代码修改：无（按 6.1 要求，本步骤不修改训练代码）
+实验命令与输入：
+  - roslaunch fast_livo mapping_m3dgr_mid360.launch rviz:=false
+  - rosbag play --clock datasets/Dynamic01.bag（默认 1x 速率，/use_sim_time 未设置，实际按 wall-clock 运行）
+  - rosbag record -O s01_capture.bag /aft_mapped_to_init /cloud_registered /rgb_img /tf /tf_static
+  - 采样窗口：排除首条消息后 1.5s（覆盖 IMU 初始化爬升过渡期），稳定窗口时长 173.32s
+产物路径：
+  - docs/stage0/dynamic01_runtime_topics.json
+  - docs/stage0/dynamic01_runtime_samples.csv（13866 条逐消息记录）
+  - docs/stage0/dynamic01_tf.yaml
+  - 已更新：docs/system_contract.md（新增第 7 节）、docs/stage0/ros_topic_tf_contract.json
+实际结果（含失败样本）：
+  - 三个派生话题均在稳定窗口内取得实测样本：/rgb_img≈20Hz（3466 条，bgr8，320x240，frame_id 恒为空）、
+    /aft_mapped_to_init≈20Hz（3467 条，camera_init->aft_mapped）、/cloud_registered≈40Hz（6933 条，frame_id=camera_init）。
+  - 新发现：/cloud_registered 为双模式 schema（LIO-only 8 字段 vs VIO-processed 7 字段交替发布），已核查 ros_bridge.py
+    对两种变体均正确解析，无需改代码。
+  - 新发现：测得的三个派生话题 Hz（20/20/40）与此前背景假设的源频率（RGB≈30Hz、LiDAR≈10Hz）不可直接比较——
+    两者统计对象不同（派生话题 vs 原始源），已在 system_contract.md 7.1 中明确区分，未修订源频率假设本身（本次未重新测源频率）。
+  - TF 链：全程仅观测到 camera_init->aft_mapped 一条变换，未观测到 world frame；最大平移/旋转步长集中在
+    t≈26-27s，无独立证据判定成因，标注为"无结论"。
+  - 三类时间差已分别计算（RGB-pose header 差 median 8.98ms/p95 27.24ms；RGB-cloud header 差 median 0.027ms；
+    header-recv 差三个话题均在 0.2-0.4ms 中位数量级），未合并为单一 dt。
+  - 失败/异常样本：cloud 话题中约 1.1% 帧点数为 0（zero_point_fraction≈0.0113），已如实记录，未剔除或掩盖。
+验收门槛：对照 6.5 五条逐项自评——
+  1. 三个话题均有稳定区间运行样本（非仅引用源码/原始 bag）：满足。
+  2. /rgb_img.encoding 实测值（bgr8）、/cloud_registered 字段与点数 min/median/P95/max：满足（且发现字段为双模式，已展开记录）。
+  3. 三话题 Hz 及三类 dt 的 n/median/p95/max 分别报告：满足。
+  4. frame/TF 结论来自运行记录，数据缺失/异常处标"无结论"：满足（t≈26-27s、174s 步长峰值已标"无结论"，未过度声称跳变）。
+  5. 产物含足够命令/版本信息可供另一 agent 复现：满足（commit b145cbdd581...、dirty 文件列表、launch/record/play 命令、采样窗口定义均已记录）。
+  本节自评：五条门槛均有对应证据支持满足；最终"通过/失败/无结论"判定仍需 Planner 核对后给出。
+边界条件与剩余风险：
+  - 单次运行、单个 bag，未做重复实验或跨 bag 交叉验证。
+  - FAST-LIVO2 工作树采集时存在未提交本地修改（新增 PointXYZRGBWithNormal 点类型），本次统计只对该 dirty 版本成立，
+    不代表上游 FAST-LIVO2 默认行为；相关 diff 摘要与 untracked 文件列表已记录在 dynamic01_runtime_topics.json 的
+    provenance.fast_livo2_dirty_files 中。
+  - 未验证多次运行（重启/重定位）下 /tf 是否会出现其它 frame，仅记录本次单次运行观测。
+  - t≈26-27s 附近的最大步长成因未查（缺少同步视频/日志标注），保持"无结论"，不得被后续步骤当作已排除跳变的证据。
+  - 测得的派生话题 Hz 与背景源频率假设的关系已作范围澄清，但本次未重新测量原始压缩话题的源频率，
+    该假设本身仍待独立验证（不在 S0.1 范围内）。
+阶段性结论：S0.1 规定的四项产物均已交付，6.5 五条门槛均有证据支持；关闭 reviewer B-1 所需的运行时证据已补齐。
+  是否满足"关闭 B-1"及是否可激活 S0.2，按 plan.md 第 0/2 节规则，由 Planner 核对本节证据后判定。
+建议下一步：Planner 核对本节产物与 6.5 门槛后，若认可，建议关闭 B-1 并激活 S0.2（恢复/重写
+  scripts/stage0_calibration_closure.py，对应 B-2）；S0.1 通过前不得启动 S1-preflight 或阶段 1。
+```
+
+---
+
+## F. S0.2 执行结果反馈（Implementer，2026-08-15）
+
+按 `plan.md` 第 0 节模板反馈，供 Planner 核对是否满足 6.5 验收门槛并决定是否关闭 B-2、是否激活 S0.3。**本节不自我判定 S0.2"已完成"，该权限保留给 Planner。**
+
+```text
+步骤/阶段：阶段 0 / S0.2（恢复标定闭环可复现证据，关闭 reviewer B-2）
+代码修改：
+  - 新增 scripts/stage0_calibration_closure.py（等价重写，不依赖旧 .pyc，不从旧 JSON 反向硬编码任何阈值或预期结果）。
+  - 修正 docs/system_contract.md 第 3 节 T_lidar_camera 方向文字（"相机到 LiDAR" -> "LiDAR 到相机"），并补充方向裁决证据链与
+    T_world_camera/T_world_from_odom 命名方向不一致的范围说明（标注为后续文档清理项，非本轮审计范围）。
+  - 未修改任何训练算法代码（train_slam.py、ros_bridge.py、scene/*、gaussian_renderer/* 均未改动），符合 6.1 边界。
+实验命令与输入：
+  - conda run -n gs_env python -B scripts/stage0_calibration_closure.py
+    （-B 避免写入/复用 .pyc；运行前已删除工作区内残留的旧 scripts/__pycache__/stage0_calibration_closure.cpython-39.pyc，
+    确认本次运行不依赖任何不可审查的历史字节码）。
+  - 输入数据：config/pinhole_m3dgr.yaml（权威标定）、output/record_run_v2/recordings/run_002/{keyframes,pointclouds}/*.npz
+    （526 个 keyframe 全量、1667 个点云全量）、FAST-LIVO2 自身 config/m3dgr_mid360.yaml（仅用于交叉核对 Rcl/Pcl，未修改该仓库）。
+产物路径：
+  - scripts/stage0_calibration_closure.py（新增，可审查源码）
+  - docs/stage0/calibration_closure.json（重新生成，schema_version=2）
+  - docs/system_contract.md（第 3 节已修正）
+实际结果（含失败样本）：
+  - rasterizer_projection：对全部 526 个 run_002 keyframe（而非旧版单一/未知数量样本）逐一验证 fx/fy/cx/cy 缩放恢复，
+    最大误差 fx≈3.75e-12px、fy≈9.76e-9px、cx≈3.75e-12px、cy≈4.53e-12px，远低于阈值 0.01px；0 个因分辨率不匹配被排除。passed=true。
+  - T_lidar_camera_extrinsic：det(R)=1.0000002130560244（与旧 JSON 数值完全一致，证明该数值可独立复现，非伪造）；
+    新增正交性残差检查 max|R@R^T - I|=8.77e-7（旧 JSON 未做此检查）；新增与 FAST-LIVO2 自身 Rcl/Pcl 的逐元素交叉核对，
+    旋转与平移最大绝对差均为 0.0（精确一致），直接裁决了 T_lidar_camera 的方向争议（LiDAR->相机，证据见 FAST-LIVO2
+    yaml 的 `# LidarToCamera` 注释与 vio.cpp 的 Rci=Rcl@Rli; Pci=Rcl@Pli+Pcl）。passed=true。
+  - replay_depth_reprojection：候选池为 12 个确定性、时间门控后均匀分散的 keyframe 索引
+    [0,45,82,118,155,192,232,269,306,342,379,416]（526 个 keyframe 中 122 个因 dt>=0.3s 被时间门控排除，全部
+    122 条排除记录及原因已写入 JSON，仅截断展示前 5 条摘要）。12 个候选全部评估（无早停/无因"已够 3 个"而跳过后续候选，
+    避免早停本身构成选择性证据），全部通过 valid_pixel_overlap>=50 的门槛（实测范围 162--1502 点），
+    12/12 接受，远超 6.3.3 要求的至少 3 个。passed=true，status=passed。
+    - 观察到的异常：全部 12 个样本的 depth_residual_median_m/p90_m/min_m 均精确为 0.0（旧版单帧 220 样本为
+      ~1.05e-7/4.33e-7，非零但极小）。判断原因：该指标衡量的是"多个 LiDAR 点投影到同一像素时，非最近点相对
+      z-buffer 最近点的深度残差"，而 run_002 点云在 320x240 分辨率下点数密度较低（162--1502 点 / 76800 像素），
+      像素级投影碰撞本身就很罕见，因此该指标在本数据集上判别力很弱，"通过"不代表验证了强信号，仅代表"未发现
+      投影碰撞点之间的深度不一致"。已在 JSON notes 中如实注明，不作为独立标定正确性证据（呼应 6.6 的既有警示）。
+验收门槛：对照 6.5 五条逐项自评——
+  1. 干净解释器执行源脚本生成有效 JSON，不依赖旧 pyc（已确认删除残留 pyc 并用 -B 运行）、不依赖手工编辑结果：满足。
+  2. 三类检查的公式、坐标约定、阈值、输入选择、失败条件均在源码常量/注释与 JSON 输出中可见（INTRINSICS_MAX_ABS_ERROR_PIX、
+     ROTATION_DET_TOL、ROTATION_ORTHOGONALITY_TOL、ROTATION_MATCH_TOL、LIDAR_DEPTH_MAX_DT、MIN_VALID_PIXELS、
+     REQUIRED_DISPERSED_SAMPLES、CANDIDATE_POOL_SIZE 均为命名常量并附理由注释）：满足。
+  3. replay depth 报告 12 个确定性分散样本（>=3 的要求）及全部 122 条时间门控排除记录（原因均为 dt>=0.3s）；
+     候选池内 0 个因 overlap 不足被排除，该结果已如实报告（未人为制造"排除样本"来显得更严谨）：满足。
+  4. T_lidar_camera 的名称、方向文字、公式与 FAST-LIVO2 Rcl/Pcl 语义已通过数值交叉核对（差值精确为 0.0）与
+     docs/system_contract.md 文字修正达成一致，不再自相矛盾：满足。
+  5. 新旧结果差异已在本节及下方"新旧差异"逐条列出，未静默覆盖：满足（见下）。
+  本节自评：五条门槛均有对应证据支持满足；最终"通过/失败/无结论"判定仍需 Planner 核对后给出。
+新旧 JSON 差异（不得静默覆盖，逐条列出）：
+  1. 样本规模：旧版 replay_depth_reprojection 仅 1 个样本（keyframe 220，未说明选取依据）；新版评估全部 12 个确定性
+     分散候选，12 个全部接受，并报告全部 122 个被时间门控排除的 keyframe。旧版的 overall_passed=true 不能被新版直接
+     继承（按 6.6 末条要求），新版是独立重新得出 overall_passed=true。
+  2. rasterizer_projection：旧版未说明检查了多少 keyframe；新版明确覆盖全部 526 个，0 个被排除。
+  3. T_lidar_camera_extrinsic：旧版只有 det(R) 一项；新版新增正交性残差检查与 FAST-LIVO2 Rcl/Pcl 逐元素交叉核对
+     （旧版完全没有这一环，是本轮新增的、直接裁决方向争议的证据）。
+  4. depth residual 数值：旧版单帧非零（median≈1.05e-7m），新版 12 帧全部精确为 0.0；已在上方"观察到的异常"中给出
+     判断依据（点云密度过低导致像素级碰撞罕见），标记为数据集本身特性，非新旧脚本逻辑冲突的证据，但因两版脚本
+     实现细节不可比对（旧版源码已丢失，无法复算旧版残差公式是否与新版一致），该数值差异的根本原因仍属"无法完全排除
+     实现差异"的范畴，如实标注，不强行归因。
+  5. provenance：旧版 JSON 无 git commit、生成时间、运行参数等溯源字段；新版新增 schema_version、generated_by、
+     generated_at_utc、repo_commit、repo_dirty、argv、calib_yaml/run_dir 绝对路径，满足"可独立复现"的可追溯性要求。
+  6. det(R) 数值：旧版与新版完全一致（1.0000002130560244），是唯一一个新旧实现产出完全相同数值的字段，
+     可作为"该项数值本身此前并非伪造"的旁证（但不能反推旧版整体脚本逻辑可信，因其余字段均无法比对）。
+边界条件与剩余风险：
+  - depth_residual 指标在本数据集上判别力弱（见上），不应被后续阶段当作"投影/标定强验证通过"的独立证据；
+    它现在的作用仅是"未发现内部不一致"，不是"证明了外部标定精确"（与 6.6 既有警示一致）。
+  - replay 检查复用了 ros_bridge.py 记录的 keyframe pose 与相机内参，与训练时使用的是同一套实现假设；
+    这与重投影计算共享软件内部假设，因此这里的"通过"仍只能证明软件闭环一致性，不能独立证明真实传感器标定正确
+    （6.6 已有此警示，本轮未新增独立验证手段）。
+  - T_lidar_camera 的方向裁决只覆盖该矩阵本身；推导 T_world_camera 时命名方向与标准 ROS odom 命名方向实际上不一致
+    （见 system_contract.md 新增说明），该更广泛的命名规范问题本轮未处理，已记录为后续文档清理项，不在 S0.2 范围内。
+  - 候选池大小固定为 12（CANDIDATE_POOL_SIZE），系人为预设的确定性参数；若 Planner 认为应扩大覆盖率，需在后续
+    步骤中调整并重新运行，本轮不因样本量选择而自称"穷尽验证"。
+  - config/pinhole_m3dgr.yaml 缺少 scale 字段的文档缺口（B-4）本轮未处理，按 plan.md 6.9 仍延后到 S0.2 之后的文档清理项。
+阶段性结论：S0.2 规定的四项产物（可审查脚本、重新生成的 JSON、修正后的 system_contract.md、含新旧差异的执行反馈）
+  均已交付；6.5 五条门槛均有证据支持。是否满足"关闭 B-2"及是否可激活 S0.3，按 plan.md 第 0/2 节规则，
+  由 Planner 核对本节证据后判定。
+建议下一步：Planner 核对本节产物与 6.5 门槛后，若认可，建议关闭 B-2 并激活 S0.3（阶段 0 文档勘误与证据索引，
+  含 scale 说明、Dynamic01 动态片段登记、两份 REV 产物元数据勘误）；S0.2 通过前不得启动 S1-preflight 或阶段 1。
+```
