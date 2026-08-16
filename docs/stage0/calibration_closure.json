@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
   "generated_by": "scripts/stage0_calibration_closure.py",
-  "generated_at_utc": "2026-08-15T00:26:12.554413+00:00",
-  "repo_commit": "2f2002bc669e14cf11104ffb5dff47f304c8e496",
+  "generated_at_utc": "2026-08-16T10:20:39.048769+00:00",
+  "repo_commit": "b04f011d181976c6cb1c011a66b786dcb0cc8d6b",
   "repo_dirty": true,
   "argv": [],
   "calib_yaml": "/home/zcyf/Project/2d-gaussian-splatting/config/pinhole_m3dgr.yaml",
@@ -90,6 +90,8 @@
   "replay_depth_reprojection": {
     "run_dir": "/home/zcyf/Project/2d-gaussian-splatting/output/record_run_v2/recordings/run_002",
     "lidar_depth_max_dt": 0.3,
+    "cross_depth_median_threshold_m": 0.0001,
+    "cross_depth_p90_threshold_m": 0.001,
     "candidate_pool_size": 12,
     "candidate_keyframe_indices": [
       0,
@@ -107,8 +109,8 @@
     ],
     "required_dispersed_samples": 3,
     "min_valid_pixels_threshold": 50,
-    "n_keyframes_time_gate_excluded": 122,
-    "excluded_time_gate_sample": [
+    "n_excluded_time_gate": 122,
+    "excluded_time_gate": [
       {
         "keyframe_index": 18,
         "nearest_cloud_dt_sec": 0.6219911575317383,
@@ -134,9 +136,592 @@
         "nearest_cloud_dt_sec": 1.3704705238342285,
         "reason": "dt >= LIDAR_DEPTH_MAX_DT"
       },
-      "...(truncated)"
+      {
+        "keyframe_index": 23,
+        "nearest_cloud_dt_sec": 1.1756923198699951,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 24,
+        "nearest_cloud_dt_sec": 0.9835014343261719,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 25,
+        "nearest_cloud_dt_sec": 0.7251119613647461,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 26,
+        "nearest_cloud_dt_sec": 0.49921178817749023,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 198,
+        "nearest_cloud_dt_sec": 0.5257279872894287,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 199,
+        "nearest_cloud_dt_sec": 0.7323904037475586,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 200,
+        "nearest_cloud_dt_sec": 0.931485652923584,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 201,
+        "nearest_cloud_dt_sec": 1.2349772453308105,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 417,
+        "nearest_cloud_dt_sec": 0.4101576805114746,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 418,
+        "nearest_cloud_dt_sec": 0.7178568840026855,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 419,
+        "nearest_cloud_dt_sec": 0.9911837577819824,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 420,
+        "nearest_cloud_dt_sec": 1.3171000480651855,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 421,
+        "nearest_cloud_dt_sec": 1.634420394897461,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 422,
+        "nearest_cloud_dt_sec": 1.7896661758422852,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 423,
+        "nearest_cloud_dt_sec": 2.0170915126800537,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 424,
+        "nearest_cloud_dt_sec": 2.2188775539398193,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 425,
+        "nearest_cloud_dt_sec": 2.5124034881591797,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 426,
+        "nearest_cloud_dt_sec": 2.817664623260498,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 427,
+        "nearest_cloud_dt_sec": 3.021801710128784,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 428,
+        "nearest_cloud_dt_sec": 3.2237648963928223,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 429,
+        "nearest_cloud_dt_sec": 3.4928269386291504,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 430,
+        "nearest_cloud_dt_sec": 3.7121832370758057,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 431,
+        "nearest_cloud_dt_sec": 3.9890575408935547,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 432,
+        "nearest_cloud_dt_sec": 4.190546989440918,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 433,
+        "nearest_cloud_dt_sec": 4.491888999938965,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 434,
+        "nearest_cloud_dt_sec": 4.82103705406189,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 435,
+        "nearest_cloud_dt_sec": 5.092414617538452,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 436,
+        "nearest_cloud_dt_sec": 5.321931600570679,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 437,
+        "nearest_cloud_dt_sec": 5.61088752746582,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 438,
+        "nearest_cloud_dt_sec": 5.816375494003296,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 439,
+        "nearest_cloud_dt_sec": 6.018300771713257,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 440,
+        "nearest_cloud_dt_sec": 6.21478796005249,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 441,
+        "nearest_cloud_dt_sec": 6.5140368938446045,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 442,
+        "nearest_cloud_dt_sec": 6.821033239364624,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 443,
+        "nearest_cloud_dt_sec": 7.01483941078186,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 444,
+        "nearest_cloud_dt_sec": 7.290487289428711,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 445,
+        "nearest_cloud_dt_sec": 7.514336824417114,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 446,
+        "nearest_cloud_dt_sec": 8.125564336776733,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 447,
+        "nearest_cloud_dt_sec": 8.999730587005615,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 448,
+        "nearest_cloud_dt_sec": 9.29169487953186,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 449,
+        "nearest_cloud_dt_sec": 9.524282217025757,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 450,
+        "nearest_cloud_dt_sec": 9.72272276878357,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 451,
+        "nearest_cloud_dt_sec": 9.932379007339478,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 452,
+        "nearest_cloud_dt_sec": 10.190185070037842,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 453,
+        "nearest_cloud_dt_sec": 10.426697492599487,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 454,
+        "nearest_cloud_dt_sec": 10.734025955200195,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 455,
+        "nearest_cloud_dt_sec": 11.02223515510559,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 456,
+        "nearest_cloud_dt_sec": 11.394255876541138,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 457,
+        "nearest_cloud_dt_sec": 11.6304771900177,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 458,
+        "nearest_cloud_dt_sec": 11.888050079345703,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 459,
+        "nearest_cloud_dt_sec": 12.121784448623657,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 460,
+        "nearest_cloud_dt_sec": 13.690720319747925,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 461,
+        "nearest_cloud_dt_sec": 14.02424168586731,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 462,
+        "nearest_cloud_dt_sec": 14.322848320007324,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 463,
+        "nearest_cloud_dt_sec": 14.51515007019043,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 464,
+        "nearest_cloud_dt_sec": 14.82348084449768,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 465,
+        "nearest_cloud_dt_sec": 15.117138147354126,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 466,
+        "nearest_cloud_dt_sec": 15.40105152130127,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 467,
+        "nearest_cloud_dt_sec": 15.622120141983032,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 468,
+        "nearest_cloud_dt_sec": 15.892445087432861,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 469,
+        "nearest_cloud_dt_sec": 16.114391565322876,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 470,
+        "nearest_cloud_dt_sec": 16.417185068130493,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 471,
+        "nearest_cloud_dt_sec": 16.78785228729248,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 472,
+        "nearest_cloud_dt_sec": 17.01570749282837,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 473,
+        "nearest_cloud_dt_sec": 17.222281455993652,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 474,
+        "nearest_cloud_dt_sec": 17.416799306869507,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 475,
+        "nearest_cloud_dt_sec": 17.69264841079712,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 476,
+        "nearest_cloud_dt_sec": 17.891543865203857,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 477,
+        "nearest_cloud_dt_sec": 18.115283250808716,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 478,
+        "nearest_cloud_dt_sec": 18.4225971698761,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 479,
+        "nearest_cloud_dt_sec": 18.8217511177063,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 480,
+        "nearest_cloud_dt_sec": 19.136967420578003,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 481,
+        "nearest_cloud_dt_sec": 19.425666093826294,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 482,
+        "nearest_cloud_dt_sec": 19.689003944396973,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 483,
+        "nearest_cloud_dt_sec": 20.02125072479248,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 484,
+        "nearest_cloud_dt_sec": 20.330434322357178,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 485,
+        "nearest_cloud_dt_sec": 20.524924993515015,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 486,
+        "nearest_cloud_dt_sec": 20.78995132446289,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 487,
+        "nearest_cloud_dt_sec": 21.03084111213684,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 488,
+        "nearest_cloud_dt_sec": 21.227402687072754,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 489,
+        "nearest_cloud_dt_sec": 21.429311752319336,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 490,
+        "nearest_cloud_dt_sec": 21.79183554649353,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 491,
+        "nearest_cloud_dt_sec": 22.0258731842041,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 492,
+        "nearest_cloud_dt_sec": 22.328782081604004,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 493,
+        "nearest_cloud_dt_sec": 22.518317461013794,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 494,
+        "nearest_cloud_dt_sec": 22.813963651657104,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 495,
+        "nearest_cloud_dt_sec": 23.018381118774414,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 496,
+        "nearest_cloud_dt_sec": 23.316683053970337,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 497,
+        "nearest_cloud_dt_sec": 23.518229246139526,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 498,
+        "nearest_cloud_dt_sec": 23.7194082736969,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 499,
+        "nearest_cloud_dt_sec": 24.018532276153564,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 500,
+        "nearest_cloud_dt_sec": 24.290464878082275,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 501,
+        "nearest_cloud_dt_sec": 24.48820924758911,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 502,
+        "nearest_cloud_dt_sec": 24.718164920806885,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 503,
+        "nearest_cloud_dt_sec": 24.977067232131958,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 504,
+        "nearest_cloud_dt_sec": 25.121975898742676,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 505,
+        "nearest_cloud_dt_sec": 25.4297034740448,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 506,
+        "nearest_cloud_dt_sec": 25.71996259689331,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 507,
+        "nearest_cloud_dt_sec": 25.930677890777588,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 508,
+        "nearest_cloud_dt_sec": 26.334294080734253,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 509,
+        "nearest_cloud_dt_sec": 26.459583520889282,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 510,
+        "nearest_cloud_dt_sec": 26.729771614074707,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 511,
+        "nearest_cloud_dt_sec": 26.988263368606567,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 512,
+        "nearest_cloud_dt_sec": 27.224411010742188,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 513,
+        "nearest_cloud_dt_sec": 27.48837447166443,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 514,
+        "nearest_cloud_dt_sec": 27.720829963684082,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 515,
+        "nearest_cloud_dt_sec": 27.988222122192383,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 516,
+        "nearest_cloud_dt_sec": 28.19105052947998,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 517,
+        "nearest_cloud_dt_sec": 28.393152475357056,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 518,
+        "nearest_cloud_dt_sec": 28.589843034744263,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 519,
+        "nearest_cloud_dt_sec": 28.816428422927856,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 520,
+        "nearest_cloud_dt_sec": 29.08889651298523,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 521,
+        "nearest_cloud_dt_sec": 29.41487193107605,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 522,
+        "nearest_cloud_dt_sec": 29.72846031188965,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 523,
+        "nearest_cloud_dt_sec": 29.91434669494629,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 524,
+        "nearest_cloud_dt_sec": 30.189035415649414,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      },
+      {
+        "keyframe_index": 525,
+        "nearest_cloud_dt_sec": 30.487921476364136,
+        "reason": "dt >= LIDAR_DEPTH_MAX_DT"
+      }
     ],
-    "n_keyframes_time_gate_excluded_total": 122,
     "candidates_evaluated": [
       {
         "keyframe_index": 0,
@@ -145,23 +730,8 @@
         "cloud_file": "000001.npz",
         "nearest_cloud_dt_sec": 5.936622619628906e-05,
         "cloud_point_count": 407,
-        "positive_depth_fraction": 1.0,
-        "valid_pixel_overlap": 407,
-        "min_valid_pixels_threshold": 50,
-        "image_size_wh": [
-          320,
-          240
-        ],
-        "intrinsics_used": {
-          "fx": 303.89886474609375,
-          "fy": 303.9176330566406,
-          "cx": 164.39886474609375,
-          "cy": 122.76660919189453
-        },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "lidar_depth_available": false,
+        "excluded_reason": "lidar_depth field absent from keyframe npz"
       },
       {
         "keyframe_index": 45,
@@ -170,9 +740,8 @@
         "cloud_file": "000605.npz",
         "nearest_cloud_dt_sec": 0.0036232471466064453,
         "cloud_point_count": 10054,
-        "positive_depth_fraction": 0.5719116769444997,
-        "valid_pixel_overlap": 745,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 745,
         "image_size_wh": [
           320,
           240
@@ -183,10 +752,19 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "cross_comparison_overlap_pixels": 703,
+        "min_valid_pixels_threshold": 50,
+        "cross_depth_residual_median_m": 1.0166357000684911e-07,
+        "cross_depth_residual_p90_m": 2.650233248857603e-07,
+        "cross_depth_residual_max_m": 0.1695592846518288,
+        "cross_depth_median_threshold_m": 0.0001,
+        "cross_depth_p90_threshold_m": 0.001,
+        "cross_comparison_passed": true,
+        "diag_zbuf_self_consistency": {
+          "note": "same cloud used to build and query z-buffer; does not affect passed verdict",
+          "n_pixels_with_reproj_depth": 743,
+          "reproj_depth_median_m": 3.243692586754996
+        }
       },
       {
         "keyframe_index": 82,
@@ -195,9 +773,8 @@
         "cloud_file": "000708.npz",
         "nearest_cloud_dt_sec": 0.022794723510742188,
         "cloud_point_count": 8732,
-        "positive_depth_fraction": 0.5770728355474118,
-        "valid_pixel_overlap": 1097,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 1097,
         "image_size_wh": [
           320,
           240
@@ -208,10 +785,9 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "cross_comparison_overlap_pixels": 6,
+        "min_valid_pixels_threshold": 50,
+        "excluded_reason": "cross-comparison overlap 6 < MIN_VALID_PIXELS 50"
       },
       {
         "keyframe_index": 118,
@@ -220,9 +796,8 @@
         "cloud_file": "000886.npz",
         "nearest_cloud_dt_sec": 0.10148859024047852,
         "cloud_point_count": 9018,
-        "positive_depth_fraction": 0.5055444666223109,
-        "valid_pixel_overlap": 653,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 653,
         "image_size_wh": [
           320,
           240
@@ -233,10 +808,9 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "cross_comparison_overlap_pixels": 8,
+        "min_valid_pixels_threshold": 50,
+        "excluded_reason": "cross-comparison overlap 8 < MIN_VALID_PIXELS 50"
       },
       {
         "keyframe_index": 155,
@@ -245,9 +819,8 @@
         "cloud_file": "000979.npz",
         "nearest_cloud_dt_sec": 0.010462522506713867,
         "cloud_point_count": 7963,
-        "positive_depth_fraction": 0.5952530453346728,
-        "valid_pixel_overlap": 1175,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 1175,
         "image_size_wh": [
           320,
           240
@@ -258,10 +831,19 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "cross_comparison_overlap_pixels": 1121,
+        "min_valid_pixels_threshold": 50,
+        "cross_depth_residual_median_m": 1.965395597380848e-07,
+        "cross_depth_residual_p90_m": 4.5547619009767004e-07,
+        "cross_depth_residual_max_m": 3.0478191897094575,
+        "cross_depth_median_threshold_m": 0.0001,
+        "cross_depth_p90_threshold_m": 0.001,
+        "cross_comparison_passed": true,
+        "diag_zbuf_self_consistency": {
+          "note": "same cloud used to build and query z-buffer; does not affect passed verdict",
+          "n_pixels_with_reproj_depth": 1173,
+          "reproj_depth_median_m": 3.2334215099092702
+        }
       },
       {
         "keyframe_index": 192,
@@ -270,9 +852,8 @@
         "cloud_file": "001092.npz",
         "nearest_cloud_dt_sec": 0.09489607810974121,
         "cloud_point_count": 8577,
-        "positive_depth_fraction": 0.4713769383234231,
-        "valid_pixel_overlap": 592,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 592,
         "image_size_wh": [
           320,
           240
@@ -283,10 +864,9 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "cross_comparison_overlap_pixels": 8,
+        "min_valid_pixels_threshold": 50,
+        "excluded_reason": "cross-comparison overlap 8 < MIN_VALID_PIXELS 50"
       },
       {
         "keyframe_index": 232,
@@ -295,9 +875,8 @@
         "cloud_file": "001165.npz",
         "nearest_cloud_dt_sec": 0.0049860477447509766,
         "cloud_point_count": 8947,
-        "positive_depth_fraction": 0.5687940091650833,
-        "valid_pixel_overlap": 1502,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 1502,
         "image_size_wh": [
           320,
           240
@@ -308,10 +887,19 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "cross_comparison_overlap_pixels": 1473,
+        "min_valid_pixels_threshold": 50,
+        "cross_depth_residual_median_m": 9.810748835548111e-08,
+        "cross_depth_residual_p90_m": 2.725277749249244e-07,
+        "cross_depth_residual_max_m": 2.4276003825486043,
+        "cross_depth_median_threshold_m": 0.0001,
+        "cross_depth_p90_threshold_m": 0.001,
+        "cross_comparison_passed": true,
+        "diag_zbuf_self_consistency": {
+          "note": "same cloud used to build and query z-buffer; does not affect passed verdict",
+          "n_pixels_with_reproj_depth": 1499,
+          "reproj_depth_median_m": 3.986394256395106
+        }
       },
       {
         "keyframe_index": 269,
@@ -320,9 +908,8 @@
         "cloud_file": "001261.npz",
         "nearest_cloud_dt_sec": 0.026324748992919922,
         "cloud_point_count": 465,
-        "positive_depth_fraction": 1.0,
-        "valid_pixel_overlap": 459,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 459,
         "image_size_wh": [
           320,
           240
@@ -333,10 +920,9 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "cross_comparison_overlap_pixels": 15,
+        "min_valid_pixels_threshold": 50,
+        "excluded_reason": "cross-comparison overlap 15 < MIN_VALID_PIXELS 50"
       },
       {
         "keyframe_index": 306,
@@ -345,9 +931,8 @@
         "cloud_file": "001365.npz",
         "nearest_cloud_dt_sec": 0.07522082328796387,
         "cloud_point_count": 162,
-        "positive_depth_fraction": 1.0,
-        "valid_pixel_overlap": 162,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 162,
         "image_size_wh": [
           320,
           240
@@ -358,10 +943,9 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "cross_comparison_overlap_pixels": 2,
+        "min_valid_pixels_threshold": 50,
+        "excluded_reason": "cross-comparison overlap 2 < MIN_VALID_PIXELS 50"
       },
       {
         "keyframe_index": 342,
@@ -370,9 +954,8 @@
         "cloud_file": "001482.npz",
         "nearest_cloud_dt_sec": 0.005598783493041992,
         "cloud_point_count": 7585,
-        "positive_depth_fraction": 0.5375082399472644,
-        "valid_pixel_overlap": 867,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 867,
         "image_size_wh": [
           320,
           240
@@ -383,10 +966,19 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "cross_comparison_overlap_pixels": 838,
+        "min_valid_pixels_threshold": 50,
+        "cross_depth_residual_median_m": 8.618935698478936e-08,
+        "cross_depth_residual_p90_m": 2.792974413523553e-07,
+        "cross_depth_residual_max_m": 0.3715393595053289,
+        "cross_depth_median_threshold_m": 0.0001,
+        "cross_depth_p90_threshold_m": 0.001,
+        "cross_comparison_passed": true,
+        "diag_zbuf_self_consistency": {
+          "note": "same cloud used to build and query z-buffer; does not affect passed verdict",
+          "n_pixels_with_reproj_depth": 864,
+          "reproj_depth_median_m": 3.0468308120076983
+        }
       },
       {
         "keyframe_index": 379,
@@ -395,9 +987,8 @@
         "cloud_file": "001579.npz",
         "nearest_cloud_dt_sec": 0.02656269073486328,
         "cloud_point_count": 8414,
-        "positive_depth_fraction": 0.417161873068695,
-        "valid_pixel_overlap": 367,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 367,
         "image_size_wh": [
           320,
           240
@@ -408,10 +999,9 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "cross_comparison_overlap_pixels": 2,
+        "min_valid_pixels_threshold": 50,
+        "excluded_reason": "cross-comparison overlap 2 < MIN_VALID_PIXELS 50"
       },
       {
         "keyframe_index": 416,
@@ -420,9 +1010,8 @@
         "cloud_file": "001666.npz",
         "nearest_cloud_dt_sec": 0.11130642890930176,
         "cloud_point_count": 680,
-        "positive_depth_fraction": 1.0,
-        "valid_pixel_overlap": 667,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 667,
         "image_size_wh": [
           320,
           240
@@ -433,14 +1022,12 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "cross_comparison_overlap_pixels": 17,
+        "min_valid_pixels_threshold": 50,
+        "excluded_reason": "cross-comparison overlap 17 < MIN_VALID_PIXELS 50"
       }
     ],
-    "candidates_excluded": [],
-    "samples_accepted": [
+    "candidates_excluded": [
       {
         "keyframe_index": 0,
         "keyframe_file": "000000.npz",
@@ -448,48 +1035,8 @@
         "cloud_file": "000001.npz",
         "nearest_cloud_dt_sec": 5.936622619628906e-05,
         "cloud_point_count": 407,
-        "positive_depth_fraction": 1.0,
-        "valid_pixel_overlap": 407,
-        "min_valid_pixels_threshold": 50,
-        "image_size_wh": [
-          320,
-          240
-        ],
-        "intrinsics_used": {
-          "fx": 303.89886474609375,
-          "fy": 303.9176330566406,
-          "cx": 164.39886474609375,
-          "cy": 122.76660919189453
-        },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
-      },
-      {
-        "keyframe_index": 45,
-        "keyframe_file": "000045.npz",
-        "cloud_index": 605,
-        "cloud_file": "000605.npz",
-        "nearest_cloud_dt_sec": 0.0036232471466064453,
-        "cloud_point_count": 10054,
-        "positive_depth_fraction": 0.5719116769444997,
-        "valid_pixel_overlap": 745,
-        "min_valid_pixels_threshold": 50,
-        "image_size_wh": [
-          320,
-          240
-        ],
-        "intrinsics_used": {
-          "fx": 303.89886474609375,
-          "fy": 303.9176330566406,
-          "cx": 164.39886474609375,
-          "cy": 122.76660919189453
-        },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "lidar_depth_available": false,
+        "excluded_reason": "lidar_depth field absent from keyframe npz"
       },
       {
         "keyframe_index": 82,
@@ -498,9 +1045,8 @@
         "cloud_file": "000708.npz",
         "nearest_cloud_dt_sec": 0.022794723510742188,
         "cloud_point_count": 8732,
-        "positive_depth_fraction": 0.5770728355474118,
-        "valid_pixel_overlap": 1097,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 1097,
         "image_size_wh": [
           320,
           240
@@ -511,10 +1057,9 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "cross_comparison_overlap_pixels": 6,
+        "min_valid_pixels_threshold": 50,
+        "excluded_reason": "cross-comparison overlap 6 < MIN_VALID_PIXELS 50"
       },
       {
         "keyframe_index": 118,
@@ -523,9 +1068,8 @@
         "cloud_file": "000886.npz",
         "nearest_cloud_dt_sec": 0.10148859024047852,
         "cloud_point_count": 9018,
-        "positive_depth_fraction": 0.5055444666223109,
-        "valid_pixel_overlap": 653,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 653,
         "image_size_wh": [
           320,
           240
@@ -536,35 +1080,9 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
-      },
-      {
-        "keyframe_index": 155,
-        "keyframe_file": "000155.npz",
-        "cloud_index": 979,
-        "cloud_file": "000979.npz",
-        "nearest_cloud_dt_sec": 0.010462522506713867,
-        "cloud_point_count": 7963,
-        "positive_depth_fraction": 0.5952530453346728,
-        "valid_pixel_overlap": 1175,
+        "cross_comparison_overlap_pixels": 8,
         "min_valid_pixels_threshold": 50,
-        "image_size_wh": [
-          320,
-          240
-        ],
-        "intrinsics_used": {
-          "fx": 303.89886474609375,
-          "fy": 303.9176330566406,
-          "cx": 164.39886474609375,
-          "cy": 122.76660919189453
-        },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "excluded_reason": "cross-comparison overlap 8 < MIN_VALID_PIXELS 50"
       },
       {
         "keyframe_index": 192,
@@ -573,9 +1091,8 @@
         "cloud_file": "001092.npz",
         "nearest_cloud_dt_sec": 0.09489607810974121,
         "cloud_point_count": 8577,
-        "positive_depth_fraction": 0.4713769383234231,
-        "valid_pixel_overlap": 592,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 592,
         "image_size_wh": [
           320,
           240
@@ -586,35 +1103,9 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
-      },
-      {
-        "keyframe_index": 232,
-        "keyframe_file": "000232.npz",
-        "cloud_index": 1165,
-        "cloud_file": "001165.npz",
-        "nearest_cloud_dt_sec": 0.0049860477447509766,
-        "cloud_point_count": 8947,
-        "positive_depth_fraction": 0.5687940091650833,
-        "valid_pixel_overlap": 1502,
+        "cross_comparison_overlap_pixels": 8,
         "min_valid_pixels_threshold": 50,
-        "image_size_wh": [
-          320,
-          240
-        ],
-        "intrinsics_used": {
-          "fx": 303.89886474609375,
-          "fy": 303.9176330566406,
-          "cx": 164.39886474609375,
-          "cy": 122.76660919189453
-        },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "excluded_reason": "cross-comparison overlap 8 < MIN_VALID_PIXELS 50"
       },
       {
         "keyframe_index": 269,
@@ -623,9 +1114,8 @@
         "cloud_file": "001261.npz",
         "nearest_cloud_dt_sec": 0.026324748992919922,
         "cloud_point_count": 465,
-        "positive_depth_fraction": 1.0,
-        "valid_pixel_overlap": 459,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 459,
         "image_size_wh": [
           320,
           240
@@ -636,10 +1126,9 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "cross_comparison_overlap_pixels": 15,
+        "min_valid_pixels_threshold": 50,
+        "excluded_reason": "cross-comparison overlap 15 < MIN_VALID_PIXELS 50"
       },
       {
         "keyframe_index": 306,
@@ -648,9 +1137,8 @@
         "cloud_file": "001365.npz",
         "nearest_cloud_dt_sec": 0.07522082328796387,
         "cloud_point_count": 162,
-        "positive_depth_fraction": 1.0,
-        "valid_pixel_overlap": 162,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 162,
         "image_size_wh": [
           320,
           240
@@ -661,35 +1149,9 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
-      },
-      {
-        "keyframe_index": 342,
-        "keyframe_file": "000342.npz",
-        "cloud_index": 1482,
-        "cloud_file": "001482.npz",
-        "nearest_cloud_dt_sec": 0.005598783493041992,
-        "cloud_point_count": 7585,
-        "positive_depth_fraction": 0.5375082399472644,
-        "valid_pixel_overlap": 867,
+        "cross_comparison_overlap_pixels": 2,
         "min_valid_pixels_threshold": 50,
-        "image_size_wh": [
-          320,
-          240
-        ],
-        "intrinsics_used": {
-          "fx": 303.89886474609375,
-          "fy": 303.9176330566406,
-          "cx": 164.39886474609375,
-          "cy": 122.76660919189453
-        },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "excluded_reason": "cross-comparison overlap 2 < MIN_VALID_PIXELS 50"
       },
       {
         "keyframe_index": 379,
@@ -698,9 +1160,8 @@
         "cloud_file": "001579.npz",
         "nearest_cloud_dt_sec": 0.02656269073486328,
         "cloud_point_count": 8414,
-        "positive_depth_fraction": 0.417161873068695,
-        "valid_pixel_overlap": 367,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 367,
         "image_size_wh": [
           320,
           240
@@ -711,10 +1172,9 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "cross_comparison_overlap_pixels": 2,
+        "min_valid_pixels_threshold": 50,
+        "excluded_reason": "cross-comparison overlap 2 < MIN_VALID_PIXELS 50"
       },
       {
         "keyframe_index": 416,
@@ -723,9 +1183,8 @@
         "cloud_file": "001666.npz",
         "nearest_cloud_dt_sec": 0.11130642890930176,
         "cloud_point_count": 680,
-        "positive_depth_fraction": 1.0,
-        "valid_pixel_overlap": 667,
-        "min_valid_pixels_threshold": 50,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 667,
         "image_size_wh": [
           320,
           240
@@ -736,21 +1195,155 @@
           "cx": 164.39886474609375,
           "cy": 122.76660919189453
         },
-        "depth_residual_median_m": 0.0,
-        "depth_residual_p90_m": 0.0,
-        "depth_residual_min_m": 0.0,
-        "depth_residual_note": "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        "cross_comparison_overlap_pixels": 17,
+        "min_valid_pixels_threshold": 50,
+        "excluded_reason": "cross-comparison overlap 17 < MIN_VALID_PIXELS 50"
       }
     ],
-    "n_samples_accepted": 12,
+    "cross_comparison_passed_samples": [
+      {
+        "keyframe_index": 45,
+        "keyframe_file": "000045.npz",
+        "cloud_index": 605,
+        "cloud_file": "000605.npz",
+        "nearest_cloud_dt_sec": 0.0036232471466064453,
+        "cloud_point_count": 10054,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 745,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "cross_comparison_overlap_pixels": 703,
+        "min_valid_pixels_threshold": 50,
+        "cross_depth_residual_median_m": 1.0166357000684911e-07,
+        "cross_depth_residual_p90_m": 2.650233248857603e-07,
+        "cross_depth_residual_max_m": 0.1695592846518288,
+        "cross_depth_median_threshold_m": 0.0001,
+        "cross_depth_p90_threshold_m": 0.001,
+        "cross_comparison_passed": true,
+        "diag_zbuf_self_consistency": {
+          "note": "same cloud used to build and query z-buffer; does not affect passed verdict",
+          "n_pixels_with_reproj_depth": 743,
+          "reproj_depth_median_m": 3.243692586754996
+        }
+      },
+      {
+        "keyframe_index": 155,
+        "keyframe_file": "000155.npz",
+        "cloud_index": 979,
+        "cloud_file": "000979.npz",
+        "nearest_cloud_dt_sec": 0.010462522506713867,
+        "cloud_point_count": 7963,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 1175,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "cross_comparison_overlap_pixels": 1121,
+        "min_valid_pixels_threshold": 50,
+        "cross_depth_residual_median_m": 1.965395597380848e-07,
+        "cross_depth_residual_p90_m": 4.5547619009767004e-07,
+        "cross_depth_residual_max_m": 3.0478191897094575,
+        "cross_depth_median_threshold_m": 0.0001,
+        "cross_depth_p90_threshold_m": 0.001,
+        "cross_comparison_passed": true,
+        "diag_zbuf_self_consistency": {
+          "note": "same cloud used to build and query z-buffer; does not affect passed verdict",
+          "n_pixels_with_reproj_depth": 1173,
+          "reproj_depth_median_m": 3.2334215099092702
+        }
+      },
+      {
+        "keyframe_index": 232,
+        "keyframe_file": "000232.npz",
+        "cloud_index": 1165,
+        "cloud_file": "001165.npz",
+        "nearest_cloud_dt_sec": 0.0049860477447509766,
+        "cloud_point_count": 8947,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 1502,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "cross_comparison_overlap_pixels": 1473,
+        "min_valid_pixels_threshold": 50,
+        "cross_depth_residual_median_m": 9.810748835548111e-08,
+        "cross_depth_residual_p90_m": 2.725277749249244e-07,
+        "cross_depth_residual_max_m": 2.4276003825486043,
+        "cross_depth_median_threshold_m": 0.0001,
+        "cross_depth_p90_threshold_m": 0.001,
+        "cross_comparison_passed": true,
+        "diag_zbuf_self_consistency": {
+          "note": "same cloud used to build and query z-buffer; does not affect passed verdict",
+          "n_pixels_with_reproj_depth": 1499,
+          "reproj_depth_median_m": 3.986394256395106
+        }
+      },
+      {
+        "keyframe_index": 342,
+        "keyframe_file": "000342.npz",
+        "cloud_index": 1482,
+        "cloud_file": "001482.npz",
+        "nearest_cloud_dt_sec": 0.005598783493041992,
+        "cloud_point_count": 7585,
+        "lidar_depth_available": true,
+        "n_reproj_valid_pixels": 867,
+        "image_size_wh": [
+          320,
+          240
+        ],
+        "intrinsics_used": {
+          "fx": 303.89886474609375,
+          "fy": 303.9176330566406,
+          "cx": 164.39886474609375,
+          "cy": 122.76660919189453
+        },
+        "cross_comparison_overlap_pixels": 838,
+        "min_valid_pixels_threshold": 50,
+        "cross_depth_residual_median_m": 8.618935698478936e-08,
+        "cross_depth_residual_p90_m": 2.792974413523553e-07,
+        "cross_depth_residual_max_m": 0.3715393595053289,
+        "cross_depth_median_threshold_m": 0.0001,
+        "cross_depth_p90_threshold_m": 0.001,
+        "cross_comparison_passed": true,
+        "diag_zbuf_self_consistency": {
+          "note": "same cloud used to build and query z-buffer; does not affect passed verdict",
+          "n_pixels_with_reproj_depth": 864,
+          "reproj_depth_median_m": 3.0468308120076983
+        }
+      }
+    ],
+    "n_cross_comparison_passed": 4,
     "status": "passed",
     "passed": true
   },
   "overall_passed": true,
   "overall_status": "passed",
   "notes": [
-    "This script supersedes the previous, source-lost stage0_calibration_closure.py (only a .pyc existed; see review.md B-2). It does not reuse any values from the old docs/stage0/calibration_closure.json -- thresholds and sample selection are fixed in this source file before execution.",
-    "replay_depth_reprojection's depth-residual figures are a software self-consistency check on the projection pipeline (pose+intrinsics used to build AND probe the z-buffer); they do not independently prove real-world sensor calibration accuracy (plan.md 6.6).",
-    "Observed on run_002: depth_residual_median_m/p90_m/min_m are exactly 0.0 for every evaluated candidate (all 12 in the pool). This means almost no two LiDAR points in these clouds project to the same output pixel at this point density/resolution, so the z-buffer occlusion-consistency metric found essentially no colliding pixels to compare and therefore carries very little discriminating signal on this dataset -- its 'passed' status here should not be read as strong evidence of anything beyond 'no pixel collisions were found to disagree'."
+    "S0.2-R1: replay_depth_reprojection now uses cross-comparison between the saved lidar_depth field in each keyframe npz and an independently re-projected depth map built from the nearest point cloud through pose+intrinsics. Pass criterion: median <= 1e-4 m AND P90 <= 1e-3 m per sample, for at least 3 dispersed samples. This replaces the S0.2 z-buffer self-comparison (which used the same cloud to build and query the z-buffer and therefore could not be near-zero for structural reasons; the old S0.2 'passed' verdict was driven entirely by overlap count, not residual magnitude -- see plan.md 6.11 rejection reason 1).",
+    "The z-buffer self-consistency diagnostic is retained as diag_zbuf_self_consistency per sample for observability, but it does not affect the passed verdict (plan.md 6.3.2).",
+    "All time-gate exclusion records are written in full to excluded_time_gate -- no truncation (plan.md 6.3.4; S0.2 incorrectly truncated to 5 records).",
+    "lidar_depth format in run_002 keyframe npz: float32 (H x W), inf for no-data pixels, finite positive values (metres) for valid LiDAR hits; 523 of 526 keyframes contain this field. Three keyframes without lidar_depth are excluded from cross-comparison candidates with reason 'lidar_depth field absent from keyframe npz'."
   ]
 }

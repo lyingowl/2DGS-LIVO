@@ -54,6 +54,49 @@
 
 ## 6. 阶段 0 结论
 
-- 话题名称、消息类型、主坐标系和标定已经冻结到当前工作区内；
-- 真实 bag/rosbag 中的字段、频率和单帧点数仍需运行时记录；
+- 话题名称、消息类型、主坐标系和标定已经冻结到当前工作区内。
+- 真实 bag/rosbag 中的字段、频率和单帧点数已通过 S0.1 实际运行记录（见第 7 节）；结论：/rgb_img≈20Hz、/aft_mapped_to_init≈20Hz、/cloud_registered≈40Hz（双 schema），`/rgb_img.frame_id` 恒为空字符串。
 - 源时间、坐标系重定位和历史地图删除的安全策略仍属于待验证项，不能被当成已完成结论。
+
+## 7. S0.1 运行时证据（Dynamic01.bag，2026-08-10）
+
+本节记录 S0.1 实测结果，来源：`docs/stage0/dynamic01_runtime_topics.json`，单次运行、脏版 FAST-LIVO2（commit b145cbdd581…）。以下为已验收的运行时事实，不作为算法有效性证明。
+
+### 7.1 话题频率与字段
+
+| 话题 | 稳定窗口消息数 | 实测 Hz | 关键字段 |
+|---|---|---|---|
+| /rgb_img | 3466 | ≈20.0 | encoding=bgr8（100% 一致），分辨率 320×240，frame_id 恒为空字符串 |
+| /aft_mapped_to_init | 3467 | ≈20.0 | frame_id=camera_init，child_frame_id=aft_mapped |
+| /cloud_registered | 6933 | ≈40.0 | frame_id=camera_init，双 schema（见 7.2） |
+
+背景假设（RGB≈30Hz、LiDAR≈10Hz）是原始传感器源频率，不是上表的 FAST-LIVO2 派生话题频率；两者不能互代，已在原始 JSON 中注明。
+
+### 7.2 /cloud_registered 双 Schema
+
+同一话题在同一 bag 回放中交替发布两种点字段布局，不是单一固定 schema：
+
+- **LIO-only 帧**：字段 [x, y, z, intensity, normal_x, normal_y, normal_z, curvature]（pcl::PointXYZINormal），稳定窗口 3467 帧，点数 median≈5914，p95≈9411，max≈10512。
+- **VIO-processed 帧**：字段 [x, y, z, rgb, normal_x, normal_y, normal_z]（自定义 PointXYZRGBWithNormal，FAST-LIVO2 本地未提交修改新增），稳定窗口 3466 帧，点数 median≈599，p95≈1572，max≈2112；约 1.1% 帧点数为 0。
+
+`ros_bridge.py::pc_callback()` 已通过字段名探测（has_rgb / has_normals）正确解析两种变体，无需代码修改。
+
+### 7.3 TF 链
+
+全程仅观测到 camera_init → aft_mapped 一条变换；未观测到 world frame。t≈26–27s 附近存在最大平移/旋转步长峰值，成因未查，标注为无结论（详见 `docs/stage0/dynamic01_tf.yaml`）。
+
+### 7.4 三类时间差（最近邻匹配，单位秒）
+
+| 类别 | n | median | p95 | max |
+|---|---|---|---|---|
+| /rgb_img 与 /aft_mapped_to_init header 差 | 3466 | 8.98e-3 | 2.72e-2 | 3.60e-2 |
+| /rgb_img 与 /cloud_registered header 差 | 3466 | 2.67e-5 | 4.48e-5 | 1.25e-3 |
+| /rgb_img header 与本地接收时间差 | 3466 | 2.65e-4 | 3.89e-4 | 3.38e-3 |
+
+以上是派生话题发布时间关系，不是传感器源同步证据（FAST-LIVO2 使用 ros::Time::now() 重写消息时间）。
+
+### 7.5 已知限制
+
+- 单次运行、单个 bag，未做重复实验或跨 bag 交叉验证。
+- FAST-LIVO2 workspace 存在未提交本地修改，本次统计只对当前 dirty 版本成立。
+- 未验证多次运行（重启/重定位）下 /tf 是否会出现其他 frame。

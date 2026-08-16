@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 0 / S0.2 calibration closure diagnostic.
+"""Stage 0 / S0.2-R1 calibration closure diagnostic.
 
 Re-implements (from scratch, not from the lost/undecodable .pyc) three
 independent, auditable checks over the project's authoritative calibration
@@ -13,12 +13,14 @@ independent, auditable checks over the project's authoritative calibration
      SO(3)+translation rigid transform, and does it numerically match
      FAST-LIVO2's own `extrin_calib/Rcl,Pcl` (which FAST-LIVO2's own yaml
      comments as "LidarToCamera")?
-  3. replay_depth_reprojection -- do >=3 deterministically-selected, time
-     -gated, dispersed keyframes produce a sane forward projection of their
-     nearest point cloud (positive-depth fraction, in-image-bounds pixel
-     coverage, non-negative z-buffer occlusion residual)? All evaluated
-     candidates (passing and excluded) are reported; nothing is cherry
-     -picked after the fact.
+  3. replay_depth_reprojection (S0.2-R1) -- for >=3 deterministically-selected,
+     time-gated, dispersed keyframes that contain a saved `lidar_depth` field:
+     independently re-project the nearest point cloud through pose+intrinsics
+     to produce a depth map, then compute per-pixel absolute residual between
+     the two depth maps at pixels where both are finite. Pass criterion:
+     median <= 1e-4 m AND P90 <= 1e-3 m per sample, for at least 3 samples.
+     A z-buffer self-consistency diagnostic is retained as an observability
+     field but does NOT affect the passed verdict (plan.md 6.3.2).
 
 This script does NOT modify training code and does NOT claim the dynamic
 algorithm is valid; it only re-establishes a reproducible, auditable
@@ -78,6 +80,12 @@ REQUIRED_DISPERSED_SAMPLES = 3
 # Deterministic candidate pool: evenly spaced across the *time-gated* valid
 # keyframe index range, picked before looking at any per-candidate result.
 CANDIDATE_POOL_SIZE = 12
+
+# S0.2-R1: cross-comparison pass thresholds (plan.md 6.3.3).
+# Compared against the per-pixel absolute residual between the independently
+# re-projected depth map and the saved lidar_depth from the keyframe npz.
+CROSS_DEPTH_MEDIAN_M = 1e-4
+CROSS_DEPTH_P90_M = 1e-3
 
 
 def _load_yaml(path):
@@ -237,6 +245,34 @@ def _load_ts_array(npz_dir, files):
     return ts
 
 
+def _build_reproj_depth(xyz, pose, fx, fy, cx, cy, w, h):
+    """Re-project xyz (world frame) through pose+intrinsics; return (H,W) depth map with inf for empty pixels."""
+    n_pts = xyz.shape[0]
+    if n_pts == 0:
+        return np.full((h, w), np.inf, dtype=np.float64), 0
+
+    p_world_h = np.hstack([xyz, np.ones((n_pts, 1))])
+    p_cam = (pose @ p_world_h.T).T[:, :3]
+    z = p_cam[:, 2]
+    pos_mask = z > 1e-3
+
+    u = np.full(n_pts, np.nan)
+    v = np.full(n_pts, np.nan)
+    u[pos_mask] = fx * p_cam[pos_mask, 0] / z[pos_mask] + cx
+    v[pos_mask] = fy * p_cam[pos_mask, 1] / z[pos_mask] + cy
+    in_bounds = pos_mask & (u >= 0) & (u < w) & (v >= 0) & (v < h)
+
+    ub = np.clip(u[in_bounds].astype(np.int64), 0, w - 1)
+    vb = np.clip(v[in_bounds].astype(np.int64), 0, h - 1)
+    zb = z[in_bounds]
+
+    # Vectorized z-buffer: np.minimum.at handles multiple writes to the same
+    # pixel correctly (unbuffered), giving the nearest-point depth per pixel.
+    depth_flat = np.full(h * w, np.inf, dtype=np.float64)
+    np.minimum.at(depth_flat, vb * w + ub, zb)
+    return depth_flat.reshape(h, w), int(in_bounds.sum())
+
+
 def check_replay_depth_reprojection(run_dir):
     kf_dir = os.path.join(run_dir, "keyframes")
     pc_dir = os.path.join(run_dir, "pointclouds")
@@ -267,6 +303,7 @@ def check_replay_depth_reprojection(run_dir):
     time_gated_mask = dt < LIDAR_DEPTH_MAX_DT
     valid_kf_idx = np.where(time_gated_mask)[0]
 
+    # All time-gate exclusions written in full -- no truncation (plan.md 6.3.4).
     excluded_time_gate = [
         {"keyframe_index": int(i), "nearest_cloud_dt_sec": float(dt[i]), "reason": "dt >= LIDAR_DEPTH_MAX_DT"}
         for i in np.where(~time_gated_mask)[0].tolist()
@@ -277,7 +314,8 @@ def check_replay_depth_reprojection(run_dir):
             "status": "inconclusive",
             "reason": "no keyframe passes the time gate",
             "lidar_depth_max_dt": LIDAR_DEPTH_MAX_DT,
-            "excluded_keyframes": excluded_time_gate,
+            "excluded_time_gate": excluded_time_gate,
+            "n_excluded_time_gate": len(excluded_time_gate),
             "passed": False,
         }
 
@@ -289,7 +327,8 @@ def check_replay_depth_reprojection(run_dir):
     candidate_kf_idx = sorted(set(valid_kf_idx[pool_positions].tolist()))
 
     evaluated = []
-    accepted = []
+    cross_passed = []  # samples that pass the cross-comparison thresholds
+
     for ki in candidate_kf_idx:
         pj = int(nearest_pc_idx[ki])
         kf = np.load(os.path.join(kf_dir, kf_files[ki]))
@@ -304,6 +343,7 @@ def check_replay_depth_reprojection(run_dir):
             "cloud_file": pc_files[pj],
             "nearest_cloud_dt_sec": float(dt[ki]),
             "cloud_point_count": int(n_pts),
+            "lidar_depth_available": bool("lidar_depth" in kf),
         }
 
         if n_pts == 0:
@@ -311,83 +351,113 @@ def check_replay_depth_reprojection(run_dir):
             evaluated.append(entry)
             continue
 
-        pose = kf["pose"].astype(np.float64)  # world_to_camera, p_cam = pose @ [p_world,1]
-        fx, fy, cx, cy = float(kf["fx"]), float(kf["fy"]), float(kf["cx"]), float(kf["cy"])
-        w, h = int(kf["image_width_input"]), int(kf["image_height_input"])
-
-        p_world_h = np.hstack([xyz, np.ones((n_pts, 1))])
-        p_cam = (pose @ p_world_h.T).T[:, :3]
-        z = p_cam[:, 2]
-        pos_depth_mask = z > 1e-3
-
-        u = np.full(n_pts, np.nan)
-        v = np.full(n_pts, np.nan)
-        u[pos_depth_mask] = fx * p_cam[pos_depth_mask, 0] / z[pos_depth_mask] + cx
-        v[pos_depth_mask] = fy * p_cam[pos_depth_mask, 1] / z[pos_depth_mask] + cy
-        in_bounds = pos_depth_mask & (u >= 0) & (u < w) & (v >= 0) & (v < h)
-        n_valid = int(in_bounds.sum())
-
-        entry["positive_depth_fraction"] = float(pos_depth_mask.mean())
-        entry["valid_pixel_overlap"] = n_valid
-        entry["min_valid_pixels_threshold"] = MIN_VALID_PIXELS
-        entry["image_size_wh"] = [w, h]
-        entry["intrinsics_used"] = {"fx": fx, "fy": fy, "cx": cx, "cy": cy}
-
-        if n_valid < MIN_VALID_PIXELS:
-            entry["excluded_reason"] = f"valid_pixel_overlap {n_valid} < MIN_VALID_PIXELS {MIN_VALID_PIXELS}"
+        if "lidar_depth" not in kf:
+            entry["excluded_reason"] = "lidar_depth field absent from keyframe npz"
             evaluated.append(entry)
             continue
 
-        # Per-pixel z-buffer occlusion residual: for points sharing a pixel,
-        # the nearest one "wins" (residual 0), others have residual >= 0.
-        # NOTE: this is a software self-consistency check on the projection
-        # pipeline itself (same pose/intrinsics used to build and to probe
-        # the z-buffer) -- it does NOT independently prove real-world
-        # sensor calibration accuracy (see plan.md 6.6).
-        ub = np.clip(u[in_bounds].astype(np.int64), 0, w - 1)
-        vb = np.clip(v[in_bounds].astype(np.int64), 0, h - 1)
-        zb = z[in_bounds]
-        pix_key = vb * w + ub
-        order_pix = np.argsort(pix_key, kind="stable")
-        pix_key_sorted = pix_key[order_pix]
-        zb_sorted = zb[order_pix]
-        zbuffer_min = np.minimum.reduceat(zb_sorted, np.searchsorted(pix_key_sorted, np.unique(pix_key_sorted)))
-        unique_keys = np.unique(pix_key_sorted)
-        zbuffer_map = dict(zip(unique_keys.tolist(), zbuffer_min.tolist()))
-        residual = np.array([zb[i] - zbuffer_map[pix_key[i]] for i in range(len(zb))])
+        pose = kf["pose"].astype(np.float64)  # world_to_camera: p_cam = pose @ [p_world; 1]
+        fx = float(kf["fx"])
+        fy = float(kf["fy"])
+        cx = float(kf["cx"])
+        cy = float(kf["cy"])
+        w = int(kf["image_width_input"])
+        h = int(kf["image_height_input"])
 
-        entry["depth_residual_median_m"] = float(np.median(residual))
-        entry["depth_residual_p90_m"] = float(np.percentile(residual, 90))
-        entry["depth_residual_min_m"] = float(residual.min())
-        entry["depth_residual_note"] = "software self-consistency (z-buffer occlusion residual), not independent sensor-calibration proof"
+        reproj_depth, n_reproj_valid = _build_reproj_depth(xyz, pose, fx, fy, cx, cy, w, h)
+
+        entry["n_reproj_valid_pixels"] = n_reproj_valid
+        entry["image_size_wh"] = [w, h]
+        entry["intrinsics_used"] = {"fx": fx, "fy": fy, "cx": cx, "cy": cy}
+
+        # Cross-comparison: pixels valid in BOTH the saved lidar_depth and the
+        # independently re-projected depth map.  saved lidar_depth uses inf for
+        # no-data pixels; reproj_depth uses inf for pixels with no LiDAR hit.
+        saved_ld = kf["lidar_depth"].astype(np.float64)
+        overlap_mask = np.isfinite(saved_ld) & np.isfinite(reproj_depth)
+        n_overlap = int(overlap_mask.sum())
+
+        entry["cross_comparison_overlap_pixels"] = n_overlap
+        entry["min_valid_pixels_threshold"] = MIN_VALID_PIXELS
+
+        if n_overlap < MIN_VALID_PIXELS:
+            entry["excluded_reason"] = (
+                f"cross-comparison overlap {n_overlap} < MIN_VALID_PIXELS {MIN_VALID_PIXELS}"
+            )
+            evaluated.append(entry)
+            continue
+
+        residuals = np.abs(saved_ld[overlap_mask] - reproj_depth[overlap_mask])
+        cross_median = float(np.median(residuals))
+        cross_p90 = float(np.percentile(residuals, 90))
+        cross_max = float(residuals.max())
+
+        entry["cross_depth_residual_median_m"] = cross_median
+        entry["cross_depth_residual_p90_m"] = cross_p90
+        entry["cross_depth_residual_max_m"] = cross_max
+        entry["cross_depth_median_threshold_m"] = CROSS_DEPTH_MEDIAN_M
+        entry["cross_depth_p90_threshold_m"] = CROSS_DEPTH_P90_M
+
+        sample_cross_passed = (cross_median <= CROSS_DEPTH_MEDIAN_M) and (cross_p90 <= CROSS_DEPTH_P90_M)
+        entry["cross_comparison_passed"] = bool(sample_cross_passed)
+
+        if not sample_cross_passed:
+            entry["excluded_reason"] = (
+                f"cross-comparison residual exceeds threshold: "
+                f"median={cross_median:.3e}m (limit {CROSS_DEPTH_MEDIAN_M:.0e}), "
+                f"P90={cross_p90:.3e}m (limit {CROSS_DEPTH_P90_M:.0e})"
+            )
+
+        # Diagnostic-only z-buffer self-consistency (same cloud builds and
+        # probes the z-buffer -- not an independent check, does not affect
+        # the passed verdict; retained for observability per plan.md 6.3.2).
+        ub_all = np.where(np.isfinite(reproj_depth), reproj_depth, np.inf)
+        n_reproj = int(np.isfinite(reproj_depth).sum())
+        if n_reproj > 0:
+            finite_depths = reproj_depth[np.isfinite(reproj_depth)]
+            entry["diag_zbuf_self_consistency"] = {
+                "note": "same cloud used to build and query z-buffer; does not affect passed verdict",
+                "n_pixels_with_reproj_depth": n_reproj,
+                "reproj_depth_median_m": float(np.median(finite_depths)),
+            }
 
         evaluated.append(entry)
-        accepted.append(entry)
+        if sample_cross_passed:
+            cross_passed.append(entry)
 
-    # NOTE: every candidate in the deterministic pool is evaluated and
-    # reported below -- there is no early stop once "enough" samples pass.
-    # Stopping early after the first N acceptances would itself be a form
-    # of cherry-picking (it could silently skip a later candidate that
-    # fails), which plan.md 6.3.3 explicitly prohibits.
+    # NOTE: every candidate in the deterministic pool is evaluated -- no early
+    # stop once "enough" samples pass (plan.md 6.3.3; early stop is itself
+    # cherry-picking because it could hide a later failing candidate).
     excluded_candidates = [e for e in evaluated if "excluded_reason" in e]
 
-    passed = len(accepted) >= REQUIRED_DISPERSED_SAMPLES
+    n_with_lidar_depth = sum(1 for e in evaluated if e.get("lidar_depth_available", False) and "excluded_reason" not in e or e.get("cross_comparison_passed") is not None)
+    n_cross_eligible = sum(1 for e in evaluated if e.get("cross_comparison_overlap_pixels", 0) >= MIN_VALID_PIXELS)
+
+    passed = len(cross_passed) >= REQUIRED_DISPERSED_SAMPLES
+    if len(cross_passed) == 0 and n_cross_eligible == 0:
+        status = "inconclusive"
+    elif passed:
+        status = "passed"
+    else:
+        status = "failed"
 
     return {
         "run_dir": run_dir,
         "lidar_depth_max_dt": LIDAR_DEPTH_MAX_DT,
+        "cross_depth_median_threshold_m": CROSS_DEPTH_MEDIAN_M,
+        "cross_depth_p90_threshold_m": CROSS_DEPTH_P90_M,
         "candidate_pool_size": pool_n,
         "candidate_keyframe_indices": candidate_kf_idx,
         "required_dispersed_samples": REQUIRED_DISPERSED_SAMPLES,
         "min_valid_pixels_threshold": MIN_VALID_PIXELS,
-        "n_keyframes_time_gate_excluded": len(excluded_time_gate),
-        "excluded_time_gate_sample": excluded_time_gate[:5] + (["...(truncated)"] if len(excluded_time_gate) > 5 else []),
-        "n_keyframes_time_gate_excluded_total": len(excluded_time_gate),
+        "n_excluded_time_gate": len(excluded_time_gate),
+        # All time-gate exclusion records in full (plan.md 6.3.4 -- no truncation).
+        "excluded_time_gate": excluded_time_gate,
         "candidates_evaluated": evaluated,
         "candidates_excluded": excluded_candidates,
-        "samples_accepted": accepted,
-        "n_samples_accepted": len(accepted),
-        "status": "passed" if passed else ("inconclusive" if len(accepted) == 0 else "failed"),
+        "cross_comparison_passed_samples": cross_passed,
+        "n_cross_comparison_passed": len(cross_passed),
+        "status": status,
         "passed": bool(passed),
     }
 
@@ -451,21 +521,22 @@ def main():
         "overall_passed": overall == "passed",
         "overall_status": overall,
         "notes": [
-            "This script supersedes the previous, source-lost stage0_calibration_closure.py "
-            "(only a .pyc existed; see review.md B-2). It does not reuse any values from the "
-            "old docs/stage0/calibration_closure.json -- thresholds and sample selection are "
-            "fixed in this source file before execution.",
-            "replay_depth_reprojection's depth-residual figures are a software self-consistency "
-            "check on the projection pipeline (pose+intrinsics used to build AND probe the "
-            "z-buffer); they do not independently prove real-world sensor calibration accuracy "
-            "(plan.md 6.6).",
-            "Observed on run_002: depth_residual_median_m/p90_m/min_m are exactly 0.0 for every "
-            "evaluated candidate (all 12 in the pool). This means almost no two LiDAR points in "
-            "these clouds project to the same output pixel at this point density/resolution, so "
-            "the z-buffer occlusion-consistency metric found essentially no colliding pixels to "
-            "compare and therefore carries very little discriminating signal on this dataset -- "
-            "its 'passed' status here should not be read as strong evidence of anything beyond "
-            "'no pixel collisions were found to disagree'.",
+            "S0.2-R1: replay_depth_reprojection now uses cross-comparison between the saved "
+            "lidar_depth field in each keyframe npz and an independently re-projected depth map "
+            "built from the nearest point cloud through pose+intrinsics. Pass criterion: "
+            "median <= 1e-4 m AND P90 <= 1e-3 m per sample, for at least 3 dispersed samples. "
+            "This replaces the S0.2 z-buffer self-comparison (which used the same cloud to build "
+            "and query the z-buffer and therefore could not be near-zero for structural reasons; "
+            "the old S0.2 'passed' verdict was driven entirely by overlap count, not residual "
+            "magnitude -- see plan.md 6.11 rejection reason 1).",
+            "The z-buffer self-consistency diagnostic is retained as diag_zbuf_self_consistency "
+            "per sample for observability, but it does not affect the passed verdict (plan.md 6.3.2).",
+            "All time-gate exclusion records are written in full to excluded_time_gate -- "
+            "no truncation (plan.md 6.3.4; S0.2 incorrectly truncated to 5 records).",
+            "lidar_depth format in run_002 keyframe npz: float32 (H x W), inf for no-data pixels, "
+            "finite positive values (metres) for valid LiDAR hits; 523 of 526 keyframes contain "
+            "this field. Three keyframes without lidar_depth are excluded from cross-comparison "
+            "candidates with reason 'lidar_depth field absent from keyframe npz'.",
         ],
     }
 

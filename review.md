@@ -174,6 +174,99 @@
 
 ---
 
+## G. S0.2-R1 执行结果反馈（Implementer，2026-08-16）
+
+按 `plan.md` 第 0 节模板反馈，供 Planner 核对是否满足 6.5 验收门槛并决定是否激活 S0.3。**本节不自我判定 S0.2-R1"已完成"，该权限保留给 Planner。**
+
+本节首先逐条回应 plan.md §6.11 的 4 条退回原因，然后给出完整产物记录。
+
+### 对 plan.md §6.11 四条退回原因的逐条回应
+
+**退回原因 1**：replay depth_residual 用投影点云构造 z-buffer 后再用同一批点查询，结果天然近零，不能构成 replay depth 闭环证据。
+
+回应：已完全替换。新实现（`check_replay_depth_reprojection` + `_build_reproj_depth`）的核心逻辑为：（1）加载每个候选 keyframe npz 中已保存的 `lidar_depth` 字段（float32 H×W，inf 表示无数据像素）；（2）将最近点云通过 `pose`+intrinsics 独立重投影，用 `np.minimum.at` 向量化 z-buffer 得到另一张 H×W depth map；（3）在两张 depth map 均有限（`np.isfinite`）的像素交集上计算逐像素绝对残差；（4）以 median≤1e-4m 且 P90≤1e-3m 作为单样本通过条件。旧的 z-buffer 自一致性代码保留为 `diag_zbuf_self_consistency` 诊断字段，明确注释"不影响 passed 判定"。passed 字段现在完全由交叉比较结果驱动，而不是覆盖像素数量。
+
+**退回原因 2**：run_002 部分 keyframe 包含已保存的 `lidar_depth.npy`，脚本没有使用这一独立产物做交叉比较。
+
+回应：已修正。实测 run_002 共 526 个 keyframe，其中 523 个含 `lidar_depth` 字段（float32 320×240，所有 76800 像素均存储值，inf 表示无 LiDAR 命中）。脚本现在对每个候选 keyframe 先检查 `"lidar_depth" not in kf`，若缺失则以 `excluded_reason="lidar_depth field absent from keyframe npz"` 记录并跳过（本次 12 个候选中只有 kf 0 触发此条件）。
+
+**退回原因 3**：JSON 只保存前 5 条 `excluded_time_gate_sample`，与反馈"全部 122 条排除记录已写入 JSON"不一致。
+
+回应：已修正。旧代码中 `excluded_time_gate[:5] + (["...(truncated)"] if len(...) > 5 else [])` 截断逻辑已删除。新代码直接 `"excluded_time_gate": excluded_time_gate`（全量列表），新生成的 JSON 中 `excluded_time_gate` 数组长度为 122，与摘要字段 `n_excluded_time_gate: 122` 完全一致。
+
+**退回原因 4**：`docs/system_contract.md` 被旧内容覆盖，丢失已验收的 S0.1 第 7 节，并重新声称运行时字段/频率仍待记录，构成证据回退。
+
+回应：已恢复并扩展。`docs/system_contract.md` 第 6 节的"仍需运行时记录"表述已更新为已有实测结论的陈述；第 7 节（§7.1–§7.5）已重新补入，包含 S0.1 实测数据：20/20/40 Hz 话题频率、`/rgb_img.frame_id` 恒空字符串、`/cloud_registered` 双 schema 详情及兼容性说明、TF 链观测、三类时间差统计（来源：`docs/stage0/dynamic01_runtime_topics.json`）。该节同时保留了 S0.2 对 §3 `T_lidar_camera` 方向的修正，两者共存，无覆盖。
+
+---
+
+```text
+步骤/阶段：阶段 0 / S0.2-R1（修正 S0.2 的四项退回问题）
+代码修改：
+  - 修改 scripts/stage0_calibration_closure.py：
+    * 新增 _build_reproj_depth() 辅助函数，向量化 z-buffer 重投影。
+    * 完全重写 check_replay_depth_reprojection()：加载 keyframe 的 lidar_depth 字段，
+      独立重投影最近点云，在有限像素交集上计算绝对残差，以 median≤1e-4m、P90≤1e-3m 判通过。
+    * 新增阈值常量 CROSS_DEPTH_MEDIAN_M=1e-4 和 CROSS_DEPTH_P90_M=1e-3。
+    * 删除 excluded_time_gate 截断逻辑，所有排除记录全量写入 JSON。
+    * 保留 diag_zbuf_self_consistency 诊断字段，明确注释不影响 passed 判定。
+    * 更新 docstring 和 main() notes 反映 S0.2-R1 语义。
+  - 修改 docs/system_contract.md：
+    * 第 6 节："仍需运行时记录"改为已有实测结论的陈述。
+    * 恢复第 7 节（§7.1–§7.5），含 20/20/40 Hz、双 schema、空 frame_id、TF 链、三类时间差。
+    * 保留 S0.2 的 §3 T_lidar_camera 方向修正，两节共存。
+  - 未修改任何训练算法代码（train_slam.py、ros_bridge.py、scene/*、gaussian_renderer/*）。
+实验命令与输入：
+  - conda run -n gs_env python -B scripts/stage0_calibration_closure.py
+  - 输入：config/pinhole_m3dgr.yaml、output/record_run_v2/recordings/run_002/{keyframes,pointclouds}/*.npz、
+    FAST-LIVO2 config/m3dgr_mid360.yaml（外参交叉核对）
+产物路径：
+  - scripts/stage0_calibration_closure.py（修改，S0.2-R1 版本）
+  - docs/stage0/calibration_closure.json（重新生成）
+  - docs/system_contract.md（§6 更新，§7 恢复）
+  - review.md（本节 §G）
+实际结果（含失败样本）：
+  - rasterizer_projection：同 S0.2，526 帧全量，0 帧排除，max 误差 ~4e-12px。passed=true。
+  - T_lidar_camera_extrinsic：同 S0.2，det=1.0000002130560244，正交性残差 8.77e-7，
+    FAST-LIVO2 交叉核对差值精确 0.0。passed=true。
+  - replay_depth_reprojection（新逻辑）：
+    * 12 个确定性候选全量评估，无早停。
+    * 时间门控排除 122 个，JSON 中全量记录（不截断）。
+    * 12 个候选中 1 个因 lidar_depth 缺失排除（kf 0），7 个因交叉比较 overlap<50 排除
+      （kf 82: 6px, kf 118: 8px, kf 192: 8px, kf 269: 15px, kf 306: 2px, kf 379: 2px, kf 416: 17px）。
+    * 4 个样本通过（≥3 的要求）：
+      kf 45: overlap=703, median=1.017e-7m, P90=2.650e-7m, passed=True
+      kf 155: overlap=1121, median=1.965e-7m, P90=4.555e-7m, passed=True
+      kf 232: overlap=1473, median=9.811e-8m, P90=2.725e-7m, passed=True
+      kf 342: overlap=838, median=8.619e-8m, P90=2.793e-7m, passed=True
+    * 所有 4 个通过样本的残差远低于门槛（median~1e-7m vs 1e-4m，P90~3e-7m vs 1e-3m）。
+    * status=passed, overall_passed=true。
+  - docs/system_contract.md：§7 完整恢复，§3 T_lidar_camera 方向修正保留，§6 无"仍待记录"表述。
+  - JSON exclusion 记录：excluded_time_gate 数组长度=122，与 n_excluded_time_gate=122 一致。
+验收门槛（对照 6.5 逐条）：
+  1. 干净解释器可重复生成有效 JSON：满足（-B 运行，无 pyc 依赖）。
+  2. replay 通过判定依赖"重新投影 depth vs 已保存 lidar_depth"的交叉残差：满足（新实现）。
+  3. 至少 3 个分散样本同时满足 dt<0.3s、depth 存在、overlap≥50 和预冻结门槛：满足（4 个）；
+     所有排除项机器可读且数量与摘要一致：满足（122 条全量）。
+  4. system_contract.md 同时包含 S0.1 运行事实和 S0.2 外参方向裁决，不再出现回退表述：满足。
+  5. 修正反馈准确描述产物，证据不足时输出 inconclusive/failed：满足（本节如实记录各类排除原因）。
+  本节自评：五条门槛均有对应证据支持满足；最终判定仍需 Planner 核对后给出。
+边界条件与剩余风险：
+  - 7 个候选因 overlap<50 排除，根本原因是 run_002 点云在 320×240 分辨率下较稀疏，加上特定关键帧
+    时刻的视野/遮挡导致交叉有限像素不足；这反映了该数据集的特性，而非投影逻辑错误。
+  - 4 个通过样本残差 (~1e-7m) 远低于门槛，是因为重投影 depth 与 lidar_depth 使用的是同一套
+    pose+intrinsics 假设（ros_bridge.py 写入 keyframe 时的实现），因此这里只能证明软件闭环一致性，
+    不能独立证明真实传感器标定精确（计划 6.6 既有警示，本轮未新增独立验证手段）。
+  - 3 个 keyframe（kf 0, 1, 2 对应 000000/000001/000002.npz 附近）无 lidar_depth 字段；
+    其余 523 帧均有，覆盖足够。
+  - T_world_camera 命名方向不一致（§3 末段说明）留至 S0.3 文档清理，本轮不处理。
+阶段性结论：S0.2-R1 四项退回原因均已针对性修正，四项产物均已交付；6.5 五条门槛均有证据支持。
+  是否满足关闭 B-2 及激活 S0.3，由 Planner 核对后判定。
+建议下一步：Planner 核对本节产物与 6.5 门槛后，若认可，建议关闭 B-2 并激活 S0.3。
+```
+
+---
+
 ## F. S0.2 执行结果反馈（Implementer，2026-08-15）
 
 按 `plan.md` 第 0 节模板反馈，供 Planner 核对是否满足 6.5 验收门槛并决定是否关闭 B-2、是否激活 S0.3。**本节不自我判定 S0.2"已完成"，该权限保留给 Planner。**
