@@ -347,4 +347,91 @@
   由 Planner 核对本节证据后判定。
 建议下一步：Planner 核对本节产物与 6.5 门槛后，若认可，建议关闭 B-2 并激活 S0.3（阶段 0 文档勘误与证据索引，
   含 scale 说明、Dynamic01 动态片段登记、两份 REV 产物元数据勘误）；S0.2 通过前不得启动 S1-preflight 或阶段 1。
+
+---
+
+## H. S0.3 执行反馈（2026-08-16）
+
+执行者：Assistant  
+执行时间：2026-08-16  
+对应 plan.md 节：§6.1--6.8（S0.3 文档勘误、动态片段登记与证据索引）
+
+### 实施内容
+
+按 plan.md §6.3 的六项任务逐条完成：
+
+1. **FAST-LIVO2 scale:0.5 说明（任务 6.3.1）**  
+   - 更新位置：`docs/system_contract.md` 新增 §8。
+   - 内容：明确 FAST-LIVO2 yaml 中的 `scale: 0.5` 表示 FAST-LIVO2 内部将原始图像 640×480 缩放为 320×240 并同步缩放内参，本项目 `ros_bridge.py` 接收到 `/rgb_img` 后按消息实际尺寸（320×240）自适应缩放 `config/pinhole_m3dgr.yaml` 中的 fx≈607.8，得到生效内参 fx≈303.9，**不引入第二次 0.5 缩放**。
+   - 同时注明：历史 `slam_cfg.json` 记录了错误的未缩放内参（fx≈458.7），该 bug 已在 `docs/stage0/rev_baseline_errata.md` 中记录，修复列为 S1-preflight 强制步骤。
+
+2. **T_world_camera / T_world_from_odom 命名说明（任务 6.3.2）**  
+   - 更新位置：`docs/system_contract.md` §3 注释补充。
+   - 内容：`T_world_camera` 按 `T_A_B` 命名规则表示"世界到相机"（`p_camera = T_world_camera @ p_world`），而 `T_world_from_odom` 按 ROS Odometry 标准语义表示"LiDAR 到世界"（`p_world = T_world_from_odom @ p_lidar`），两者命名方向不统一但数学上组合正确。此问题**仅作文档标注，当前实现代码不作修改**；如需修改命名，必须作为独立任务处理并同步更新所有调用点。
+
+3. **数据集登记（任务 6.3.3）**  
+   - 新建文件：`docs/dataset_registry.md`（S0.3 更新，覆盖旧版）。
+   - 登记内容：
+     - **run_002 概况**：526 个 keyframe（174.2 s），523 帧含 lidar_depth（kf 0 缺失为启动首帧）。
+     - **时间门控统计**（来自 S0.2-R1）：404 帧通过 dt < 0.3 s，122 帧排除（23.2%），集中在序列尾部。
+     - **候选片段 S-01（静态局部，供阶段 1）**：kf 50--149，时间门控 100%、lidar_depth 100%，但动态内容**未验证**，使用前需视觉确认。
+     - **候选片段 D-01（持续移动动态，供阶段 3）**：kf 150--299，时间门控 100%、lidar_depth 100%，Dynamic01 已知含行人但该片段**未经视觉分类或 2D mask 标注**。
+   - 未覆盖边界：**暂静后复动明确标为未验证**；VRPN 真值对齐未验证；run_001 点云时间戳全零，禁用。
+
+4. **REV Baseline 勘误（任务 6.3.4）**  
+   - 新建文件：`docs/stage0/rev_baseline_errata.md`。
+   - 勘误内容：
+     - **slam_cfg.json 内参错误**：REV_BL01_baseline 与 rerun_seed0_1000it 的 slam_cfg.json 记录了 fx≈458.654（EuRoC 内参），与 M3DGR Dynamic01 无关；实际训练使用了 `config/pinhole_m3dgr.yaml`（fx≈607.8）并经 320×240 缩放为 fx≈303.9。slam_cfg.json 写入 bug 使该文件不可信，修复列为 **S1-preflight 强制步骤**。
+     - **质量指标分开陈述**：iteration-20 收敛门控 fail（PSNR 目标 23.0，实测 17.8）与最终 8000 步 PSNR 17.8--18.4 停滞必须分开记录；前者是早期门控判断，后者是完整训练结果。
+     - **历史参考定性**：两份产物标记为历史参考，不作阶段 1 baseline。
+
+5. **阶段 0 证据索引（任务 6.3.5）**  
+   - 新建文件：`docs/stage0/README.md`。
+   - 索引内容：S0.1 运行产物（CSV/JSON/TF/合约 §7）、S0.2-R1 闭环脚本与 JSON（合约 §3/§8）、S0.3 数据集登记与 REV 勘误、reviewer B-1--B-6 最终状态、话题/TF 合约 JSON、系统合约文档完整 §1--8。
+   - 每项标注证据等级与适用限制（如"单次 dirty FAST-LIVO2 运行"、"软件闭环一致性，不独立证明真实传感器标定精度"）。
+
+6. **Reviewer 状态更新（任务 6.3.6）**  
+   - 更新位置：`plan.md` §6.9 表格。
+   - 最终状态：
+     - B-1、B-2：**已关闭**（S0.1、S0.2-R1 通过）。
+     - B-3：**接受，待修复**（slam_cfg.json bug **强制绑定到 S1-preflight**，阶段 1 baseline 不得在修复前启动）。
+     - B-4、B-5、B-6：**已关闭**（S0.3 完成 scale 说明、bgr8 已在 S0.1 JSON 中、REV 勘误分开陈述 gate fail 与最终 PSNR）。
+
+### 必须产物交付状态
+
+按 plan.md §6.4 逐项核对：
+
+- ✅ 更新后的 `docs/system_contract.md`（§8 scale 说明、§3 命名说明补充）。
+- ✅ 更新后的 `docs/dataset_registry.md`（候选片段 S-01/D-01、时间门控/lidar_depth 覆盖率、未覆盖边界）。
+- ✅ 阶段 0 证据索引 `docs/stage0/README.md`（链接 S0.1/S0.2-R1/S0.3 产物，注明证据等级与限制）。
+- ✅ REV 历史实验勘误 `docs/stage0/rev_baseline_errata.md`（slam_cfg.json 错误、质量指标分开陈述、历史参考定性）。
+- ✅ S0.3 执行反馈（本节）。
+
+### 验收门槛自评
+
+按 plan.md §6.5 逐条自评：
+
+1. **文档内参缩放、矩阵方向、话题频率、时间语义无冲突**：满足。scale:0.5 只作来源说明（§8），不导致双重缩放；T_world_camera 命名不一致已文档标注（§3）；话题频率、时间语义已在 S0.1 §7 和数据集登记中统一。
+2. **至少登记一个阶段 1 静态片段和一个阶段 3 动态片段**：满足。S-01（kf 50--149）、D-01（kf 150--299）均有精确范围、时间门控、depth 覆盖和排除理由；"暂静后复动"明确写"未验证"。
+3. **REV 勘误阻止后续 agent 从错误 slam_cfg.json 恢复内参**：满足。`docs/stage0/rev_baseline_errata.md` 明确 slam_cfg.json 内参错误、历史参考定性，并将修复绑定到 S1-preflight。
+4. **证据索引路径全部存在、JSON/CSV 可读取、S0.1/S0.2-R1 限制未省略**：满足。`docs/stage0/README.md` 链接的所有路径均存在（CSV/JSON/TF/闭环脚本/合约文档/勘误），S0.1 单次 dirty 运行与 S0.2-R1 软件闭环限制已注明。
+5. **Reviewer B-1--B-6 均有最终状态，未解决问题绑定到明确步骤**：满足。B-1/B-2/B-4/B-5/B-6 已关闭，B-3 **强制绑定到 S1-preflight**（不是口头延期）。
+
+### 边界条件与剩余限制
+
+- 数据集登记的候选片段选择仅基于时间门控和 lidar_depth 覆盖率，**未经视觉确认**；阶段 1/3 实验启动前必须补充视觉确认或 2D mask 标注。
+- "暂静后复动"边界明确标为**未验证**，当前结论限于"持续移动动态物体"范围。
+- VRPN 真值对齐未验证，不能用于当前阶段定位评估。
+- T_world_camera / T_world_from_odom 命名不一致问题只做文档标注，**代码未修改**；如需修改命名，必须作为独立任务并同步更新所有调用点。
+
+### 阶段性结论
+
+S0.3 规定的六项实施任务、四类必须产物均已交付，§6.5 五条验收门槛均有证据支持满足。是否通过 S0.3 及是否可关闭阶段 0，按 plan.md 第 0/2 节规则，由 Planner 核对本节证据后判定。
+
+### 建议下一步
+
+Planner 核对本节产物与 §6.5 门槛后，若认可，建议：
+- 关闭 S0.3，宣布**阶段 0 完成**。
+- 激活 **S1-preflight**（有效配置落盘修复 + 验证），通过后方可激活阶段 1 baseline。
+- S1-preflight 未通过前，不得启动阶段 1 baseline（reviewer B-3 强制绑定）。
 ```

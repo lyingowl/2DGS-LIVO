@@ -25,7 +25,10 @@
   - `p_cam = T_lidar_camera @ p_lidar`（齐次坐标，LiDAR 系 -> 相机系）
   - `T_world_camera = T_lidar_camera @ inv(T_world_from_odom)`
   - 这意味着 odom 输入被解释为“世界到 LiDAR/传感器基准”的变换，而最终的 GS 训练相机位姿为“世界到相机”。
-  - 注意：`T_world_camera` 虽然命名遵循 `T_A_B`: `p_B = T_A_B @ p_A` 的方向（`p_camera = T_world_camera @ p_world`，即世界到相机的视图变换），但其构造中使用的 `T_world_from_odom` 是按标准 ROS Odometry 语义（父系 `camera_init` 下子系 `aft_mapped` 的位姿，`p_world = T_world_from_odom @ p_lidar`）直接搭建的——两种局部相反的命名方向在这条链路中被组合使用。本轮 S0.2 的审计范围仅限 `T_lidar_camera` 本身的方向文字与公式一致性（plan.md 6.3.4），未重新审计这一更广的命名约定不一致问题，留待后续文档清理项处理。
+  - **S0.3 命名说明补充**：`T_world_camera` 与 `T_world_from_odom` 在本代码库中存在局部命名约定不一致，具体如下：
+    - `T_world_camera` 按 `T_A_B` 约定命名，表示"世界到相机"的视图变换，即 `p_camera = T_world_camera @ p_world`。
+    - `T_world_from_odom` 按 ROS Odometry 标准语义（父系 `camera_init`，子系 `aft_mapped`）构造，含义是 `p_world = T_world_from_odom @ p_lidar`，即"LiDAR 到世界"，方向与 `T_world_camera` 的命名规则相反。
+    - 两者在公式 `T_world_camera = T_lidar_camera @ inv(T_world_from_odom)` 中被组合使用，数学上是正确的，但命名方向不统一。此问题仅作文档标注，当前实现代码**不作修改**；如需修改命名，必须作为独立任务处理，并同步更新所有调用点。
 
 ## 4. 时间约定
 
@@ -57,6 +60,18 @@
 - 话题名称、消息类型、主坐标系和标定已经冻结到当前工作区内。
 - 真实 bag/rosbag 中的字段、频率和单帧点数已通过 S0.1 实际运行记录（见第 7 节）；结论：/rgb_img≈20Hz、/aft_mapped_to_init≈20Hz、/cloud_registered≈40Hz（双 schema），`/rgb_img.frame_id` 恒为空字符串。
 - 源时间、坐标系重定位和历史地图删除的安全策略仍属于待验证项，不能被当成已完成结论。
+
+## 8. 图像缩放约定（S0.3 新增）
+
+### 8.1 FAST-LIVO2 侧的 scale: 0.5
+
+FAST-LIVO2 的相机配置文件（如 `config/m3dgr_mid360.yaml`）中包含 `scale: 0.5` 字段，其含义是 FAST-LIVO2 在发布 `/rgb_img` 前将原始图像（640×480）缩放为 320×240，同时内参按比例缩放（fx/fy/cx/cy 均乘以 0.5）。这个字段属于 FAST-LIVO2 内部处理参数，不出现在本项目的 `config/pinhole_m3dgr.yaml` 中。
+
+### 8.2 本项目的处理方式
+
+本项目 `ros_bridge.py` 接收 `/rgb_img` 消息时，直接使用消息头中的 `width`（320）和 `height`（240）作为图像尺寸，不再进行二次缩放。内参使用 `config/pinhole_m3dgr.yaml` 中的值（fx≈607.8，对应 640×480），运行时通过 `ros_bridge.py` 按实际接收图像尺寸（320×240）自适应缩放，得到生效内参 fx≈303.9。
+
+**结论**：FAST-LIVO2 的 `scale: 0.5` 只需在来源文档中注明，本项目代码中不得再引入第二次 0.5 缩放。当前实现已正确处理（`ros_bridge.py` 按消息实际尺寸缩放），但历史 `slam_cfg.json` 记录了错误的未缩放内参（fx≈458.7），该 bug 已在 `docs/stage0/rev_baseline_errata.md` 中记录，修复列为 S1-preflight 强制步骤。
 
 ## 7. S0.1 运行时证据（Dynamic01.bag，2026-08-10）
 
