@@ -63,3 +63,7 @@
 - 最小产物目录：`output/S1_preflight_cfgcheck/slam_cfg.json`（含 `provenance.json`）。
 
 **本勘误对象不变**：本节所述两份 REV 产物继续标记为历史参考，不作为阶段 1 baseline；其历史 `slam_cfg.json` 字段（458.654 系）不因本次修复而改写。阶段 1 baseline 必须在 S1-preflight 通过后以新代码重新运行。
+
+## 7. S1-preflight-R1 行为级集成检查产物（2026-08-17）
+
+`output/S1_preflight_r1/` 是 S1-preflight-R1 的行为级集成检查产物，不是 baseline 训练产物。该产物通过实际 `train_slam.py` offline replay 配置路径和真实 `ReplayCameraProvider` 首帧相机构造，验证 yaml 原值、相机构造实际接收值与 `slam_cfg.json` 落盘值三方一致（fx≈303.899，无旧 458.654 系值）；负向对照（`replay_start_keyframe=999999`）以退出码 1 确认失败路径可用。`output/S1_preflight_cfgcheck/` 为上一轮纯函数 CPU 测试产物，两者均保留为历史参考，不得覆盖。

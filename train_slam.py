@@ -755,6 +755,177 @@ def _run_lidar_depth_diagnostic(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# S1-preflight-R1: behavioral calibration integration check
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _run_s1_preflight_r1_check(check_dir, model_path, offline_replay_dir,
+                                slam_args, yaml_calib, calibration, camera_provider):
+    """Three-way check: yaml → calibration_record → slam_cfg.json == real Camera attrs.
+    Always calls sys.exit(0 or 1). Never returns."""
+    os.makedirs(check_dir, exist_ok=True)
+    failures = []
+
+    train_cams = camera_provider.get_train_cameras()
+    test_cams = camera_provider.get_test_cameras()
+    all_cams = list(train_cams) + list(test_cams)
+    if not all_cams:
+        report = {
+            'overall_passed': False,
+            'failures': ['no camera constructed from replay dir — ReplayCameraProvider returned empty train and test lists'],
+            'provenance': {'offline_replay_dir': offline_replay_dir,
+                           'exit_point': 'after ReplayCameraProvider, before ReplayPointCloudProvider / training loop'},
+        }
+        with open(os.path.join(check_dir, 's1_r1_report.json'), 'w') as f:
+            json.dump(report, f, indent=2, sort_keys=True)
+        print('[S1-R1] FAIL: no cameras constructed from replay dir')
+        sys.exit(1)
+
+    first_cam = all_cams[0]
+    cam_fx = float(getattr(first_cam, 'fx', float('nan')))
+    cam_fy = float(getattr(first_cam, 'fy', float('nan')))
+    cam_cx = float(getattr(first_cam, 'cx', float('nan')))
+    cam_cy = float(getattr(first_cam, 'cy', float('nan')))
+    cam_w = int(getattr(first_cam, 'image_width_input',
+                        getattr(first_cam, 'image_width', -1)))
+    cam_h = int(getattr(first_cam, 'image_height_input',
+                        getattr(first_cam, 'image_height', -1)))
+
+    ri = calibration.get('renderer_intrinsics', {})
+    cal_fx = float(ri.get('fx', float('nan')))
+    cal_fy = float(ri.get('fy', float('nan')))
+    cal_cx = float(ri.get('cx', float('nan')))
+    cal_cy = float(ri.get('cy', float('nan')))
+
+    slam_cfg_path = os.path.join(model_path, 'slam_cfg.json')
+    try:
+        with open(slam_cfg_path) as f:
+            cfg = json.load(f)
+    except Exception as e:
+        failures.append(f'could not read slam_cfg.json: {e}')
+        cfg = {}
+
+    cfg_fx = float(cfg.get('fx', float('nan')))
+    cfg_fy = float(cfg.get('fy', float('nan')))
+    cfg_cx = float(cfg.get('cx', float('nan')))
+    cfg_cy = float(cfg.get('cy', float('nan')))
+    cfg_w = int(cfg.get('img_width', -1))
+    cfg_h = int(cfg.get('img_height', -1))
+    cfg_nested_ri = cfg.get('calibration', {}).get('renderer_intrinsics', {})
+    cfg_ri_fx = float(cfg_nested_ri.get('fx', float('nan')))
+    cfg_ri_fy = float(cfg_nested_ri.get('fy', float('nan')))
+    cfg_ri_cx = float(cfg_nested_ri.get('cx', float('nan')))
+    cfg_ri_cy = float(cfg_nested_ri.get('cy', float('nan')))
+
+    tol = 1e-2
+    def _near(a, b):
+        return abs(a - b) <= tol
+
+    for field, cam_v, cfg_v, cfg_ri_v in [
+        ('fx', cam_fx, cfg_fx, cfg_ri_fx),
+        ('fy', cam_fy, cfg_fy, cfg_ri_fy),
+        ('cx', cam_cx, cfg_cx, cfg_ri_cx),
+        ('cy', cam_cy, cfg_cy, cfg_ri_cy),
+    ]:
+        if not _near(cam_v, cfg_v):
+            failures.append(
+                f'{field}: camera={cam_v:.6f} vs slam_cfg_toplevel={cfg_v:.6f} (diff={abs(cam_v-cfg_v):.6f})')
+        if not _near(cam_v, cfg_v):
+            pass  # already captured above
+        if not _near(cfg_v, cfg_ri_v):
+            failures.append(
+                f'{field}: slam_cfg_toplevel={cfg_v:.6f} vs slam_cfg_nested_renderer_intrinsics={cfg_ri_v:.6f}')
+        if not _near(cam_v, cal_fx if field == 'fx' else
+                     cal_fy if field == 'fy' else
+                     cal_cx if field == 'cx' else cal_cy):
+            cal_v = cal_fx if field == 'fx' else cal_fy if field == 'fy' else cal_cx if field == 'cx' else cal_cy
+            failures.append(
+                f'{field}: camera={cam_v:.6f} vs calibration_record={cal_v:.6f} (diff={abs(cam_v-cal_v):.6f})')
+
+    if cam_w != cfg_w:
+        failures.append(f'img_width: camera={cam_w} vs slam_cfg_toplevel={cfg_w}')
+    if cam_h != cfg_h:
+        failures.append(f'img_height: camera={cam_h} vs slam_cfg_toplevel={cfg_h}')
+
+    if yaml_calib is not None:
+        yaml_fx = float(yaml_calib.get('fx', float('nan')))
+        yaml_w = float(yaml_calib.get('width', float('nan')))
+        if yaml_w > 0 and cam_w > 0:
+            expected = yaml_fx * (cam_w / yaml_w)
+            if not _near(cam_fx, expected):
+                failures.append(
+                    f'double-scale check: yaml_fx={yaml_fx:.4f} * (cam_w={cam_w}/yaml_w={yaml_w:.0f})'
+                    f' = {expected:.4f} != camera_fx={cam_fx:.6f}')
+
+    cfg_str = json.dumps(cfg)
+    for marker in ('458.654', '457.296', '367.215', '248.375', '"img_width": 752'):
+        if marker in cfg_str:
+            failures.append(f'legacy value found in slam_cfg.json: {marker!r}')
+
+    try:
+        git_hash = subprocess.check_output(
+            ['git', 'rev-parse', 'HEAD'],
+            cwd=os.path.dirname(os.path.abspath(__file__)), text=True).strip()
+    except Exception:
+        git_hash = 'unknown'
+    try:
+        dirty_out = subprocess.check_output(
+            ['git', 'status', '--porcelain'],
+            cwd=os.path.dirname(os.path.abspath(__file__)), text=True).strip()
+        dirty = bool(dirty_out)
+    except Exception:
+        dirty = None
+    try:
+        import torch as _torch
+        gpu = _torch.cuda.get_device_name(0) if _torch.cuda.is_available() else 'cpu'
+    except Exception:
+        gpu = 'unknown'
+
+    overall_passed = len(failures) == 0
+    report = {
+        'overall_passed': overall_passed,
+        'failures': failures,
+        'values': {
+            'camera_construction': {
+                'fx': cam_fx, 'fy': cam_fy, 'cx': cam_cx, 'cy': cam_cy,
+                'width': cam_w, 'height': cam_h,
+            },
+            'calibration_record_renderer_intrinsics': {
+                'fx': cal_fx, 'fy': cal_fy, 'cx': cal_cx, 'cy': cal_cy,
+            },
+            'slam_cfg_toplevel': {
+                'fx': cfg_fx, 'fy': cfg_fy, 'cx': cfg_cx, 'cy': cfg_cy,
+                'width': cfg_w, 'height': cfg_h,
+            },
+            'slam_cfg_nested_renderer_intrinsics': {
+                'fx': cfg_ri_fx, 'fy': cfg_ri_fy, 'cx': cfg_ri_cx, 'cy': cfg_ri_cy,
+            },
+        },
+        'provenance': {
+            'command': ' '.join(sys.argv),
+            'git_commit_hash': git_hash,
+            'dirty': dirty,
+            'seed': getattr(slam_args, 'seed', None),
+            'gpu': gpu,
+            'offline_replay_dir': offline_replay_dir,
+            'n_train_cameras': len(list(train_cams)),
+            'n_test_cameras': len(list(test_cams)),
+            'manifest_path': os.path.join(offline_replay_dir, 'manifest.jsonl'),
+            'exit_point': 'after ReplayCameraProvider construction, before ReplayPointCloudProvider / training loop',
+        },
+    }
+
+    report_path = os.path.join(check_dir, 's1_r1_report.json')
+    with open(report_path, 'w') as f:
+        json.dump(report, f, indent=2, sort_keys=True)
+
+    status = 'PASS' if overall_passed else 'FAIL'
+    print(f'[S1-R1] {status}: camera fx={cam_fx:.4f} cfg_fx={cfg_fx:.4f} '
+          f'cal_fx={cal_fx:.4f} width={cam_w} failures={len(failures)}')
+    print(f'[S1-R1] report written to: {report_path}')
+    sys.exit(0 if overall_passed else 1)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # 辅助：保存高斯点云（替代原来的 scene.save）
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -1281,6 +1452,14 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             min_pose_step_m=float(getattr(slam_args, 'min_pose_step_m', 0.0)),
             min_pose_rot_deg=float(getattr(slam_args, 'min_pose_rot_deg', 0.0)),
         )
+        s1_r1_check_dir = getattr(slam_args, 's1_r1_check_dir', '')
+        if s1_r1_check_dir:
+            _run_s1_preflight_r1_check(
+                s1_r1_check_dir, dataset.model_path, offline_replay_dir,
+                slam_args, calib if slam_args.calib_yaml else None,
+                calibration, camera_provider,
+            )
+            # unreachable: _run_s1_preflight_r1_check always calls sys.exit()
         point_provider = ReplayPointCloudProvider(
             offline_replay_dir,
             gaussians=gaussians,
@@ -2474,6 +2653,8 @@ if __name__ == "__main__":
                         help='Reject LiDAR depth if the nearest cloud is farther away in time (seconds).')
     parser.add_argument('--lidar_depth_diagnostic_dir', type=str, default='',
                         help='If set with --offline_replay_dir, reproject replay pointclouds into keyframes, save depth diagnostic PNGs/CSV, then exit.')
+    parser.add_argument('--s1_r1_check_dir', type=str, default='',
+                        help='If set with --offline_replay_dir, run the S1-preflight-R1 behavioral calibration check after ReplayCameraProvider construction, write a report, then exit (0=pass, 1=fail).')
     parser.add_argument('--loss_log_path', type=str, default='',
                         help='CSV path for explicit loss logging. Relative paths are written under model_path; default is loss_log.csv.')
     parser.add_argument('--loss_log_interval', type=int, default=10,

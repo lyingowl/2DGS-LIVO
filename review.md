@@ -536,3 +536,92 @@ commit `fecbbfe` 在全部可核实范围内满足 plan.md §6.5 五条验收门
 
 - 独立范围验证已将"首次入库、无法 diff"风险从"结构性限制"降至"已闭合"（字节码指令层面完全一致 + diff 关键词零命中）。建议 Planner 判定 S1-preflight 通过，激活阶段 1 最小静态局部 baseline。
 - 唯一剩余形式性缺口：plan.md §6.4 规定的 Implementer 执行反馈尚未提交（本节由 Reviewer 补充审查证据，不能替代 Implementer 自述）；若 Planner 认为该反馈对判定"通过"必需，可要求 coder 补交后再激活阶段 1。
+
+---
+
+## J. S1-preflight-R1 Implementer 执行反馈（2026-08-17）
+
+**步骤/阶段：** S1-preflight-R1（plan.md §6.15）
+
+**代码修改：**
+- `train_slam.py`：新增 `_run_s1_preflight_r1_check()` 函数（约 120 行，在 `_save_gaussians` 前插入），CPU-only 除读取已实例化 Camera 属性外；新增 `--s1_r1_check_dir` argparse 参数；在 `ReplayCameraProvider` 构造完成后、`ReplayPointCloudProvider` 构造前插入调用（7 行），始终以 `sys.exit()` 终止，不进入训练循环。
+- `docs/stage0/rev_baseline_errata.md`：新增 §7，说明 `output/S1_preflight_r1/` 为行为级集成检查产物，不覆盖 `output/S1_preflight_cfgcheck/`。
+- 未修改：`utils/calib_utils.py`、`scripts/test_slam_cfg_persistence.py`、任何 dynamic mask / 滑动窗口 / 体素 / 优化器 / densify 相关逻辑。
+
+**实验命令与输入：**
+
+正向对照：
+```bash
+conda run -n gs_env python train_slam.py \
+  -s dummy -m output/S1_preflight_r1 \
+  --calib_yaml config/pinhole_m3dgr.yaml \
+  --offline_replay_dir output/record_run_v2/recordings/run_002 \
+  --replay_max_keyframes 5 \
+  --s1_r1_check_dir output/S1_preflight_r1 \
+  --seed 0
+```
+
+负向对照（证明 FAIL 路径真实触发）：
+```bash
+conda run -n gs_env python train_slam.py \
+  -s dummy -m output/S1_preflight_r1_neg \
+  --calib_yaml config/pinhole_m3dgr.yaml \
+  --offline_replay_dir output/record_run_v2/recordings/run_002 \
+  --replay_start_keyframe 999999 \
+  --s1_r1_check_dir output/S1_preflight_r1_neg \
+  --seed 0
+```
+
+CPU 回归：
+```bash
+conda run -n gs_env python scripts/test_slam_cfg_persistence.py
+```
+
+**产物路径：**
+- `output/S1_preflight_r1/s1_r1_report.json`（正向产物，`overall_passed: true`）
+- `output/S1_preflight_r1_neg/s1_r1_report.json`（负向产物，failures 含"no camera constructed"）
+- `output/S1_preflight_cfgcheck/`（上轮产物，未修改，保持不变）
+
+**实际结果（含失败样本）：**
+
+正向对照结果：
+- 退出码：0
+- `overall_passed: true`，failures: 0
+- 四方值：camera fx=303.8989，cfg_toplevel fx=303.8989，calibration_record renderer_intrinsics fx=303.8989，cfg_nested_ri fx=303.8989
+- image_width_input=320，img_width(cfg)=320，一致
+- 旧 458.654 系值：slam_cfg.json 中均未出现
+- 实际经过路径：`train_slam.py` offline replay 配置块 → `_peek_replay_input_size` → `build_calibration_record` → `prepare_output_and_logger`（写 slam_cfg.json）→ `ReplayCameraProvider` 构造（5 帧，train_slots=5）→ `_run_s1_preflight_r1_check`（读 first_cam 属性，读 slam_cfg.json，三方断言）→ `sys.exit(0)`
+- exit_point 标记写入 provenance：`"after ReplayCameraProvider construction, before ReplayPointCloudProvider / training loop"`
+
+负向对照结果：
+- replay_start_keyframe=999999，loaded_keyframes=0，train_slots=0，test=0
+- 退出码：1
+- 报告 failures: ["no camera constructed from replay dir — ReplayCameraProvider returned empty train and test lists"]
+- 证明失败路径以非零码退出，不静默通过
+
+CPU 回归结果：
+```
+PASS: effective calibration (607.8-series x 0.5 -> fx=303.8989) recorded; no legacy 458.654-series values
+```
+已有测试未受本次改动影响。
+
+**验收门槛：通过 / 失败 / 无结论：**
+
+- [通过] 行为级检查确实经过 `train_slam.py` offline replay 配置和真实首帧相机构造路径，产物含可审计 exit_point 标记
+- [通过] yaml 原值（607.8 系 ×0.5）→ 有效内参（fx≈303.9）→ camera 构造值 → slam_cfg.json 顶层及嵌套 renderer_intrinsics 四方一致，无旧 458.654 系值
+- [通过] 负向对照非零退出，失败路径真实触发
+- [通过] CPU 回归 PASS，`calib_utils.py` 行为未改变
+- [通过] 本轮改动仅限 `train_slam.py`（新 flag + 函数 + 7 行 wiring）与 `rev_baseline_errata.md`（§7 追加），范围内关键词 0 命中
+
+**边界条件与剩余风险：**
+- replay 保存的 camera intrinsics 与重投影共享同一实现假设（均来自录制时的 `ReplayCameraProvider` 路径）；本检查证明软件内部一致性，不独立验证真实传感器标定精度。
+- 负向对照使用 `replay_start_keyframe` 超界触发空返回，未覆盖 yaml 解析失败或 npz 内参字段缺失等边界；这些由上轮 CPU 回归覆盖，本轮不重复。
+- `_run_s1_preflight_r1_check` 中 `get_train_cameras()` 和 `get_test_cameras()` 均返回 list，第一个 train camera 为 kf000，对应录制中最早 5 帧之首；多帧一致性未在本轮断言（plan §6.15 仅要求首帧相机构造路径通过）。
+
+**阶段性结论：**
+S1-preflight-R1 代码修改和实验产物满足 plan.md §6.15 规定的五条验收门槛。行为级集成一致性（plan.md §6.3.4 "落盘值与训练/相机构造实际接收值一致"）已由真实 offline replay 路径运行结果背书，不再只有纯函数覆盖。旧 458.654 系值在新 slam_cfg.json 中已确认不存在。是否判定 S1-preflight-R1 通过、关闭 B-3 并激活阶段 1 baseline，由 Planner 按 plan.md 规则决定。
+
+**建议下一步：**
+Planner 核对 `output/S1_preflight_r1/s1_r1_report.json` 中四方值是否一致，确认退出码和 exit_point 标记可审计，若通过则在 plan.md §6.15 写入 `S1-preflight-R1：已完成`，关闭 B-3，并将阶段 1 最小静态局部 baseline 设为唯一进行中步骤。
+
+**论文证据更新：** 无（Planner 尚未判定 S1-preflight-R1 是否通过，待批准后再更新 `docs/paper_evidence.md`）。
