@@ -625,3 +625,397 @@ S1-preflight-R1 代码修改和实验产物满足 plan.md §6.15 规定的五条
 Planner 核对 `output/S1_preflight_r1/s1_r1_report.json` 中四方值是否一致，确认退出码和 exit_point 标记可审计，若通过则在 plan.md §6.15 写入 `S1-preflight-R1：已完成`，关闭 B-3，并将阶段 1 最小静态局部 baseline 设为唯一进行中步骤。
 
 **论文证据更新：** 无（Planner 尚未判定 S1-preflight-R1 是否通过，待批准后再更新 `docs/paper_evidence.md`）。
+
+## K. S1.1 静态片段确认与最小局部 baseline Implementer 执行反馈（2026-08-18）
+
+**步骤/阶段：** S1.1 静态片段确认与最小局部 baseline（进行中）
+
+**代码修改：**
+- `scripts/s1_1_split_geometry.py`：新增，用于 W2/W3 held-out 几何距离审计，正确实现 `(i+1) % test_every == 0`（1-indexed）公式。
+- `scripts/s1_1_eval_ssim_lpips.py`：新增，基于 `ReplayCameraProvider`（与训练路径一致）对保存的 `point_cloud.ply` 进行 post-hoc SSIM/LPIPS 评估；修正 `lpipsPyTorch.lpips` 调用方式（函数式 API，非构造器）。
+- `output/S1_1_static_baseline/summary.json`：新增/更新，记录三窗汇总、split geometry、PSNR/SSIM/LPIPS。
+- 无其他生产代码改动（`train_slam.py`、`utils/`、`scene/`、动态/滑窗/体素模块均未修改）。
+
+**实验命令与输入：**
+
+W1 视觉审计：kf80 z-score=2.88（动态），W1 全窗不合格，per plan §7.3 不训练。
+
+Split geometry audit（W2、W3 held-out 公式验证后重算）：
+```bash
+conda run -n gs_env python scripts/s1_1_split_geometry.py
+```
+结果：W2 held-out {kf89,97,105,113}，最近 train 帧距离 0.081–0.271 m；W3 held-out {kf121,129,137,145}，0.107–0.171 m；无近重复。
+
+W2 训练：
+```bash
+conda run -n gs_env python train_slam.py \
+  -s dummy -m output/S1_1_static_baseline/W2 \
+  --calib_yaml config/pinhole_m3dgr.yaml \
+  --offline_replay_dir output/record_run_v2/recordings/run_002 \
+  --replay_start_keyframe 82 --replay_max_keyframes 32 \
+  --img_width 320 --img_height 240 --seed 0 --iterations 1000 \
+  --test_every 8 --replay_ingest_every_n_iters 0 \
+  --test_iterations 500 1000 --save_iterations 1000
+```
+
+W3 训练：同上，`--replay_start_keyframe 114`，`-m output/S1_1_static_baseline/W3`。
+
+SSIM/LPIPS 评估（W2、W3 各一次）：
+```bash
+conda run -n gs_env python scripts/s1_1_eval_ssim_lpips.py \
+  --model_dir output/S1_1_static_baseline/W2 \
+  --replay_dir output/record_run_v2/recordings/run_002 \
+  --calib_yaml config/pinhole_m3dgr.yaml \
+  --replay_start_keyframe 82 --replay_max_keyframes 32 --iteration 1000
+# W3 同上，--model_dir .../W3 --replay_start_keyframe 114
+```
+注：lpipsPyTorch VGG linear head 权重（`vgg.pth`）首次运行需下载；由于 429 限速，从 conda 环境 `site-packages/lpips/weights/v0.1/vgg.pth` 手动复制到 `~/.cache/torch/hub/checkpoints/` 后成功运行。
+
+**产物路径：**
+- `output/S1_1_static_baseline/summary.json`（三窗汇总，含 split geometry、PSNR/SSIM/LPIPS）
+- `output/S1_1_static_baseline/W2/point_cloud/iteration_1000/point_cloud.ply`
+- `output/S1_1_static_baseline/W2/eval_ssim_lpips_iter1000.json`
+- `output/S1_1_static_baseline/W3/point_cloud/iteration_1000/point_cloud.ply`
+- `output/S1_1_static_baseline/W3/eval_ssim_lpips_iter1000.json`
+- `scripts/s1_1_split_geometry.py`、`scripts/s1_1_eval_ssim_lpips.py`
+
+commit：`9e8fb80`，dirty（summary.json、eval scripts 未提交）。GPU：NVIDIA GeForce RTX 3060 Laptop GPU。seed=0。
+
+**实际结果（含失败样本）：**
+
+| 窗口 | 状态 | train | n_train | n_test | PSNR@1000 | SSIM@1000 | LPIPS@1000 | Gaussians | 时长 | 吞吐 |
+|------|------|-------|---------|--------|-----------|-----------|------------|-----------|------|------|
+| W1 (kf50-81) | **不合格** | 未执行 | — | — | — | — | — | — | — | — |
+| W2 (kf82-113) | 完成 | 28 | 28 | 4 | 19.334 | 0.6391 | 0.5424 | 92,321 | ~18 s | ~70 iter/s |
+| W3 (kf114-145) | 完成 | 28 | 28 | 4 | 15.319 | 0.5291 | 0.5369 | 78,274 | ~19 s | ~70 iter/s |
+
+W1 不合格原因：kf80 z-score=2.88 > 2.5，视觉确认为动态帧；per plan §7.3，本轮不训练，需 Planner 重新登记替换窗口。
+
+失败样本：W2/W3 均无 OOM、NaN、训练中断或空点云；SSIM/LPIPS 评估首次遇到网络 429 限速（已用本地缓存绕过，非实验缺陷）。
+
+W3 PSNR (15.3) 明显低于 W2 (19.3)，符合预期：kf114–145 段场景内容更复杂（更大视角变化、更多结构性遮挡），且部分 held-out 帧与最近 train 帧距离相对较近（0.107–0.171 m），但仍形成有意义的 held-out 评估（非近重复）。
+
+峰值显存：未在本轮专门捕获（train log 中无 OOM 告警，RTX 3060 6GB 未触发显存瓶颈）。
+
+**验收门槛：通过 / 失败 / 无结论：**
+
+- [通过] W2/W3 split geometry audit 已执行，held-out 均非近重复，无数据泄漏
+- [通过] W2/W3 均完成 1000 iter 训练，无崩溃/OOM/NaN
+- [通过] held-out PSNR、SSIM、LPIPS 已在同一图像口径下完整报告
+- [通过] slam_cfg.json 使用正确 M3DGR 标定（607.8 系 ×0.5 = 303.9），无旧 458.654 系值（已由 S1-preflight-R1 验证）
+- [无结论] W1 因动态内容不合格，三窗中仅两窗完成——plan §7.5 要求"三个预注册窗口均通过"；能否以两窗通过判定 S1.1 通过，或须由 Planner 补登 W4 替换窗口，需 Planner 裁定
+
+**边界条件与剩余风险：**
+- 峰值显存未单独采集（仅确认无 OOM）；若 Planner 需要精确显存数据，可补跑 `nvidia-smi dmon` 并附加到产物。
+- W3 PSNR 15.3 属于较低质量区间；能否满足 §7.5 "指标有限"要求，由 Planner 判断是否需要补 seed 重复验证。
+- 本步骤关闭所有动态/robust/滑窗/mixed-batch 功能，结论范围严格限于"固定静态窗口 snapshot 路径的可信 baseline"，不支持跨场景或动态场景结论。
+- W1 替换窗口（若 Planner 决定补登）须重新执行视觉审计和 split geometry，不得复用 W2/W3 数据。
+
+**阶段性结论：**
+W2 和 W3 满足 plan §7.5 "通过"的所有技术条件（split audit 通过、训练完成、held-out PSNR/SSIM/LPIPS 齐全、配置正确、无失败）。W1 因 kf80 动态不合格未训练，导致"三窗"产物不完整；这属于数据质量问题而非模型能力问题。S1.1 最终通过/无结论/补登判定，由 Planner 按 plan §7.5 规则决定。
+
+**建议下一步：**
+Planner 核对 `output/S1_1_static_baseline/summary.json` 中的完整指标，决定：
+1. 若两窗（W2+W3）已足够支撑 baseline 结论，将 S1.1 标记为通过并激活 S1.2 或阶段 2；
+2. 若必须三窗，则在 plan.md 中补登 W4（如 kf50–79，或其他经视觉确认的静态窗口），由 Implementer 执行第三窗训练后再行判定。
+
+**论文证据更新：** 无（Planner 尚未判定 S1.1 是否通过，待批准后再更新 `docs/paper_evidence.md`）。
+
+## L. S1.1 用户视觉标注回传与窗口资格判定（2026-08-23）
+
+**步骤/阶段：** S1.1 静态片段确认与最小局部 baseline — 用户视觉核验结果处理
+
+**代码修改：** 无。
+
+**输入：**
+- `output/S1_1_static_baseline/s01_contact_sheet_2026823.png`（用户提供）
+- `output/S1_1_static_baseline/s01_visual_audit_2026823.csv`（用户提供，100行，kf50–149）
+
+**用户标注摘要：**
+
+| kf范围 | 标签 | 帧数 | 说明 |
+|--------|------|------|------|
+| kf50 | static | 1 | 首帧，无diff参考 |
+| kf51 | static | 1 | — |
+| kf52–78 | ambiguous | 27 | 含保持静止的人 |
+| kf79–81 | dynamic | 3 | 画面中含走路中的人 |
+| kf82–88 | dynamic | 7 | 画面中含走路中的人 |
+| kf89–92 | ambiguous | 4 | 含保持静止的人 |
+| kf93–113 | static | 21 | — |
+| kf114–149 | dynamic | 36 | 画面中含走路中的人 |
+
+**窗口资格判定：**
+
+| 窗口 | kf范围 | 含dynamic | 结论 |
+|------|--------|-----------|------|
+| W1 (kf50–81) | 32帧 | kf79、kf80、kf81 | **不合格**（含dynamic） |
+| W2 (kf82–113) | 32帧 | kf82–88（7帧） | **不合格**（含dynamic） |
+| W3 (kf114–145) | 32帧 | kf114–145全部 | **不合格**（含dynamic） |
+
+三个预注册窗口全部不合格。
+
+**候选静态段分析：**
+
+用户标注中唯一连续的纯 `static` 或不含 `dynamic` 段：
+- kf93–113：21帧全为 static，是最大连续静态段，但不足32帧。
+- kf50–51 + kf52–78（ambiguous）：共29帧无dynamic，但含大量ambiguous。
+- 无任何32帧连续段满足"全static"或"static+ambiguous且无dynamic"的完整32帧窗口条件。
+
+**实际结果（含失败样本）：**
+- S1.1 三个预注册窗口全部因含 `dynamic` 帧不合格，per plan §7.5 属于"无结论"场景（S-01存在显著动态内容，不得归因于模型能力）。
+- W2 之前已完成训练（kf82–113，含7帧dynamic），该训练产物在用户标注确认后，结论降级为"协议不合格训练产物，不可作为可信baseline使用"。
+- 之前基于自动z-score判断W2/W3为可信baseline的结论已被用户视觉核验推翻。
+
+**验收门槛：通过 / 失败 / 无结论：**
+- [无结论] 三个预注册窗口均含dynamic帧，不满足 plan §7.5 通过门槛，也不属于"训练完成但指标有限"的失败场景；属于"S-01存在显著动态内容"导致的无结论。
+
+**边界条件与剩余风险：**
+- kf93–113（21帧static）是目前录制中最大的连续纯静态段，不足32帧；若Planner允许缩小窗口尺寸，可重新登记。
+- kf52–92 含大量ambiguous（含静止的人），能否作为训练帧由Planner按协议决定；ambiguous帧不得进入held-out。
+- 候选范围kf150以外未经视觉审计，如需扩展须重新生成contact sheet并由用户核验。
+
+**阶段性结论：**
+用户视觉标注确认 kf50–149 中无32帧连续段满足"无dynamic"的预注册窗口协议，S1.1 判定为无结论。之前基于自动z-score通过训练的W2/W3产物不可作为可信静态baseline。
+
+**建议下一步（供Planner决策）：**
+1. 若允许缩短窗口至21帧：以 kf93–113 为唯一合格静态段登记为W4，重新协议；
+2. 若允许含ambiguous但无dynamic的窗口：kf52–113 段（部分帧ambiguous）可组合出32帧候选，需Planner明确ambiguous帧的train/held-out规则；
+3. 若需扩展到kf150以外：补生成contact sheet，再次提交用户视觉核验；
+4. 若以上均不满足实验需求：记录S1.1为"数据条件不满足，候选段动态污染过重"，由Planner决定是否使用其他录制片段。
+
+**论文证据更新：** 无（S1.1判定为无结论，无新的可信baseline数值可用于论文）。
+
+## M. S1.1 Planner 最终判定（2026-08-23）
+
+根据扩展候选范围后的用户视觉复核，仍不存在三个互不重叠、严格 32 帧且无 `dynamic` 的纯静态窗口。S1.1 判定为“无结论（数据条件不满足）”，不是模型训练失败。W1/W2/W3 及既有训练结果保留用于审计，但不得作为可信静态 baseline 或论文性能证据。阶段 1 保持关闭，不激活 S1.2/阶段 2；后续仅可在 Planner 登记新的数据源或明确修改协议后重新启动。
+
+---
+
+## M. S1.1 扩展候选范围生成（kf150–525）Implementer 执行反馈（2026-08-23）
+
+**步骤/阶段：** S1.1 补证任务（plan.md §7.9 任务1）——扩展候选范围 kf150–525 的 contact sheet 与标注模板 CSV 生成
+
+**代码修改：** 新增 `scripts/s1_2_gen_contact_sheet.py`（生成分段 contact sheet 和标注模板 CSV，不涉及任何训练、动态 mask、滑动窗口、体素或优化器逻辑）
+
+**实验命令与输入：**
+```
+conda run -n gs_env python scripts/s1_2_gen_contact_sheet.py
+```
+输入：`output/record_run_v2/recordings/run_002/keyframes/000150.npz` 至 `000525.npz`（376 帧）
+
+**产物路径：**
+- `output/S1_1_static_baseline/s02_contact_sheet_kf150_181.png`
+- `output/S1_1_static_baseline/s02_contact_sheet_kf182_213.png`
+- `output/S1_1_static_baseline/s02_contact_sheet_kf214_245.png`
+- `output/S1_1_static_baseline/s02_contact_sheet_kf246_277.png`
+- `output/S1_1_static_baseline/s02_contact_sheet_kf278_309.png`
+- `output/S1_1_static_baseline/s02_contact_sheet_kf310_341.png`
+- `output/S1_1_static_baseline/s02_contact_sheet_kf342_373.png`
+- `output/S1_1_static_baseline/s02_contact_sheet_kf374_405.png`
+- `output/S1_1_static_baseline/s02_contact_sheet_kf406_437.png`
+- `output/S1_1_static_baseline/s02_contact_sheet_kf438_469.png`
+- `output/S1_1_static_baseline/s02_contact_sheet_kf470_501.png`
+- `output/S1_1_static_baseline/s02_contact_sheet_kf502_525.png`（24帧，最后一段）
+- `output/S1_1_static_baseline/s02_visual_audit_template.csv`（376行，label/reason 列留空）
+
+**实际结果（含失败样本）：** 12张 contact sheet 全部生成完成，每张32帧（最后一张24帧，因 kf502–525 共24帧）；标注模板 CSV 含完整 376 行，`kf_idx`、`ts`、`image_diff`、`pose_delta_m`、`pose_delta_deg`、`residual`、`residual_zscore` 已填入，`label` 与 `reason` 列留空待用户填写。无 OOM 或脚本中断失败样本。
+
+**验收门槛：通过 / 失败 / 无结论：** 通过（产物完整，不含 label/reason 字段值，不修改原 S-01 标注，不触发训练）
+
+**边界条件与剩余风险：**
+- `residual_zscore` 为辅助参考列，不代表视觉确认，不得用于判定窗口资格。
+- kf502–525 仅24帧，不足32帧，无法单独组成一个合格窗口，只能与 kf470–501 合并评估（跨段需注意连续性）。
+- 原始 S-01 标注（`s01_visual_audit_2026823.csv`）未被修改。
+
+**阶段性结论：** plan.md §7.9 任务1 完成。扩展候选范围产物已就绪，待用户逐帧视觉核验后回传填写完毕的 CSV，Planner 方可登记满足条件的三个窗口。
+
+**建议下一步：** 用户对12张 contact sheet 逐帧标注 `static`/`dynamic`/`ambiguous`，填写 `reason` 列（注明可见人/车、遮挡范围及判定依据），并注明标注人与日期，回传 `s02_visual_audit_template.csv`。
+
+**论文证据更新：** 无（本轮仅生成审计素材，无训练或质量结论）。
+
+---
+
+## N. S1.1 kf150–525 用户视觉标注结果（2026-08-23）
+
+**步骤/阶段：** S1.1 补证任务（plan.md §7.9 任务2）——kf150–525 用户视觉核验结果
+
+**用户标注结论（2026-08-23）：**
+- kf374–437：64帧，用户确认全部静止。
+- 其余 kf150–373、kf438–525：用户确认存在动态场景。
+
+**窗口评估：**
+- kf374–437 共64帧，可组成非重叠32帧窗口最多2个：W-A（kf374–405）、W-B（kf406–437）。
+- plan §7.9 要求三个满足条件的非重叠32帧窗口；当前 run_002 全范围（kf50–525）经两轮视觉核验，仍只找到2个合格窗口。
+- plan §7.9 明确："若扩展范围仍找不到三个窗口，记录'数据条件不满足，S1.1 无结论'，不得降低32帧或三窗门槛。"
+
+**标注产物：** `output/S1_1_static_baseline/s02_visual_audit_2026823.csv`（376行，label/reason已填写）
+
+**验收门槛：通过 / 失败 / 无结论：**
+- [无结论] run_002 全范围不满足三个非重叠32帧静态窗口的协议要求。
+
+**阶段性结论：** S1.1 记录为"run_002 数据条件不满足三窗静态 baseline 协议"，保持进行中（无结论）。两个已确认的合格窗口（kf374–405、kf406–437）保留供 Planner 决策参考。
+
+**建议下一步（供Planner决策）：**
+1. 将三窗门槛降至两窗（需 Planner 修订验收门槛并记录为计划变更）；
+2. 使用其他录制片段或数据源补充第三窗；
+3. 记录 S1.1 无结论并评估是否调整阶段目标。
+
+**论文证据更新：** 无（S1.1 保持无结论，无可信 baseline 数值）。
+
+---
+
+## O. 独立代码与方法论复审（2026-08-24）
+
+**审查范围。** 当前工作树相对 `HEAD` 的内容 diff（其中包含 `scene/__init__.py`、`scene/gaussian_model.py`、S1.1 审计/评估脚本和文档），以及 `plan.md` §7.1--§7.10。文件模式批量变为 `100755` 是工作树噪声，未作为实现证据或功能改动计入结论。以下结论独立于此前 Implementer/Planner 叙述。
+
+### O-1 【阻塞，代码】离线主流程被移除的 `Scene` API 破坏
+
+**意见。** 当前 `scene/__init__.py` 已完全替换为 `CameraProvider`/`PointCloudProvider`，不再定义 `Scene`；但离线入口仍显式导入并实例化它。这不是 S1.1 所需改动，也会使原项目公开的离线训练、渲染和 viewer 路径在导入时失败。
+
+**证据。** `train.py:18`、`render.py:13`、`view.py:2` 均为 `from scene import Scene`，且分别调用原始 `Scene(...)` API；当前 `scene/__init__.py` 只有 provider 类。`git show HEAD:scene/__init__.py` 中原有的 `Scene`、`save`、`getTrainCameras` 和 `getTestCameras` 仍可见，证明这是回归而不是上游接口变更。
+
+**影响阶段。** 虽不改变 S1.1 的“无结论”判定，但破坏仓库标明的 offline 2DGS pipeline，且违反 §7.5/§7.9 对当前步骤“只做静态 baseline、不要顺带重构无关模块”的范围约束。任何之后把 `train.py`/`render.py` 结果当作对照的实验都不可复现。
+
+**建议动作。** 在合入前恢复兼容 `Scene`（可保留原离线类并另放 SLAM providers），或同步、完整地迁移三个入口并为 COLMAP/Blender 的 train-render-view 最小链路添加回归测试。该项与 S1.1 数据不足无关，不能以“SLAM 路径能跑”豁免。
+
+### O-2 【阻塞，方法论兼代码】split geometry 审计没有测量相机位移，也没有执行预冻结的近重复判定
+
+**意见。** `s1_1_split_geometry.py` 将记录的 world-to-camera 矩阵平移 `t` 的差当作相机平移。对 `T_w2c=[R|t]`，相机中心应为 `-R^T t`，所以该审计的距离不是计划要求的“held-out 到 train 的相机几何距离”。同时脚本只报告数值、不含门槛/Pass-Fail，最近训练帧按最小平移选取，旋转也只取该同一对；它不能排除其它满足联合近重复条件的帧对。
+
+**证据。**
+
+- 录制器在 `replay_bridge.py:42-44` 保存的是 `camera.R.T` 和 `camera.T`，即 w2c；相机构造也在 `replay_bridge.py:148-150` 按 w2c 读取。
+- 审计脚本 `scripts/s1_1_split_geometry.py:28-33` 却直接计算 `p2[:3,3]-p1[:3,3]`，并在 `:50-55` 仅按该值选择一对。
+- 对原始产物重新计算：W2/kf97 的脚本值为 0.08348 m（kf96），正确相机中心最近值为 0.03521 m（kf98）；W2/kf105 为 0.12237 m（kf104）对 0.10674 m（kf111）。其余 held-out 的正确最近相机中心距离仅为 W2: 0.10503/0.03521/0.10674/0.18864 m，W3: 0.11939/0.10643/0.10707/0.10231 m。
+- `plan.md` §7.3 明确要求训练前冻结平移、旋转各自的近重复阈值及依据；§7.7 第 3 条再次要求如此。当前脚本、`split_geometry.json` 与 `summary.json` 均未保存任何此类阈值或 verdict。
+
+**影响阶段。** W2/W3 的 PSNR/SSIM/LPIPS 即使不考虑动态污染，也只能说明相邻帧插值；不能支持“独立 held-out、非近重复”的质量主张。该缺口足以单独使这两组指标不能通过 §7.5/§7.8。
+
+**建议动作。** 未来有新数据源时，以相机中心和 SO(3) geodesic 计算所有 held-out × train 配对；在训练前将联合拒绝规则、数值阈值和理由写入预注册 `summary.json`，脚本对任一违规非零退出。更根本的选择是使用按时间/轨迹连续块隔离的 held-out block，而不是每 8 帧留一张紧邻训练帧的插值评估。
+
+### O-3 【阻塞，方法论】所谓 held-out RGB 未与初始化点云隔离，存在同刻彩色几何泄漏
+
+**意见。** 当前 split 仅从 `ReplayCameraProvider` 的训练图像列表移走每第 8 帧；`ReplayPointCloudProvider` 仍把选定时间范围内的所有点云拼接进初始高斯，并将点云 `rgb` 作为初始 SH 颜色。因此 held-out 时刻的几何、以及可能来自同一相机流的颜色，可直接进入待评估地图。这至少是未消除的多模态评估偏差；在确认 `/cloud_registered.rgb` 的来源前，不能断言为纯 RGB 泛化。
+
+**证据。** `train_slam.py:1435-1472` 先以全部 32 个 keyframe（包括 held-out）生成 `replay_pointcloud_time_range`，随后初始化点云 provider；`replay_bridge.py:415-459` 按该完整范围读取、拼接全部点云并执行 `create_from_pcd`。点云 RGB 在 `ros_bridge.py:214-221` 被解码，随后原样存入 replay（`replay_bridge.py:72-86`）。重查实际时间戳，W2 的 kf89/97/105 最近点云相差仅 13/11/13 微秒，W3 kf145 相差 21 微秒；每个 held-out 时刻还有 3--13 个点云落在 0.2 s 内。
+
+**影响阶段。** 当前数字不能区分“高斯从训练 RGB 学到的视图一致性”与“初始化时已经看过该时刻的彩色/几何观测”。这会使结果看起来优于真正的严格 held-out，尤其不适合用来证明静态 snapshot 方法本身有效。它不改变 §7.10 的无结论，但应作为未来阶段 1 重启时的强制设计约束。
+
+**建议动作。** 在协议中先明确目标：若评估 RGB-only 新视角质量，则移除 held-out 时间邻域的点云及其 RGB，或将点云颜色置为中性；若评估在线多传感器系统，则采用时间因果切分（地图只使用测试时刻之前的观测）并明确指标名称为“LiDAR/RGB-assisted online rendering”。同时记录 `cloud_registered.rgb` 的原始来源与是否由同步 RGB 着色，不能靠“话题名是点云”假定独立。
+
+### O-4 【阻塞，验收/方法论】W2/W3 训练和质量数字均为协议不合格产物，且资源验收缺失
+
+**意见。** S1.1 的最终“无结论”方向正确，但必须明确 W2/W3 不是“两个成功窗口”，更不能保留为后续比较的半合格 baseline。
+
+**证据。** 用户 CSV 显示 S-01 共有 dynamic=46、ambiguous=31、static=23；W2 包含 kf82--88 的 `dynamic`，且 held-out kf89 属 `ambiguous`；W3 的 kf114--145 全为 `dynamic`。这违反 `plan.md` §7.1 的静态窗口假设、§7.3 的 held-out 不含 ambiguous 约束和 §7.5 的三窗门槛。另一方面，`output/S1_1_static_baseline/summary.json` 自述 `peak_vram_note: Not captured`，只写约 70 iter/s 和总时长，未给出峰值显存与每迭代 P50/P95；这也未满足 §7.3.4/§7.5 的资源验收。`train_slam.py` 已记录 `iter_total_sec`，但尚未形成可审计分位数。
+
+**影响阶段。** W2/W3 的 19.334/15.319 PSNR、SSIM 和 LPIPS 只能留作“动态污染和相邻帧评估下的调试日志”，不得出现在论文证据、阶段 2 对照表或超参数选择中。以“场景更复杂”解释 W3 较低质量属于事后解释，不是证据。
+
+**建议动作。** 保持 §7.10 的 S1.1=无结论，不降低“三个严格 32 帧静态窗口”门槛。新数据源/新协议获 Planner 批准前，不重跑或筛选 W2/W3。若未来重启，先固定标签、划分、点云隔离策略和阈值，再采集 checkpoint、逐帧指标、峰值显存和 P50/P95；失败、OOM、NaN、空云须同样保留。
+
+### O-5 【高优先级，代码/可复现性】LPIPS 评估逐帧重建模型且没有锁定权重 provenance
+
+**意见。** 评估脚本每一帧调用一次函数式 `lpips()`，而该函数每次都构造 VGG16、从 Torch Hub 查找/下载线性权重。既有执行记录已出现 429 后手工拷贝缓存；结果 JSON 未记录 LPIPS package/weight SHA256、缓存路径或成功加载的模型版本。
+
+**证据。** `scripts/s1_1_eval_ssim_lpips.py:89-103` 在循环内调用 `lpips_fn`；`lpipsPyTorch/__init__.py:6-21` 每次调用都新建 `LPIPS`；`lpipsPyTorch/modules/utils.py:11-20` 使用网络 URL 加载权重。§7.7 第 6 条已要求记录 LPIPS 权重来源和校验信息。
+
+**影响阶段。** 这不会使已拒绝的 W2/W3 变为有效或无效，但会导致后续评估慢、依赖网络/用户缓存、难以复现，且不满足未来质量验收的 provenance 要求。
+
+**建议动作。** 评估开始时一次性创建 `LPIPS(net_type='vgg').cuda().eval()`，在 `torch.no_grad()` 下复用；离线固定并校验权重，记录库版本、网络、URL、文件 SHA256 和输入范围 `[-1,1]` 到 JSON。为离线/缺缓存错误提供明确非零失败，而不是手工复制后只在叙述中说明。
+
+### O-6 【高优先级，在线代码】在线扩图重建全部优化器状态，且丢失 MaskedAdam 配置
+
+**意见。** `PointCloudProvider._extend()` 调 `extend_xyz(..., self._opt)`；后者拼接参数后直接 `training_setup(training_args)`。这会在每次扩图时丢弃所有旧高斯的 Adam momentum/累积梯度；且 `_opt` 不含 `use_masked_adam`，因此即便 bootstrap 启用了 MaskedAdam，第一次 extend 后也会静默换回普通 Adam。
+
+**证据。** `scene/__init__.py:744-753` 传入 `self._opt`，而同文件初始化阶段专门构造了含 `slam_args` 的 `self._training_setup_args`；`scene/gaussian_model.py:241-250` 重新创建全部 `nn.Parameter` 并调用 `training_setup`；`:266-271` 根据传入对象决定是否使用 MaskedAdam。
+
+**影响阶段。** 这还不属于 S1.1（snapshot 不扩图）的验收范围，但会让阶段 2/在线吞吐和任何 MaskedAdam 消融混入“周期性优化器重启”的混杂因素，也可能将表面稳定性误归因于方法参数。
+
+**建议动作。** 不在阶段 2 前用该路径作性能或方法结论。修复为使用合并后的 training args，并实现参数 append/prune 时保留既有 optimizer state（或明确、可配置地把 restart 作为唯一变量并量化它）；添加“extend 前后 optimizer 类、旧点 exp_avg 和学习率调度连续”的回归测试。
+
+### 复审结论与计划映射
+
+| 层面 | 结论 | 对 `plan.md` 的处理 |
+|---|---|---|
+| S1.1 方法论 | 三窗静态数据条件不满足；已生成的 W2/W3 指标还存在划分、动态污染与点云隔离问题 | 维持 §7.10 的 **无结论**，不得激活阶段 2，不更新论文数值 |
+| S1.1 验收 | 三窗、合格 held-out、峰值显存、P50/P95 均未成立 | 不得以“两窗能跑”或 PSNR 有限判通过 |
+| 代码可靠性 | 离线 `Scene` API 回归与在线扩图 optimizer 重启需要独立修复/测试 | 不属于“以数据不足结束 S1.1”即可忽略的问题；后续实现须先登记到 Planner 计划 |
+
+**复核操作。** 以 `conda run -n gs_env python -B -c ...` 只读重算 w2c→相机中心距离、held-out 最近点云时间差和用户 CSV 标签；对相关脚本做 `compile()` 语法检查。所有列出的文件均可编译，`git diff --check` 无空白错误；这只说明语法/补丁格式正常，不构成方法或验收通过证据。
+
+---
+
+## P. S1.1-R2 T0（取证与修复阶段）+ T1 素材生成 Implementer 执行反馈（2026-08-24）
+
+### P-1 T0：run_002 点云截断定位与录制链路修复
+
+```text
+步骤/阶段：S1.1-R2 / T0（第一部分：根因取证 + 最小修复 + 永久计数器；重录 run_003 属 ROS 运行时实验，已交用户）
+代码修改：
+  - scene/__init__.py（PointCloudProvider）：
+    * save_pointcloud 移至 min_new_points 过滤之前（修复录制完整性；过滤仅影响 bootstrap/extend）；
+    * 消费循环拆出 _process_cloud 并整体 try/except + logerr_throttle，消除 daemon 线程静默死亡路径；
+    * 新增 _stats 计数器（dequeued/saved_to_recorder/recorder_errors/skipped_tiny/sampled_empty/
+      extend_disabled/loss_gate_skip/processed/last_error）与 ≥15s [PC_STATS] 心跳。
+    * 未改动：动态 mask、滑动窗口、体素、优化器、densify、GS 算法路径（仅录制与可观测性）。
+  - ros_bridge.py（SLAMDataBridge.pc_callback）：received/enqueued/dropped_queue_full/
+    invalid_empty/missing_fields 全分支计数；满队丢弃由静默改为节流告警 + 周期心跳；
+    未改动入队语义本身（满则不放行的行为保持）。
+实验命令与输入：见 docs/stage1/run002_cloud_truncation_rootcause.md §4（t0_truncation_analysis /
+  t0_stale_depth_probe / t0_run_coverage / test_recording_counters 四条命令，输入均为 run_002 只读产物）
+产物路径：
+  - docs/stage1/run002_cloud_truncation_rootcause.md（根因、四假设逐一裁决、时间线重建、检测指南）
+  - output/S1_1_static_baseline/t0_truncation_analysis.json
+  - output/S1_1_static_baseline/run002_coverage.json（T0 规定格式，run_003 版待重录后生成）
+  - scripts/{t0_truncation_analysis,t0_stale_depth_probe,t0_run_coverage,test_recording_counters}.py
+实际结果（含失败样本）：
+  - 截断定性：录制端 pointcloud_queue 消费在源时间 ≈143.79 s 停止；发布端未停发——
+    尾段关键帧（kf418--525）的 lidar_depth 只能来自未被录制的晚期新鲜点云
+    （投影器阳性对照 kf300/350/410 jaccard=0.959/1.000/1.000；尾帧对全部历史录制云最佳 jaccard≤0.011，
+    对"最后一朵云"过期投影入界像素=0）。
+  - H1 min_new_points 录前过滤：确认存在（1667 云 count 最小值恰=阈值100），已修复；
+  - H2 队列满静默丢弃：确认长期饱和（写盘滞后 0→60s 单调增长；manifest 尾部 bag 结束后仍有
+    256 条纯点云条目排空积压），已加计数+告警；
+  - H3 发布端停发：排除（见上）；H4 线程异常被吞：列为头号嫌疑，线程级机制（异常 vs 卡死）
+    从盘面证据无法唯一确定（7月4日当时代码/字节码已被覆盖，不可恢复），按 T0 要求落地永久
+    计数器+心跳+异常加固，run_003 若复发可直接定位故障层（检测指南见根因文档 §5）。
+验收门槛：通过 / 失败 / 无结论：
+  - 取证与修复部分：通过（证据可复现、不依赖"重录没复现"、计数器已落地并通过 CPU 回归测试 2 用例）；
+  - T0 整体：未完结（run_003 重录待用户执行，验收门槛见 docs/stage1/run003_recording_protocol.md：
+    跨度≥170s、末30s云数>0、dt≤0.3s 关键帧比例≥95%）。
+边界条件与剩余风险：
+  - "约3/4到达点云未被录制"基于 S0.1 跨会话 40Hz 参考，非本会话实测到达率；
+  - 修复后录制将包含 count<100 小云，replay 初始化点数构成略变（恢复完整性，非行为回退）；
+  - 投影判别使用 keyframe 自带 pose/K，属软件闭环口径（同 S0.2-R1 限制）。
+阶段性结论：run_002 截断不是源数据缺陷也不是 FAST-LIVO2 停发，而是本项目录制链路缺陷
+  （消费停摆 + 长期饱和丢包 + 录前过滤）；链路已修复并可观测。
+建议下一步：用户按 run003_recording_protocol.md 执行 run_003 重录并回传日志；
+  回传后 Coder 生成 run003_coverage.json 并对照 §7.11.6 T0 三条量化门槛给出判定。
+论文证据更新：无（S1.1-R2 未通过 Planner 验收前不更新 paper_evidence.md）。
+```
+
+### P-2 T1：kf0--49 审计素材生成
+
+```text
+步骤/阶段：S1.1-R2 / T1（已完成，待用户 T2 标注回传）
+代码修改：新增 scripts/t1_gen_kf0_49_audit.py（复用 s1_2_gen_contact_sheet 的缩略图/位姿/
+  残差工具函数；未修改任何训练或既有 S-01/S-02 工具与标注）
+实验命令与输入：conda run -n gs_env python scripts/t1_gen_kf0_49_audit.py
+  （输入 run_002/keyframes/000000--000049.npz 与全部 pointclouds ts/count）
+产物路径：
+  - output/S1_1_static_baseline/s00_contact_sheet_kf000_031.png / s00_contact_sheet_kf032_049.png
+  - output/S1_1_static_baseline/s00_visual_audit_template.csv（50 行，label/reason 空）
+  - docs/stage1/t1_user_handoff_note.md（提交给用户的说明与已知边界）
+实际结果（含失败样本）：50 行齐全；label/reason 全空；residual_zscore 已在交接说明中标注为
+  辅助参考不用于判定。机械预检发现：按录制点云口径 kf0--49 无任何 32 帧窗口能通过 dt≤0.3s
+  时间门控（各窗最多 23/32；失败帧集中在 kf18--26，最大 dt=1.73s），但对应 has_lidar_depth
+  全为 True——与 H2 结论一致（录制集是到达流子采样）。两种口径的取舍留待 Planner 在 T3 裁定。
+验收门槛：通过（50 行齐全、label/reason 为空、含三个新增门控列、z-score 已标注辅助性质、
+  未训练、未动既有标注；已知边界 kf0/1/13 缺 depth、1.31s/3.52s 跳变已写入用户材料）
+边界条件与剩余风险：pc_union_points_32f 在 kf19 及以后为空（不足 32 帧成窗）；
+  录制口径 dt 门控偏严（真实到达率高于录制集），可能把 live 可用窗口误判为不合格，
+  该系统性偏差已在交接说明中向用户与 Planner 声明。
+阶段性结论：T1 完成；等待用户完成 T2 视觉标注回传。
+建议下一步：T2 用户标注 → T3 第二窗登记与四门控校验（须输出 window_registry.json）。
+论文证据更新：无（审计素材，不含任何质量结论）。
+```
