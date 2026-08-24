@@ -1529,7 +1529,11 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     # 现在必须等 PointCloudProvider 完成 _bootstrap（gaussians 有了初始参数），
     # 否则 render() 会在空的 gaussians 上崩溃。
     rospy.loginfo('[train_slam] Waiting for first point cloud to bootstrap gaussians...')
-    if not point_provider.wait_for_init(timeout=60.0):
+    # [T0] timeout 60->300：原 60s 不含 torch 冷导入耗时（实测 4--50 s 波动），
+    # 导致 run_003 录制时进程在 bag 播放前就超时退出（三次复现）。
+    # 该超时只影响 online 启动等待窗口，不改变任何训练/录制语义。
+    # 数值来源：Coder 自定（T0 录制协议需要覆盖冷启动 + rosbag 起播延迟），非 plan.md 指定值。
+    if not point_provider.wait_for_init(timeout=300.0):
         rospy.logerr('[train_slam] Timed out waiting for point cloud. '
                      'Check /cloud_registered topic.')
         return

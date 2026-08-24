@@ -5,37 +5,46 @@
 
 ## 0. 前置状态
 
+- **（2026-08-24 新增）环境前置检查（两项都必须通过，否则录制必败）：**
+  1. CUDA 可用：`python3 -c "import ctypes; print(ctypes.CDLL('libcuda.so.1').cuInit(0))"` 必须输出 `0`。
+     若输出 999：`sudo rmmod nvidia_uvm && sudo modprobe nvidia_uvm`，仍失败则重启机器
+     （2026-08-24 曾因此导致 5 次录制尝试全部失败，详见 output/record_run_v3/STATUS_FAILED_CUDA.md）。
+  2. 所有 ROS 相关命令（roslaunch / train_slam / rosbag play / rostopic）统一使用：
+     `export ROS_HOSTNAME=127.0.0.1 ROS_MASTER_URI=http://127.0.0.1:11311`
+     主机名解析歧义会使 rospy 订阅者收不到任何消息而 roscpp 正常（当日实测 probe 计数 0→2597）。
+  3. **每次重录前必须完全重启 FAST-LIVO2**：同一进程第二次播放同一 bag 会触发 IMU 时间回环保护，
+     requestTopic 一律拒绝（实测返回 `[0,'imu loop back, offset: ...']`）。
 - 修复代码已合入工作树（见 commit：`[T0]` 系列）：
   - `ros_bridge.py`：pc_callback 计数器 + 满队丢弃告警 + `[SLAMDataBridge][PC_STATS]` 心跳；
   - `scene/__init__.py`：录制先于 min_new_points 过滤；消费线程异常加固（不再静默死亡）；`[PointCloudProvider][PC_STATS]` 心跳；
+  - `train_slam.py`：online 启动等待超时 60s→300s（torch 冷导入波动 + rosbag 起播延迟）；
   - 回归测试 `scripts/test_recording_counters.py` 已通过（CPU）。
 - 输入 bag：`/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/datasets/Dynamic01.bag`（175.16 s）。
 - 与 run_002 同 bag、同标定（`config/pinhole_m3dgr.yaml`），不设 `--replay_start_keyframe` 等回放参数。
+- **路径注意**：`--record_replay_dir` 用相对路径时会拼接在 `-m` 目录下；为避免嵌套，
+  建议直接传绝对路径（见 §1 命令）。
 
 ## 1. 命令（三个终端）
 
 ```bash
 # 终端 1
-roscore
-
-# 终端 2（FAST-LIVO2，与 S0.1 相同的 dirty 工作树与 launch）
-source /home/zcyf/Project/FAST_LIVO2_ws/devel/setup.bash
+export ROS_HOSTNAME=127.0.0.1 ROS_MASTER_URI=http://127.0.0.1:11311
 roslaunch fast_livo mapping_m3dgr_mid360.launch rviz:=false 2>&1 | tee /tmp/run003_fastlivo.log
 
-# 终端 3（本项目录制；先启动等待数据，再播放 bag）
+# 终端 2（本项目录制；先启动等待数据，再播放 bag；record_replay_dir 用绝对路径避免嵌套）
+export ROS_HOSTNAME=127.0.0.1 ROS_MASTER_URI=http://127.0.0.1:11311
 conda activate gs_env
 cd /home/zcyf/Project/2d-gaussian-splatting
-python train_slam.py -s dummy -m output/record_run_v3 \
-  --record_replay_dir output/record_run_v3/recordings/run_003 \
+python -u train_slam.py -s dummy -m output/record_run_v3 \
+  --record_replay_dir /home/zcyf/Project/2d-gaussian-splatting/output/record_run_v3/recordings/run_003 \
   --calib_yaml config/pinhole_m3dgr.yaml \
-  --window_size 64 --seed 0 --iterations 2000000000 \
+  --window_size 64 --seed 0 \
   2>&1 | tee /tmp/run003_record.log
-# 待日志出现 "Bridge Initialized" 后，另开终端 4 播放：
-rosbag play /home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/datasets/Dynamic01.bag
-# bag 播完后（约 175 s），在终端 3 Ctrl-C 结束训练与录制
-```
 
-说明：`iterations` 给极大值仅为保持在线模式持续运行到手动停止；录制产物只依赖 `--record_replay_dir`。若你上次录制使用了其他窗口/迭代参数，可沿用原参数——录制完整性不受这些参数影响（本次修复点均在其之前/独立执行）。
+# 终端 3：待终端 2 出现 "Waiting for first point cloud" 后，立刻播放（train_slam 等待窗口 300 s）
+rosbag play /home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/datasets/Dynamic01.bag
+# bag 播完后（约 175 s），在终端 2 Ctrl-C 结束训练与录制
+```
 
 ## 2. 录制中监控（人工观察即可）
 
