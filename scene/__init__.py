@@ -3,91 +3,1037 @@
 # GRAPHDECO research group, https://team.inria.fr/graphdeco
 # All rights reserved.
 #
-# This software is free for non-commercial, research and evaluation use 
+# This software is free for non-commercial, research and evaluation use
 # under the terms of the LICENSE.md file.
 #
 # For inquiries contact  george.drettakis@inria.fr
 #
+# ─────────────────────────────────────────────────────────────────────────────
+# SLAM-2DGS rewrite of scene/__init__.py
+#
+# Replaces the offline `Scene` class with two online providers:
+#
+#   CameraProvider   – consumes keyframes from SLAMDataBridge.keyframe_queue
+#                      and exposes get_train_cameras() / get_test_cameras()
+#                      with the same list-of-Camera signature that render()
+#                      expects.
+#
+#   PointCloudProvider – consumes point-cloud dicts from
+#                        SLAMDataBridge.pointcloud_queue and drives
+#                        gaussians.create_from_pcd() on the first frame, then
+#                        gaussians.extend_xyz() on subsequent frames.
+#                        A threading.Lock protects all gaussians mutations so
+#                        that the training loop can safely call
+#                        optimizer.step() without racing the ingestion thread.
+#
+# Interfaces intentionally preserved for downstream callers
+# (train_slam.py, training_report, densification …):
+#
+#   camera_provider.get_train_cameras()  → List[Camera]   (same as scene.getTrainCameras())
+#   camera_provider.get_test_cameras()   → List[Camera]
+#   camera_provider.cameras_extent       → float
+#   camera_provider.model_path           → str
+#   point_provider.gaussians             → GaussianModel  (same object passed in)
+#
+# Future dual-map hooks are marked with  # [DUAL-MAP]  comments so they are
+# easy to find when implementing dynamic/static classification.
+# ─────────────────────────────────────────────────────────────────────────────
 
 import os
-import random
+import math
 import json
-from utils.system_utils import searchForMaxIteration
-from scene.dataset_readers import sceneLoadTypeCallbacks
+import threading
+import time
+import traceback
+from collections import deque
+from typing import List, Optional, Dict, Any
+
+import numpy as np
+import torch
+import rospy
+
 from scene.gaussian_model import GaussianModel
-from arguments import ModelParams
-from utils.camera_utils import cameraList_from_camInfos, camera_to_JSON
+from utils.camera_utils import Camera          # 2DGS Camera dataclass
+# BasicPointCloud is a lightweight namedtuple used by create_from_pcd
+from scene.dataset_readers import BasicPointCloud
+from scene.pose_filter_utils import (
+    rotation_geodesic_deg as _pose_rotation_geodesic_deg,
+    pose_filter_decision as _pose_filter_decision,
+)
 
-class Scene:
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Helpers
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _estimate_cameras_extent(cameras: list) -> float:
+    """
+    Approximate scene radius the same way the original NeRF normalisation
+    does: mean distance of camera centres from their centroid.
+    Returns a sensible fallback (5.0) when fewer than 2 cameras are known.
+    """
+    if len(cameras) < 2:
+        return 5.0
+    centres = np.stack([c.camera_center.cpu().numpy() for c in cameras])
+    centroid = centres.mean(axis=0)
+    extent = float(np.linalg.norm(centres - centroid, axis=1).mean())
+    return max(extent, 1.0)
+
+def _rotation_geodesic_deg(R_prev: np.ndarray, R_curr: np.ndarray) -> float:
+    """Geodesic angle (deg) between two rotation matrices.
+
+    Thin wrapper around scene.pose_filter_utils.rotation_geodesic_deg so the
+    online and replay ingest paths share one implementation.
+    """
+    return _pose_rotation_geodesic_deg(R_prev, R_curr)
+
+
+def _keyframe_to_camera(kf: Dict[str, Any], cam_id: int,
+                         fx: float, fy: float,
+                         cx: float, cy: float,
+                         width: int, height: int) -> Camera:
+    """
+    Build a 2DGS ``Camera`` from a keyframe dict produced by ros_bridge:
+        kf = {'image': np.ndarray (H,W,3) uint8 RGB,
+               'pose':  np.ndarray (4,4)  T_world_to_camera,
+               'ts':    float}
+
+    Intrinsics (fx, fy, cx, cy, width, height) are supplied by
+    CameraProvider (set once from ROS params or a calibration file).
+    """
+    # Normalise image to [0, 1] float tensor (C, H, W)
+    img_np = kf['image'].astype(np.float32) / 255.0
+
+    # 实际输入图像分辨率（优先使用真实帧尺寸）
+    img_h, img_w = img_np.shape[:2]
+
+    # 若标定分辨率与实际图像分辨率不同，按比例缩放内参，避免 FoV 尺度错误
+    # （典型现象：结构正确但只出现在图像中心，周围大面积黑边）
+    sx = float(img_w) / float(width) if width > 0 else 1.0
+    sy = float(img_h) / float(height) if height > 0 else 1.0
+    fx_eff = float(fx) * sx
+    fy_eff = float(fy) * sy
+    cx_eff = float(cx) * sx
+    cy_eff = float(cy) * sy
+
+    # 固定约定：上游输入即 world->camera (w2c)
+    T_w2c = kf['pose']
+
+    # 与 dataset_readers.py 保持一致：
+    #   R = w2c[:3,:3].T
+    #   T = w2c[:3,3]
+    R = T_w2c[:3, :3].T.astype(np.float32)
+    T = T_w2c[:3, 3].astype(np.float32)
+
+    gt_image = torch.from_numpy(img_np).permute(2, 0, 1)  # (3, H, W)
+
+    cam = Camera(
+        colmap_id=cam_id,
+        R=R,
+        T=T,
+        FoVx=2 * math.atan(img_w / (2 * fx_eff)),
+        FoVy=2 * math.atan(img_h / (2 * fy_eff)),
+        image=gt_image,
+        gt_alpha_mask=None,
+        image_name=f"frame_{cam_id:06d}",
+        uid=cam_id,
+    )
+
+    # 保存时间戳，供 get_lidar_depth_at 做时间对齐
+    cam.ts = kf.get('ts', 0.0)
+    # 记录生效内参与原始图像分辨率，便于日志诊断
+    cam.fx = fx_eff
+    cam.fy = fy_eff
+    cam.cx = cx_eff
+    cam.cy = cy_eff
+    cam.calib_width = width
+    cam.calib_height = height
+    cam.image_width_input = img_w
+    cam.image_height_input = img_h
+    return cam
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CameraProvider
+# ─────────────────────────────────────────────────────────────────────────────
+
+class CameraProvider:
+    """
+    Online replacement for Scene.train_cameras / Scene.test_cameras.
+
+    Ingestion thread
+    ----------------
+    Runs independently of the training loop.  Drains keyframe_queue,
+    converts each dict to a 2DGS Camera, and appends it to an internal
+    sliding window deque.
+
+    Thread safety
+    -------------
+    ``_cameras_lock`` guards ``_train_cameras`` and ``_test_cameras``.
+    get_train_cameras() returns a *snapshot copy* so the training loop
+    can iterate over it without holding the lock.
+
+    Parameters
+    ----------
+    keyframe_queue : Queue
+        Shared queue from SLAMDataBridge.
+    model_path : str
+        Output directory (mirrors Scene.model_path).
+    fx, fy, cx, cy : float
+        Camera intrinsics (pixels).  Set from ROS params or calib file.
+    width, height : int
+        Image dimensions.
+    window_size : int
+        Max number of frames kept in the local training window.
+        Older frames are evicted (FIFO).  -1 means unlimited.
+    test_every : int
+        Every N-th ingested keyframe is also added to the test set.
+    """
+
+    def __init__(
+        self,
+        keyframe_queue,
+        model_path: str,
+        fx: float, fy: float,
+        cx: float, cy: float,
+        width: int, height: int,
+        window_size: int = 32,
+        test_every:  int = 8,
+        max_pose_step_m: float = 0.8,
+        max_pose_rot_deg: float = 25.0,
+        min_pose_step_m: float = 0.1,
+        min_pose_rot_deg: float = 5.0,
+        max_keyframe_age_sec: float = 4.0,
+        lidar_depth_max_dt: float = 0.3,
+        recorder=None,
+    ):
+        self.model_path     = model_path
+        self.cameras_extent = 5.0           # updated live as cameras arrive
+
+        self._kf_queue   = keyframe_queue
+        self._fx, self._fy = fx, fy
+        self._cx, self._cy = cx, cy
+        self._width  = width
+        self._height = height
+        self._window_size = window_size
+        self._test_every  = test_every
+        self._max_pose_step_m = float(max_pose_step_m)
+        self._max_pose_rot_deg = float(max_pose_rot_deg)
+        self._max_keyframe_age_sec = float(max_keyframe_age_sec)
+        self._min_pose_step_m = float(min_pose_step_m)
+        self._min_pose_rot_deg = float(min_pose_rot_deg)
+        self._lidar_depth_max_dt = float(lidar_depth_max_dt)
+        self._recorder = recorder
+
+        self._cameras_lock: threading.Lock = threading.Lock()
+        # deque enforces the sliding window automatically when maxlen is set
+        _maxlen = window_size if window_size > 0 else None
+        self._train_cameras: deque = deque(maxlen=_maxlen)
+        self._test_cameras:  list  = []          # kept forever (small subset)
+
+        self._cam_id_counter: int = 0
+        self._total_ingested: int = 0
+        self._prev_cam_center: Optional[np.ndarray] = None
+        self._prev_w2c_R: Optional[np.ndarray] = None
+        self._bridge = None
+
+        # [DUAL-MAP] per-camera photometric-error history will live here
+        # self._cam_photo_errors: Dict[int, float] = {}
+
+        os.makedirs(model_path, exist_ok=True)
+
+        # Start ingestion thread
+        self._stop_event = threading.Event()
+        self._ingest_thread = threading.Thread(
+            target=self._ingest_loop, daemon=True, name='cam_provider_ingest'
+        )
+        self._ingest_thread.start()
+        rospy.loginfo('[CameraProvider] Started. window_size=%d', window_size)
+        rospy.loginfo('[CameraProvider] max_keyframe_age_sec=%.3f', self._max_keyframe_age_sec)
+
+    # ── public API (mirrors Scene) ──────────────────────────────────────────
+
+    def get_train_cameras(self, scale: float = 1.0) -> List[Camera]:
+        """Return a snapshot of the current local training window."""
+        with self._cameras_lock:
+            return list(self._train_cameras)          # shallow copy
+
+    def get_test_cameras(self, scale: float = 1.0) -> List[Camera]:
+        """Return all accumulated test cameras."""
+        with self._cameras_lock:
+            return list(self._test_cameras)
+
+    def has_cameras(self) -> bool:
+        return len(self._train_cameras) > 0
+
+    def wait_for_first_frame(self, timeout: float = 30.0) -> bool:
+        """Block until at least one camera is available. Returns False on timeout."""
+        deadline = time.time() + timeout
+        while time.time() < deadline and not rospy.is_shutdown():
+            if self.has_cameras():
+                return True
+            time.sleep(0.05)
+        return False
+
+    # ── ingestion thread ────────────────────────────────────────────────────
+
+    def _ingest_loop(self):
+        while not self._stop_event.is_set() and not rospy.is_shutdown():
+            try:
+                kf = self._kf_queue.get(timeout=0.1)
+            except Exception:
+                continue                              # timeout – loop again
+
+            dropped = 0
+            while not self._kf_queue.empty():
+                try:
+                    kf = self._kf_queue.get_nowait()
+                    dropped += 1
+                except Exception:
+                    break
+            if dropped > 0:
+                rospy.logwarn_throttle(
+                    2.0,
+                    '[CameraProvider] Flushed %d stale frames, keeping latest ts=%.3f',
+                    dropped, float(kf.get('ts', 0))
+                )
+
+            now_ts = time.time()
+            kf_ts = float(kf.get('ts', now_ts))
+            recv_ts = float(kf.get('recv_ts', kf_ts))
+            keyframe_age = now_ts - kf_ts
+            recv_age = now_ts - recv_ts
+
+            rospy.loginfo_throttle(
+                2.0,
+                '[CameraProvider] keyframe queue=%d age=%.3f s recv_age=%.3f s mode=%s',
+                self._kf_queue.qsize(), keyframe_age, recv_age, kf.get('time_mode', 'header'),
+            )
+
+            if self._max_keyframe_age_sec > 0 and keyframe_age > self._max_keyframe_age_sec:
+                rospy.logwarn_throttle(
+                    1.0,
+                    '[CameraProvider] Drop stale keyframe: age=%.3f s recv_age=%.3f s limit=%.3f s',
+                    keyframe_age, recv_age, self._max_keyframe_age_sec,
+                )
+                continue
+
+            cam = _keyframe_to_camera(
+                kf, self._cam_id_counter,
+                self._fx, self._fy,
+                self._cx, self._cy,
+                self._width, self._height,
+            )
+
+            # 绑定当前时刻最近的点云深度图，供训练时直接用
+            if self._bridge is not None:
+                try:
+                    K_np = np.array([
+                        [cam.fx, 0, cam.cx],
+                        [0, cam.fy, cam.cy],
+                        [0, 0, 1]
+                    ], dtype=np.float32)
+                    lidar_depth = self._bridge.get_lidar_depth_at(
+                        query_ts=float(kf.get('ts', 0.0)),
+                        pose=kf['pose'],          # w2c，与 get_lidar_depth_at 约定一致
+                        K=K_np,
+                        H=cam.image_height_input,
+                        W=cam.image_width_input,
+                        max_dt=self._lidar_depth_max_dt,
+                    )
+                    cam.lidar_depth = lidar_depth
+                    cam.lidar_depth_dt = 0.0     # get_lidar_depth_at 内部已做过滤
+                except Exception as e:
+                    rospy.logwarn_throttle(5.0, '[CameraProvider] lidar_depth bind failed: %s', e)
+                    cam.lidar_depth = None
+
+            with self._cameras_lock:
+                cur_center = cam.camera_center.detach().cpu().numpy().copy()
+                cur_w2c_R = cam.R.T.astype(np.float64)
+
+                if self._prev_cam_center is not None:
+                    step = float(np.linalg.norm(cur_center - self._prev_cam_center))
+                    rot_deg = (_rotation_geodesic_deg(self._prev_w2c_R, cur_w2c_R)
+                               if self._prev_w2c_R is not None else 0.0)
+
+                    # 位姿异常帧过滤：防止某一帧错误位姿把训练瞬间拉崩
+                    # 使用共享 helper（scene/pose_filter_utils.py），与离线 replay 路径共用一套阈值语义
+                    _keep, _drop_reason = _pose_filter_decision(
+                        step, rot_deg,
+                        max_pose_step_m=self._max_pose_step_m,
+                        max_pose_rot_deg=self._max_pose_rot_deg,
+                        min_pose_step_m=self._min_pose_step_m,
+                        min_pose_rot_deg=self._min_pose_rot_deg,
+                    )
+                    if not _keep:
+                        if _drop_reason == 'outlier':
+                            rospy.logwarn_throttle(
+                                1.0,
+                                '[CameraProvider] Drop outlier pose: step=%.3f m rot=%.2f deg '
+                                '(limits: %.3f m / %.2f deg).',
+                                step, rot_deg, self._max_pose_step_m, self._max_pose_rot_deg,
+                            )
+                        else:
+                            rospy.logwarn_throttle(
+                                1.0,
+                                '[CameraProvider] Drop low-motion pose: step=%.3f m rot=%.2f deg '
+                                '(limits: %.3f m / %.2f deg).',
+                                step, rot_deg, self._min_pose_step_m, self._min_pose_rot_deg,
+                            )
+                        continue
+
+                    rospy.loginfo_throttle(
+                        2.0,
+                        '[CameraProvider] camera step=%.4f m, rot=%.2f deg, extent=%.4f',
+                        step, rot_deg, self.cameras_extent,
+                    )
+                    if step > 2.0:
+                        rospy.logwarn_throttle(
+                            2.0,
+                            '[CameraProvider] Large frame-to-frame motion %.3f m. '
+                            'Check odometry scale / pose convention.',
+                            step,
+                        )
+
+                self._total_ingested += 1
+                self._prev_cam_center = cur_center
+                self._prev_w2c_R = cur_w2c_R
+
+                if self._total_ingested == 1:
+                    rospy.loginfo(
+                        '[CameraProvider] First frame: image=%dx%d, calib=%dx%d, '
+                        'fx=%.2f fy=%.2f cx=%.2f cy=%.2f, pose_mode=w2c',
+                        cam.image_width_input, cam.image_height_input,
+                        cam.calib_width, cam.calib_height,
+                        cam.fx, cam.fy, cam.cx, cam.cy,
+                    )
+
+                # Sparse test set: every N-th frame is held out from training
+                # instead of also being trained on, so get_test_cameras()
+                # measures held-out generalization rather than leaking frames
+                # that were just fit (mirrors the same divert-not-duplicate
+                # fix applied to ReplayCameraProvider in replay_bridge.py).
+                if self._test_every > 0 and self._total_ingested % self._test_every == 0:
+                    self._test_cameras.append(cam)
+                else:
+                    self._train_cameras.append(cam)
+
+                # Recompute scene radius estimate
+                self.cameras_extent = _estimate_cameras_extent(
+                    list(self._train_cameras)
+                )
+
+            if self._recorder is not None:
+                try:
+                    self._recorder.save_keyframe(cam)
+                except Exception as exc:
+                    rospy.logwarn_throttle(5.0, '[CameraProvider] replay record keyframe failed: %s', exc)
+
+            self._cam_id_counter += 1
+
+            # [DUAL-MAP] hook: when a frame is evicted from the deque (because
+            # maxlen was exceeded) we could call point_provider.on_frame_evicted()
+            # to trigger static/dynamic classification for the associated points.
+
+    # ── lifecycle ───────────────────────────────────────────────────────────
+
+    def shutdown(self):
+        self._stop_event.set()
+        self._ingest_thread.join(timeout=2.0)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PointCloudProvider
+# ─────────────────────────────────────────────────────────────────────────────
+
+class PointCloudProvider:
+    """
+    Online replacement for gaussians.create_from_pcd() called by Scene.
+
+    Responsibilities
+    ----------------
+    1. First point cloud received → calls ``gaussians.create_from_pcd()``
+       to bootstrap Gaussian parameters from the LiDAR map.
+    2. Subsequent clouds → calls ``gaussians.extend_xyz()`` to append new
+       points.  The gaussians mutex is acquired for the full duration so
+       that the training loop cannot call optimizer.step() simultaneously.
+
+    ``gaussians_lock`` is **shared** with the training loop in train_slam.py.
+    Pass the same lock object to both.
+
+    Parameters
+    ----------
+    pointcloud_queue : Queue
+        Shared queue from SLAMDataBridge.
     gaussians : GaussianModel
+        The live Gaussian model (mutated in-place).
+    gaussians_lock : threading.Lock
+        Shared mutex protecting all gaussians mutations.
+    cameras_extent_fn : callable
+        Zero-argument callable that returns the current cameras_extent float.
+        Typically: ``lambda: camera_provider.cameras_extent``
+    opt : OptimizationParams
+        Needed to re-run training_setup after extend_xyz changes tensor sizes.
+    min_new_points : int
+        Ignore point cloud updates with fewer than this many points (noise
+        filter).
+    """
 
-    def __init__(self, args : ModelParams, gaussians : GaussianModel, load_iteration=None, shuffle=True, resolution_scales=[1.0]):
-        """b
-        :param path: Path to colmap scene main folder.
+    def __init__(
+        self,
+        pointcloud_queue,
+        gaussians: GaussianModel,
+        gaussians_lock: threading.Lock,
+        cameras_extent_fn,
+        opt,
+        min_new_points: int = 100,
+        ema_loss_fn=None,
+        loss_threshold: float = 0.25,
+        enable_online_extend: bool = True,
+        enable_pointcloud_sampling: bool = True,
+        pointcloud_voxel_size: float = 0.05,
+        pointcloud_near_keep_prob: float = 1.0,
+        pointcloud_mid_keep_prob: float = 0.6,
+        pointcloud_far_keep_prob: float = 0.3,
+        pointcloud_gray_keep_prob: float = 0.5,
+        pointcloud_gray_std_thresh: float = 0.02,
+        use_vectorized_dedup: bool = False,
+        slam_args=None,
+        recorder=None,
+    ):
+        self._pc_queue          = pointcloud_queue
+        self.gaussians          = gaussians
+        self._lock              = gaussians_lock
+        self._cameras_extent_fn = cameras_extent_fn
+        self._opt               = opt
+        self._min_new_points    = min_new_points
+        # 收敛保护：只有当前 EMA loss 低于阈值时才允许插入新点
+        # ema_loss_fn 是一个零参 callable，返回当前 EMA loss float
+        # 传 None 则禁用保护（与原始行为一致）
+        self._ema_loss_fn    = ema_loss_fn
+        self._loss_threshold = loss_threshold
+        self._enable_online_extend = enable_online_extend
+        self._enable_pointcloud_sampling = bool(enable_pointcloud_sampling)
+        self._use_vectorized_dedup = bool(use_vectorized_dedup)
+        self._recorder = recorder
+        self._dynamic_voxel_filter = None
+
+        # 合并后的 training_setup 参数：opt 提供学习率等，slam_args 提供
+        # use_masked_adam 等训练器选项。两者不重叠，用 SimpleNamespace 合并。
+        # 若 slam_args 为 None，则退化为只用 opt（与原始行为一致）。
+        if slam_args is not None:
+            import types
+            merged = types.SimpleNamespace(**vars(opt))
+            for k, v in vars(slam_args).items():
+                if not hasattr(merged, k):   # opt 已有的字段不被覆盖
+                    setattr(merged, k, v)
+            self._training_setup_args = merged
+        else:
+            self._training_setup_args = opt
+        self._pointcloud_voxel_size = float(pointcloud_voxel_size)
+        self._pointcloud_near_keep_prob = float(pointcloud_near_keep_prob)
+        self._pointcloud_mid_keep_prob = float(pointcloud_mid_keep_prob)
+        self._pointcloud_far_keep_prob = float(pointcloud_far_keep_prob)
+        self._pointcloud_gray_keep_prob = float(pointcloud_gray_keep_prob)
+        self._pointcloud_gray_std_thresh = float(pointcloud_gray_std_thresh)
+
+        self._initialized: bool = False
+        self._total_received: int = 0
+
+        # [T0] 点云消费链路永久计数器（plan.md §7.11.6 T0 要求）。
+        # run_002 录制流在源时间 143.79 s 停止而关键帧持续到 174.28 s；
+        # 这些计数器用于在下一次录制中区分：消费线程死亡/卡死、采样丢点、
+        # 录制器写盘失败等分支。检测指南见 docs/stage1/run002_cloud_truncation_rootcause.md。
+        self._stats = {
+            'dequeued': 0,            # 从 pointcloud_queue 取出的消息数
+            'saved_to_recorder': 0,   # 已交给 ReplayRecorder 写盘的点云数
+            'recorder_errors': 0,     # 写盘抛异常的次数
+            'skipped_tiny': 0,        # count < min_new_points 的训练侧跳过数
+            'sampled_empty': 0,       # 采样后为空被丢弃的数量
+            'extend_disabled': 0,     # freeze_map_after_bootstrap 导致的跳过数
+            'loss_gate_skip': 0,      # EMA loss 超阈值导致的跳过数
+            'processed': 0,           # 完整走完 bootstrap/extend 路径的数量
+            'last_dequeue_wall': None,
+        }
+        self._last_heartbeat_wall: float = 0.0
+
+        self._pending_pcd_list = []
+        self._pending_total = 0
+
+        # [DUAL-MAP] point-state bookkeeping will be initialised here:
+        # self._point_states: np.ndarray  – 'active'|'static'|'dynamic' per point
+        # self._point_frame_counts: np.ndarray  – how many frames each point survived
+
+        self._stop_event = threading.Event()
+        self._ingest_thread = threading.Thread(
+            target=self._ingest_loop, daemon=True, name='pc_provider_ingest'
+        )
+        self._ingest_thread.start()
+        rospy.loginfo(
+            '[PointCloudProvider] Started. sampling=%s voxel=%.3f near=%.2f mid=%.2f far=%.2f gray=%.2f gray_std=%.3f',
+            self._enable_pointcloud_sampling,
+            self._pointcloud_voxel_size,
+            self._pointcloud_near_keep_prob,
+            self._pointcloud_mid_keep_prob,
+            self._pointcloud_far_keep_prob,
+            self._pointcloud_gray_keep_prob,
+            self._pointcloud_gray_std_thresh,
+        )
+
+    # ── public API ──────────────────────────────────────────────────────────
+
+    def is_initialized(self) -> bool:
+        return self._initialized
+
+    def set_dynamic_voxel_filter(self, filter_fn) -> None:
+        """Set a thread-safe predicate that marks incoming dynamic map points."""
+        self._dynamic_voxel_filter = filter_fn
+
+    def wait_for_init(self, timeout: float = 60.0) -> bool:
+        """Block until the first point cloud has been processed."""
+        deadline = time.time() + timeout
+        while time.time() < deadline and not rospy.is_shutdown():
+            if self._initialized:
+                return True
+            time.sleep(0.05)
+        return False
+
+    # [DUAL-MAP] stubs – implement in Phase 2
+    def classify_points(self):
         """
-        self.model_path = args.model_path
-        self.loaded_iter = None
-        self.gaussians = gaussians
+        Classify current Gaussians into ACTIVE / STATIC / DYNAMIC based on
+        per-point photometric error history.
+        Called once per local-window eviction cycle.
+        """
+        pass  # Phase 2
 
-        if load_iteration:
-            if load_iteration == -1:
-                self.loaded_iter = searchForMaxIteration(os.path.join(self.model_path, "point_cloud"))
+    def promote_to_global(self, indices: torch.Tensor):
+        """
+        Move the Gaussians at ``indices`` to the frozen global map:
+        set requires_grad=False, detach from optimizer.
+        """
+        pass  # Phase 2
+
+    def discard_dynamic(self, indices: torch.Tensor):
+        """Remove Gaussians classified as dynamic when their window expires."""
+        pass  # Phase 2
+
+    # ── ingestion thread ────────────────────────────────────────────────────
+
+    def _ingest_loop(self):
+        while not self._stop_event.is_set() and not rospy.is_shutdown():
+            try:
+                pc_data = self._pc_queue.get(timeout=0.1)
+            except Exception:
+                continue
+
+            # [T0] 录制必须发生在任何训练侧过滤之前。run_002 中 min_new_points
+            # 过滤先于 save_pointcloud 执行，点数低于阈值的点云被静默排除出录制集
+            # （run_002 录得 count 最小值恰好等于阈值 100，是该过滤生效的直接证据）。
+            # 修复后：录制完整性不再依赖训练侧过滤条件；过滤只影响 bootstrap/extend。
+            if self._recorder is not None:
+                try:
+                    self._recorder.save_pointcloud(pc_data)
+                    self._stats['saved_to_recorder'] += 1
+                except Exception as exc:
+                    self._stats['recorder_errors'] += 1
+                    rospy.logwarn_throttle(5.0, '[PointCloudProvider] replay record pointcloud failed: %s', exc)
+
+            self._stats['dequeued'] += 1
+            self._stats['last_dequeue_wall'] = time.time()
+            self._total_received += 1
+            self._heartbeat()
+
+            try:
+                self._process_cloud(pc_data)
+            except Exception:
+                # [T0] 此前的代码中，采样 / extent_fn / 加锁 / bootstrap / extend 抛出的
+                # 任何异常都会直接杀死这个 daemon 线程且不留任何日志；这是 run_002
+                # 录制流停止的头号嫌疑机制（发布端未停、队列仍有积压时消费戛然而止）。
+                # 线程不允许静默死亡：记录并继续，让计数器与日志留下可审计痕迹。
+                self._stats['last_error'] = traceback.format_exc(limit=5)
+                rospy.logerr_throttle(
+                    2.0,
+                    '[PointCloudProvider] cloud processing raised (thread kept alive): %s',
+                    self._stats['last_error'].strip().splitlines()[-1],
+                )
+
+    def _process_cloud(self, pc_data: Dict[str, Any]):
+        """[T0] Split from _ingest_loop so a per-cloud failure cannot kill the thread."""
+        if pc_data['count'] < self._min_new_points:
+            self._stats['skipped_tiny'] += 1
+            rospy.logdebug('[PointCloudProvider] Skipping tiny cloud (%d pts)',
+                           pc_data['count'])
+            return
+
+        xyz     = pc_data['xyz']      # (N, 3) float32
+        rgb     = pc_data['rgb']      # (N, 3) float32 in [0,1]
+        normals = pc_data['normals']  # (N, 3) float32
+
+        if self._dynamic_voxel_filter is not None:
+            try:
+                dynamic_mask = np.asarray(self._dynamic_voxel_filter(xyz), dtype=bool)
+                if dynamic_mask.shape != (len(xyz),):
+                    raise ValueError('dynamic voxel filter returned an invalid mask shape')
+                if dynamic_mask.any():
+                    xyz, rgb, normals = xyz[~dynamic_mask], rgb[~dynamic_mask], normals[~dynamic_mask]
+            except Exception as exc:
+                rospy.logwarn_throttle(5.0, '[PointCloudProvider] dynamic voxel filter failed: %s', exc)
+
+        extent = self._cameras_extent_fn()
+
+        xyz, rgb, normals = self._sample_pointcloud(xyz, rgb, normals, extent)
+        if len(xyz) == 0:
+            self._stats['sampled_empty'] += 1
+            rospy.logdebug('[PointCloudProvider] All points dropped after sampling.')
+            return
+
+        with self._lock:
+            if not self._initialized:
+                self._bootstrap(xyz, rgb, normals, extent)
             else:
-                self.loaded_iter = load_iteration
-            print("Loading trained model at iteration {}".format(self.loaded_iter))
+                if not self._enable_online_extend:
+                    self._stats['extend_disabled'] += 1
+                    rospy.logdebug_throttle(
+                        2.0,
+                        '[PointCloudProvider] Online extend disabled; skipping incoming cloud.'
+                    )
+                    return
 
-        self.train_cameras = {}
-        self.test_cameras = {}
+                # ── 收敛保护：先判断 loss，再决定是否追加 ──────────────────
+                # 原代码把 loss 检查放在 extend 之后，等于完全无效。
+                # 修复：loss 过高时只把点丢弃，不进 pending，保护训练稳定性。
+                if self._ema_loss_fn is not None:
+                    current_loss = self._ema_loss_fn()
+                    if current_loss > self._loss_threshold:
+                        self._stats['loss_gate_skip'] += 1
+                        rospy.logwarn_throttle(
+                            2.0,
+                            '[PointCloudProvider] Skipping extend: '
+                            'EMA loss %.4f > threshold %.4f. Pending=%d',
+                            current_loss, self._loss_threshold, self._pending_total,
+                        )
+                        return
 
-        if os.path.exists(os.path.join(args.source_path, "sparse")):
-            scene_info = sceneLoadTypeCallbacks["Colmap"](args.source_path, args.images, args.eval)
-        elif os.path.exists(os.path.join(args.source_path, "transforms_train.json")):
-            print("Found transforms_train.json file, assuming Blender data set!")
-            scene_info = sceneLoadTypeCallbacks["Blender"](args.source_path, args.white_background, args.eval)
+                # loss 正常，追加到 pending 缓冲
+                self._pending_pcd_list.append((xyz, rgb, normals))
+                self._pending_total += len(xyz)
+
+                if self._pending_total >= 500:
+                    all_xyz = np.concatenate([p[0] for p in self._pending_pcd_list])
+                    all_rgb = np.concatenate([p[1] for p in self._pending_pcd_list])
+                    all_nrm = np.concatenate([p[2] for p in self._pending_pcd_list])
+                    self._pending_pcd_list = []
+                    self._pending_total = 0
+                    self._extend(all_xyz, all_rgb, all_nrm)
+            self._stats['processed'] += 1
+
+    def _heartbeat(self):
+        """[T0] Periodic counter heartbeat: makes consumer stalls/death visible in logs."""
+        now = time.time()
+        if now - self._last_heartbeat_wall < 15.0:
+            return
+        self._last_heartbeat_wall = now
+        rospy.loginfo(
+            '[PointCloudProvider][PC_STATS] %s qsize=%d',
+            self.stats_summary(), self._pc_queue.qsize(),
+        )
+
+    def stats_summary(self) -> str:
+        """[T0] One-line counter summary for logs and post-run forensics."""
+        s = self._stats
+        return ('dq={dequeued} saved={saved_to_recorder} rec_err={recorder_errors} '
+                'tiny={skipped_tiny} samp_empty={sampled_empty} ext_off={extend_disabled} '
+                'loss_skip={loss_gate_skip} proc={processed}').format(**s)
+
+    def _bootstrap(self, xyz: np.ndarray, rgb: np.ndarray,
+                   normals: np.ndarray, extent: float):
+        """
+        First call: initialise Gaussians from the first LiDAR point cloud.
+        Mirrors the original:
+            gaussians.create_from_pcd(scene_info.point_cloud, cameras_extent)
+        """
+        # 法线有效性诊断：帮助确认 1.1 法线初始化修改是否真正生效
+        valid_normals = int((np.linalg.norm(normals, axis=1) > 0.1).sum())
+        rospy.logwarn(
+            '[PointCloudProvider] Bootstrap normals: total=%d valid=%d zero=%d '
+            '(if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)',
+            len(normals), valid_normals, len(normals) - valid_normals,
+        )
+        pcd = BasicPointCloud(
+            points=xyz,
+            colors=rgb,
+            normals=normals,
+        )
+        self.gaussians.create_from_pcd(pcd, extent)
+        self.gaussians.training_setup(self._training_setup_args)
+        self._initialized = True
+
+        rospy.loginfo(
+            '[PointCloudProvider] Bootstrapped from %d points (extent=%.2f).',
+            len(xyz), extent,
+        )
+
+        # [DUAL-MAP] initialise per-point state arrays here:
+        # n = len(xyz)
+        # self._point_states = np.full(n, 'active', dtype=object)
+        # self._point_frame_counts = np.zeros(n, dtype=np.int32)
+
+    def _extend(self, xyz: np.ndarray, rgb: np.ndarray, normals: np.ndarray):
+        """
+        Subsequent calls: append new points that are not yet in the model.
+
+        De-duplication strategy (simple, fast):
+          Build a KD-tree over existing Gaussian centres, discard incoming
+          points that already have a neighbour within ``dedup_radius`` metres.
+
+        After appending, the optimizer must be rebuilt because tensor sizes
+        changed – we call training_setup() again which re-creates Adam states.
+        This is the same pattern used by densify_and_prune() internally.
+        """
+        existing_xyz = self.gaussians.get_xyz.detach().cpu().numpy()  # (M, 3)
+        new_xyz, new_rgb, new_nrm = self._deduplicate(
+            existing_xyz, xyz, rgb, normals
+        )
+
+        if len(new_xyz) == 0:
+            rospy.logdebug('[PointCloudProvider] No novel points after dedup.')
+            return
+
+        pcd_new = BasicPointCloud(
+            points=new_xyz.astype(np.float32),
+            colors=new_rgb.astype(np.float32),
+            normals=new_nrm.astype(np.float32),
+        )
+        extent = self._cameras_extent_fn()
+
+        # extend_xyz appends new Gaussian parameters and rebuilds the
+        # optimizer parameter groups.  If GaussianModel does not yet have
+        # this method, see the stub below.
+        if hasattr(self.gaussians, 'extend_xyz'):
+            _t0 = time.time()
+            self.gaussians.extend_xyz(pcd_new, extent, self._opt)
+            rospy.logwarn('[EXTEND] %.0fms added=%d total=%d',
+                (time.time()-_t0)*1000,
+                len(new_xyz),
+                self.gaussians.get_xyz.shape[0])
         else:
-            assert False, "Could not recognize scene type!"
+            # fallback：直接跳过，不做全量重建
+            # 代价是新点暂时不加入，但不会破坏训练状态
+            rospy.logwarn_throttle(
+                10.0,
+                '[PointCloudProvider] extend_xyz() not found, skipping new points. '
+                'Implement GaussianModel.extend_xyz() to enable online map growth.'
+            )
+            return
+            # all_xyz = np.concatenate([existing_xyz, new_xyz], axis=0)
+            # all_rgb = np.concatenate([
+            #     self.gaussians._features_dc.detach().cpu().numpy().reshape(-1, 3),
+            #     new_rgb
+            # ], axis=0)
+            # all_nrm = np.concatenate([
+            #     np.zeros_like(existing_xyz),   # existing normals unknown here
+            #     new_nrm
+            # ], axis=0)
+            # pcd_all = BasicPointCloud(all_xyz.astype(np.float32),
+            #                           all_rgb.astype(np.float32),
+            #                           all_nrm.astype(np.float32))
+            # self.gaussians.create_from_pcd(pcd_all, extent)
+            # self.gaussians.training_setup(self._opt)
 
-        if not self.loaded_iter:
-            with open(scene_info.ply_path, 'rb') as src_file, open(os.path.join(self.model_path, "input.ply") , 'wb') as dest_file:
-                dest_file.write(src_file.read())
-            json_cams = []
-            camlist = []
-            if scene_info.test_cameras:
-                camlist.extend(scene_info.test_cameras)
-            if scene_info.train_cameras:
-                camlist.extend(scene_info.train_cameras)
-            for id, cam in enumerate(camlist):
-                json_cams.append(camera_to_JSON(id, cam))
-            with open(os.path.join(self.model_path, "cameras.json"), 'w') as file:
-                json.dump(json_cams, file)
+        rospy.loginfo(
+            '[PointCloudProvider] Extended with %d new points (total ~%d).',
+            len(new_xyz), self.gaussians.get_xyz.shape[0],
+        )
 
-        if shuffle:
-            random.shuffle(scene_info.train_cameras)  # Multi-res consistent random shuffling
-            random.shuffle(scene_info.test_cameras)  # Multi-res consistent random shuffling
+        # [DUAL-MAP] append 'active' entries to per-point state arrays:
+        # n_new = len(new_xyz)
+        # self._point_states = np.concatenate([
+        #     self._point_states, np.full(n_new, 'active', dtype=object)
+        # ])
+        # self._point_frame_counts = np.concatenate([
+        #     self._point_frame_counts, np.zeros(n_new, dtype=np.int32)
+        # ])
 
-        self.cameras_extent = scene_info.nerf_normalization["radius"]
+    def _deduplicate(
+        self,
+        existing: np.ndarray,   # (M, 3)
+        incoming: np.ndarray,   # (N, 3)
+        rgb: np.ndarray,
+        normals: np.ndarray,
+        dedup_radius: float = 0.05,
+    ):
+        """
+        Remove from *incoming* any point that already has a neighbour in
+        *existing* within ``dedup_radius`` metres.
 
-        for resolution_scale in resolution_scales:
-            print("Loading Training Cameras")
-            self.train_cameras[resolution_scale] = cameraList_from_camInfos(scene_info.train_cameras, resolution_scale, args)
-            print("Loading Test Cameras")
-            self.test_cameras[resolution_scale] = cameraList_from_camInfos(scene_info.test_cameras, resolution_scale, args)
-        
-        if self.loaded_iter:
-            self.gaussians.load_ply(os.path.join(self.model_path,
-                                                           "point_cloud",
-                                                           "iteration_" + str(self.loaded_iter),
-                                                           "point_cloud.ply"))
+        两种实现通过 self._use_vectorized_dedup 切换：
+
+        [旧] use_vectorized_dedup=False（默认）：
+          3×3×3 体素邻域搜索，纯 Python for 循环。
+          逻辑严谨，但当点数上万时会严重占用 CPU/GIL，导致 GPU 空载。
+          保留作为对照基线。
+
+        [新] use_vectorized_dedup=True：
+          用 numpy 向量化体素哈希，O(N) 均摊复杂度，无 Python 循环。
+          只检查点自身所在体素是否被占用（不做 3×3×3 邻域扩展），
+          去重半径语义略有不同（约等于 voxel_size 而非 √3·voxel_size），
+          但速度提升 10~100x，适合在线系统。
+        """
+        if len(existing) == 0:
+            return incoming, rgb, normals
+
+        voxel_size = dedup_radius
+
+        if self._use_vectorized_dedup:
+            # ── [新] 纯 numpy 向量化，无 Python comprehension ────────────────
+            def quantize(pts):
+                return np.floor(pts / voxel_size).astype(np.int32)
+
+            exist_keys = quantize(existing)   # (M, 3)
+            incom_keys = quantize(incoming)   # (N, 3)
+
+            # 更稳健的版本，适用任意场景尺度
+            def encode_struct(keys):
+                c = np.ascontiguousarray(keys.astype(np.int32))
+                return c.view(np.dtype((np.void, 12)))   # 12 = 3 * int32
+
+            exist_codes = encode_struct(exist_keys)
+            incom_codes = encode_struct(incom_keys)
+            keep_mask = ~np.isin(incom_codes, exist_codes)
+
+            # np.isin 底层是排序+二分查找，O(N log M)，全在 C 层，无 GIL 争用
+            keep_mask = ~np.isin(incom_codes, exist_codes)
+
+            if not keep_mask.any():
+                return (np.zeros((0, 3), dtype=np.float32),
+                        np.zeros((0, 3), dtype=np.float32),
+                        np.zeros((0, 3), dtype=np.float32))
+            return incoming[keep_mask], rgb[keep_mask], normals[keep_mask]
+
         else:
-            self.gaussians.create_from_pcd(scene_info.point_cloud, self.cameras_extent)
+            # ── [旧] 3×3×3 邻域循环路径（保留原始行为）──────────────────
+            def to_key(pts):
+                return set(map(tuple, (pts / voxel_size).astype(np.int32)))
 
-    def save(self, iteration):
-        point_cloud_path = os.path.join(self.model_path, "point_cloud/iteration_{}".format(iteration))
-        self.gaussians.save_ply(os.path.join(point_cloud_path, "point_cloud.ply"))
+            existing_keys = to_key(existing)
 
-    def getTrainCameras(self, scale=1.0):
-        return self.train_cameras[scale]
+            keep = []
+            for i, pt in enumerate(incoming):
+                vkey = tuple((pt / voxel_size).astype(np.int32))
+                novel = True
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        for dz in (-1, 0, 1):
+                            if (vkey[0]+dx, vkey[1]+dy, vkey[2]+dz) in existing_keys:
+                                novel = False
+                                break
+                        if not novel:
+                            break
+                    if not novel:
+                        break
+                if novel:
+                    keep.append(i)
 
-    def getTestCameras(self, scale=1.0):
-        return self.test_cameras[scale]
+            if not keep:
+                return (np.zeros((0, 3), dtype=np.float32),
+                        np.zeros((0, 3), dtype=np.float32),
+                        np.zeros((0, 3), dtype=np.float32))
+
+            idx = np.array(keep)
+            return incoming[idx], rgb[idx], normals[idx]
+
+    def _sample_pointcloud(
+        self,
+        xyz: np.ndarray,
+        rgb: np.ndarray,
+        normals: np.ndarray,
+        extent: float,
+    ):
+        """
+        Lightweight information-preserving sampling.
+
+        1. Voxel-grid downsample to remove near-duplicates.
+        2. Apply distance-bucket keep probabilities.
+        3. Penalise near-constant grey points so they survive less often.
+        """
+        if len(xyz) == 0 or not self._enable_pointcloud_sampling:
+            return xyz, rgb, normals
+
+        voxel_size = self._pointcloud_voxel_size
+        if voxel_size <= 0:
+            voxel_size = max(0.02, 0.01 * float(extent))
+
+        # 1) voxel downsample: keep the first point in each voxel
+        # voxel_keys = np.floor(xyz / voxel_size).astype(np.int32)
+        # seen = {}
+        # keep_indices = []
+        # for idx, key in enumerate(map(tuple, voxel_keys)):
+        #     if key in seen:
+        #         continue
+        #     seen[key] = idx
+        #     keep_indices.append(idx)
+
+        # xyz = xyz[keep_indices]
+        # rgb = rgb[keep_indices]
+        # normals = normals[keep_indices]
+
+        # 改后：纯 numpy，无 Python 循环
+        voxel_keys = np.floor(xyz / voxel_size).astype(np.int32)  # (N, 3)
+
+        # 用 np.unique 在结构化视图上去重，返回每个唯一体素第一次出现的下标
+        # view trick：把 (N,3) int32 变成 (N,) 的结构化数组，unique 一次搞定
+        structured = np.ascontiguousarray(voxel_keys).view(
+            np.dtype((np.void, voxel_keys.dtype.itemsize * 3))
+        )
+        _, keep_indices = np.unique(structured, return_index=True)
+        keep_indices.sort()   # unique 不保证顺序，sort 恢复原始帧内顺序
+
+        xyz     = xyz[keep_indices]
+        rgb     = rgb[keep_indices]
+        normals = normals[keep_indices]
+
+        if len(xyz) == 0:
+            return xyz, rgb, normals
+
+        # 2) distance buckets based on cloud spread
+        center = np.median(xyz, axis=0, keepdims=True)
+        dist = np.linalg.norm(xyz - center, axis=1)
+        q_mid = float(np.quantile(dist, 0.5)) if len(dist) > 1 else float(dist[0])
+        q_far = float(np.quantile(dist, 0.85)) if len(dist) > 1 else float(dist[0])
+
+        keep_prob = np.full(len(xyz), self._pointcloud_far_keep_prob, dtype=np.float32)
+        keep_prob[dist <= q_mid] = self._pointcloud_near_keep_prob
+        keep_prob[(dist > q_mid) & (dist <= q_far)] = self._pointcloud_mid_keep_prob
+
+        # 3) grey points are treated as lower-confidence observations
+        channel_std = np.std(rgb, axis=1)
+        gray_mask = channel_std <= self._pointcloud_gray_std_thresh
+        keep_prob[gray_mask] *= self._pointcloud_gray_keep_prob
+
+        keep_prob = np.clip(keep_prob, 0.0, 1.0)
+        if np.all(keep_prob <= 0.0):
+            keep_prob[np.argmax(dist)] = 1.0
+
+        rng = np.random.default_rng()
+        keep_mask = rng.random(len(xyz)) < keep_prob
+        if not np.any(keep_mask):
+            keep_mask[np.argmax(keep_prob)] = True
+
+        sampled_xyz = xyz[keep_mask]
+        sampled_rgb = rgb[keep_mask]
+        sampled_normals = normals[keep_mask]
+
+        rospy.loginfo_throttle(
+            2.0,
+            '[PointCloudProvider] Sampled cloud: raw=%d voxel=%d final=%d gray=%d extent=%.3f voxel_size=%.3f',
+            len(keep_indices), len(xyz), len(sampled_xyz), int(gray_mask.sum()), extent, voxel_size,
+        )
+
+        return sampled_xyz, sampled_rgb, sampled_normals
+
+    # ── lifecycle ───────────────────────────────────────────────────────────
+
+    def shutdown(self):
+        self._stop_event.set()
+        self._ingest_thread.join(timeout=2.0)
