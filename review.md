@@ -1019,3 +1019,45 @@ conda run -n gs_env python scripts/s1_2_gen_contact_sheet.py
 建议下一步：T2 用户标注 → T3 第二窗登记与四门控校验（须输出 window_registry.json）。
 论文证据更新：无（审计素材，不含任何质量结论）。
 ```
+
+---
+
+## Q. T0 run_003 重录尝试（5 次，未成功）Implementer 执行反馈（2026-08-24）
+
+```text
+步骤/阶段：S1.1-R2 / T0（run_003 录制执行——由 Coder 代为执行运行时实验，应用户要求）
+代码修改：
+  - train_slam.py：online 启动等待 wait_for_init timeout 60s→300s（torch 冷导入实测 4--50 s 波动，
+    原 60 s 导致三次"进程在 bag 起播前超时退出"；只影响启动等待窗口，不改变训练/录制语义；
+    数值来源：Coder 自定，非 plan.md 指定值）。
+  - docs/stage1/run003_recording_protocol.md：补充三项环境必需项与绝对路径注意事项。
+  - 未触碰动态 mask/滑窗/体素/优化器/GS 算法路径。
+实验命令与输入：按协议文档执行 roslaunch fast_livo + train_slam(--record_replay_dir) + rosbag play，
+  共 5 轮尝试；诊断性实验含手工 XMLRPC requestTopic 探测、独立 python probe 订阅计数、
+  C++ rosbag record 对照、ctypes cuInit 驱动层检测。
+产物路径：
+  - output/record_run_v3/STATUS_FAILED_CUDA.md（失败状态与全部证据汇总）
+  - output/record_run_v3/output/record_run_v3/recordings/run_003/（嵌套路径下 6909 个点云 npz，
+    无 keyframes，留档作证据，不可用于任何结论）
+实际结果（含失败样本）：5 次尝试均失败，逐轮根因：
+  ① 命令笔误（- -record_replay_dir）argparse 即退出；② train_slam 60 s 等待窗口 < torch 冷导入+起播延迟，
+  三次超时自杀（已修复为 300 s）；③ FAST-LIVO2 同进程二次播包触发 IMU 时间回环保护，
+  requestTopic 一律拒绝 [0,'imu loop back, offset:135.16']——每次重录必须重启 fastlivo；
+  ④ 主机名解析歧义使 rospy 订阅者收不到任何消息而 roscpp 正常（C++ record 收到 ~983 MB 而 python 全零；
+  设 ROS_HOSTNAME=127.0.0.1 后 probe 计数 0→pc:2597/img:1298/odom:1299）；⑤ 最终阻塞：
+  系统级 CUDA 驱动故障（cuInit=999、官方 deviceQuery FAIL、torch.cuda.is_available()=False），
+  Camera 构造/create_from_pcd 全部抛 CUDA unknown error → keyframes=0、bootstrap 无限重试。
+  该故障与本仓库代码无关（系统 python3 ctypes 直调同样 999）。
+验收门槛：通过 / 失败 / 无结论：
+  - T0 整体维持【未完结→本轮记 失败（环境阻塞）】：CUDA 修复需 sudo rmmod nvidia_uvm 或重启机器，
+    属现场系统操作，按 §0 协议交用户执行；修复验证命令已写入 STATUS_FAILED_CUDA.md 与协议文档。
+边界条件与剩余风险：
+  - 嵌套路径数据证明 T0 录制修复有效（录制率 ~24%→~95%+），但该批数据无 keyframes，不得使用；
+  - ROS_HOSTNAME 问题在历史成功会话（7/4、8/10）未出现，成因未查（疑似网络配置演进），已在协议中固化规避项；
+  - CUDA 故障若 rmmod 无效需重启机器，重启后设备节点/UVM 状态需重新验证。
+阶段性结论：录制链路软件缺陷已全部修复并经数据验证；剩余阻塞唯一且明确（系统 CUDA 状态），
+  待用户修复后单次重录即可产出合格 run_003。
+建议下一步：用户执行 STATUS_FAILED_CUDA.md §"用户需要执行的修复"，通过 cuInit==0 验证后
+  按 run003_recording_protocol.md 重录并回传；Coder 生成 run003_coverage.json 并对照三条量化门槛判定。
+论文证据更新：无（T0 未完结，无可用于论文的产物）。
+```
