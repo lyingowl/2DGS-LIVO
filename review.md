@@ -1061,3 +1061,30 @@ conda run -n gs_env python scripts/s1_2_gen_contact_sheet.py
   按 run003_recording_protocol.md 重录并回传；Coder 生成 run003_coverage.json 并对照三条量化门槛判定。
 论文证据更新：无（T0 未完结，无可用于论文的产物）。
 ```
+
+---
+
+## R. T0 run_003 验收通过 Implementer 执行反馈（2026-08-26）
+
+```text
+步骤/阶段：S1.1-R2 / T0（run_003 重录验收）
+代码修改：无（本轮仅验收；协议文档补记 --disable_pointcloud_sampling --freeze_map_after_bootstrap）。
+实验命令与输入：用户按三终端协议重录 Dynamic01.bag；train_slam 额外加
+  --disable_pointcloud_sampling --freeze_map_after_bootstrap（既有 CLI，零代码改动）。
+产物路径：
+  - output/record_run_v3/recordings/run_003/（keyframes=609, pointclouds=6913, manifest.jsonl=6913）
+  - output/S1_1_static_baseline/run003_coverage.json
+实际结果：
+  - 点云跨度 174.82 s（门槛 ≥170）PASS
+  - 末 30 s 云数 1186（门槛 >0）PASS
+  - dt<=0.3 s 关键帧比例 1.0（门槛 ≥95%）PASS；lidar_depth_ratio=1.0
+  - 消费健康：drop_full=0, rec_err=0, qsize≈0, ext_off=6258, proc=1, tiny=275 已入盘
+  - 前一轮未加两开关时 drop_full=4146、跨度 127.8s、dt 比例 70.2%（kf407--579 连续失败），已删除后重录
+验收门槛：通过
+边界条件与剩余风险：
+  - 录制会话关闭了在线扩图/采样，仅影响该次训练行为，不影响已落盘数据语义
+  - T1 素材仍基于 run_002 kf0--49；若 T3 要用 run_003 新静止段，需另生成素材并经用户核验
+阶段性结论：T0 完结。run_003 可用于后续窗口登记。
+建议下一步：用户完成 T2（填写 s00_visual_audit_template.csv）；T3 之前不得训练。
+论文证据更新：无（待 Planner 根据完整 T0--T6 证据判定）。
+```

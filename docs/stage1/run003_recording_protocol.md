@@ -39,7 +39,10 @@ python -u train_slam.py -s dummy -m output/record_run_v3 \
   --record_replay_dir /home/zcyf/Project/2d-gaussian-splatting/output/record_run_v3/recordings/run_003 \
   --calib_yaml config/pinhole_m3dgr.yaml \
   --window_size 64 --seed 0 \
+  --disable_pointcloud_sampling --freeze_map_after_bootstrap \
   2>&1 | tee /tmp/run003_record.log
+# 后两个开关只卸载录制会话的在线扩图负载，保存发生在训练逻辑之前。
+# 2026-08-26 实测：不加则 drop_full=4146、点云跨度仅 127.8s；加上后 drop_full=0、跨度 174.82s。
 
 # 终端 3：待终端 2 出现 "Waiting for first point cloud" 后，立刻播放（train_slam 等待窗口 300 s）
 rosbag play /home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/datasets/Dynamic01.bag
