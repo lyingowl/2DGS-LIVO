@@ -1119,3 +1119,29 @@ conda run -n gs_env python scripts/s1_2_gen_contact_sheet.py
   标出连续 >=32 帧全 static 即可回头登记。T4 前不得训练。
 论文证据更新：无。
 ```
+
+---
+
+## T. T3 第二窗登记 + T4 split audit Implementer 执行反馈（2026-08-27）
+
+```text
+步骤/阶段：S1.1-R2 / T3（第二窗登记）+ T4（近重复审计）
+代码修改：scripts/t3_eval_user_static_ranges.py、t4_split_geometry.py、t4_pick_two_windows.py、t3_register_wc_wd.py（只读扫描/登记，不训练）。
+实验命令与输入：用户口头确认 run_003 全静止段 41-74 / 195-233 / 437-529。
+产物：
+  - output/S1_1_static_baseline/window_registry.json（登记 W-C、W-D）
+  - output/S1_1_static_baseline/split_geometry.json（含冻结阈值 0.05m / 1.0deg）
+  - output/S1_1_static_baseline/s03_visual_audit_20260827.csv（166 帧 static）
+  - t3_user_static_scan.json、t4_user_range_scan.json
+实际结果：
+  - 三段内 73 个滑动 32 帧窗四门控全部通过。
+  - T4：13/73 通过。W-A (run_002 kf374-405) kf389 平移 0.0448m < 0.05m 失败；
+    该段恰好 32 帧且 test_every=8 冻结，无法重设划分，W-A 排除出 T5。
+  - 登记 W-C=run_003 kf201-232、W-D=kf440-471（T4 均过；两窗相机中心最小距离 3.87m）。
+  - 41-74 四门控过但 0/3 窗过 T4，不登记。
+验收：T3 达标（≥1 新窗，实际 2）；T4 对登记窗达标。未放宽阈值。
+边界：W-D 与 W-A 空间重叠 0.01m，但 W-A 已因 T4 出局；跨窗比较在 W-C vs W-D 上进行。
+阶段性结论：可进入 T5（仅 W-C/W-D × seed 0/1/2）。
+建议下一步：按 plan.md T5 固定协议训练 6 次。T4 前训练禁令已解除。
+论文证据更新：无。
+```
