@@ -1088,3 +1088,34 @@ conda run -n gs_env python scripts/s1_2_gen_contact_sheet.py
 建议下一步：用户完成 T2（填写 s00_visual_audit_template.csv）；T3 之前不得训练。
 论文证据更新：无（待 Planner 根据完整 T0--T6 证据判定）。
 ```
+
+---
+
+## S. T2 标注回传 + T3 四门控扫描 Implementer 执行反馈（2026-08-27）
+
+```text
+步骤/阶段：S1.1-R2 / T2（用户完成）+ T3（窗口登记扫描）
+代码修改：新增 scripts/t3_window_registry.py、scripts/t3_gen_run003_audit.py（只读扫描与素材生成，不训练）。
+实验命令与输入：
+  - 用户标注：output/S1_1_static_baseline/s00_visual_audit_template.csv
+    原始标签计数 stable=36 dynamic=13 ambiguous=1（协议要求 static；T3 将 stable 映射为 static，
+    依据 reason 为「环境无运动物体」/「人离开画面」；原 CSV 未改写，副本存 s00_visual_audit_20260827.csv）
+  - conda run -n gs_env python -u scripts/t3_window_registry.py
+  - conda run -n gs_env python -u scripts/t3_gen_run003_audit.py
+产物路径：
+  - output/S1_1_static_baseline/window_registry.json
+  - output/S1_1_static_baseline/s03_visual_audit_template.csv（609 行，label 空）
+  - output/S1_1_static_baseline/s03_contact_sheet_kf*.png
+  - docs/stage1/t3_run003_user_handoff_note.md
+实际结果（含失败样本）：
+  - kf0--49 连续静止段：kf0-2 (3)、kf13-42 (30)、kf47-49 (3)。最长 30 帧 < 32，视觉门控全失败。
+  - 19 个 32 帧候选全部否决：均含 dynamic 和/或 dt>0.3s（kf18--26 录制口径）；depth 仅 start>=14 的窗 32/32。
+  - W-A (kf374--405) 复核通过：dt 32/32、union=390385、min_near8m=349167、depth 32/32。
+  - run_003：578 个窗通过时间+并集+depth，但视觉未标注，按 §7.11.8 不得登记。
+验收门槛：T3「至少 1 个新合格窗口」本轮未达成。按无结论出口执行：不放宽阈值、不训练。
+边界条件与剩余风险：第二窗完全依赖 run_003 用户视觉核验；编号与 run_002 不对齐。
+阶段性结论：T2 完成；T3 扫描完成但第二窗未登记。唯一已登记窗仍为 W-A。
+建议下一步：用户标注 s03_visual_audit_template.csv（label 必须用 static/dynamic/ambiguous）。
+  标出连续 >=32 帧全 static 即可回头登记。T4 前不得训练。
+论文证据更新：无。
+```
