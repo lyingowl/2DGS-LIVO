@@ -380,6 +380,11 @@ class ReplayCameraProvider:
         if iteration - self._last_ingest_iter < self._ingest_every_n_iters:
             return
         self._last_ingest_iter = iteration
+        # [S2.1] Observability for the sliding-window experiment (plan §8.2
+        # experiment task 3): record window entry/exit events so摄取尖峰 can be
+        # attributed to frame entry/exit vs densify.  Only active in incremental
+        # mode (ingest_every_n_iters > 0); static replay / online paths untouched.
+        evicted = None
         # Try to ingest exactly one frame that passes the pose filter; if a frame
         # is rejected, advance the cursor and keep trying so we never stall.
         while self._replay_cursor < len(self._all_cameras):
@@ -390,6 +395,8 @@ class ReplayCameraProvider:
                 # Divert this frame to the held-out test set instead of training
                 # on it, so test coverage never outruns actual ingestion progress.
                 self._test_cameras.append(cam)
+                print('[ReplayCameraProvider][S2.1] iter=%d test_holdout frame_%06d (cursor %d)'
+                      % (iteration, replay_idx, replay_idx))
                 continue
             cur_center = cam.camera_center.detach().cpu().numpy().copy()
             cur_w2c_R = cam.R.T.astype(np.float64)
@@ -408,12 +415,17 @@ class ReplayCameraProvider:
             if not keep:
                 # dropped by filter; try the next frame in the same advance() call
                 continue
+            if len(self._window) > 0 and len(self._window) >= self._window_size:
+                evicted = self._window[0]
             self._window.append(cam)
             self._prev_center = cur_center
             self._prev_w2c_R = cur_w2c_R
             # Recompute extent from the current window once it has enough frames.
             if len(self._window) >= 2:
                 self.cameras_extent = _estimate_cameras_extent(list(self._window))
+            print('[ReplayCameraProvider][S2.1] iter=%d frame_%06d (cursor %d) window=%d%s'
+                  % (iteration, replay_idx, replay_idx, len(self._window),
+                     (' evicted_frame_%06d' % evicted.replay_index) if evicted is not None else ''))
             break
 
     def shutdown(self):
