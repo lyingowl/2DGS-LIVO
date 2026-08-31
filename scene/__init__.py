@@ -61,6 +61,13 @@ from scene.pose_filter_utils import (
     pose_filter_decision as _pose_filter_decision,
 )
 
+# [T8] Re-export the offline Scene class so the public offline entry points
+# (train.py / render.py / view.py, which still do `from scene import Scene`)
+# keep working unchanged.  The offline class lives in scene/offline_scene.py;
+# the SLAM providers below stay the default camera/pointcloud source for
+# train_slam.py.  See plan.md §7.11.11 T8.
+from scene.offline_scene import Scene  # noqa: E402,F401
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Helpers
@@ -812,7 +819,13 @@ class PointCloudProvider:
         # this method, see the stub below.
         if hasattr(self.gaussians, 'extend_xyz'):
             _t0 = time.time()
-            self.gaussians.extend_xyz(pcd_new, extent, self._opt)
+            # [T9] Pass the merged training args (opt + slam_args, including
+            # use_masked_adam) instead of plain opt, so an extend that does
+            # rebuild the optimizer keeps the MaskedAdam configuration.  With
+            # the current GaussianModel.extend_xyz the optimizer state is
+            # appended in place anyway; this argument is kept for the defensive
+            # no-optimizer branch.
+            self.gaussians.extend_xyz(pcd_new, extent, self._training_setup_args)
             rospy.logwarn('[EXTEND] %.0fms added=%d total=%d',
                 (time.time()-_t0)*1000,
                 len(new_xyz),

@@ -1460,6 +1460,28 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 calibration, camera_provider,
             )
             # unreachable: _run_s1_preflight_r1_check always calls sys.exit()
+
+        # [T7] Held-out/init pointcloud isolation.  Compute the source-time
+        # stamps of the held-out test cameras (the same ReplayCameraProvider
+        # split that train_slam will use) and pass them to the pointcloud
+        # provider, which then drops or neutralises clouds co-timed with those
+        # frames.  This closes the same-time geometry/RGB leakage that review
+        # O-3 / U-3 identified: previously the full 32-frame time range
+        # (including held-out instants) was used to build the initial map.
+        holdout_mode = str(getattr(slam_args, 'replay_holdout_cloud_mode', 'none')).lower()
+        if offline_replay_dir and holdout_mode in ('exclude', 'neutral'):
+            _test_cams = camera_provider.get_test_cameras()
+            _holdout_ts = [float(c.ts) for c in _test_cams if getattr(c, 'ts', None) is not None]
+            setattr(slam_args, 'replay_holdout_cloud_times', _holdout_ts)
+            rospy.loginfo(
+                '[T7] holdout_cloud_mode=%s margin=%.3f s n_heldout=%d ts=%s',
+                holdout_mode,
+                float(getattr(slam_args, 'replay_holdout_cloud_margin_sec', 0.2)),
+                len(_holdout_ts), [round(t, 4) for t in _holdout_ts],
+            )
+        else:
+            setattr(slam_args, 'replay_holdout_cloud_times', [])
+
         point_provider = ReplayPointCloudProvider(
             offline_replay_dir,
             gaussians=gaussians,
@@ -2610,6 +2632,17 @@ if __name__ == "__main__":
                         help='Limit offline replay to N pointclouds after --replay_start_pointcloud. <=0 uses all remaining pointclouds.')
     parser.add_argument('--replay_pointcloud_time_margin_sec', type=float, default=0.2,
                         help='Keep replay pointclouds within this margin of the selected keyframe source-time range.')
+    parser.add_argument('--replay_holdout_cloud_mode', type=str, default='none',
+                        choices=['none', 'exclude', 'neutral'],
+                        help='[T7] How to isolate held-out frames from the initialisation point clouds: '
+                             '"none" = current behaviour (all clouds in the time range are used, incl. clouds '
+                             'co-timed with held-out frames); "exclude" = drop point clouds within '
+                             '--replay_holdout_cloud_margin_sec of any held-out frame timestamp (RGB-only '
+                             'generalization path); "neutral" = keep the geometry but neutralise the RGB of '
+                             'those clouds to grey (keeps depth geometry, removes colour leakage).')
+    parser.add_argument('--replay_holdout_cloud_margin_sec', type=float, default=0.2,
+                        help='[T7] Margin (seconds) around each held-out frame timestamp used to drop / '
+                             'neutralise point clouds in --replay_holdout_cloud_mode.')
     parser.add_argument('--replay_ingest_every_n_iters', type=int, default=0,
                         help='Offline replay incremental sliding-window mode: feed one new keyframe into the training window every N iterations (simulates online ingest). 0 (default) = static snapshot window (original behavior).')
     parser.add_argument('--calib_yaml',  type=str,   default=_DEFAULT_CALIB_YAML,

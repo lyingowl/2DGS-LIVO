@@ -238,16 +238,52 @@ class GaussianModel:
         new_features_dc = features[:, :, 0:1].transpose(1, 2).contiguous()
         new_features_rest = features[:, :, 1:].transpose(1, 2).contiguous()
 
-        self._xyz = nn.Parameter(torch.cat((self._xyz, new_xyz), dim=0).requires_grad_(True))
-        self._features_dc = nn.Parameter(torch.cat((self._features_dc, new_features_dc), dim=0).requires_grad_(True))
-        self._features_rest = nn.Parameter(torch.cat((self._features_rest, new_features_rest), dim=0).requires_grad_(True))
-        self._scaling = nn.Parameter(torch.cat((self._scaling, new_scales), dim=0).requires_grad_(True))
-        self._rotation = nn.Parameter(torch.cat((self._rotation, new_rots), dim=0).requires_grad_(True))
-        self._opacity = nn.Parameter(torch.cat((self._opacity, new_opacities), dim=0).requires_grad_(True))
-        self.max_radii2D = torch.zeros((self.get_xyz.shape[0]), device="cuda")
-
+        n_new = new_xyz.shape[0]
         self.spatial_lr_scale = spatial_lr_scale
-        self.training_setup(training_args)
+
+        # [T9] Append to the existing optimizer state instead of rebuilding it.
+        # The old implementation concatenated the new parameters and then called
+        # training_setup(), which re-created *all* Adam/MaskedAdam state (so every
+        # existing Gaussian lost its exp_avg / exp_avg_sq momentum and, if
+        # training_args lacked use_masked_adam, the optimizer silently flipped back
+        # from MaskedAdam to plain Adam).  cat_tensors_to_optimizer() appends the
+        # new rows with zeroed momentum while leaving the old rows' state intact,
+        # and keeps the same optimizer object (so the class and the LR scheduler
+        # `xyz_scheduler_args` are preserved and stay continuous).
+        if self.optimizer is not None:
+            d = {
+                "xyz": new_xyz,
+                "f_dc": new_features_dc,
+                "f_rest": new_features_rest,
+                "opacity": new_opacities,
+                "scaling": new_scales,
+                "rotation": new_rots,
+            }
+            optimizable_tensors = self.cat_tensors_to_optimizer(d)
+            self._xyz = optimizable_tensors["xyz"]
+            self._features_dc = optimizable_tensors["f_dc"]
+            self._features_rest = optimizable_tensors["f_rest"]
+            self._opacity = optimizable_tensors["opacity"]
+            self._scaling = optimizable_tensors["scaling"]
+            self._rotation = optimizable_tensors["rotation"]
+            self.xyz_gradient_accum = torch.cat(
+                (self.xyz_gradient_accum, torch.zeros((n_new, 1), device="cuda")), dim=0)
+            self.denom = torch.cat(
+                (self.denom, torch.zeros((n_new, 1), device="cuda")), dim=0)
+            self.max_radii2D = torch.cat(
+                (self.max_radii2D, torch.zeros(n_new, device="cuda")), dim=0)
+        else:
+            # No optimizer yet (shouldn't happen in the normal SLAM flow where
+            # bootstrap always calls training_setup first): fall back to a plain
+            # concat and leave optimizer creation to the caller, mirroring the
+            # old behaviour for this defensive branch.
+            self._xyz = nn.Parameter(torch.cat((self._xyz, new_xyz), dim=0).requires_grad_(True))
+            self._features_dc = nn.Parameter(torch.cat((self._features_dc, new_features_dc), dim=0).requires_grad_(True))
+            self._features_rest = nn.Parameter(torch.cat((self._features_rest, new_features_rest), dim=0).requires_grad_(True))
+            self._scaling = nn.Parameter(torch.cat((self._scaling, new_scales), dim=0).requires_grad_(True))
+            self._rotation = nn.Parameter(torch.cat((self._rotation, new_rots), dim=0).requires_grad_(True))
+            self._opacity = nn.Parameter(torch.cat((self._opacity, new_opacities), dim=0).requires_grad_(True))
+            self.max_radii2D = torch.zeros((self.get_xyz.shape[0]), device="cuda")
 
     def training_setup(self, training_args):
         self.percent_dense = training_args.percent_dense
@@ -319,6 +355,22 @@ class GaussianModel:
         opacities_new = self.inverse_opacity_activation(torch.min(self.get_opacity, torch.ones_like(self.get_opacity)*0.01))
         optimizable_tensors = self.replace_tensor_to_optimizer(opacities_new, "opacity")
         self._opacity = optimizable_tensors["opacity"]
+
+    def decay_opacity(self, mask, decay_rate: float):
+        # In-place multiplicative opacity decay for selected Gaussians. Unlike
+        # reset_opacity (which goes through replace_tensor_to_optimizer and
+        # zeroes Adam momentum for the *entire* opacity parameter), this
+        # mutates the existing Parameter's data directly and leaves
+        # exp_avg/exp_avg_sq untouched for every point, decayed or not. Used
+        # as a soft alternative to prune_points() for provisionally-dynamic
+        # Gaussians: repeated small decays let a point recover if a voxel's
+        # dynamic confirmation lapses, instead of an irreversible hard delete
+        # that has to fully regrow via densification once mistakenly triggered.
+        if mask is None or not bool(mask.any()):
+            return
+        with torch.no_grad():
+            decayed = torch.clamp(self.get_opacity[mask] * float(decay_rate), 1e-6, 1 - 1e-6)
+            self._opacity.data[mask] = self.inverse_opacity_activation(decayed)
 
     def load_ply(self, path):
         plydata = PlyData.read(path)
@@ -555,93 +607,128 @@ class GaussianModel:
     def _merge_close_points_impl(self, candidate_idx, voxel_size, grad_threshold, min_group_points,
                                   radius_scale, max_spread_ratio, reset_momentum, debug,
                                   normal_consistency_threshold, avg_attributes):
+        """Vectorized voxel-group merge.
+
+        The previous implementation ran a Python `for g in range(n_groups)`
+        loop, and every iteration's `.item()`/boolean-tensor branch forced a
+        GPU sync. With thousands of voxel groups per call this measured as
+        multi-second stalls (up to ~11.5s) dwarfing the ~30ms steady-state
+        iteration cost and blocking real-time training. Grouped reductions
+        below (count/centroid/spread/grad-mean/representative-index/averaged
+        attributes) use `scatter_reduce_`, so the common path (normal
+        consistency disabled, the default) does zero per-group Python work.
+        The optional normal-consistency check keeps its exact pairwise-min
+        semantics but only runs over groups that already passed the cheap
+        vectorized filters, using one presorted pass instead of a
+        `torch.nonzero` call per group.
+        """
         if candidate_idx.numel() == 0:
             return
 
         xyz = self.get_xyz
         n_total = xyz.shape[0]
         cand_xyz = xyz[candidate_idx]
+        device = xyz.device
+        dtype = cand_xyz.dtype
+        n_cand = candidate_idx.shape[0]
 
         voxel_coords = torch.floor(cand_xyz / voxel_size).to(torch.int64)
         _, inverse = torch.unique(voxel_coords, dim=0, return_inverse=True)
         n_groups = int(inverse.max().item()) + 1 if inverse.numel() > 0 else 0
+        if n_groups == 0:
+            return
+
+        def group_reduce(values, reduce, include_self=False, fill=0.0):
+            flat = values.reshape(n_cand, -1)
+            out = torch.full((n_groups, flat.shape[1]), fill, device=device, dtype=flat.dtype)
+            idx = inverse.unsqueeze(-1).expand(-1, flat.shape[1])
+            out.scatter_reduce_(0, idx, flat, reduce=reduce, include_self=include_self)
+            return out.reshape((n_groups,) + values.shape[1:])
+
+        counts = group_reduce(torch.ones(n_cand, device=device, dtype=dtype), 'sum', include_self=True)
+        counts = counts.squeeze(-1)
+        centroid = group_reduce(cand_xyz, 'mean')
+
+        dist_to_centroid = torch.norm(cand_xyz - centroid[inverse], dim=-1)
+        spread = group_reduce(dist_to_centroid.unsqueeze(-1), 'amax',
+                               include_self=True, fill=float('-inf')).squeeze(-1)
+
+        keep_group = (counts >= min_group_points) & (spread <= max_spread_ratio * voxel_size)
 
         grads = self.xyz_gradient_accum / torch.clamp_min(self.denom, 1)
         grads[grads.isnan()] = 0.0
         grads = grads.squeeze(-1)
-        cand_grad = grads[candidate_idx]
+        if grad_threshold is not None and grad_threshold > 0:
+            cand_grad = grads[candidate_idx]
+            grad_mean = group_reduce(cand_grad.unsqueeze(-1), 'mean').squeeze(-1)
+            keep_group &= grad_mean <= grad_threshold
 
-        scaling = self.get_scaling
+        # Representative point per group: the candidate with the smallest
+        # position in candidate_idx, matching the original loop's
+        # `group_global_idx[0]` (torch.nonzero preserves ascending order).
+        positions = torch.arange(n_cand, device=device, dtype=torch.int64)
+        rep_position = group_reduce(positions.unsqueeze(-1).to(dtype), 'amin',
+                                     include_self=True, fill=float('inf')).squeeze(-1).to(torch.int64)
+        rep_global = candidate_idx[rep_position]
+
         rotation = self._rotation
         opacity = self.get_opacity
         f_dc = self._features_dc
         f_rest = self._features_rest
+        scaling = self.get_scaling
 
-        new_xyz_list, new_scaling_list, new_rotation_list = [], [], []
-        new_opacity_list, new_fdc_list, new_frest_list = [], [], []
-        remove_local_mask = torch.zeros(candidate_idx.shape[0], dtype=torch.bool, device=xyz.device)
-
-        for g in range(n_groups):
-            group_local_idx = torch.nonzero(inverse == g, as_tuple=False).squeeze(-1)
-            group_size = int(group_local_idx.shape[0])
-            if group_size < min_group_points:
-                continue
-
-            group_global_idx = candidate_idx[group_local_idx]
-            group_xyz = xyz[group_global_idx]
-            centroid = group_xyz.mean(dim=0)
-            spread = torch.norm(group_xyz - centroid, dim=-1).max()
-            if spread > max_spread_ratio * voxel_size:
-                continue
-
-            if grad_threshold is not None and grad_threshold > 0:
-                if cand_grad[group_local_idx].mean() > grad_threshold:
-                    continue
-
-            if normal_consistency_threshold > 0:
+        if normal_consistency_threshold > 0:
+            # Exact pairwise-min semantics, but limit the per-group loop to
+            # groups that already survived the cheap filters, and avoid a
+            # torch.nonzero() call per group by presorting once.
+            order = torch.argsort(inverse)
+            sorted_groups = inverse[order]
+            sorted_positions = order
+            group_sizes = counts.to(torch.int64)
+            group_offsets = torch.zeros(n_groups + 1, dtype=torch.int64, device=device)
+            group_offsets[1:] = torch.cumsum(group_sizes, dim=0)
+            for g in torch.nonzero(keep_group, as_tuple=False).squeeze(-1).tolist():
+                start, end = int(group_offsets[g].item()), int(group_offsets[g + 1].item())
+                member_positions = sorted_positions[start:end]
+                group_global_idx = candidate_idx[member_positions]
                 normals_group = self._rotation_to_normals(rotation[group_global_idx])
                 if not self._merge_group_normal_consistent(normals_group, normal_consistency_threshold):
-                    continue
+                    keep_group[g] = False
 
-            group_scaling = scaling[group_global_idx]
-            merged_scale = group_scaling.max(dim=0).values * radius_scale
-
-            if avg_attributes:
-                merged_rotation = self._average_rotation_quaternion(rotation[group_global_idx])
-                merged_opacity = opacity[group_global_idx].mean(dim=0)
-                merged_fdc = f_dc[group_global_idx].mean(dim=0)
-                merged_frest = f_rest[group_global_idx].mean(dim=0)
-            else:
-                rep_global = group_global_idx[0]
-                merged_rotation = rotation[rep_global]
-                merged_opacity = opacity[rep_global]
-                merged_fdc = f_dc[rep_global]
-                merged_frest = f_rest[rep_global]
-
-            new_xyz_list.append(centroid)
-            new_scaling_list.append(merged_scale)
-            new_rotation_list.append(merged_rotation)
-            new_opacity_list.append(merged_opacity)
-            new_fdc_list.append(merged_fdc)
-            new_frest_list.append(merged_frest)
-
-            remove_local_mask[group_local_idx] = True
-
-            if debug:
-                print(f"[merge] group_size={group_size} centroid={centroid.tolist()} scale={merged_scale.tolist()}")
-
-        if len(new_xyz_list) == 0:
+        keep_idx = torch.nonzero(keep_group, as_tuple=False).squeeze(-1)
+        if keep_idx.numel() == 0:
             return
 
-        new_xyz = torch.stack(new_xyz_list, dim=0)
-        new_scaling = torch.stack(new_scaling_list, dim=0)
-        new_rotation = torch.stack(new_rotation_list, dim=0)
-        new_opacity = torch.stack(new_opacity_list, dim=0)
-        new_fdc = torch.stack(new_fdc_list, dim=0)
-        new_frest = torch.stack(new_frest_list, dim=0)
+        new_xyz = centroid[keep_idx]
+        merged_scale_all = group_reduce(scaling[candidate_idx], 'amax',
+                                         include_self=True, fill=float('-inf'))
+        new_scaling = merged_scale_all[keep_idx] * radius_scale
 
+        if avg_attributes:
+            reference = rotation[rep_global]
+            cand_rotation = rotation[candidate_idx]
+            signs = torch.sign((cand_rotation * reference[inverse]).sum(dim=-1, keepdim=True))
+            signs[signs == 0] = 1
+            aligned_rotation = cand_rotation * signs
+            avg_rotation_all = group_reduce(aligned_rotation, 'mean')
+            new_rotation = torch.nn.functional.normalize(avg_rotation_all[keep_idx], dim=-1)
+            new_opacity = group_reduce(opacity[candidate_idx], 'mean')[keep_idx]
+            new_fdc = group_reduce(f_dc[candidate_idx], 'mean')[keep_idx]
+            new_frest = group_reduce(f_rest[candidate_idx], 'mean')[keep_idx]
+        else:
+            new_rotation = rotation[rep_global][keep_idx]
+            new_opacity = opacity[rep_global][keep_idx]
+            new_fdc = f_dc[rep_global][keep_idx]
+            new_frest = f_rest[rep_global][keep_idx]
+
+        if debug:
+            for i in keep_idx.tolist():
+                print(f"[merge] group_size={int(counts[i].item())} "
+                      f"centroid={centroid[i].tolist()} scale={(merged_scale_all[i] * radius_scale).tolist()}")
+
+        remove_local_mask = torch.isin(inverse, keep_idx)
         remove_global_idx = candidate_idx[remove_local_mask]
-        prune_mask = torch.zeros(n_total, dtype=torch.bool, device=xyz.device)
+        prune_mask = torch.zeros(n_total, dtype=torch.bool, device=device)
         prune_mask[remove_global_idx] = True
 
         self.append_merged_points(new_xyz, new_scaling, new_rotation, new_opacity, new_fdc, new_frest,
@@ -649,7 +736,7 @@ class GaussianModel:
 
         if self.get_xyz.shape[0] > n_total:
             extra = self.get_xyz.shape[0] - n_total
-            prune_mask = torch.cat([prune_mask, torch.zeros(extra, dtype=torch.bool, device=xyz.device)], dim=0)
+            prune_mask = torch.cat([prune_mask, torch.zeros(extra, dtype=torch.bool, device=device)], dim=0)
 
         self.prune_points(prune_mask)
 

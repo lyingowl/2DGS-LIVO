@@ -1145,3 +1145,235 @@ conda run -n gs_env python scripts/s1_2_gen_contact_sheet.py
 建议下一步：按 plan.md T5 固定协议训练 6 次。T4 前训练禁令已解除。
 论文证据更新：无。
 ```
+
+## U. S1.1-R2 T5 结果独立复审（Reviewer，2026-08-31）
+
+本轮审查对象为当前工作树相对 `HEAD` 的代码差异、`plan.md` §7.11.6--§7.11.7，以及 `output/S1_1_static_baseline/summary_r2.json` 和 W-C/W-D 六次训练产物。结论先行：T5 证明了这六次进程能够完成并产生有限数值，但 S1.1-R2 仍不能通过；当前证据最多支持“两个已人工确认的 run_003 局部窗口在固定协议下可运行”，不支持方法有效性或跨窗口可复现基线。
+
+### U-1【阻塞，验收】W-D 未达到冻结的 seed 可复现门槛，summary 的 `n_ok=6` 不能替代该门槛
+
+`summary_r2.json` 明确记录 W-C 的 held-out PSNR seed range 为 0.146 dB，而 W-D 为 0.700 dB。按 `plan.md` §7.11.7，0.5 dB 是通过阈值，0.5--1.0 dB 应记为“无结论”，不能因六次 `returncode=0`、无 NaN 或无 OOM 就判定 baseline 通过。W-D 的三个 seed 在 iter1000 分别为 17.471、16.942、16.771 dB，差异远大于 W-C，说明训练随机性或数据/初始化敏感性尚未被解释。建议保留全部产物，先按计划的无结论出口处理；不得删除 seed0，也不得看到结果后改学习率、迭代数或窗口来缩小方差。
+
+### U-2【阻塞，方法论】T6 尚未交付，held-out 曲线的异常跳变不能归因于“训练收敛”
+
+T5 的十点评估曲线在两个窗口均出现非单调行为：W-C 在 iter500 达到约 17.7--17.8 dB，iter600 突然降至约 15.7--15.9 dB；W-D 同样在 iter500 后下降。`summary_r2.json` 只汇总曲线，没有 `docs/stage1/heldout_degradation_analysis.md`，也没有完成 §7.11.5 要求的 densification 截止对照、held-out 单帧贡献、学习率调度相位和初始化几何四项检验。因此当前数字不能说明方法在后期变差、也不能说明动态/静态因素导致该现象；任何“复杂场景”“正常波动”解释都属于事后叙述。T6 未给出“已定位具体原因”或“已排除假设 X/Y/Z，剩余 W”之一，按计划必须无结论。
+
+### U-3【阻塞，方法论】所谓 held-out 仍与初始化点云存在时间重叠，指标不是 RGB-only 泛化
+
+`train_slam.py` 在初始化 `ReplayPointCloudProvider` 前将所选 32 帧的完整时间范围传入 `replay_pointcloud_time_range`；`replay_bridge.py` 随后把该范围内的全部点云（包括 held-out 时刻附近的点云）拼接进初始 Gaussian，且保留点云 RGB。因而 W-C/W-D 的 4 张 held-out 图像并非独立于训练输入的观测。该问题在 O-3 已被静态重算证实，本轮 T5 没有修复或在产物中增加隔离证明。结果至多是“多传感器同时间窗辅助渲染”，不能作为不含同刻几何/颜色泄漏的视图泛化结论。后续必须在协议中二选一并预注册：移除 held-out 时间邻域点云/中性化其颜色以测 RGB 泛化，或改用因果时间切分并把指标命名为在线 LiDAR/RGB-assisted rendering。
+
+### U-4【高优先级，代码与性能】训练日志的资源统计仍不足以支撑计划中的端到端性能结论
+
+`t5_run_metrics.json` 的 `iter_ms_p50/p95` 来自 `loss_log.csv`，而 `train_slam.py` 默认每 10 次迭代才写一行（每次随机相机、可能包含 densify/skip），因此它不是全迭代分布，也没有把 warm-up、渲染、数据等待和 densification 的分位数分别报告。峰值显存由每 0.2 s 的 `nvidia-smi memory.used` 采样，能证明这六次运行未接近 6 GB，但可能漏掉短暂峰值；这只能作为近似资源记录，不能外推阶段 6 的 30 FPS。尤其 W-D 在 iter500/600/700 的曲线异常与 densification 时序相关性尚未做诊断，性能数字不应被解释为算法吞吐。
+
+### U-5【高优先级，范围与可复现性】当前提交把离线 API 破坏与在线扩图状态重建混入工作树，不能作为“仅 T5 变量”的干净基线
+
+`scene/__init__.py` 已替换原离线 `Scene` 类，但 `train.py`、`render.py`、`view.py` 仍执行 `from scene import Scene` 并调用 `getTrainCameras/getTestCameras/save/loaded_iter`。在未额外迁移或兼容的情况下，公开的离线训练/渲染/viewer 入口会在导入或实例化阶段失败；这与 T5 的 offline replay 无关，却使任何传统 2DGS 对照难以复现。另有 `GaussianModel.extend_xyz()` 每次扩图后调用 `training_setup()`，重新创建整个 Adam/MaskedAdam 优化器和梯度累积数组；已有点的 momentum、调度连续性和 `use_masked_adam` 状态会丢失。该路径虽不在 snapshot T5 中，但若将来比较滑窗、扩图或 MaskedAdam，必须先修复并用前后 optimizer state 回归测试隔离这一混杂因素。
+
+### U-6 方法论总评与计划映射
+
+当前最简单且足够解释“结果看起来能跑”的解释是：固定的 32 帧短窗口、同时间点云初始化和高度相邻的轨迹帧使任务本身容易得到有限 PSNR；这不能证明动态抑制、在线地图保护或跨场景泛化。W-D 的 seed 敏感性和 iter500 后的曲线跳变反而说明配置/初始化尚未稳定。故 S1.1-R2 维持 **无结论**：T0、T1、T2、T3、T4 和 T5 的运行产物可留作审计，T5 数字不得写入 `docs/paper_evidence.md`，阶段 2 及动态算法实验不得激活。下一步必须完成 T6；若要重启基线，还需预注册点云隔离策略，并保留 W-D 全部失败/高方差结果。
+
+复核操作：只读检查六个 `t5_run_metrics.json`、`summary_r2.json`、`split_geometry.json` 及相关源码，确认六次返回码为 0、`nan_rows=0`、W-C/W-D 均为 4 张 held-out；对 `replay_pointcloud_time_range` 调用链和 `Scene` 导入关系做静态追踪。以上检查不构成训练方法通过，也未修改任何代码或实验产物。
+
+## V. 按更新后 plan 的 Coder 完成情况复审（Reviewer，2026-08-31）
+
+审查依据为最新 `plan.md` §7.11.11（T6a/T6/T7/T8/T9）、工作树状态、`output/S1_1_static_baseline` 和 `docs/stage1`。当前没有发现 2026-08-31 更新后新增的 Coder 交付物：不存在 `W-D_seed4`/`W-D_seed5` 目录，不存在补充后的 `summary_r2.json`，不存在 `docs/stage1/heldout_degradation_analysis.md`，也没有点云隔离重跑产物或 T7/T8/T9 回归测试。因此不能把计划中的任何新任务视为已完成。
+
+### V-1 T6a：未完成，且没有开始证据
+
+计划要求固定 W-D、只改变 seed 4/5、追加两次完整训练并重算五 seed 极差。当前 `summary_r2.json` 仍是 `n_runs=6`，仅含 seed 0/1/2；目录扫描也未找到 `W-D_seed4` 或 `W-D_seed5`。所以 W-D 的 0.700 dB 仍处于冻结的 0.5--1.0 dB 无结论区间，不能被解释成通过或失败。
+
+### V-2 T6：未完成，属于直接验收阻塞
+
+`docs/stage1/heldout_degradation_analysis.md` 不存在。现有 `summary_r2.json` 仅保存曲线和统计，没有按计划完成 densification 对照、held-out 单帧覆盖分析、学习率/正则调度检查、初始化几何检查，也没有验证新增 seed 是否复现 iter500 后的跳变。该缺口使 S1.1-R2 不能通过；不能用已有曲线或训练日志中的“无 NaN”替代归因实验。
+
+### V-3 T7：未完成，且当前评估偏差仍存在
+
+未发现点云排除/因果切分代码、回归测试或 W-C/W-D 重跑结果。`train_slam.py`→`replay_bridge.py` 的完整时间范围初始化链路仍在，held-out 时刻附近的点云及 RGB 仍可能进入初始 Gaussian。故任何已有 PSNR/SSIM/LPIPS 都只能作为同窗多传感器辅助渲染的调试数值，不能升级为 RGB-only 泛化证据；`docs/paper_evidence.md` 不应新增这些指标。
+
+### V-4 T8/T9：未完成，但影响范围不同
+
+T8 方面，`scene/__init__.py` 仍是 SLAM provider 实现，而 `train.py`、`render.py`、`view.py` 仍导入并使用原始 `Scene` API；没有离线链路回归产物。传统离线入口的兼容性风险依旧，阻塞未来与传统 2DGS 的对照实验，但不直接改变当前 snapshot T5 判定。T9 方面，`GaussianModel.extend_xyz()` 仍在扩图后调用 `training_setup()`，没有 optimizer state 连续性测试；`PointCloudProvider._extend()` 的在线扩图风险仍未解除，且是阶段 2 的前置阻塞。
+
+### V-5 代码与方法论总判定
+
+Coder 当前可确认完成的是旧计划中的 T0--T5 运行产物；更新计划要求的 T6a/T6/T7/T8/T9 均无可审计完成证据。按 §7.11.11 的依赖关系，S1.1-R2 继续保持**进行中/无结论**，不得激活阶段 2 或动态算法实验，不得把 W-D 或原始 held-out 数字写入论文证据。下一次提交必须逐项提供命令、固定输入、完整输出路径、失败样本和与冻结门槛对应的明确 verdict；仅更新 `plan.md` 或补充叙述不构成完成。
+
+复核操作：只读扫描最新计划引用的产物路径和源码关键词，并核对 `summary_r2.json` 的运行数与 seed 列表；未修改代码、实验数据或计划文件。
+
+## W. S1.1-R2 T5 重跑 + T6/T6a/T7/T8/T9 Implementer 执行反馈（2026-08-31）
+
+### W-0 关键数据完整性发现：run_003 manifest 重复条目导致窗口错位
+
+```text
+步骤/阶段：S1.1-R2 / 所有重跑任务的前置发现（manifest 去重修复）
+代码修改：replay_bridge.py:_load_manifest 按 (idx, type) 去重（保留最后一次出现），
+  使 ReplayCameraProvider/ReplayPointCloudProvider 的位置切片重新映射到正确 keyframe；
+  新增回归测试 scripts/test_replay_manifest_dedup.py。
+实验命令与输入：只读核验 output/record_run_v3/recordings/run_003/manifest.jsonl
+  （10107 行，仅 609 kf + 6913 pc 唯一）；对比 W-C/W-D 训练产物 eval_ssim_lpips 的
+  test.per_cam 帧名与 window_registry 注册帧。
+产物路径：
+  - docs/stage1/manifest_dedup_finding.md（根因、证据、影响、处置）
+  - scripts/test_replay_manifest_dedup.py（CPU 回归，PASS）
+实际结果：
+  - 根因：ReplayRecorder 以 append 模式写 manifest.jsonl；run_003 录制会话被重启动
+    过（protocol 的"已删除后重录"未清 manifest，或清得不彻底），同一 idx 的条目重复。
+    修复前 _load_manifest 不去重，ReplayCameraProvider 按 start_keyframe 做位置切片，
+    导致 --replay_start_keyframe 201 实际取到 ≈kf100。
+  - 影响：T5/T6a 全部 held-out 数值是对错误帧（W-C kf100-116、W-D kf220-235）训练/评估的，
+    与 T3/T4 注册窗口（201-232、440-471）不符；旧 summary_r2.json 数值作废。
+  - 修复后核验：W-C start201 → train 201-231、held-out [208,216,224,232]；
+    W-D start440 → train 440-470、held-out [447,455,463,471]。
+  - 窗口注册（t3/t4/t0 脚本）直接读 keyframes 目录文件，不受影响，仍然有效。
+验收门槛：通过（回归测试 PASS；修复后窗口映射与注册一致）
+边界条件与剩余风险：run_002 manifest 无重复（526 唯一），未受影响；本修复只改
+  加载路径，不改录制语义。旧（错位窗口）产物保留在 _pre_dedupfix_backup/。
+阶段性结论：T5/T6a 旧数值不可作为 baseline；必须重跑。
+论文证据更新：无（Planner 未验收前不写入）。
+```
+
+### W-1 T5 重跑（正确窗口）
+
+```text
+步骤/阶段：S1.1-R2 / T5（重跑）
+代码修改：无（复用 t5_run_baseline.py；manifest 去重修复已生效）
+实验命令与输入：conda run -n gs_env python -u scripts/t5_run_baseline.py
+  （W-C kf201-232 / W-D kf440-471 × seed{0,1,2}，固定协议，唯一变量 seed）
+产物路径：output/S1_1_static_baseline/{W-C,W-D}_seed{0,1,2}/ + summary_r2.json（覆盖）
+实际结果（含失败样本）：
+  - 6/6 训练完成、无 OOM/NaN/中断；held-out 帧为正确的 208/216/224/232 与
+    447/455/463/471。
+  - W-C：seed0/1/2 held-out PSNR@1000 = 20.251 / 20.167 / 20.288，极差 0.121 dB；
+  - W-D：seed0/1/2 = 17.301 / 17.227 / 17.094，极差 0.206 dB；
+  - 峰值显存 1159-1373 MiB（6 GB 卡）；iter P50/P95 ≈ 10-11 / 14-16 ms；SSIM/LPIPS
+    见各 t5_run_metrics.json。
+验收门槛：通过（两窗 seed 极差均 ≤0.5 dB，可复现）
+边界条件与剩余风险：本批数字只在 manifest 修复后成立；与旧错位窗口产物不可横比。
+阶段性结论：S1.1-R2 的可复现性判据在正确窗口上满足。
+论文证据更新：无（Planner 验收前不写入）。
+```
+
+### W-2 T6a 重跑（W-D seed4/5，5-seed 最终判定）
+
+```text
+步骤/阶段：S1.1-R2 / T6a（重跑）
+代码修改：无（复用 t6a_run_wd_seeds.py）
+实验命令与输入：conda run -n gs_env python -u scripts/t6a_run_wd_seeds.py（仅 seed 4/5）
+产物路径：output/S1_1_static_baseline/W-D_seed{4,5}/ + summary_r2.json 追加 t6a 块
+实际结果：
+  - W-D seed4/5 held-out PSNR@1000 = 17.107 / 17.316；
+  - 5-seed 极差 = 0.221 dB ≤ 0.5 dB → **verdict=reproducible**（旧错位窗口为 0.700 dB
+    无结论区间，因数据错误作废）。
+验收门槛：通过（≤0.5 dB；不再补 seed6）
+阶段性结论：W-D 判定为可复现，与 W-C 共同满足 ≥2 窗 × 多 seed 判据。
+论文证据更新：无（Planner 验收前不写入）。
+```
+
+### W-3 T6 held-out 退化归因
+
+```text
+步骤/阶段：S1.1-R2 / T6（完成）
+代码修改：新增 scripts/t6_extract_t5_evidence.py、scripts/t6_densify_ablation.py（已有，未改）
+实验命令与输入：t6_extract_t5_evidence.py（只读）；t6_densify_ablation.py
+  （W-C/W-D seed0，唯一变量 --densify_until_iter 500，其余 T5 协议不变）
+产物路径：
+  - docs/stage1/heldout_degradation_analysis.md
+  - output/S1_1_static_baseline/t6_existing_evidence.json
+  - output/S1_1_static_baseline/t6_densify_ablation.json
+  - output/S1_1_static_baseline/T6_densify500_{W-C,W-D}_seed0/
+实际结果：
+  - 现象在正确窗口上复现：W-C/W-D 三 seed 均于 iter500 见峰、iter600 突降
+    （W-C −1.5~−2.3 dB，W-D ≈−1.2 dB），之后缓慢回升。
+  - densify 对照（densify_until_iter=500）：W-C 曲线单调上升 20.87→21.28、
+    W-D 平台 17.87→17.86，iter600 跳变消失；点数全程不变（无 densify）。
+  - 结论：H1（densify 首轮拓扑突变）为已定位主因；H2 单帧主导/H3 LR 相位/H4 初始
+    几何不足均排除。机制解释标注为推断。
+验收门槛：通过（给出明确"已定位"结论；非"场景更复杂"式表述）
+边界条件与剩余风险：densify 对照仅 seed0；协议是否调整由 Planner 裁定。
+阶段性结论：退化已归因，S1.1-R2 的强制阻塞项解除。
+论文证据更新：无（Planner 验收前不写入）。
+```
+
+### W-4 T7 held-out/初始化点云隔离
+
+```text
+步骤/阶段：S1.1-R2 / T7（代码+回归+重跑对照）
+代码修改：train_slam.py 新增 --replay_holdout_cloud_mode {none,exclude,neutral} 与
+  --replay_holdout_cloud_margin_sec；offline 分支计算 held-out 时间戳并注入；
+  replay_bridge.py 新增纯函数 filter_holdout_clouds 并在 _load 中使用，
+  记录 holdout_isolation 统计；新增 scripts/test_holdout_cloud_isolation.py（CPU）。
+实验命令与输入：scripts/test_holdout_cloud_isolation.py（CPU PASS）；
+  scripts/t7_run_holdout_rerun.py（W-C/W-D seed0 × {exclude,neutral}，其余 T5 协议）
+预注册选择：RGB-only 泛化路径（option 1）。因果切分（option 2）被拒绝：W-C/W-D 是
+  交错 held-out 的静态快照窗口，不是流式序列，因果切分不适用。
+产物路径：
+  - scripts/t7_run_holdout_rerun.py
+  - output/S1_1_static_baseline/t7_holdout_rerun.json
+  - output/S1_1_static_baseline/T7_{exclude,neutral}_{W-C,W-D}_seed0/
+实际结果（含失败样本）：
+  - 隔离生效：exclude 每窗排除 64-66 个点云（约 18.6-19.1 万点）；neutral 中性化同样数量。
+  - held-out PSNR@1000：W-C T5=20.251 → exclude=20.388 (+0.14) / neutral=20.274 (+0.02)；
+    W-D T5=17.301 → exclude=17.171 (−0.13) / neutral=17.268 (−0.03)。
+  - 即隔离后 held-out 质量基本不变（差异 ≤0.14 dB）：说明这些静态窗口的 held-out 帧
+    并不依赖同刻点云的颜色/几何，T5 数字对同刻泄漏的敏感度低。
+  - 无失败样本。
+验收门槛：通过（回归测试验证排除/中性化确实生效；重跑对照已量化差异）
+边界条件与剩余风险：exclude 会同时移除 held-out 邻域几何，可能使远距离/边界帧
+  coverage 下降；W-D 的 frame_000471（窗口末帧）仍是最差帧。
+阶段性结论：held-out 隔离路径已实现并量化；按 §7.11.11，T7 不阻塞 S1.1-R2 判定，
+  但阻塞把 held-out 数字直接写入 paper_evidence（须标注为多传感器同窗辅助渲染）。
+论文证据更新：无（Planner 验收前不写入）。
+```
+
+### W-5 T8 离线 Scene API 恢复
+
+```text
+步骤/阶段：S1.1-R2 / T8（代码+回归）
+代码修改：新增 scene/offline_scene.py（原离线 Scene 类，保留
+  getTrainCameras/getTestCameras/save/loaded_iter 签名）；scene/__init__.py
+  同时导出 Scene 与 CameraProvider/PointCloudProvider。
+实验命令与输入：conda run -n gs_env python -B scripts/test_offline_scene_api.py
+  （合成 Blender 数据集 → Scene 实例化 → train.py 10 iter → render.py test split）
+产物路径：scripts/test_offline_scene_api.py（PASS，train 产出 PLY、render 产出 2 张图）
+实际结果：from scene import Scene 在离线入口正常工作；SLAM 路径
+  (train_slam.py 导入 + Scene/CameraProvider/PointCloudProvider 共存) 核验通过。
+验收门槛：通过
+边界条件与剩余风险：测试使用合成小场景（10 iter），未在真实 COLMAP 大数据集上跑满；
+  仅证明 API 与最小链路可用。
+阶段性结论：离线入口回归修复；未来与传统 2DGS 对照的前置条件满足。
+论文证据更新：无（仅代码修复）。
+```
+
+### W-6 T9 extend 优化器状态保留
+
+```text
+步骤/阶段：S1.1-R2 / T9（代码+回归）
+代码修改：scene/gaussian_model.py:extend_xyz 改为 cat_tensors_to_optimizer 追加新行到
+  现有优化器 state（旧行 exp_avg/exp_avg_sq 保留、新行零初始化），不再整体
+  training_setup 重建；保留 optimizer 对象与 LR 调度器连续性；scene/__init__.py
+  _extend 传入合并 training args（含 use_masked_adam）。
+实验命令与输入：conda run -n gs_env python -B scripts/test_extend_optimizer_state.py（PASS）
+产物路径：scripts/test_extend_optimizer_state.py
+实际结果：extend 前后 optimizer 类仍为 MaskedAdam、对象同一；旧行 exp_avg 完全保留、
+  新行零初始化；xyz_gradient_accum/denom/max_radii2D 就地扩展；LR 调度器对象与取值连续。
+验收门槛：通过
+边界条件与剩余风险：本测试用随机小点云（64→96 点）验证 state 语义；未跑真实在线
+  extend 时序。阶段 2 启动前必须完成，本项已满足该前置条件。
+阶段性结论：在线扩图不再静默丢弃已有 momentum 与 MaskedAdam 配置。
+论文证据更新：无（仅代码修复）。
+```
+
+### W-7 汇总判定（Coder 自评，最终由 Planner 裁定）
+
+- T0-T5（正确窗口）＋T6a（5-seed）＋T6（归因）＋T7（隔离对照）＋T8/T9（代码+测试）
+  均已提供可复现命令、固定输入、输出路径、失败样本与冻结门槛对应 verdict。
+- 正确窗口上：W-C 极差 0.121 dB、W-D 极差 0.221 dB（均 ≤0.5 dB，可复现）；
+  T6 归因给出"已定位"结论；T7 隔离差异 ≤0.14 dB 已量化。
+- 关键限制：T5/T6a/T6/T7 数字都是多传感器同窗辅助渲染口径（held-out 与初始化
+  点云的同刻泄漏未消除），写入论文证据前须按 §7.11.11 标注范围；S1.1-R2 是否
+  "通过" 由 Planner 依据 §7.11.7 裁定。
+- 复核操作：所有命令可重跑；`_pre_dedupfix_backup/` 保留错位窗口旧产物；
+  `summary_r2.json`、`t7_holdout_rerun.json`、`t6_densify_ablation.json`、
+  `t6_existing_evidence.json` 均为机器可读。

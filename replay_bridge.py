@@ -1,0 +1,549 @@
+import json
+import os
+import threading
+import math
+from pathlib import Path
+from typing import Any, Dict, List
+from collections import deque
+
+import numpy as np
+import torch
+
+from scene.gaussian_model import GaussianModel
+from scene.dataset_readers import BasicPointCloud
+from utils.camera_utils import Camera
+from scene.pose_filter_utils import rotation_geodesic_deg, pose_filter_decision
+
+
+class ReplayRecorder:
+    def __init__(self, replay_dir: str):
+        self.replay_dir = Path(replay_dir)
+        self.keyframe_dir = self.replay_dir / 'keyframes'
+        self.pointcloud_dir = self.replay_dir / 'pointclouds'
+        self.manifest_path = self.replay_dir / 'manifest.jsonl'
+        self._lock = threading.Lock()
+        self._kf_index = 0
+        self._pc_index = 0
+        self.replay_dir.mkdir(parents=True, exist_ok=True)
+        self.keyframe_dir.mkdir(parents=True, exist_ok=True)
+        self.pointcloud_dir.mkdir(parents=True, exist_ok=True)
+
+    def _append_manifest(self, entry: Dict[str, Any]):
+        with open(self.manifest_path, 'a', encoding='utf-8') as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + '\n')
+
+    def save_keyframe(self, camera):
+        with self._lock:
+            idx = self._kf_index
+            self._kf_index += 1
+            path = self.keyframe_dir / f'{idx:06d}.npz'
+            image_np = camera.original_image.detach().cpu().clamp(0.0, 1.0).permute(1, 2, 0).numpy()
+            image_np = (image_np * 255.0).round().astype(np.uint8)
+            pose = np.eye(4, dtype=np.float32)
+            pose[:3, :3] = camera.R.T.astype(np.float32)
+            pose[:3, 3] = np.asarray(camera.T, dtype=np.float32)
+            payload = {
+                'image': image_np,
+                'pose': pose,
+                'ts': np.float64(getattr(camera, 'ts', 0.0)),
+                'header_ts': np.float64(getattr(camera, 'header_ts', getattr(camera, 'ts', 0.0))),
+                'recv_ts': np.float64(getattr(camera, 'recv_ts', getattr(camera, 'ts', 0.0))),
+                'lidar_depth_dt': np.float64(getattr(camera, 'lidar_depth_dt', float('inf'))),
+                'lidar_cloud_ts': np.float64(getattr(camera, 'lidar_cloud_ts', float('nan'))),
+                'lidar_query_ts': np.float64(getattr(camera, 'lidar_query_ts', float('nan'))),
+                'fx': np.float32(getattr(camera, 'fx', 0.0)),
+                'fy': np.float32(getattr(camera, 'fy', 0.0)),
+                'cx': np.float32(getattr(camera, 'cx', 0.0)),
+                'cy': np.float32(getattr(camera, 'cy', 0.0)),
+                'calib_width': np.int32(getattr(camera, 'calib_width', image_np.shape[1])),
+                'calib_height': np.int32(getattr(camera, 'calib_height', image_np.shape[0])),
+                'image_width_input': np.int32(getattr(camera, 'image_width_input', image_np.shape[1])),
+                'image_height_input': np.int32(getattr(camera, 'image_height_input', image_np.shape[0])),
+            }
+            lidar_depth = getattr(camera, 'lidar_depth', None)
+            if lidar_depth is not None:
+                if isinstance(lidar_depth, torch.Tensor):
+                    payload['lidar_depth'] = lidar_depth.detach().cpu().numpy().astype(np.float32)
+                else:
+                    payload['lidar_depth'] = np.asarray(lidar_depth, dtype=np.float32)
+            np.savez_compressed(path, **payload)
+            self._append_manifest({'type': 'keyframe', 'idx': idx, 'path': str(path.relative_to(self.replay_dir))})
+
+    def save_pointcloud(self, pc_data: Dict[str, Any]):
+        with self._lock:
+            idx = self._pc_index
+            self._pc_index += 1
+            path = self.pointcloud_dir / f'{idx:06d}.npz'
+            payload = {
+                'xyz': np.asarray(pc_data['xyz'], dtype=np.float32),
+                'rgb': np.asarray(pc_data['rgb'], dtype=np.float32),
+                'normals': np.asarray(pc_data['normals'], dtype=np.float32),
+                'count': np.int32(pc_data.get('count', len(pc_data['xyz']))),
+                'ts': np.float64(pc_data.get('ts', 0.0)),
+                'header_ts': np.float64(pc_data.get('header_ts', pc_data.get('ts', 0.0))),
+                'recv_ts': np.float64(pc_data.get('recv_ts', pc_data.get('ts', 0.0))),
+            }
+            np.savez_compressed(path, **payload)
+            self._append_manifest({'type': 'pointcloud', 'idx': idx, 'path': str(path.relative_to(self.replay_dir))})
+
+
+def _load_manifest(replay_dir: str):
+    manifest_path = Path(replay_dir) / 'manifest.jsonl'
+    entries: List[Dict[str, Any]] = []
+    if not manifest_path.exists():
+        return entries
+    with open(manifest_path, 'r', encoding='utf-8') as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            entries.append(json.loads(line))
+    entries.sort(key=lambda x: (x.get('idx', 0), x.get('type', '')))
+    # [T7/T0] Deduplicate by (idx, type) keeping the LAST occurrence.
+    # run_003's manifest.jsonl accumulated TWO recording passes (the recorder
+    # appends without truncating): 580 keyframes + 2005 pointclouds from the
+    # first (aborted) pass, then 609 + 6913 from the second pass.  The npz
+    # files on disk are the second pass's overwritten output, so keeping the
+    # last manifest entry per (idx, type) makes positional slicing in
+    # ReplayCameraProvider / ReplayPointCloudProvider select the intended
+    # keyframes again (e.g. --replay_start_keyframe 201 → kf201, not kf~100).
+    dedup: Dict[tuple, Dict[str, Any]] = {}
+    for entry in entries:
+        dedup[(entry.get('type'), entry.get('idx', 0))] = entry
+    entries = sorted(dedup.values(),
+                     key=lambda x: (x.get('idx', 0), x.get('type', '')))
+    return entries
+
+
+def replay_keyframe_time_range(replay_dir: str, start_keyframe: int = 0,
+                               max_keyframes: int = 0):
+    """Return the source-time extent of the selected replay keyframes."""
+    records = []
+    for entry in _load_manifest(replay_dir):
+        if entry.get('type') != 'keyframe':
+            continue
+        path = Path(replay_dir) / entry['path']
+        if not path.exists():
+            continue
+        with np.load(path, allow_pickle=False) as data:
+            if 'ts' in data.files and np.isfinite(float(data['ts'])):
+                records.append((int(entry.get('idx', len(records))), float(data['ts'])))
+    records = [record for record in records if record[0] >= max(0, int(start_keyframe))]
+    if max_keyframes > 0:
+        records = records[:int(max_keyframes)]
+    if not records:
+        return None
+    times = [record[1] for record in records]
+    return min(times), max(times)
+
+
+def filter_holdout_clouds(cloud_records, holdout_mode, holdout_times,
+                          holdout_margin, stats):
+    """[T7] Drop or neutralise replay point clouds co-timed with held-out frames.
+
+    This is a pure function so the held-out isolation can be unit-tested on CPU
+    without CUDA/ROS.  ``cloud_records`` is a list of dicts each containing
+    'xyz' (used only for point counts here) and 'ts'.  ``holdout_mode``:
+      'none'      – return input unchanged
+      'exclude'   – remove clouds with |ts - holdout_ts| <= margin
+      'neutral'   – keep geometry but overwrite 'rgb' with 0.5 (grey)
+    Mutates ``stats`` (a dict) in place with count provenance.
+    """
+    if holdout_mode not in ('exclude', 'neutral') or not holdout_times:
+        return cloud_records
+    holdout_ts = np.asarray(list(holdout_times), dtype=np.float64)
+    kept = []
+    for record in cloud_records:
+        ts = float(record.get('ts', float('nan')))
+        is_holdout = np.isfinite(ts) and bool(np.any(np.abs(holdout_ts - ts) <= float(holdout_margin)))
+        if not is_holdout:
+            kept.append(record)
+            continue
+        if holdout_mode == 'exclude':
+            stats['clouds_excluded'] += 1
+            stats['points_excluded'] += int(record['xyz'].shape[0])
+        else:
+            record['rgb'] = np.full_like(np.asarray(record['rgb'], dtype=np.float32), 0.5, dtype=np.float32)
+            stats['clouds_neutralised'] += 1
+            stats['points_neutralised'] += int(record['xyz'].shape[0])
+            kept.append(record)
+    return kept
+
+
+def _estimate_cameras_extent(cameras: list) -> float:
+    if len(cameras) < 2:
+        return 5.0
+    centres = np.stack([c.camera_center.cpu().numpy() for c in cameras])
+    centroid = centres.mean(axis=0)
+    extent = float(np.linalg.norm(centres - centroid, axis=1).mean())
+    return max(extent, 1.0)
+
+
+def _keyframe_to_camera(record: Dict[str, Any], cam_id: int, replay_index: int = None) -> Camera:
+    img_np = np.asarray(record['image'], dtype=np.uint8)
+    img_h, img_w = img_np.shape[:2]
+    fx = float(record.get('fx', 0.0))
+    fy = float(record.get('fy', 0.0))
+    cx = float(record.get('cx', img_w * 0.5))
+    cy = float(record.get('cy', img_h * 0.5))
+    if fx <= 0.0:
+        fx = float(img_w)
+    if fy <= 0.0:
+        fy = float(img_h)
+
+    T_w2c = np.asarray(record['pose'], dtype=np.float32)
+    R = T_w2c[:3, :3].T.astype(np.float32)
+    T = T_w2c[:3, 3].astype(np.float32)
+    gt_image = torch.from_numpy(img_np.astype(np.float32) / 255.0).permute(2, 0, 1)
+
+    cam = Camera(
+        colmap_id=cam_id,
+        R=R,
+        T=T,
+        FoVx=2 * np.arctan(img_w / (2 * fx)),
+        FoVy=2 * np.arctan(img_h / (2 * fy)),
+        image=gt_image,
+        gt_alpha_mask=None,
+        image_name=f'frame_{cam_id:06d}',
+        uid=cam_id,
+    )
+    cam.ts = float(record.get('ts', 0.0))
+    cam.header_ts = float(record.get('header_ts', cam.ts))
+    cam.recv_ts = float(record.get('recv_ts', cam.ts))
+    cam.replay_index = int(cam_id if replay_index is None else replay_index)
+    cam.local_index = int(cam_id)
+    cam.frame_uid = int(cam.replay_index)
+    cam.frame_name = f'frame_{cam.replay_index:06d}'
+    cam.image_name = cam.frame_name
+    cam.fx = fx
+    cam.fy = fy
+    cam.cx = cx
+    cam.cy = cy
+    cam.calib_width = int(record.get('calib_width', img_w))
+    cam.calib_height = int(record.get('calib_height', img_h))
+    cam.image_width_input = int(record.get('image_width_input', img_w))
+    cam.image_height_input = int(record.get('image_height_input', img_h))
+    lidar_depth = record.get('lidar_depth', None)
+    if lidar_depth is not None:
+        cam.lidar_depth = torch.from_numpy(np.asarray(lidar_depth, dtype=np.float32)).cuda()
+    cam.lidar_depth_dt = float(record.get('lidar_depth_dt', float('inf')))
+    cam.lidar_cloud_ts = float(record.get('lidar_cloud_ts', float('nan')))
+    cam.lidar_query_ts = float(record.get('lidar_query_ts', float('nan')))
+    return cam
+
+
+class ReplayCameraProvider:
+    def __init__(self, replay_dir: str, window_size: int = 32, test_every: int = 8, repeat: int = 1,
+                 max_keyframes: int = 0, start_keyframe: int = 0,
+                 max_pose_step_m: float = 0.0, max_pose_rot_deg: float = 0.0,
+                 min_pose_step_m: float = 0.0, min_pose_rot_deg: float = 0.0,
+                 ingest_every_n_iters: int = 0):
+        self.model_path = replay_dir
+        self._repeat = max(1, int(repeat))
+        self.cameras_extent = 5.0
+        self._train_cameras: List[Camera] = []
+        self._test_cameras: List[Camera] = []
+        # Incremental sliding-window mode flags and state
+        self._ingest_every_n_iters = max(0, int(ingest_every_n_iters))
+        self._window_size = int(window_size)
+        self._max_pose_step_m = float(max_pose_step_m)
+        self._max_pose_rot_deg = float(max_pose_rot_deg)
+        self._min_pose_step_m = float(min_pose_step_m)
+        self._min_pose_rot_deg = float(min_pose_rot_deg)
+        self._load(replay_dir, window_size, test_every, max_keyframes, start_keyframe)
+
+    def _load(self, replay_dir: str, window_size: int, test_every: int, max_keyframes: int, start_keyframe: int):
+        entries = _load_manifest(replay_dir)
+        cloud_times = []
+        for entry in entries:
+            if entry.get('type') != 'pointcloud':
+                continue
+            path = Path(replay_dir) / entry['path']
+            if not path.exists():
+                continue
+            with np.load(path, allow_pickle=False) as data:
+                cloud_times.append(float(data['ts']) if 'ts' in data.files else float('nan'))
+        cloud_times = np.asarray([ts for ts in cloud_times if np.isfinite(ts)], dtype=np.float64)
+        keyframe_records = []
+        for entry in entries:
+            if entry.get('type') != 'keyframe':
+                continue
+            path = Path(replay_dir) / entry['path']
+            if not path.exists():
+                continue
+            with np.load(path, allow_pickle=False) as data:
+                record = {k: data[k] for k in data.files}
+                record['replay_index'] = int(entry.get('idx', len(keyframe_records)))
+                # Older recordings lack per-keyframe timing metadata.  Recover
+                # a conservative nearest-cloud offset from the manifest so the
+                # same depth gate protects offline replay experiments.
+                if 'lidar_depth_dt' not in record and len(cloud_times) and 'ts' in record:
+                    record['lidar_depth_dt'] = np.float64(np.min(np.abs(cloud_times - float(record['ts']))))
+            keyframe_records.append(record)
+
+        start_keyframe = max(0, int(start_keyframe))
+        if start_keyframe > 0:
+            keyframe_records = keyframe_records[start_keyframe:]
+        if max_keyframes > 0:
+            keyframe_records = keyframe_records[:int(max_keyframes)]
+        cameras = [
+            _keyframe_to_camera(record, idx, int(record.get('replay_index', idx)))
+            for idx, record in enumerate(keyframe_records)
+        ]
+        self._all_cameras = cameras  # full ordered list (for incremental mode)
+        if self._ingest_every_n_iters > 0:
+            # Incremental sliding-window mode: start empty, feed frames via advance().
+            self._replay_cursor = 0
+            self._prev_center = None
+            self._prev_w2c_R = None
+            self._last_ingest_iter = 0
+            self._window = deque(maxlen=window_size if window_size > 0 else None)
+            self._train_cameras = list(self._window)  # empty initially
+            self._test_every = int(test_every)
+            # Populated dynamically in advance() as frames stream in, so test
+            # coverage tracks how far ingestion has actually progressed instead
+            # of sampling from the full (mostly untrained) keyframe sequence.
+            self._test_cameras = []
+            # Bootstrap extent from the frames that will actually populate the
+            # first window, not the full trajectory: create_from_pcd() bakes
+            # this into gaussians.spatial_lr_scale once and never updates it,
+            # while every later densify_and_prune() call uses the live,
+            # window-scale self.cameras_extent recomputed in advance(). Seeding
+            # from the full trajectory left those two permanently on different
+            # scale regimes (measured up to ~7x apart on real replay data for
+            # small windows), so use the same local-window extent estimator here.
+            initial_window = cameras[:window_size] if window_size > 0 else cameras
+            self.cameras_extent = _estimate_cameras_extent(initial_window)
+        else:
+            # Static snapshot mode. Hold out test frames from within the same
+            # slice used for training so test PSNR measures same-distribution
+            # generalization rather than extrapolation to an untrained range.
+            train_slice = cameras[-window_size:] if window_size > 0 else cameras
+            static_test = [cam for i, cam in enumerate(train_slice) if test_every > 0 and (i + 1) % test_every == 0]
+            static_train = [cam for i, cam in enumerate(train_slice) if not (test_every > 0 and (i + 1) % test_every == 0)]
+            self._train_cameras = static_train * self._repeat
+            self._test_cameras = static_test
+            # Same fix as the incremental branch above: extent must match the
+            # slice actually trained on (train_slice), not the full sequence.
+            self.cameras_extent = _estimate_cameras_extent(train_slice)
+        print(f'[ReplayCameraProvider] loaded_keyframes={len(cameras)} train_slots={len(self._train_cameras)} test={len(self._test_cameras)} extent={self.cameras_extent:.4f}')
+        if cameras:
+            centres = np.stack([c.camera_center.cpu().numpy() for c in cameras])
+            print(f'[ReplayCameraProvider] camera_center min={centres.min(axis=0)} max={centres.max(axis=0)} first={centres[0]} last={centres[-1]}')
+
+    def get_train_cameras(self, scale: float = 1.0):
+        if self._ingest_every_n_iters > 0:
+            return list(self._window)
+        return list(self._train_cameras)
+
+    def get_test_cameras(self, scale: float = 1.0):
+        return list(self._test_cameras)
+
+    def wait_for_first_frame(self, timeout: float = 30.0) -> bool:
+        if self._ingest_every_n_iters > 0:
+            # Incremental mode starts empty and fills via advance(); the training
+            # loop already tolerates an empty window (it sleeps and retries).
+            return len(self._all_cameras) > 0
+        return len(self._train_cameras) > 0
+
+    def advance(self, iteration: int):
+        """Incremental sliding-window ingest. No-op in static mode.
+
+        Every ``ingest_every_n_iters`` training iterations, feed the next replay
+        keyframe into the window (deque with maxlen=window_size, so oldest evicts
+        automatically), applying the same pose-jump / low-motion filter the online
+        CameraProvider uses (shared scene/pose_filter_utils).
+        """
+        if self._ingest_every_n_iters <= 0:
+            return
+        if self._replay_cursor >= len(self._all_cameras):
+            return
+        if iteration - self._last_ingest_iter < self._ingest_every_n_iters:
+            return
+        self._last_ingest_iter = iteration
+        # Try to ingest exactly one frame that passes the pose filter; if a frame
+        # is rejected, advance the cursor and keep trying so we never stall.
+        while self._replay_cursor < len(self._all_cameras):
+            cam = self._all_cameras[self._replay_cursor]
+            replay_idx = self._replay_cursor
+            self._replay_cursor += 1
+            if self._test_every > 0 and (replay_idx + 1) % self._test_every == 0:
+                # Divert this frame to the held-out test set instead of training
+                # on it, so test coverage never outruns actual ingestion progress.
+                self._test_cameras.append(cam)
+                continue
+            cur_center = cam.camera_center.detach().cpu().numpy().copy()
+            cur_w2c_R = cam.R.T.astype(np.float64)
+            keep = True
+            if self._prev_center is not None:
+                step = float(np.linalg.norm(cur_center - self._prev_center))
+                rot_deg = (rotation_geodesic_deg(self._prev_w2c_R, cur_w2c_R)
+                           if self._prev_w2c_R is not None else 0.0)
+                keep, _reason = pose_filter_decision(
+                    step, rot_deg,
+                    max_pose_step_m=self._max_pose_step_m,
+                    max_pose_rot_deg=self._max_pose_rot_deg,
+                    min_pose_step_m=self._min_pose_step_m,
+                    min_pose_rot_deg=self._min_pose_rot_deg,
+                )
+            if not keep:
+                # dropped by filter; try the next frame in the same advance() call
+                continue
+            self._window.append(cam)
+            self._prev_center = cur_center
+            self._prev_w2c_R = cur_w2c_R
+            # Recompute extent from the current window once it has enough frames.
+            if len(self._window) >= 2:
+                self.cameras_extent = _estimate_cameras_extent(list(self._window))
+            break
+
+    def shutdown(self):
+        return None
+
+
+class ReplayPointCloudProvider:
+    def __init__(self, replay_dir: str, gaussians: GaussianModel, gaussians_lock: threading.Lock, cameras_extent_fn, opt, slam_args=None,
+                 max_pointclouds: int = 0, start_pointcloud: int = 0):
+        self.gaussians = gaussians
+        self._lock = gaussians_lock
+        self._cameras_extent_fn = cameras_extent_fn
+        self._opt = opt
+        self._initialized = False
+        self._load(replay_dir, slam_args, max_pointclouds, start_pointcloud)
+
+    def _sample_pointcloud(self, xyz: np.ndarray, rgb: np.ndarray, normals: np.ndarray, extent: float, slam_args=None):
+        if len(xyz) == 0:
+            return xyz, rgb, normals
+        enable_sampling = True if slam_args is None else not bool(getattr(slam_args, 'disable_pointcloud_sampling', False))
+        if not enable_sampling:
+            return xyz, rgb, normals
+
+        voxel_size = float(getattr(slam_args, 'pointcloud_voxel_size', 0.05) if slam_args is not None else 0.05)
+        if voxel_size <= 0:
+            voxel_size = max(0.02, 0.01 * float(extent))
+
+        voxel_keys = np.floor(xyz / voxel_size).astype(np.int32)
+        structured = np.ascontiguousarray(voxel_keys).view(np.dtype((np.void, voxel_keys.dtype.itemsize * 3)))
+        _, keep_indices = np.unique(structured, return_index=True)
+        keep_indices.sort()
+        xyz = xyz[keep_indices]
+        rgb = rgb[keep_indices]
+        normals = normals[keep_indices]
+        if len(xyz) == 0:
+            return xyz, rgb, normals
+
+        center = np.median(xyz, axis=0, keepdims=True)
+        dist = np.linalg.norm(xyz - center, axis=1)
+        q_mid = float(np.quantile(dist, 0.5)) if len(dist) > 1 else float(dist[0])
+        q_far = float(np.quantile(dist, 0.85)) if len(dist) > 1 else float(dist[0])
+        near_keep = float(getattr(slam_args, 'pointcloud_near_keep_prob', 1.0) if slam_args is not None else 1.0)
+        mid_keep = float(getattr(slam_args, 'pointcloud_mid_keep_prob', 0.6) if slam_args is not None else 0.6)
+        far_keep = float(getattr(slam_args, 'pointcloud_far_keep_prob', 0.3) if slam_args is not None else 0.3)
+        gray_keep = float(getattr(slam_args, 'pointcloud_gray_keep_prob', 0.5) if slam_args is not None else 0.5)
+        gray_std = float(getattr(slam_args, 'pointcloud_gray_std_thresh', 0.01) if slam_args is not None else 0.01)
+
+        keep_prob = np.full(len(xyz), far_keep, dtype=np.float32)
+        keep_prob[dist <= q_mid] = near_keep
+        keep_prob[(dist > q_mid) & (dist <= q_far)] = mid_keep
+        channel_std = np.std(rgb, axis=1)
+        keep_prob[channel_std <= gray_std] *= gray_keep
+        keep_prob = np.clip(keep_prob, 0.0, 1.0)
+        if np.all(keep_prob <= 0.0):
+            keep_prob[np.argmax(dist)] = 1.0
+        rng = np.random.default_rng(0)
+        keep_mask = rng.random(len(xyz)) < keep_prob
+        if not np.any(keep_mask):
+            keep_mask[np.argmax(keep_prob)] = True
+        return xyz[keep_mask], rgb[keep_mask], normals[keep_mask]
+
+    def _load(self, replay_dir: str, slam_args=None, max_pointclouds: int = 0, start_pointcloud: int = 0):
+        entries = _load_manifest(replay_dir)
+        time_range = getattr(slam_args, 'replay_pointcloud_time_range', None) if slam_args is not None else None
+        margin = float(getattr(slam_args, 'replay_pointcloud_time_margin_sec', 0.2) if slam_args is not None else 0.2)
+        clouds = []
+        for entry in entries:
+            if entry.get('type') != 'pointcloud':
+                continue
+            path = Path(replay_dir) / entry['path']
+            if not path.exists():
+                continue
+            with np.load(path, allow_pickle=False) as data:
+                record = {k: data[k] for k in data.files}
+                cloud_ts = float(record.get('ts', float('nan')))
+                if time_range is not None and np.isfinite(cloud_ts):
+                    if cloud_ts < time_range[0] - margin or cloud_ts > time_range[1] + margin:
+                        continue
+                clouds.append(record)
+        start_pointcloud = max(0, int(start_pointcloud))
+        if start_pointcloud > 0:
+            clouds = clouds[start_pointcloud:]
+        if max_pointclouds > 0:
+            clouds = clouds[:int(max_pointclouds)]
+
+        # [T7] Held-out/init pointcloud isolation.
+        # holdout_mode in {'none','exclude','neutral'}.  For 'exclude' drop any
+        # cloud within holdout_margin of a held-out frame timestamp; for
+        # 'neutral' keep the geometry but set its RGB to neutral grey (0.5) so
+        # the same-time colour cannot leak into the initial SH.  Counts are
+        # recorded on the instance for provenance (also surfaced in the log).
+        holdout_mode = str(getattr(slam_args, 'replay_holdout_cloud_mode', 'none') if slam_args is not None else 'none').lower()
+        holdout_times = list(getattr(slam_args, 'replay_holdout_cloud_times', []) or []) if slam_args is not None else []
+        holdout_margin = float(getattr(slam_args, 'replay_holdout_cloud_margin_sec', 0.2) if slam_args is not None else 0.2)
+        self.holdout_isolation = {
+            'mode': holdout_mode,
+            'margin_sec': holdout_margin,
+            'n_holdout_timestamps': len(holdout_times),
+            'clouds_before': len(clouds),
+            'clouds_excluded': 0,
+            'clouds_neutralised': 0,
+            'points_before': int(sum(c['xyz'].shape[0] for c in clouds)),
+            'points_excluded': 0,
+            'points_neutralised': 0,
+            'holdout_timestamps': holdout_times,
+        }
+        if holdout_mode in ('exclude', 'neutral') and holdout_times:
+            clouds = filter_holdout_clouds(
+                clouds, holdout_mode, holdout_times, holdout_margin,
+                self.holdout_isolation,
+            )
+            self.holdout_isolation['clouds_after'] = len(clouds)
+            self.holdout_isolation['points_after'] = int(sum(c['xyz'].shape[0] for c in clouds))
+        if not clouds:
+            self._initialized = True
+            return
+
+        xyz = np.concatenate([np.asarray(c['xyz'], dtype=np.float32) for c in clouds], axis=0)
+        rgb = np.concatenate([np.asarray(c['rgb'], dtype=np.float32) for c in clouds], axis=0)
+        normals = np.concatenate([np.asarray(c['normals'], dtype=np.float32) for c in clouds], axis=0)
+        extent = float(self._cameras_extent_fn())
+        raw_count = len(xyz)
+        raw_min = xyz.min(axis=0)
+        raw_max = xyz.max(axis=0)
+        xyz, rgb, normals = self._sample_pointcloud(xyz, rgb, normals, extent, slam_args=slam_args)
+        iso = self.holdout_isolation
+        print(f'[ReplayPointCloudProvider] loaded_pointclouds={len(clouds)} raw_points={raw_count} sampled_points={len(xyz)} extent={extent:.4f} time_range={time_range} margin={margin:.3f}')
+        print(f'[ReplayPointCloudProvider] holdout_isolation mode={iso["mode"]} clouds_before={iso["clouds_before"]} '
+              f'excluded={iso["clouds_excluded"]}/{iso["points_excluded"]}pts neutralised={iso["clouds_neutralised"]}/{iso["points_neutralised"]}pts '
+              f'clouds_after={iso.get("clouds_after", len(clouds))}')
+        print(f'[ReplayPointCloudProvider] xyz raw_min={raw_min} raw_max={raw_max}')
+        if len(xyz) > 0:
+            print(f'[ReplayPointCloudProvider] xyz sampled_min={xyz.min(axis=0)} sampled_max={xyz.max(axis=0)}')
+        if len(xyz) == 0:
+            self._initialized = True
+            return
+
+        with self._lock:
+            pcd = BasicPointCloud(points=xyz.astype(np.float32), colors=rgb.astype(np.float32), normals=normals.astype(np.float32))
+            scale_multiplier = float(getattr(slam_args, 'init_scale_multiplier', 1.0) if slam_args is not None else 1.0)
+            self.gaussians.create_from_pcd(pcd, extent, scale_multiplier=scale_multiplier)
+            self.gaussians.training_setup(slam_args if slam_args is not None else self._opt)
+            self._initialized = True
+
+    def is_initialized(self) -> bool:
+        return self._initialized
+
+    def wait_for_init(self, timeout: float = 60.0) -> bool:
+        return self._initialized
+
+    def shutdown(self):
+        return None
