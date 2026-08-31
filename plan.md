@@ -268,7 +268,6 @@ Reviewer 审查了 commit `fecbbfe`，并在 `review.md` §I 给出补充范围�
 - **（2026-08-31 更新）T0--T5 均已执行完毕**：T0 修复录制链路并产出 `run_003`（跨度 174.82s，dt<=0.3s 比例 100%）；T1 生成 kf0--49 审计素材；T2 用户标注回传（kf0--49 最长连续静止段仅 30 帧 <32，视觉门控失败）；T3 在 run_003 用户新确认的静止段（41--74/195--233/437--529）中登记 W-C（kf201--232）与 W-D（kf440--471）；T4 对 W-A/W-C/W-D 做近重复审计，**W-A 因 kf389 平移 0.0448m < 0.05m 门槛被排除**，只有 W-C/W-D 进入 T5；T5 完成 W-C/W-D × seed{0,1,2} 共 6 次训练，`summary_r2.json` 给出的同窗 seed 极差为 **W-C=0.146dB（可复现）、W-D=0.700dB（落在 0.5--1.0dB 无结论区间）**。
 - **Reviewer 独立复审（review.md §U，2026-08-31）判定 S1.1-R2 仍为无结论**，不得放行到阶段 2，理由汇总入 §7.11.11：(1) W-D 的 seed 极差落在无结论区间，§7.11.2 要求补 seed 3/4 才能重判，不能因为 6 次训练全部 `returncode=0` 就视为通过；(2) T6（held-out 退化归因）从未交付，而 T5 的十点曲线在 W-C/W-D 均于 iter500 后出现非单调下跌，按 §7.11.5/§7.11.7 这是强制阻塞项；(3) review.md §O 指出的三处方法论/代码缺陷（held-out 点云同刻泄漏 O-3、离线 `Scene` API 回归 O-1、`extend_xyz` 重建优化器状态 O-6）在当前工作树仍未修复，其中 O-3 直接影响 W-C/W-D 指标的可解释性，已独立核实仍然成立。
 - 当前待办：**T6a（补 seed 3/4 判定 W-D）与 T6（held-out 退化归因）为下一步唯一入口**，二者均不涉及训练协议变更、可并行执行；O-1/O-3/O-6 的代码修复登记为独立任务 T7--T9，不阻塞 T6/T6a，但阻塞把 T5 数字写入论文证据。
-- **（2026-08-31 晚，Coder 执行反馈，最终判定权在 Planner）**：T6a/T6/T7/T8/T9 均已执行并有可复现产物（见 review.md §W）；同时发现并修复**关键数据完整性缺陷**：run_003 manifest 因录制会话重复 append 而含重复条目，导致 T5/T6a 初版在错误帧（kf100-116 / kf220-235）上训练/评估；`_load_manifest` 去重后已在正确窗口（kf201-232 / kf440-471）上重跑全部数值，详见 `docs/stage1/manifest_dedup_finding.md`。正确窗口结果：W-C 3-seed 极差 0.121 dB、W-D 5-seed 极差 0.221 dB（均 ≤0.5 dB，可复现）；T6 归因定位于首轮 densify 拓扑突变（`densify_until_iter=500` 对照下跳变消失）；T7 隔离对照差异 ≤0.14 dB。T5/T6a/T6/T7 数字均为多传感器同窗辅助渲染口径，写入论文证据前须按 §7.11.11 标注范围。
 - **（2026-08-31，Planner 独立核验与最终判定）**：Reviewer 复审（review.md §V/§W/§X/§Y）与 Planner 本人独立重算（重跑三项 CUDA 测试、重新计算 manifest 去重计数、逐一比对 `summary_r2.json`/`t7_holdout_rerun.json`/`t6_densify_ablation.json`/`t6_existing_evidence.json` 原始数值、抽查 T8/T9 代码实现）后，**S1.1-R2 判定为通过**，但附带范围限定与两项待办修正。完整核验记录、范围限定文字与后续任务见 §7.11.12。
 
 §7.2--§7.9 记录 S1.1 的原始协议与历次返工，保留用于审计；凡与 §7.11 冲突之处，**以 §7.11 为准**。
@@ -682,20 +681,6 @@ T0--T6 每项完成后，按 §0 固定模板追加 `review.md`，并同步对�
 - **T12**：为 `replay_bridge.py:ReplayRecorder._append_manifest`（写侧）增加 `(idx, type)` 去重或覆盖保护，使重启录制会话不再需要依赖读侧去重兜底。**阻塞下一次新录制会话启动**，不阻塞 S1.1-R2 判定本身。
 
 T10/T11 为文档措辞修正，T12 为代码修正；三者均登记进入下一轮 `review.md` 反馈队列，按 §0 模板由 Coder 执行、Reviewer 复核。
-
-**T10/T11/T12 执行状态（2026-08-31，Coder 完成，待 Reviewer 复核）：**
-
-- **T10 已完成**：`scripts/test_replay_manifest_dedup.py` docstring 与
-  `docs/stage1/manifest_dedup_finding.md` §3 的 CUDA 依赖声明已修正（原"CPU 级，不依赖
-  CUDA"与实测不符）；`scripts/test_offline_scene_api.py` 通过显式 `--data_device cuda`
-  消除 `Custom device None` 警告。证据：`review.md` §Z-1。
-- **T11 已完成**：`docs/stage1/heldout_degradation_analysis.md` §1/§6 与
-  `summary_r2.json` t6 块的 H4 措辞统一为"未获支持/无法证实（≠已排除）"并补充解耦性
-  说明。证据：`review.md` §Z-2。
-- **T12 已完成**：`ReplayRecorder` 新增 `fresh_session=True` 写侧保护（新会话截断旧
-  manifest）+ 会话内 `(type,idx)` 去重防御；新增 CPU 回归
-  `scripts/test_recorder_manifest_dedup.py`（PASS）。**下一次新录制会话启动的阻塞已
-  解除**。证据：`review.md` §Z-3。
 
 ## 8. 后续阶段的固定执行模板
 
