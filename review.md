@@ -1202,6 +1202,68 @@ Coder 当前可确认完成的是旧计划中的 T0--T5 运行产物；更新计
 
 复核操作：只读扫描最新计划引用的产物路径和源码关键词，并核对 `summary_r2.json` 的运行数与 seed 列表；未修改代码、实验数据或计划文件。
 
+## W. Coder 新提交复审（Reviewer，2026-08-31）
+
+本轮对照最新 `plan.md` §7.11.11，检查了 `docs/stage1/s1_1_r2_summary_20260831.md`、`manifest_dedup_finding.md`、`heldout_degradation_analysis.md`、`summary_r2.json`、新增脚本及其回归测试。Coder 确实补交了 T6a/T6/T7/T8/T9 的代码和产物，但“全部执行”不等于所有验收结论都可无条件采信。
+
+### W-1【已满足但须更正测试声明】T6a 数值门槛通过，重跑窗口映射已得到直接证据
+
+`W-D_seed4` 与 `W-D_seed5` 均存在且返回码为 0，`summary_r2.json` 汇总五个 seed 的正确 held-out 帧（447/455/463/471），极差 0.221 dB，满足 ≤0.5 dB 门槛。manifest 去重也确实把 10107 行压到 7522 行并恢复 W-C/W-D 的注册索引。旧错位产物被单独备份，不能再用于结论，这一处处理是正确的。
+
+但 `scripts/test_replay_manifest_dedup.py` 的文档声称“不需要 CUDA/CPU-only”，实际实例化 `ReplayCameraProvider` 会进入 `scene.cameras.Camera` 并调用 `.cuda()`；在当前无 GPU 环境复跑时直接抛出 `RuntimeError: No CUDA GPUs are available`，测试并非 CPU 回归。该测试在无 CUDA 时应明确失败或显式 `SKIP` 并返回非零/单独状态，不能把未执行的窗口映射断言报告为 PASS。
+
+### W-2【部分满足，方法论】T6 的 densification 归因有强证据，但排除 H4 的结论过强
+
+`heldout_degradation_analysis.md` 给出了正确窗口上的十点评估、W-C/W-D 各一次 `densify_until_iter=500` 对照和逐帧结果；iter600 与首轮 densify 的时间重合、关闭 densify 后跳变消失，足以支持“densification 是主要触发因素”。H2 的多帧同时下降也有一定排除依据。
+
+不过 H4“点云初始化几何不足已排除”的理由主要是“前 500 步 PSNR 已达到峰值”和“关闭 densify 后反而更好”。这不能证明几何已经充分：初始化误差、学习率调度、视图覆盖和 densify 共同作用时，同一曲线也可能出现该形态。报告自己承认未做逐 Gaussian 可视化；因此 H4 至多是未获支持/相对不优先，不能写成严格排除。另一个限制是 densify 对照仅 W-C/W-D 各 seed0，不能证明开关效应在所有 seed 上都相同。按计划，T6 可判“主因已定位、剩余机制为推断”，但不应升级为对模型机制的确定性证明。
+
+### W-3【方法论边界已量化，但不能称作完全消除泄漏】T7 实现和对照基本满足，结论范围须保持降级
+
+`filter_holdout_clouds()` 的 `exclude`/`neutral` 逻辑、64/66 朵点云排除统计、W-C/W-D seed0 重跑及 ≤0.14 dB 差异均有产物支持。它证明了隔离路径生效，也说明该数据上同刻点云对指标影响不大。可是 T7 只重跑每个窗口一个 seed，且 `summary_r2.json` 中 T5 主结果仍是 `replay_holdout_cloud_mode=none`；因此不能把隔离后的两个对照外推为五 seed 的 RGB-only 基线。正确表述仍应是“同窗多传感器辅助渲染，泄漏敏感度在两个 seed0 对照中较小”。
+
+此外，`ReplayRecorder._append_manifest()` 仍以 append 模式写文件，修复只发生在加载侧。下次录制若再次复用目录，重复 manifest 仍会产生，当前方案是容错而非根因修复；录制协议应在新会话创建时原子清空/版本化 manifest，并增加重复索引检测，否则数据完整性风险会持续存在。
+
+### W-4【部分满足】T8/T9 有实现和测试，但测试可执行性与覆盖边界需如实记录
+
+T8 的 `scene/offline_scene.py` 与导出兼容层已存在，T9 的 `cat_tensors_to_optimizer()` 也保留旧状态、追加新行并维持 MaskedAdam。新增测试脚本的断言设计覆盖了关键不变量。然而本机无 CUDA 时，`test_extend_optimizer_state.py` 和 `test_offline_scene_api.py` 都只打印 `SKIP` 并返回 0；因此“全部 PASS，退出码 0”的汇总在无 GPU 环境下具有误导性，实际只验证了 T7 纯函数，未验证 CUDA 路径。应在报告中区分 PASS、SKIP 和实际运行环境，或提供不依赖 CUDA 的状态模拟测试。
+
+T9 还有一个未覆盖边界：测试只验证“已有 Adam 状态保留”和优化器对象身份，不验证执行一次真实 `optimizer.step()` 后新参数可更新、剪枝/扩图交替时状态维度仍一致，也未验证异常情况下 `_extend()` 的并发锁行为。因此可接受为阶段 2 前置的最小回归，但不能宣称在线扩图在所有生命周期场景下已可靠。
+
+### W-5 总判定
+
+T6a 的可复现性门槛已满足；T6 已定位 densification 主因，但 H4 排除和跨 seed 泛化应降级为有限证据；T7 的隔离代码和两窗口对照已交付，但论文口径仍必须标注多传感器辅助且不能将 seed0 差异外推；T8/T9 代码已提交，但当前测试汇总混淆了 CUDA `SKIP` 与 `PASS`，并留下 manifest 写入根因和在线生命周期边界。故 Coder 的“任务均已执行”基本属实，但“全部验收无条件通过”不成立。S1.1-R2 是否通过可由 Planner 依据 §7.11.7 判定，若通过，`docs/paper_evidence.md` 仍不得把当前 `mode=none` 的 held-out 数字写成 RGB-only 泛化结果。
+
+复核操作：实际执行四个新增测试（manifest 去重测试在无 CUDA 环境失败；T7 纯函数通过；T8/T9 测试均因无 CUDA 返回 SKIP=0），并交叉检查正确窗口帧名、五 seed 极差、T6/T7 JSON 与代码调用链。未修改代码、实验产物或计划文件。
+
+## X. 对 Coder 新提交的最终独立核验（Reviewer，2026-08-31）
+
+### X-1 已有充分证据的项目
+
+T6a 的 W-D seed4/5 已真实产出，正确窗口五 seed 的 iter1000 PSNR 极差为 0.221 dB；W-C 三 seed 极差为 0.121 dB。`manifest_dedup_finding.md` 也明确揭示并修复了此前 T5 的窗口错位，旧结果已备份并标记作废。这些内容满足计划的量化门槛，不能再引用旧的 W-C/W-D 指标。
+
+T6 的核心结论也有较强证据：正确窗口上两组曲线都在 iter600 首轮 densify 后出现跳变，`densify_until_iter=500` 的 W-C/W-D 对照消除了该跳变，且报告提供了逐帧结果。可接受的结论是“densification 是主要触发因素”。但报告把 H4 写成“已排除”仍过强，因为没有独立几何充分性实验或逐 Gaussian 检验；应在 Planner 结论中改成“当前证据未支持 H4，仍属未完全排除的次要假设”。
+
+T7 已实现排除/中性化点云并完成两窗口各 seed0 的量化对照，排除 64/66 朵点云、PSNR 变化不超过 0.14 dB，足以证明代码路径生效。该证据只能支持“两个 seed0 对照中同刻点云敏感度较低”，不能把 T5 `mode=none` 的全部 seed 结果升级为 RGB-only 泛化；文档中保留多传感器辅助渲染限定是必要的。
+
+### X-2 测试状态不能按“全部 PASS”接受
+
+我在当前机器实际执行了四项新增测试：`test_holdout_cloud_isolation.py` 通过；`test_replay_manifest_dedup.py` 在构造 `ReplayCameraProvider` 时调用 CUDA，直接报 `RuntimeError: No CUDA GPUs are available`，与脚本顶部“CPU-only”说明矛盾；`test_extend_optimizer_state.py` 和 `test_offline_scene_api.py` 检测到无 CUDA 后打印 `SKIP` 并返回 0。由此，Coder 总结中的“全部 PASS，退出码 0”混淆了 PASS、SKIP 和失败三种状态，不能作为跨环境可复现的测试结论。
+
+建议：manifest 测试改为不实例化 CUDA Camera 的纯索引测试，或明确标记 CUDA 前置并在缺失时返回独立的 skip 状态；T8/T9 汇总应记录实际执行环境与 SKIP，而非写成 PASS。至少需要一台可用 CUDA 环境重新执行 T8/T9，才能关闭对应验收项。
+
+### X-3 仍存在的工程和方法边界
+
+`ReplayRecorder._append_manifest()` 仍然 append 到既有文件，真正的录制根因没有修复，当前 `_load_manifest` 去重只是读取端容错。若后续复用目录或中断重录，重复条目仍会产生，且“保留最后一次”依赖文件覆盖顺序；录制开始时原子创建新 manifest 或写入 session id，并增加重复索引检查，才是更可靠的修复。
+
+T9 的回归测试设计覆盖了旧 optimizer state、MaskedAdam 类型和 scheduler 对象连续性，但没有真实在线线程下的扩图→step→再次扩图/剪枝序列，也未验证并发锁和异常恢复。因此 T9 可视为最小状态回归已交付，不能泛化为在线生命周期全部可靠。
+
+### X-4 审查判定
+
+Coder 已实质完成 T6a、T6、T7 以及 T8/T9 的代码提交和主要产物；其中 T6 的机制排除表述、测试 PASS/SKIP 统计和 manifest 写入端根因需要降级或修正。若 Planner 依据 §7.11.7 判定 S1.1-R2 通过，结论应限定为正确窗口、固定协议、同窗多传感器辅助渲染下的可复现静态局部基线；不得声称 RGB-only 泛化、动态方法有效或在线扩图已覆盖所有生命周期。`docs/paper_evidence.md` 只能在该限定下登记，并应排除旧错位产物。
+
+复核操作：读取最新三个阶段文档和机器可读汇总，核对 W-C/W-D 帧名与五 seed 数值，并实际运行新增测试。未修改代码、计划或实验产物。
+
 ## W. S1.1-R2 T5 重跑 + T6/T6a/T7/T8/T9 Implementer 执行反馈（2026-08-31）
 
 ### W-0 关键数据完整性发现：run_003 manifest 重复条目导致窗口错位
@@ -1377,3 +1439,82 @@ Coder 当前可确认完成的是旧计划中的 T0--T5 运行产物；更新计
 - 复核操作：所有命令可重跑；`_pre_dedupfix_backup/` 保留错位窗口旧产物；
   `summary_r2.json`、`t7_holdout_rerun.json`、`t6_densify_ablation.json`、
   `t6_existing_evidence.json` 均为机器可读。
+
+## Y. Reviewer 对 §W Implementer 反馈的最终裁决（2026-08-31）
+
+以本文件 §X 的独立核验为准：T6a 数值门槛通过，T6 主因定位可接受但 H4 只能记为未获支持，T7 只能支持 seed0 下的低敏感度且结论仍属多传感器辅助口径。T8/T9 已提交实现和测试设计，但本机复跑为 CUDA SKIP，不能沿用 §W“全部 PASS”的字样。manifest 读取侧去重已修复本次窗口错位，写入侧重复根因仍需后续加固。Planner 可据此决定 S1.1-R2 是否在限定口径下通过；旧错位结果不得引用。
+
+## Z. T10/T11/T12 Implementer 执行反馈（2026-08-31）
+
+### Z-1 T10 文档措辞修正（CUDA 依赖声明 + 测试输出清理）
+
+```text
+步骤/阶段：S1.1-R2 / T10（文档措辞修正）
+代码修改：
+  - scripts/test_replay_manifest_dedup.py：docstring 原写"No CUDA / ROS needed /
+    CPU-only for the split"，与实测（构造 Camera 时内部调用 .cuda()）不符，改为明确
+    声明"CUDA REQUIRED"，并注明无 GPU 时会抛 RuntimeError 而非静默 PASS。
+  - docs/stage1/manifest_dedup_finding.md §3：同步修正"CPU 级，不依赖 CUDA"的声明。
+  - scripts/test_offline_scene_api.py：ModelParams(sentinel=True) 下 data_device 默认
+    None，触发 scene/cameras.py 的"Custom device None failed, fallback to default
+    cuda device"警告；改为显式传 --data_device cuda，消除该警告。
+实验命令与输入：conda run -n gs_env python -B scripts/test_offline_scene_api.py（含警告计数检查）
+产物路径：上述三个文件
+实际结果：警告计数从 >0 变为 0；离线 Scene 测试仍 [t8] PASS；dedup 测试 exit 0。
+验收门槛：通过（声明与实现一致；测试输出不再被警告污染）
+边界条件与剩余风险：无功能改动，纯声明/输出修正。
+阶段性结论：T10 完成。
+论文证据更新：无。
+```
+
+### Z-2 T11 H4 措辞修正
+
+```text
+步骤/阶段：S1.1-R2 / T11（文档措辞修正）
+代码修改：
+  - docs/stage1/heldout_degradation_analysis.md §1 结论表与 §6 标题：H4 由"已排除"
+    改为"未获支持/无法证实（≠已排除）"；§6 增加解耦性说明——该对照只有一个变量
+    （densify 开关），无法把"初始化几何是否充分"与"densify 拓扑突变"两个因素解耦，
+    因此只能确立 H1 主因，不能单独排除 H4；如需真正排除需额外几何充分性实验。
+  - output/S1_1_static_baseline/summary_r2.json t6 块：summary 与新增 h_verdicts 字段
+    同步为 H4=not_supported_cannot_exclude。
+实验命令与输入：无（只读产物已更新）
+产物路径：docs/stage1/heldout_degradation_analysis.md、summary_r2.json
+实际结果：H4 措辞全局统一为"未获支持"；H1 仍为"已定位（主因）"，H2/H3 仍为"已排除"
+  （其排除论证独立于 densify 开关这一单一对照，逻辑自洽，Planner 已核定维持）。
+验收门槛：通过（与 Planner 7.11.12 裁定一致）
+阶段性结论：T11 完成。
+论文证据更新：无（Planner 验收前不写入）。
+```
+
+### Z-3 T12 ReplayRecorder 写侧去重保护
+
+```text
+步骤/阶段：S1.1-R2 / T12（代码修正，阻塞下一次新录制会话启动前必须完成）
+代码修改：
+  - replay_bridge.py:ReplayRecorder.__init__ 新增 fresh_session=True 默认参数：新录制
+    会话启动时截断（删除）既有 manifest.jsonl，使"删 npz 重录但不清 manifest"不再
+    产生跨会话重复条目，不再依赖读侧 _load_manifest 去重兜底；
+  - ReplayRecorder._append_manifest 增加会话内 (type, idx) 去重集合，同一会话内重复
+    写入直接抛 RuntimeError（防御性，正常递增 idx 不会触发）；
+  - 新增 CPU 回归测试 scripts/test_recorder_manifest_dedup.py（无需 CUDA/ROS/真实数据）。
+实验命令与输入：conda run -n gs_env python -B scripts/test_recorder_manifest_dedup.py
+产物路径：scripts/test_recorder_manifest_dedup.py、replay_bridge.py
+实际结果：
+  - 会话 1 写 4 条 → 重启到同目录（run_003 bug 路径）→ 新会话截断旧 manifest，
+    再写 4 条后 _load_manifest 恰为 kf=2/pc=2 无重复；
+  - 同会话内重复 (keyframe,0) 写入抛 RuntimeError，验证防御性；
+  - train_slam.py 的 ReplayRecorder(record_replay_dir) 使用默认 fresh_session=True，
+    即每次新录制都从干净 manifest 开始。
+验收门槛：通过（写侧不再产生重复条目；CPU 回归 PASS）
+边界条件与剩余风险：fresh_session=True 会丢弃同目录旧 manifest；若调用方确需保留旧
+  会话记录应改用新目录（与现协议一致）。npz 文件本身仍按 idx 覆盖写入，行为不变。
+阶段性结论：T12 完成，下一次新录制会话的前置条件满足。
+论文证据更新：无（仅录制链路加固）。
+```
+
+### Z-4 汇总（Coder 自评，最终由 Planner 裁定）
+
+- T10/T11（文档措辞）与 T12（写侧去重）均已交付并有回归/核验；T12 阻塞项已解除。
+- 复核操作：全部相关回归测试在本机（有 CUDA）逐一执行，exit 0；警告计数清零。
+- 未修改任何 T5/T6a/T6/T7 数值或结论口径。

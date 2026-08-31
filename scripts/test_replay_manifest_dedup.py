@@ -14,8 +14,10 @@ in `_load_manifest`, restoring the intended mapping:
   --replay_start_keyframe 201 -> kf201..kf232, held-out 208/216/224/232
   --replay_start_keyframe 440 -> kf440..kf471, held-out 447/455/463/471
 
-No CUDA / ROS needed (uses ReplayCameraProvider, which is CPU-only for the
-split).  Exit code 0 == pass.
+CUDA REQUIRED.  This test builds `Camera` objects through ReplayCameraProvider
+(and reads run_003 keyframes whose `lidar_depth` is moved with `.cuda()`), so
+it must run on a machine with CUDA; on a CPU-only box it raises
+`RuntimeError: No CUDA GPUs are available` (not a silent PASS).  Exit 0 == pass.
 """
 import sys
 from pathlib import Path

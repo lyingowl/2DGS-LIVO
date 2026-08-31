@@ -46,7 +46,10 @@ W-C start 201 -> train 201..231, held-out [208, 216, 224, 232]
 W-D start 440 -> train 440..470, held-out [447, 455, 463, 471]
 ```
 
-回归测试：`scripts/test_replay_manifest_dedup.py`（CPU 级，不依赖 CUDA）。
+回归测试：`scripts/test_replay_manifest_dedup.py`。**注意：该测试经
+`ReplayCameraProvider` 构造 `Camera` 对象并读取 keyframes 的 `lidar_depth`
+（内部调用 `.cuda()`），因此需要 CUDA；在无 GPU 机器上会抛
+`RuntimeError: No CUDA GPUs are available`，不是静默 PASS。
 
 ## 4. 影响
 

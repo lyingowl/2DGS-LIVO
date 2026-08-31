@@ -255,7 +255,7 @@ Reviewer 审查了 commit `fecbbfe`，并在 `review.md` §I 给出补充范围�
 
 ### 7.1 步骤状态与假设
 
-`S1.1-R2：进行中（无结论，T0--T5 已完成，T6 未交付；判据见 §7.11.2/§7.11.7；本轮最新布置见 §7.11.11）`。
+`S1.1-R2：通过（2026-08-31 Planner 独立核验后判定；范围限定见 §7.11.12；判据见 §7.11.2/§7.11.7；任务清单见 §7.11.11）`。
 
 可证伪假设（2026-08-24 修订）：在经**视觉与 LiDAR 双重门控**确认的合格 32 帧静态窗口上，关闭动态 mask、动态体素、动态删除、robust loss、增量摄取和 mixed batch 后，当前静态 snapshot 路径能够完成固定预算训练，并在独立 held-out 帧上给出**在多 seed 重复下可复现的**、有限的质量与资源指标。
 
@@ -269,6 +269,7 @@ Reviewer 审查了 commit `fecbbfe`，并在 `review.md` §I 给出补充范围�
 - **Reviewer 独立复审（review.md §U，2026-08-31）判定 S1.1-R2 仍为无结论**，不得放行到阶段 2，理由汇总入 §7.11.11：(1) W-D 的 seed 极差落在无结论区间，§7.11.2 要求补 seed 3/4 才能重判，不能因为 6 次训练全部 `returncode=0` 就视为通过；(2) T6（held-out 退化归因）从未交付，而 T5 的十点曲线在 W-C/W-D 均于 iter500 后出现非单调下跌，按 §7.11.5/§7.11.7 这是强制阻塞项；(3) review.md §O 指出的三处方法论/代码缺陷（held-out 点云同刻泄漏 O-3、离线 `Scene` API 回归 O-1、`extend_xyz` 重建优化器状态 O-6）在当前工作树仍未修复，其中 O-3 直接影响 W-C/W-D 指标的可解释性，已独立核实仍然成立。
 - 当前待办：**T6a（补 seed 3/4 判定 W-D）与 T6（held-out 退化归因）为下一步唯一入口**，二者均不涉及训练协议变更、可并行执行；O-1/O-3/O-6 的代码修复登记为独立任务 T7--T9，不阻塞 T6/T6a，但阻塞把 T5 数字写入论文证据。
 - **（2026-08-31 晚，Coder 执行反馈，最终判定权在 Planner）**：T6a/T6/T7/T8/T9 均已执行并有可复现产物（见 review.md §W）；同时发现并修复**关键数据完整性缺陷**：run_003 manifest 因录制会话重复 append 而含重复条目，导致 T5/T6a 初版在错误帧（kf100-116 / kf220-235）上训练/评估；`_load_manifest` 去重后已在正确窗口（kf201-232 / kf440-471）上重跑全部数值，详见 `docs/stage1/manifest_dedup_finding.md`。正确窗口结果：W-C 3-seed 极差 0.121 dB、W-D 5-seed 极差 0.221 dB（均 ≤0.5 dB，可复现）；T6 归因定位于首轮 densify 拓扑突变（`densify_until_iter=500` 对照下跳变消失）；T7 隔离对照差异 ≤0.14 dB。T5/T6a/T6/T7 数字均为多传感器同窗辅助渲染口径，写入论文证据前须按 §7.11.11 标注范围。
+- **（2026-08-31，Planner 独立核验与最终判定）**：Reviewer 复审（review.md §V/§W/§X/§Y）与 Planner 本人独立重算（重跑三项 CUDA 测试、重新计算 manifest 去重计数、逐一比对 `summary_r2.json`/`t7_holdout_rerun.json`/`t6_densify_ablation.json`/`t6_existing_evidence.json` 原始数值、抽查 T8/T9 代码实现）后，**S1.1-R2 判定为通过**，但附带范围限定与两项待办修正。完整核验记录、范围限定文字与后续任务见 §7.11.12。
 
 §7.2--§7.9 记录 S1.1 的原始协议与历次返工，保留用于审计；凡与 §7.11 冲突之处，**以 §7.11 为准**。
 
@@ -641,6 +642,60 @@ T0--T6 每项完成后，按 §0 固定模板追加 `review.md`，并同步对�
 ---
 
 **S1.1-R2 更新后的判定路径**：T6a + T6 完成后，Planner 根据 W-D 最终判定（可复现/不可复现/无结论）与 T6 的归因结论重新评估 §7.11.7 的通过/失败/无结论门槛；T7 的选择结果决定 T5/T6a 数字能否写入论文证据，但不影响 S1.1-R2 本身是否可以"通过"——S1.1-R2 通过只要求可复现性和退化现象已解释，不要求消除多传感器同刻辅助这一范围限制（该限制必须写入结论文字，但不构成拒绝理由）。T8/T9 与 S1.1-R2 判定无关，分别登记为独立技术债和阶段 2 前置条件。
+
+#### 7.11.12 Coder 新提交独立核验与 S1.1-R2 Planner 最终判定（2026-08-31）
+
+**核验方法。** 本节不采信 Coder 自报（review.md §W 第二段）或 Reviewer 结论（§V/§X/§Y）任一方的文字判断，而是直接读取磁盘产物、重算数字、重跑代码后独立得出结论。以下逐条给出 review.md 意见 → 证据 → 影响阶段 → 处置动作的映射（按 §0 规则）。
+
+**已独立复核并确认无误的数字（全部一次性通过，无需返工）：**
+
+| 来源 | 核验方式 | 结论 |
+|---|---|---|
+| `run_003/manifest.jsonl` 去重计数 | 独立脚本按 `(type, idx)` 重算 | 10107 行 → 7522 唯一 / 2585 重复（609 kf + 6913 pc），与 W-0/`manifest_dedup_finding.md` 完全一致 |
+| `summary_r2.json` | 直接读取 JSON | W-C 3-seed 极差 0.1212dB、W-D 5-seed 极差 0.2213dB，均 `reproducible_le_0.5=true`，与 T6a 声称一致 |
+| `t7_holdout_rerun.json` | 直接读取 JSON | W-C/W-D 的 exclude/neutral 差值（+0.137/+0.023/−0.130/−0.029）与 T7 声称的"≤0.14dB"逐项一致 |
+| `t6_existing_evidence.json` | 直接读取 JSON | W-C seed0 `d_heldout_500_600=-1.86dB`，且点数在 iter600 从 64978 跳到 66406（`schedule.first_densify_iter=600` 精确重合），支持"iter600 跳变=首轮 densify"的时间相关性论证 |
+| `t6_densify_ablation.json` | 直接读取 JSON | `densify_until_iter=500` 对照下 W-C 单调上升 20.87→21.04→21.28、W-D 平台 17.87→17.95→17.86，点数全程不变（64978/65095），iter600 跳变确实消失，与 T6 报告数字逐项吻合 |
+| `scene/gaussian_model.py:extend_xyz`（T9） | 直接读代码 | 确认已改为 `cat_tensors_to_optimizer` 追加新行、旧行 `exp_avg`/`exp_avg_sq` 原样保留，`training_setup()` 整体重建路径已不再是默认路径，与 W-6 描述相符 |
+| `scene/offline_scene.py` / `train_slam.py` 的 `--replay_holdout_cloud_mode`（T8/T7） | 直接读代码 | `class Scene` 存在且签名完整；CLI 参数与 `filter_holdout_clouds` 挂接确认存在，与 W-4/W-5 描述相符 |
+
+**针对 §X/§Y 争议点的独立裁定（本机 `torch.cuda.is_available()=True`，与 Reviewer 复审所用的无 GPU 机器不同）：**
+
+1. **T8/T9/manifest-dedup 三个测试的 PASS/SKIP 之争** —— Reviewer 在无 GPU 机器上得到 `test_replay_manifest_dedup.py` 报 `RuntimeError: No CUDA GPUs are available`、`test_extend_optimizer_state.py`/`test_offline_scene_api.py` SKIP=0。Planner 本人在有 GPU 的机器上完整重跑三者：
+   - `test_replay_manifest_dedup.py` → 真实执行、`[dedup-window] PASS`，exit 0。
+   - `test_extend_optimizer_state.py` → 真实执行、逐项打印 optimizer/scheduler/momentum 保留检查，`[t9] PASS`，exit 0。
+   - `test_offline_scene_api.py` → 真实跑通 `train.py`（10 iter）+ `render.py`，产出真实渲染图，`[t8] PASS`，exit 0（过程中出现一条 `Custom device None failed, fallback to default cuda device` 警告，不影响结果，但值得记录为待清理项）。
+   **裁定**：三个测试的实现和数值检查本身是真实、可信的——Reviewer 的 SKIP 结果是其本地机器缺 GPU 导致，不代表实现有问题；但 §X/§Y 指出的"CPU-only 文档声明与实际 CUDA 依赖不符"是真实缺陷（`test_replay_manifest_dedup.py` 的 docstring/`manifest_dedup_finding.md` §3 均写"CPU 级，不依赖 CUDA"，但该测试经由 `ReplayCameraProvider` 构造 `Camera` 对象，实际调用 `.cuda()`）。**处置**：登记为 T10（见下），非阻塞性文档修正。
+2. **T6 的 H4 措辞"已排除" vs "未获支持"** —— `heldout_degradation_analysis.md` §1 结论表与 §6 仍写"H4 已排除"。核对其论证（§6：关闭 densify 后 held-out 反而更好，若 H4 成立应该更差，因此排除）：这个论证只做了 densify 开关这一个变量的对照，无法把"初始化几何是否充分"与"densify 拓扑突变"两个因素解耦——即使初始化几何确实不足，只要 densify 引入的扰动占主导，关闭 densify 后曲线变好这一观察也同样会出现。因此该实验**足以确立 H1 为主因**，但**不足以单独排除 H4**，只能说 H4 未被数据要求、缺乏独立支持证据。**裁定：采纳 §W-2/§X/§Y 的降级意见**，H4 措辞由"已排除"改为"未获支持/无法证实"；H1"已定位（主因）"、H2/H3"已排除"的措辞经核对论证链条后维持不变（H2/H3 的排除论证各自独立于 densify 开关这一单一对照，逻辑自洽）。**处置**：登记为 T11（见下），非阻塞性文档修正。
+3. **T7 的范围声明** —— 认同 §X-4/§Y：≤0.14dB 的差异只能证明"该次去除 held-out 邻域点云对指标影响很小"，不能作为"RGB-only 新视角泛化"成立的证据（未做时间因果切分，仍是同窗多传感器辅助）。`t7_holdout_rerun.json` 中 `pre_registered_choice` 字段的措辞已经是"低敏感性"而非"泛化证明"，与此裁定相符，不需要返工，但写入 `docs/paper_evidence.md` 时必须显式带上下面 §7.11.12-通过范围 的措辞。
+4. **manifest 写侧根因** —— 核对 `replay_bridge.py:_append_manifest`：确认仍是纯 append，无 `(idx,type)` 去重或覆盖保护。**裁定**：认同 §W-4/§Y，读侧修复只是缓解而非根治；若未来再次出现"删 npz 重录但不清 manifest"的操作，同样的错位会复现。**处置**：登记为 T12（见下），非阻塞 S1.1-R2，但阻塞下一次录制会话开始前必须完成。
+
+**S1.1-R2 最终判定：通过（PASS）**，依据 §7.11.7（经 §7.11.11 更新的达成路径）：T6a 给出 W-D 明确可复现结论（5-seed 极差 0.221dB ≤0.5dB）；T6 给出明确归因（H1 主因已定位，H2/H3 已排除，H4 未获支持）；≥2 窗口（W-C/W-D）通过四门控+T4；≥6 次训练完整（实际 8 次）。T7/T8/T9 均不构成拒绝理由（T7 只影响论文证据范围声明，T8/T9 与本步骤判定无关）。
+
+**通过范围（写入 `docs/paper_evidence.md` 时必须原样带上，不得只写数字不写范围）：**
+> S1.1-R2 建立的是**多传感器同窗辅助渲染**下的可复现静态局部 baseline（W-C 3-seed held-out PSNR@iter1000 极差 0.121dB，W-D 5-seed 极差 0.221dB，均≤0.5dB 可复现阈值）。held-out 指标在 iter500→iter600 的非单调下跌已定位为首轮 `densify_and_prune` 拓扑突变所致（H1 主因，`densify_until_iter=500` 对照下跳变消失且曲线转为单调/平台）；H2（单帧主导）、H3（LR/正则相位错配）已排除；H4（初始化几何不足）**未获支持**（不等于已排除，因该对照实验无法与 H1 解耦）。held-out 帧与初始化点云的同刻邻域点云已做低敏感性验证（排除/中性化后差异≤0.14dB），但**不构成 RGB-only 新视角泛化能力的证明**，仍须按多传感器同窗辅助口径引用。点云采样固定 `rng=0`、不受 `--seed` 影响，多 seed 结果只覆盖训练过程随机性。
+
+**新增非阻塞任务（登记，不影响本步骤已通过的判定，纳入下一轮反馈队列）：**
+
+- **T10**：修正 `scripts/test_replay_manifest_dedup.py` 的 docstring 与 `docs/stage1/manifest_dedup_finding.md` §3 中"CPU 级，不依赖 CUDA"的错误声明，改为如实注明该测试经由 `ReplayCameraProvider`/`Camera` 实际需要 CUDA。同时清理 `test_offline_scene_api.py` 运行时反复出现的 `Custom device None` 警告根源（非功能性问题，但污染测试输出）。
+- **T11**：修正 `docs/stage1/heldout_degradation_analysis.md` §1 结论表与 §6 标题，将 H4 的"已排除"改为"未获支持/无法证实"，并补一句说明该对照无法把初始化几何因素与 densify 因素解耦。
+- **T12**：为 `replay_bridge.py:ReplayRecorder._append_manifest`（写侧）增加 `(idx, type)` 去重或覆盖保护，使重启录制会话不再需要依赖读侧去重兜底。**阻塞下一次新录制会话启动**，不阻塞 S1.1-R2 判定本身。
+
+T10/T11 为文档措辞修正，T12 为代码修正；三者均登记进入下一轮 `review.md` 反馈队列，按 §0 模板由 Coder 执行、Reviewer 复核。
+
+**T10/T11/T12 执行状态（2026-08-31，Coder 完成，待 Reviewer 复核）：**
+
+- **T10 已完成**：`scripts/test_replay_manifest_dedup.py` docstring 与
+  `docs/stage1/manifest_dedup_finding.md` §3 的 CUDA 依赖声明已修正（原"CPU 级，不依赖
+  CUDA"与实测不符）；`scripts/test_offline_scene_api.py` 通过显式 `--data_device cuda`
+  消除 `Custom device None` 警告。证据：`review.md` §Z-1。
+- **T11 已完成**：`docs/stage1/heldout_degradation_analysis.md` §1/§6 与
+  `summary_r2.json` t6 块的 H4 措辞统一为"未获支持/无法证实（≠已排除）"并补充解耦性
+  说明。证据：`review.md` §Z-2。
+- **T12 已完成**：`ReplayRecorder` 新增 `fresh_session=True` 写侧保护（新会话截断旧
+  manifest）+ 会话内 `(type,idx)` 去重防御；新增 CPU 回归
+  `scripts/test_recorder_manifest_dedup.py`（PASS）。**下一次新录制会话启动的阻塞已
+  解除**。证据：`review.md` §Z-3。
 
 ## 8. 后续阶段的固定执行模板
 

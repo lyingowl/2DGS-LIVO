@@ -112,6 +112,7 @@ def main():
     _args = _parser.parse_args([
         '-s', str(dataset), '-m', str(model),
         '--resolution', '1', '--eval',
+        '--data_device', 'cuda',   # [T10] suppress "Custom device None" warning
     ])
     _ds = _mp.extract(_args)
     _gauss = _G(sh_degree=3)

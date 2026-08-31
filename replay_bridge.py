@@ -16,7 +16,7 @@ from scene.pose_filter_utils import rotation_geodesic_deg, pose_filter_decision
 
 
 class ReplayRecorder:
-    def __init__(self, replay_dir: str):
+    def __init__(self, replay_dir: str, fresh_session: bool = True):
         self.replay_dir = Path(replay_dir)
         self.keyframe_dir = self.replay_dir / 'keyframes'
         self.pointcloud_dir = self.replay_dir / 'pointclouds'
@@ -28,7 +28,26 @@ class ReplayRecorder:
         self.keyframe_dir.mkdir(parents=True, exist_ok=True)
         self.pointcloud_dir.mkdir(parents=True, exist_ok=True)
 
+        # [T12] Write-side protection against manifest duplication.
+        # Previously this recorder APPENDED to any existing manifest.jsonl, so
+        # restarting a recording session into the same directory accumulated
+        # duplicate (idx, type) entries (run_003 ended up with 1189 keyframe
+        # entries for only 609 keyframe files).  A fresh recording session must
+        # start from a clean manifest; the npz files are overwritten from idx 0
+        # anyway, so a fresh manifest is consistent with the on-disk files and
+        # no longer depends on the read-side dedup in `_load_manifest`.
+        self._written_keys = set()          # (type, idx) written THIS session
+        if fresh_session and self.manifest_path.exists():
+            self.manifest_path.unlink()
+
     def _append_manifest(self, entry: Dict[str, Any]):
+        key = (entry.get('type'), entry.get('idx'))
+        if key in self._written_keys:
+            raise RuntimeError(
+                '[ReplayRecorder] duplicate manifest entry %r in the same '
+                'recording session; refusing to write (call ReplayRecorder() '
+                'fresh per session).' % (key,))
+        self._written_keys.add(key)
         with open(self.manifest_path, 'a', encoding='utf-8') as f:
             f.write(json.dumps(entry, ensure_ascii=False) + '\n')
 
