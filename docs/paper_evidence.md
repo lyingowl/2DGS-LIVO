@@ -66,7 +66,7 @@ S1-preflight-R1 已由 Planner 于 2026-08-17 验收：正向检查真实经过 
 |---|---|---|
 | 小静态窗口能否稳定训练？ | 多个小窗口；PSNR/SSIM/LPIPS、Gaussian 数、显存、迭代延迟、失败帧 | **已关闭（S1.1-R2 通过，2026-08-31）**：W-C/W-D 两窗口 × 多 seed 可复现，退化现象已归因 densify 首轮，范围限定见 §8 |
 | 增量滑窗是否优于静态窗口？ | 相同切片/seed/预算；质量曲线、摄取尖峰、帧进出时尺度稳定性 | **已关闭（S2.1 通过，2026-08-31，范围限定"离线 replay、渐进填充、点云冻结"）**：W-C/W-D 均值回退 ≤0.15 dB，无摄取尖峰，见 §9 |
-| 动态候选是否有效？ | 关闭/2D residual/depth 门控；人工 mask precision/recall、覆盖率、静态误伤率 | **进行中（S3，2026-09-01）**：S3.3 AND 单帧深度失败（P=0.184/R=0.005，根因 A 为 LiDAR 覆盖率 ~1.1% 物理限制，E3-04）；用户选路径 Y（§9.13），**S3-Y1 多帧积分已跑**：S3.2-Y depth R=0.454/P=0.214（65×）、S3.3-Y AND R=0.369/P=0.242（dynamic-only 0.306），覆盖率 28–60%；recall 门槛通过、S3.3-Y precision 临界，待 Planner 裁定，见 §10/§11 |
+| 动态候选是否有效？ | 关闭/2D residual/depth 门控；人工 mask precision/recall、覆盖率、静态误伤率 | **进行中（S3，2026-09-01）**：S3.3 AND 单帧深度失败（P=0.184/R=0.005，根因 A 为 LiDAR 覆盖率 ~1.1% 物理限制，E3-04）；**S3-Y1 多帧积分**：depth R=0.454/P=0.214，AND R=0.369/P=0.242，覆盖率 28–60%（recall 门槛过、precision 临界，Planner 已裁定未达激活门槛）；**S3-Y2 单目深度（Y-2）失败**：DA-V2 稠密覆盖 100% 但 anchor gate 67%<80%（E-Y2 前置失败），按字面失败线路径 Y-2 失败，未出 P/R；待 Planner 裁定下一步（threshold 扫描 / 终止深度门控 / 其他），见 §10 |
 | 时序体素是否抑制 ghost？ | 无时序/多次命中/衰减；体素 precision/recall、时延、更新率 | 暂静后复动边界无合适数据 |
 | GS 保护策略哪种更稳？ | 无保护/loss mask/软衰减/硬删；静态质量、ghost 指标、可恢复性 | 动态体素尚未验证，ghost 指标待冻结 |
 | 前端过滤与历史删除是否改善系统？ | 同 bag 重复 A/B；ATE、拒点率、静态约束退化、运行时间、引用一致性 | VRPN 时空对齐未验证；删除协议未实现/验收 |
@@ -180,6 +180,7 @@ S1-preflight-R1 已由 Planner 于 2026-08-17 验收：正向检查真实经过 
 | E3-05 | **R** | S3.1 residual 宽召回：dynamic-only R=0.819 但静态帧 FP 25 万 px → precision 0.13 | quantile=0.7 默认参数；未做 threshold 扫描 |
 | E3-06 | U | DynamicVoxelMap 命中分布、误报体素比例（T3-5） | T3-5 未执行（S3.3-Y 通过前不执行） |
 | E3-07 | **R** | **S3-Y1 多帧 LiDAR 积分**（路径 Y，C-Y1~C-Y4，2026-09-01）：深度覆盖率从 ~1.1% 提升至 28–60%（≥20% gate 全过）；S3.2-Y depth recall 0.454（65×）、precision 0.214；S3.3-Y AND recall 0.369（74×）、precision 0.242 pooled / 0.306 dynamic-only | 单模型单 seed、±3s 积分窗口、覆盖率指多帧积分等效覆盖率；详见 `docs/stage3/s3y_experiment_log.md`、`output/stage3_eval_y/` |
+| E3-08 | **R（负结果）** | **S3-Y2 单目深度 + 度量对齐**（路径 Y-2，C-Y2-a~d，2026-09-01）：DA-V2 Small 稠密覆盖 100%（15/15 帧），但**对齐 anchor gate 仅 67%（10/15 帧）< 80%** → E-Y2 前置失败（kf150/170/190/210/220 单帧 LiDAR anchor 不足：count<200 或 std<0.5m）；按 §14.2 字面失败线，**路径 Y-2 失败**，未出正式 P/R | 失败归因：单帧稀疏 LiDAR 度量 anchor 密度不足（与 S3-Y1 的覆盖率是不同维度的稀疏性）；`checkpoints/` + `scripts/depth_anything_v2/` 已提交，DA-V2 未微调；详见 `docs/stage3/s3y2_experiment_log.md`、`output/stage3_eval_y2/coverage_check.json` |
 
 ### 10.1 已完成的准备工作与实验
 
