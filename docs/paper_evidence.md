@@ -64,9 +64,9 @@ S1-preflight-R1 已由 Planner 于 2026-08-17 验收：正向检查真实经过 
 
 | 论文问题 | 最低对照与指标 | 当前缺口 |
 |---|---|---|
-| 小静态窗口能否稳定训练？ | 多个小窗口；PSNR/SSIM/LPIPS、Gaussian 数、显存、迭代延迟、失败帧 | S1-preflight 已验收；S-01 静态性与三个固定窗口 baseline 正在 S1.1 验证 |
-| 增量滑窗是否优于静态窗口？ | 相同切片/seed/预算；质量曲线、摄取尖峰、帧进出时尺度稳定性 | 阶段 1 baseline 尚未建立 |
-| 动态候选是否有效？ | 关闭/2D residual/depth 门控；人工 mask precision/recall、覆盖率、静态误伤率 | D-01 未标注，缺独立动态真值 |
+| 小静态窗口能否稳定训练？ | 多个小窗口；PSNR/SSIM/LPIPS、Gaussian 数、显存、迭代延迟、失败帧 | **已关闭（S1.1-R2 通过，2026-08-31）**：W-C/W-D 两窗口 × 多 seed 可复现，退化现象已归因 densify 首轮，范围限定见 §8 |
+| 增量滑窗是否优于静态窗口？ | 相同切片/seed/预算；质量曲线、摄取尖峰、帧进出时尺度稳定性 | **已关闭（S2.1 通过，2026-08-31，范围限定"离线 replay、渐进填充、点云冻结"）**：W-C/W-D 均值回退 ≤0.15 dB，无摄取尖峰，见 §9 |
+| 动态候选是否有效？ | 关闭/2D residual/depth 门控；人工 mask precision/recall、覆盖率、静态误伤率 | **进行中（S3，2026-09-01）**：S3.1/3.2/3.3 已跑——residual R=0.82/P=0.13，depth R=0.01/P=0.16，combined R=0.005/P=0.18；depth 门控 recall 受 LiDAR 覆盖率（~1.1%）物理限制（E3-04）；S3.3 未达 §9.7 门槛，待 Planner 裁定归因方向；T3-5 未执行，见 §10 |
 | 时序体素是否抑制 ghost？ | 无时序/多次命中/衰减；体素 precision/recall、时延、更新率 | 暂静后复动边界无合适数据 |
 | GS 保护策略哪种更稳？ | 无保护/loss mask/软衰减/硬删；静态质量、ghost 指标、可恢复性 | 动态体素尚未验证，ghost 指标待冻结 |
 | 前端过滤与历史删除是否改善系统？ | 同 bag 重复 A/B；ATE、拒点率、静态约束退化、运行时间、引用一致性 | VRPN 时空对齐未验证；删除协议未实现/验收 |
@@ -82,8 +82,11 @@ S1-preflight-R1 已由 Planner 于 2026-08-17 验收：正向检查真实经过 
 | 2026-08-16 | S1-preflight review | 录入正确配置数值、CPU 测试和独立改动范围证据；保留行为级集成缺口 | R；S1-preflight 暂不通过，进入 S1-preflight-R1 补证 |
 | 2026-08-17 | S1-preflight-R1 | 正/负行为级集成检查与 CPU 回归通过；四方内参一致，旧内参不存在 | P；关闭 B-3，激活 S1.1 静态局部 baseline |
 | 2026-08-31 | S1.1-R2 T5 重跑/T6a/T6/T7/T8/T9 | 见 §8（Coder 执行，Planner 未验收） | R；S1.1-R2 是否通过由 Planner 依据 plan.md §7.11.7 裁定 |
+| 2026-08-31 | S1.1-R2 Planner 独立核验（T10/T11/T12 完成） | §8 数值全部经 Planner 独立重算/重跑确认；范围限定见 §8 前言 | **P**；S1.1-R2 通过；阶段 2 解锁 |
+| 2026-08-31 | S2.1 方案 A Planner 裁定 | W-C/W-D 均值回退 ≤0.15 dB，无摄取尖峰，点云冻结经 Planner 独立核验全 6 run；W-D seed 极差 0.615 dB 归因明确；范围：离线 replay、渐进填充、点云冻结。新增 §9。 | **P**；S2.1 通过；阶段 3 解锁 |
+| 2026-09-01 | S3 T3-1 准备产物 | D-01（kf150–299）按每 10 帧导出 15 个 RGB/深度对，生成接触表和标注模板；模板已有用户填写的动态/静态标签及 9 个 LabelMe 框文件，但来源核验、像素级评估和 3D 体素统计尚未完成 | **R/U**；仅证明标注准备已完成，不支持动态检测性能结论 |
 
-## 8. S1.1-R2 新产物（2026-08-31，Coder 执行，全部 R 级待 Planner 验收）
+## 8. S1.1-R2 产物（2026-08-31，**P 级，Planner 已验收**）
 
 > 全部数值都在 **manifest 去重修复后**的正确注册窗口上重跑（见
 > `docs/stage1/manifest_dedup_finding.md`）。旧（错位窗口）T5/T6a 数字作废，备份于
@@ -108,7 +111,7 @@ S1-preflight-R1 已由 Planner 于 2026-08-17 验收：正向检查真实经过 
   （W-C −1.5~−2.3 dB，W-D ≈−1.2 dB），之后缓慢回升。
 - **已定位主因 H1**：首轮 `densify_and_prune` 恰在 iter600 触发；`densify_until_iter=500`
   对照下 W-C 单调上升（20.87→21.28）、W-D 平台（17.87→17.86），跳变消失。
-- H2（单帧主导）、H3（LR/正则相位）、H4（初始几何不足）均排除。
+- H2（单帧主导）、H3（LR/正则相位）已排除；H4（初始几何不足）**未获支持/无法证实（≠已排除）**：单变量对照无法把初始化几何与 densify 拓扑突变解耦。
 - 证据：`docs/stage1/heldout_degradation_analysis.md`、`t6_densify_ablation.json`、
   `t6_existing_evidence.json`。
 
@@ -126,3 +129,74 @@ S1-preflight-R1 已由 Planner 于 2026-08-17 验收：正向检查真实经过 
 - T9：`extend_xyz` 改为就地追加 optimizer state（保留旧行 exp_avg 与 MaskedAdam、
   LR 调度连续性）；回归 PASS（`scripts/test_extend_optimizer_state.py`）。
 - 意义：阶段 2 在线扩展与未来传统 2DGS 对照的前置条件已满足。
+
+## 9. S2.1 方案 A 产物（2026-08-31，**P 级，Planner 已验收**）
+
+> 适用范围：**离线 replay、渐进填充（帧只进不出）、bootstrap 后点云全程冻结**。
+> 不得外推至：真实帧退出（稳态滑窗）、S2.2 点云增量（方案 B）、在线 ROS、地图增长、动态方法。
+> 口径同 §8：多传感器同窗辅助渲染，同刻点云泄漏影响已由 T7 量化（≤0.14 dB），
+> 论文引用须注明"LiDAR/RGB-assisted online rendering"，不可写为纯 RGB 新视角泛化。
+
+### 9.1 相机滑动窗口基线（方案 A，点云冻结）
+
+| 窗口 | S1.1-R2 静态均值 | S2.1 均值 | Δ 均值 | seed 极差 | 判定 |
+|---|---|---|---|---|---|
+| W-C (kf201–232) | 20.235 dB | 20.101 dB | **−0.134 dB** | 0.319 dB | 通过（极差 ≤0.5 稳定） |
+| W-D (kf440–471) | 17.207 dB | 17.084 dB | **−0.123 dB** | 0.615 dB | 通过（极差 0.5–1.0，归因明确，登记残余风险） |
+
+- 机器可读汇总：`output/S2_1_sliding_window/summary_s2.json`。
+- 实验记录：`docs/stage2/s2_1_experiment_log.md`。
+- 环境：RTX 3060 Laptop 6 GB；峰值显存 1399–1443 MiB；6/6 训练完成，无 OOM/NaN。
+- `--replay_ingest_every_n_iters=34`：29 次 advance × 34 = 986 ≤ 1000，iter1000 四帧全入测试集。
+
+### 9.2 点云冻结核验
+
+- Planner 独立从 6 run 的 `loss_log.csv` 逐行读取：W-C 三 run iter100–500 恒为 64978，W-D 三 run iter100–500 恒为 65095；iter600 起随 densify/prune 增长，无任何 extend 跳变。
+- 代码路径：`ReplayPointCloudProvider` 无 `advance`/`_extend` 方法（`replay_bridge.py:423`），训练全程仅 bootstrap 一次。
+- per-run `s2_run_metrics.json` 中 `point_freeze.ok=null` 是记录工具缺口，已由 Planner 逐 run 独立核验覆盖；Coder 应在后续实验中修复该字段。
+
+### 9.3 摄取尖峰与帧进出语义
+
+- 无同集合负向 >2 dB 突降；>2 dB 变化全部为组成性（测试集构成变化）或早期正向收敛。
+- 帧退出事件为 null（28 训练帧 < 窗口容量 32 帧）：渐进填充，非稳态滑动；结论不适用于"帧退出"场景。
+- held-out 测试集渐进增长（iter300 起 1 帧 → iter1000 时 4 帧），跨迭代均值比较须按测试集合不变原则。
+
+### 9.4 W-D seed 极差归因（残余风险，登记）
+
+- W-D seed 极差 0.615 dB（S1.1-R2 静态为 0.221 dB），落在 0.5–1.0 dB 归因区间。
+- 主因：frame447（首个 held-out 帧）在窗口仅 ~8 帧时过早进入测试集，三 seed 该帧 PSNR 极差 1.87 dB（其余三 held-out 帧极差均 <0.7 dB）。
+- 归因依赖 frame447 单帧，可选补 N=17 快速填满对照（S2.1 范围外，非阻塞）。
+
+## 10. S3 动态候选漏斗实验证据（2026-09-01，**R/U，阶段进行中，S3.1/3.2/3.3 已跑**）
+
+| ID | 等级 | 当前可支持的事实 | 限制与原始产物 |
+|---|---|---|---|
+| E3-01 | R | T3-1 已从 D-01 抽取 15 个等间隔代表帧，并为每帧保存 RGB、LiDAR-depth 可视化和时间/有效像素字段 | 仅为标注准备，不代表动态检测结果；`output/stage3_annotation/frames/` |
+| E3-02 | R | 标注模板：9 帧 `dynamic`（labelme 矩形 `dynamic_human`）、6 帧 `static`；用户确认标注质量（完整包含、边缘贴近、小框符合实际） | 矩形粗标；`stage3_annotation_template.csv` 及 9 个 JSON |
+| E3-03 | **R** | S3.1/S3.2/S3.3 消融数值（iter1000，D-01 全窗训练，pooled 15 帧）：residual P=0.132 R=0.819；depth P=0.160 R=0.007；combined AND P=0.184 R=0.005 | 单模型单 seed；详见 `docs/stage3/s3_experiment_log.md`、`output/stage3_eval/` |
+| E3-04 | **R** | **depth 门控 recall 天花板量化**：depth 有效像素与标注动态区域重叠率仅 0.1–2.3%/帧（total 13075 有效 px / 15 帧 ≈1.1%）→ depth/combined recall 被物理限制在 ~0.01–0.02 | 依赖 LiDAR 投影覆盖率；任何 depth 门控都受此约束 |
+| E3-05 | **R** | S3.1 residual 宽召回：dynamic-only R=0.819 但静态帧 FP 25 万 px → precision 0.13 | quantile=0.7 默认参数；未做 threshold 扫描 |
+| E3-06 | U | DynamicVoxelMap 命中分布、误报体素比例（T3-5） | T3-5 未执行 |
+
+### 10.1 已完成的准备工作与实验
+
+- T3-1：D-01（kf150–299）按步长 10 导出 15 个代表帧（RGB + LiDAR-depth 可视化）+ contact sheet + 标注模板。
+- 标注（用户 2026-09-01 确认）：9 帧 dynamic（`dynamic_human` 矩形，完整包含、边缘贴近），6 帧 static（无标注 = 无动态物体）。**D-01 动态语义确认通过（9 ≥ 5 帧门槛）**。
+- T3-2：`scripts/t3_eval_mask.py`（CPU-only labelme→mask→P/R/F1，自测通过）。
+- T3-3：`scripts/t3_test_world_coords.py`（CPU-only，`_dynamic_mask_to_world_points`↔`DynamicVoxelMap` 坐标系一致，err<1e-6，PASS）。
+- T3-4：`scripts/t3_run_s3.py` 在 D-01 全窗（`--window_size 150`）训练 1000 步，iter1000 后置提取三种 mask 并评估。
+
+### 10.2 S3.1/S3.2/S3.3 数值（iter 1000，pooled 15 帧）
+
+| 消融 | precision | recall | F1 | 静态帧 FP |
+|---|---|---|---|---|
+| S3.1 residual-only | 0.132 | **0.819** | 0.228 | 251782 px |
+| S3.2 depth-only | 0.160 | 0.007 | 0.013 | 815 px |
+| S3.3 combined (AND) | 0.184 | 0.005 | 0.011 | 620 px |
+
+- 根因：depth 门控受 LiDAR 投影覆盖率（~1.1%）物理限制（E3-04）；residual 宽召回在静态纹理大量误报（E3-05）。
+- **按 plan §9.7：S3.3 precision/recall 均 <0.3 = 失败**；D-01 动态语义确认通过。阶段 3 保持进行中，待 Planner 决定 threshold 调整 / 更换深度来源 / S3.4 OR / 增补标注。T3-5（体素命中）在 S3.3 通过前不执行（plan §9.5 顺序）。
+
+### 10.3 适用范围与待办
+
+结论仅覆盖 M3DGR `Dynamic01.bag` 的 D-01（kf150–299）持续移动物体；暂静后复动、跨数据集、在线 ROS 不适用。待办：Planner 裁定 S3 失败归因方向；T3-5；`docs/stage3/s3_experiment_log.md` 已交付。
