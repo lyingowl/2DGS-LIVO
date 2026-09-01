@@ -80,6 +80,7 @@ def parse_eval_log(path):
 
 def parse_loss_log(path):
     iters, times, points, psnrs, nan_n = [], [], [], [], 0
+    it_to_points = {}
     if not Path(path).exists():
         return {}
     with open(path, newline='') as f:
@@ -92,9 +93,11 @@ def parse_loss_log(path):
                 t = float('nan')
             times.append(t)
             try:
-                points.append(int(float(r.get('points') or 0)))
+                pt = int(float(r.get('points') or 0))
             except ValueError:
-                points.append(0)
+                pt = 0
+            points.append(pt)
+            it_to_points[it] = pt
             try:
                 p = float(r.get('train_psnr') or 'nan')
             except ValueError:
@@ -110,13 +113,22 @@ def parse_loss_log(path):
         k = (len(xs) - 1) * p / 100.0
         lo, hi = int(k), min(int(k) + 1, len(xs) - 1)
         return xs[lo] + (xs[hi] - xs[lo]) * (k - lo)
+    # loss_log rows are sparse (e.g. logged every 10 iters); look points up by the
+    # iteration column, using the last logged row at or below each TEST_ITER, and
+    # always include the bootstrap/first-logged count for the freeze assertion.
+    def points_at_or_before(target):
+        pts = [pt for it, pt in sorted(it_to_points.items()) if it <= target]
+        return pts[-1] if pts else None
+    points_at = {str(i): points_at_or_before(i) for i in TEST_ITERS}
+    points_at = {k: v for k, v in points_at.items() if v is not None}
+    first_points = points[0] if points else None
     return {
         'n_iters_logged': len(iters),
         'iter_ms_p50': pct(finite, 50),
         'iter_ms_p95': pct(finite, 95),
-        'points_start': points[0] if points else None,
+        'points_start': first_points,
         'points_end': points[-1] if points else None,
-        'points_at': {str(i): points[i - 1] for i in TEST_ITERS if 0 < i <= len(points)},
+        'points_at': points_at,
         'train_psnr_end': psnrs[-1] if psnrs else None,
         'nan_rows': nan_n,
     }

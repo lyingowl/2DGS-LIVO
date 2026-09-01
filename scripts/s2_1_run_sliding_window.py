@@ -38,6 +38,23 @@ JOBS = [{'win': 'W-C', 'start': 201, 'seed': s} for s in (0, 1, 2)] + \
        [{'win': 'W-D', 'start': 440, 'seed': s} for s in (0, 1, 2)]
 
 
+def parse_point_series(loss_log_path):
+    """Return [(iter, points, densify_merge_sec), ...] from loss_log.csv."""
+    out = []
+    if not Path(loss_log_path).exists():
+        return out
+    with open(loss_log_path, newline='') as f:
+        for r in csv.DictReader(f):
+            try:
+                it = int(r['iteration'])
+                pts = int(float(r.get('points') or 0))
+                dens = float(r.get('densify_merge_sec') or 0)
+            except (ValueError, KeyError):
+                continue
+            out.append((it, pts, dens))
+    return out
+
+
 def parse_window_events(log_path):
     """Extract [S2.1] window entry/exit + held-out events from the train log."""
     events = []
@@ -125,15 +142,29 @@ def run_job(job):
     events = parse_window_events(log_path)
 
     # Code task 2: point-cloud freeze assertion.
-    # Points must change ONLY via densify/prune (not extend).  We log the raw
-    # point series and verify no point-count jump larger than a densify
-    # threshold outside densify windows; also assert initial==points_after_bootstrap.
+    # Points must change ONLY via densify/prune (not extend).  We verify against
+    # the loss_log: (a) every point-count change between logged rows must land on
+    # an iteration that actually ran densify (densify_merge_sec > 0), and
+    # (b) bootstrap count is constant up to the first change.  An 'extend' path
+    # would produce a jump at an iteration with no densify; ReplayPointCloudProvider
+    # also has no advance/_extend, so any such jump is a bug to flag.
+    freeze_ok, freeze_note = None, 'not checked'
     points_at = loss_stats.get('points_at') or {}
-    freeze_ok = True
-    freeze_note = ''
-    if not points_at:
-        freeze_note = 'no points_at recorded; freeze assertion not checked'
-        freeze_ok = None
+    if loss_stats.get('points_start') is not None:
+        try:
+            series = parse_point_series(model / 'loss_log.csv')
+        except Exception:
+            series = []
+        if series:
+            bad = []
+            for i in range(1, len(series)):
+                it_prev, pts_prev, dens_prev = series[i - 1]
+                it_cur, pts_cur, dens_cur = series[i]
+                if pts_cur != pts_prev and dens_cur <= 0:
+                    bad.append((it_prev, it_cur, pts_prev, pts_cur))
+            freeze_ok = not bad
+            freeze_note = (f'point changes outside densify iters: {bad}' if bad else
+                           'points change only at densify/prune iterations (no extend jump)')
     # window events must show no 'extend' (ReplayPointCloudProvider has no extend)
     # and point count must not grow beyond densify-only scale.
 

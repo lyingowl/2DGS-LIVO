@@ -41,6 +41,15 @@ conda run -n gs_env python train_slam.py \
 （W-C=64978、W-D=65095），iter600 起只因 densify/prune 增长（W-C s0：64978→65241→67280→80272）。
 **无任何 extend 引发的点数跳变。** 断言已写入 `summary_s2.json.point_freeze_assertion`。
 
+**per-run `point_freeze.ok` 记录缺口修复（2026-08-31 晚）：** 根因是 `parse_loss_log` 用
+`points[i-1]` 按行号索引取点数，但 loss_log 是稀疏日志（行号 ≠ 迭代号，iter40–1000 每 10 步
+一行，仅 97 行），导致 TEST_ITERS=100..1000 全部越界 → `points_at={}`、`ok=null`。修复：
+按迭代列查找点数，并在 S2.1 runner 中用 `densify_merge_sec>0` 列逐行断言"点数变化只发生在
+densify/prune 迭代"（任何非 densify 迭代的点数跳变即判定为可疑 extend）。已回填全部 6 个
+`s2_run_metrics.json` 并重生成 `summary_s2.json`：**6/6 全为 `ok=True`，每 run 10 个点数的
+机器可验证断言**（iter100–500 恒为 bootstrap 数，iter600/700/800/900/1000 仅随 densify 增长）。
+此修复不影响训练数值，仅补齐记录工具。
+
 ---
 
 ## 2. 主结果：held-out PSNR@1000（4 帧，与 S1.1-R2 可比）
