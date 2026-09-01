@@ -434,12 +434,13 @@ class ReplayCameraProvider:
 
 class ReplayPointCloudProvider:
     def __init__(self, replay_dir: str, gaussians: GaussianModel, gaussians_lock: threading.Lock, cameras_extent_fn, opt, slam_args=None,
-                 max_pointclouds: int = 0, start_pointcloud: int = 0):
+                 max_pointclouds: int = 0, start_pointcloud: int = 0, skip_bootstrap: bool = False):
         self.gaussians = gaussians
         self._lock = gaussians_lock
         self._cameras_extent_fn = cameras_extent_fn
         self._opt = opt
         self._initialized = False
+        self._skip_bootstrap = bool(skip_bootstrap)
         self._load(replay_dir, slam_args, max_pointclouds, start_pointcloud)
 
     def _sample_pointcloud(self, xyz: np.ndarray, rgb: np.ndarray, normals: np.ndarray, extent: float, slam_args=None):
@@ -560,6 +561,15 @@ class ReplayPointCloudProvider:
         if len(xyz) > 0:
             print(f'[ReplayPointCloudProvider] xyz sampled_min={xyz.min(axis=0)} sampled_max={xyz.max(axis=0)}')
         if len(xyz) == 0:
+            self._initialized = True
+            return
+
+        # C-15.2-a: eval_only mode must NOT re-bootstrap gaussians (that would
+        # overwrite the checkpoint-restored weights with a fresh point-cloud
+        # init).  Skip bootstrap and only mark initialized.
+        if self._skip_bootstrap:
+            print('[ReplayPointCloudProvider] skip_bootstrap=True: keeping '
+                  'checkpoint-restored gaussians (eval_only)', flush=True)
             self._initialized = True
             return
 

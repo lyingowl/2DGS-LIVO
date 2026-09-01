@@ -78,6 +78,8 @@ from scene.gaussian_model import GaussianModel
 from utils.image_utils import psnr, render_net_image
 from arguments import ModelParams, PipelineParams, OptimizationParams
 
+from lpipsPyTorch import lpips as lpips_fn
+
 from ros_bridge import SLAMDataBridge, project_lidar_to_depth
 from replay_bridge import (ReplayRecorder, ReplayCameraProvider, ReplayPointCloudProvider,
                            _load_manifest, replay_keyframe_time_range)
@@ -1027,6 +1029,37 @@ def _append_eval_log_row(eval_log_path, iteration, split, partition, l1, psnr, n
         })
 
 
+def _append_eval_log_full_row(eval_log_path, iteration, split, partition,
+                              l1, psnr, ssim_val, lpips_val, n_cameras, n_pixels):
+    """C-15.2-a: append to eval_log_full.csv (adds ssim/lpips columns).
+
+    Schema: iteration,split,partition,l1,psnr,ssim,lpips,n_cameras,n_pixels.
+    Never touches the legacy eval_log.csv (which only has l1/psnr columns).
+    """
+    if not eval_log_path:
+        return
+    directory = os.path.dirname(eval_log_path) or "."
+    os.makedirs(directory, exist_ok=True)
+    file_exists = os.path.exists(eval_log_path)
+    fieldnames = ['iteration', 'split', 'partition', 'l1', 'psnr', 'ssim', 'lpips',
+                  'n_cameras', 'n_pixels']
+    with open(eval_log_path, 'a', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        if not file_exists:
+            writer.writeheader()
+        writer.writerow({
+            'iteration': int(iteration),
+            'split': split,
+            'partition': partition,
+            'l1': float(l1),
+            'psnr': float(psnr),
+            'ssim': float(ssim_val) if ssim_val is not None else '',
+            'lpips': float(lpips_val) if lpips_val is not None else '',
+            'n_cameras': int(n_cameras),
+            'n_pixels': int(n_pixels),
+        })
+
+
 @torch.no_grad()
 def training_report(
     tb_writer,
@@ -1042,6 +1075,7 @@ def training_report(
     renderArgs,
     gaussians_lock,
     eval_log_path=None,
+    eval_log_full_path=None,
 ):
     # ── 标量日志（不变）──────────────────────────────────────────────────────
     if tb_writer:
@@ -1078,10 +1112,12 @@ def training_report(
 
         l1_test   = 0.0
         psnr_test = 0.0
+        ssim_test = 0.0
+        lpips_test = 0.0
         partition_metrics = {
-            'all': {'l1': 0.0, 'psnr': 0.0, 'n_pixels': 0},
-            'low': {'l1': 0.0, 'psnr': 0.0, 'n_pixels': 0},
-            'high': {'l1': 0.0, 'psnr': 0.0, 'n_pixels': 0},
+            'all': {'l1': 0.0, 'psnr': 0.0, 'ssim': 0.0, 'lpips': 0.0, 'n_pixels': 0},
+            'low': {'l1': 0.0, 'psnr': 0.0, 'ssim': 0.0, 'lpips': 0.0, 'n_pixels': 0},
+            'high': {'l1': 0.0, 'psnr': 0.0, 'ssim': 0.0, 'lpips': 0.0, 'n_pixels': 0},
         }
 
         for idx, viewpoint in enumerate(config['cameras']):
@@ -1131,6 +1167,11 @@ def training_report(
             residual_threshold = torch.quantile(residual_map.detach().flatten(), 0.8)
             low_mask = residual_map <= residual_threshold
             high_mask = ~low_mask
+            # C-15.2-a: SSIM / LPIPS per frame (whole-frame, same as the S1.1
+            # post-hoc eval convention in scripts/s1_1_eval_ssim_lpips.py).
+            ssim_frame = float(ssim(image[None], gt_image[None]))
+            lpips_frame = float(lpips_fn(image[None] * 2 - 1, gt_image[None] * 2 - 1,
+                                         net_type='vgg'))
             for partition_name, mask in [('all', torch.ones_like(residual_map, dtype=torch.bool)), ('low', low_mask), ('high', high_mask)]:
                 mask_float = mask.float().unsqueeze(0)
                 mask_sum = mask_float.sum()
@@ -1140,16 +1181,26 @@ def training_report(
                 l1_partition = (errors * mask_float).sum() / mask_sum.clamp_min(1.0) / image.shape[0]
                 mse_partition = (((image - gt_image) ** 2) * mask_float).sum() / mask_sum.clamp_min(1.0) / image.shape[0]
                 psnr_partition = 20.0 * torch.log10(1.0 / torch.sqrt(mse_partition.clamp_min(1e-12)))
+                # SSIM/LPIPS are whole-frame metrics; weight them by the
+                # partition pixel fraction so pooled partition rows stay
+                # consistent with the legacy l1/psnr partition weighting.
+                frac = float(mask_sum / mask_float.numel())
                 partition_metrics[partition_name]['l1'] += l1_partition.mean().double().item()
                 partition_metrics[partition_name]['psnr'] += psnr_partition.mean().double().item()
+                partition_metrics[partition_name]['ssim'] += float(ssim_frame) * frac
+                partition_metrics[partition_name]['lpips'] += float(lpips_frame) * frac
                 partition_metrics[partition_name]['n_pixels'] += int(mask_sum.item())
 
             l1_test   += l1_loss_fn(image, gt_image).mean().double()
             psnr_test += psnr(image, gt_image).mean().double()
+            ssim_test += ssim_frame
+            lpips_test += lpips_frame
 
         n = len(config['cameras'])
         psnr_test /= n
         l1_test   /= n
+        ssim_test /= n
+        lpips_test /= n
         if n > 0:
             for partition_name, metrics in partition_metrics.items():
                 if metrics['n_pixels'] == 0:
@@ -1164,8 +1215,21 @@ def training_report(
                     n,
                     metrics['n_pixels'] // max(1, n),
                 )
+                _append_eval_log_full_row(
+                    eval_log_full_path,
+                    iteration,
+                    config['name'],
+                    partition_name,
+                    metrics['l1'] / n,
+                    metrics['psnr'] / n,
+                    metrics['ssim'] / n,
+                    metrics['lpips'] / n,
+                    n,
+                    metrics['n_pixels'] // max(1, n),
+                )
         print(f"\n[ITER {iteration}] Evaluating {config['name']}: "
-              f"L1 {l1_test:.5f}  PSNR {psnr_test:.3f}")
+              f"L1 {l1_test:.5f}  PSNR {psnr_test:.3f}  "
+              f"SSIM {ssim_test:.4f}  LPIPS {lpips_test:.4f}")
         if tb_writer:
             tb_writer.add_scalar(
                 config['name'] + '/loss_viewpoint - l1_loss', l1_test,   iteration)
@@ -1373,6 +1437,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
 
     # ── [改动 3] 日志和输出目录（不变）──────────────────────────────────────
     eval_log_path = os.path.join(dataset.model_path, "eval_log.csv")
+    # C-15.2-a: full metrics log (adds ssim/lpips columns); separate from the
+    # legacy eval_log.csv whose schema is only l1/psnr.
+    eval_log_full_path = os.path.join(dataset.model_path, "eval_log_full.csv")
     tb_writer = prepare_output_and_logger(dataset, slam_args=slam_args, opt=opt,
                                           calibration=calibration)
     verbose_slam_logs = bool(getattr(slam_args, 'verbose_slam_logs', False))
@@ -1412,7 +1479,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     # ── [改动 6] 从 checkpoint 恢复（逻辑不变，位置提前）────────────────────
     first_iter = 0
     if checkpoint:
-        (model_params, first_iter) = torch.load(checkpoint)
+        # weights_only=False: checkpoints store numpy scalars (e.g. iteration as
+        # np.float64) which the PyTorch 2.6+ default (weights_only=True) rejects.
+        (model_params, first_iter) = torch.load(checkpoint, weights_only=False)
         gaussians.restore(model_params, opt)
         # 从 checkpoint 恢复时 gaussians 已有参数，标记为已初始化
         # （PointCloudProvider 会跳过 _bootstrap，直接走 _extend）
@@ -1510,6 +1579,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             slam_args=slam_args,
             max_pointclouds=int(getattr(slam_args, 'replay_max_pointclouds', 0)),
             start_pointcloud=int(getattr(slam_args, 'replay_start_pointcloud', 0)),
+            skip_bootstrap=bool(getattr(slam_args, 'eval_only', False)),
         )
     else:
         bridge = SLAMDataBridge(T_lidar_camera=T_lidar_camera, verbose_logs=verbose_slam_logs)
@@ -1730,6 +1800,32 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     # 现在：while not rospy.is_shutdown()，iteration 手动自增。
     # 原因：SLAM 是在线系统，没有固定的迭代上限；
     #       同时需要能响应 Ctrl-C（rospy.is_shutdown()）。
+
+    # C-15.2-a (plan §9.15.1/§15.2): --eval_only — load the checkpoint, run ONE
+    # eval pass (SSIM/LPIPS written to eval_log_full.csv), then exit WITHOUT any
+    # optimizer step or training-loop iteration.  This lets us backfill SSIM/LPIPS
+    # on the existing on-group checkpoint without changing its weights.
+    if bool(getattr(slam_args, 'eval_only', False)):
+        if not checkpoint:
+            raise SystemExit('[eval_only] requires --start_checkpoint (got None)')
+        if not offline_replay_dir:
+            raise SystemExit('[eval_only] requires --offline_replay_dir')
+        print(f'[eval_only] one-shot eval at iteration {first_iter} '
+              f'({gaussians.get_xyz.shape[0]} Gaussians); no training step.',
+              flush=True)
+        training_report(
+            None, first_iter, torch.tensor(0.0, device='cuda'),
+            torch.tensor(0.0, device='cuda'), l1_loss,
+            0.0, [first_iter],
+            gaussians, camera_provider,
+            render, (pipe, background),
+            gaussians_lock,
+            eval_log_path=None,           # do not touch legacy eval_log.csv
+            eval_log_full_path=eval_log_full_path,
+        )
+        print('[eval_only] done; exiting without training.', flush=True)
+        return
+
     iteration = first_iter
     viewpoint_stack = []
 
@@ -2513,6 +2609,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 render, (pipe, background),
                 gaussians_lock,
                 eval_log_path=eval_log_path,
+                eval_log_full_path=eval_log_full_path,
             )
 
             # 保存
@@ -2650,6 +2747,11 @@ if __name__ == "__main__":
     parser.add_argument("--quiet",             action="store_true")
     parser.add_argument("--checkpoint_iterations", nargs="+", type=int, default=[])
     parser.add_argument("--start_checkpoint",  type=str, default=None)
+    parser.add_argument("--eval_only", action='store_true', default=False,
+                        help='C-15.2-a: load --start_checkpoint and run ONE eval pass '
+                             '(SSIM/LPIPS included, written to eval_log_full.csv), then '
+                             'exit WITHOUT any optimizer step or training loop iteration. '
+                             'Requires --start_checkpoint.')
     parser.add_argument('--seed', type=int, default=0,
                         help='Random seed for torch/numpy/random, applied before any Gaussian/camera '
                              'initialization so repeated runs with identical config are reproducible '
