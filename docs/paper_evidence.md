@@ -66,7 +66,7 @@ S1-preflight-R1 已由 Planner 于 2026-08-17 验收：正向检查真实经过 
 |---|---|---|
 | 小静态窗口能否稳定训练？ | 多个小窗口；PSNR/SSIM/LPIPS、Gaussian 数、显存、迭代延迟、失败帧 | **已关闭（S1.1-R2 通过，2026-08-31）**：W-C/W-D 两窗口 × 多 seed 可复现，退化现象已归因 densify 首轮，范围限定见 §8 |
 | 增量滑窗是否优于静态窗口？ | 相同切片/seed/预算；质量曲线、摄取尖峰、帧进出时尺度稳定性 | **已关闭（S2.1 通过，2026-08-31，范围限定"离线 replay、渐进填充、点云冻结"）**：W-C/W-D 均值回退 ≤0.15 dB，无摄取尖峰，见 §9 |
-| 动态候选是否有效？ | 关闭/2D residual/depth 门控；人工 mask precision/recall、覆盖率、静态误伤率 | **进行中（S3，2026-09-01）**：S3.1/3.2/3.3 已跑——residual R=0.82/P=0.13，depth R=0.01/P=0.16，combined R=0.005/P=0.18；depth 门控 recall 受 LiDAR 覆盖率（~1.1%）物理限制（E3-04）；S3.3 未达 §9.7 门槛，待 Planner 裁定归因方向；T3-5 未执行，见 §10 |
+| 动态候选是否有效？ | 关闭/2D residual/depth 门控；人工 mask precision/recall、覆盖率、静态误伤率 | **进行中（S3，2026-09-01）**：S3.3 AND 单帧深度失败（P=0.184/R=0.005，根因 A 为 LiDAR 覆盖率 ~1.1% 物理限制，E3-04）；用户选路径 Y（§9.13），**S3-Y1 多帧积分已跑**：S3.2-Y depth R=0.454/P=0.214（65×）、S3.3-Y AND R=0.369/P=0.242（dynamic-only 0.306），覆盖率 28–60%；recall 门槛通过、S3.3-Y precision 临界，待 Planner 裁定，见 §10/§11 |
 | 时序体素是否抑制 ghost？ | 无时序/多次命中/衰减；体素 precision/recall、时延、更新率 | 暂静后复动边界无合适数据 |
 | GS 保护策略哪种更稳？ | 无保护/loss mask/软衰减/硬删；静态质量、ghost 指标、可恢复性 | 动态体素尚未验证，ghost 指标待冻结 |
 | 前端过滤与历史删除是否改善系统？ | 同 bag 重复 A/B；ATE、拒点率、静态约束退化、运行时间、引用一致性 | VRPN 时空对齐未验证；删除协议未实现/验收 |
@@ -85,6 +85,8 @@ S1-preflight-R1 已由 Planner 于 2026-08-17 验收：正向检查真实经过 
 | 2026-08-31 | S1.1-R2 Planner 独立核验（T10/T11/T12 完成） | §8 数值全部经 Planner 独立重算/重跑确认；范围限定见 §8 前言 | **P**；S1.1-R2 通过；阶段 2 解锁 |
 | 2026-08-31 | S2.1 方案 A Planner 裁定 | W-C/W-D 均值回退 ≤0.15 dB，无摄取尖峰，点云冻结经 Planner 独立核验全 6 run；W-D seed 极差 0.615 dB 归因明确；范围：离线 replay、渐进填充、点云冻结。新增 §9。 | **P**；S2.1 通过；阶段 3 解锁 |
 | 2026-09-01 | S3 T3-1 准备产物 | D-01（kf150–299）按每 10 帧导出 15 个 RGB/深度对，生成接触表和标注模板；模板已有用户填写的动态/静态标签及 9 个 LabelMe 框文件，但来源核验、像素级评估和 3D 体素统计尚未完成 | **R/U**；仅证明标注准备已完成，不支持动态检测性能结论 |
+| 2026-09-01 | S3 Planner 裁定 | S3.1/3.2/3.3 实验后 Planner 独立核验 Reviewer §AD 结论：S3.3 AND 路径 P=0.184/R=0.005 均<0.3，明确失败；确认三根因（A：LiDAR 1.1% 物理限制；B：threshold 未扫描；C：AND 组合放大覆盖率上限）；T3-5 计划缺口登记；两条前进路径（X：threshold 消融+OR；Y：深度来源替换）等待用户选择；§6 矩阵更新；plan §9.9–9.12 已填写 | **P（裁定本身）**；S3 实验数值仍为 R/U，裁定只确立失败判决和前进路径框架 |
+| 2026-09-01 | S3 路径 Y 预注册（S3-Y1） | 用户选择路径 Y（深度来源替换）；Planner 预注册假设 S3-Y1：多帧 LiDAR 积分替换单帧稀疏投影，先验覆盖率须 ≥20%；通过门槛：S3.2-Y recall ≥ 0.05、precision ≥ 0.10，S3.3-Y AND recall ≥ 0.10、precision ≥ 0.30；Planner 已批准，Coder 可开始 C-Y1～C-Y4；plan §9.13 已填写 | **P（预注册本身）**；实验结果待执行 |
 
 ## 8. S1.1-R2 产物（2026-08-31，**P 级，Planner 已验收**）
 
@@ -176,7 +178,8 @@ S1-preflight-R1 已由 Planner 于 2026-08-17 验收：正向检查真实经过 
 | E3-03 | **R** | S3.1/S3.2/S3.3 消融数值（iter1000，D-01 全窗训练，pooled 15 帧）：residual P=0.132 R=0.819；depth P=0.160 R=0.007；combined AND P=0.184 R=0.005 | 单模型单 seed；详见 `docs/stage3/s3_experiment_log.md`、`output/stage3_eval/` |
 | E3-04 | **R** | **depth 门控 recall 天花板量化**：depth 有效像素与标注动态区域重叠率仅 0.1–2.3%/帧（total 13075 有效 px / 15 帧 ≈1.1%）→ depth/combined recall 被物理限制在 ~0.01–0.02 | 依赖 LiDAR 投影覆盖率；任何 depth 门控都受此约束 |
 | E3-05 | **R** | S3.1 residual 宽召回：dynamic-only R=0.819 但静态帧 FP 25 万 px → precision 0.13 | quantile=0.7 默认参数；未做 threshold 扫描 |
-| E3-06 | U | DynamicVoxelMap 命中分布、误报体素比例（T3-5） | T3-5 未执行 |
+| E3-06 | U | DynamicVoxelMap 命中分布、误报体素比例（T3-5） | T3-5 未执行（S3.3-Y 通过前不执行） |
+| E3-07 | **R** | **S3-Y1 多帧 LiDAR 积分**（路径 Y，C-Y1~C-Y4，2026-09-01）：深度覆盖率从 ~1.1% 提升至 28–60%（≥20% gate 全过）；S3.2-Y depth recall 0.454（65×）、precision 0.214；S3.3-Y AND recall 0.369（74×）、precision 0.242 pooled / 0.306 dynamic-only | 单模型单 seed、±3s 积分窗口、覆盖率指多帧积分等效覆盖率；详见 `docs/stage3/s3y_experiment_log.md`、`output/stage3_eval_y/` |
 
 ### 10.1 已完成的准备工作与实验
 

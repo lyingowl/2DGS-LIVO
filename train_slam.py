@@ -1461,6 +1461,25 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             )
             # unreachable: _run_s1_preflight_r1_check always calls sys.exit()
 
+        # C-Y2 (plan §9.13): optional multiframe LiDAR depth integration to
+        # break the ~1.1% single-frame coverage ceiling.  Instantiated once for
+        # offline replay; used only when --depth_source multiframe_integrated.
+        _mf_integrator = None
+        if (offline_replay_dir and
+                str(getattr(slam_args, 'depth_source', 'single_frame')) == 'multiframe_integrated'):
+            try:
+                from scripts.multiframe_lidar_integrator import MultiFrameLiDARIntegrator
+                _mf_integrator = MultiFrameLiDARIntegrator(
+                    offline_replay_dir,
+                    window_sec=float(getattr(slam_args, 'depth_integration_window_sec', 3.0)),
+                    max_depth_m=float(getattr(slam_args, 'depth_integration_max_m', 15.0)),
+                )
+                rospy.loginfo('[C-Y2] multiframe depth integrator ready (window=%.2fs)',
+                              float(getattr(slam_args, 'depth_integration_window_sec', 3.0)))
+            except Exception as _mf_err:
+                rospy.logwarn('[C-Y2] multiframe integrator init failed: %s', _mf_err)
+                _mf_integrator = None
+
         # [T7] Held-out/init pointcloud isolation.  Compute the source-time
         # stamps of the held-out test cameras (the same ReplayCameraProvider
         # split that train_slam will use) and pass them to the pointcloud
@@ -1929,6 +1948,29 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                         )
 
             lidar_depth_dt = float(getattr(viewpoint_cam, 'lidar_depth_dt', float('inf')))
+
+            # C-Y2 (plan §9.13): optional multiframe-integrated depth source.
+            # Replaces the sparse single-frame LiDAR projection with an
+            # accumulated depth map to break the ~1.1% coverage ceiling.
+            if (str(getattr(slam_args, 'depth_source', 'single_frame')) == 'multiframe_integrated'
+                    and offline_replay_dir):
+                if _mf_integrator is not None and hasattr(viewpoint_cam, 'ts'):
+                    _mf_pose = _camera_w2c(viewpoint_cam)
+                    _mf_fx = float(getattr(viewpoint_cam, 'fx', cam_w))
+                    _mf_fy = float(getattr(viewpoint_cam, 'fy', cam_h))
+                    _mf_cx = float(getattr(viewpoint_cam, 'cx', cam_w * 0.5))
+                    _mf_cy = float(getattr(viewpoint_cam, 'cy', cam_h * 0.5))
+                    _mf_depth, _mf_nc, _mf_np = _mf_integrator.integrate(
+                        float(getattr(viewpoint_cam, 'ts', 0.0)),
+                        _mf_pose, _mf_fx, _mf_fy, _mf_cx, _mf_cy, cam_h, cam_w)
+                    if torch.isfinite(_mf_depth).any():
+                        lidar_depth = _mf_depth
+                        lidar_depth_dt = 0.0   # integration window already aligned
+                        if verbose_slam_logs:
+                            rospy.loginfo_throttle(
+                                2.0, f'[depth_source=multiframe] coverage='
+                                f'{(torch.isfinite(_mf_depth).float().mean().item()):.3f} '
+                                f'clouds={_mf_nc} pts={_mf_np}')
 
             # if lidar_depth is not None:
             #     gd = surf_depth.squeeze(0)
@@ -2749,6 +2791,15 @@ if __name__ == "__main__":
                         help='Build a dynamic pixel mask from high RGB residual pixels.')
     parser.add_argument('--dynamic_mask_from_depth', action='store_true', default=False,
                         help='Add time-aligned LiDAR-vs-rendered-depth inconsistencies to the dynamic mask.')
+    parser.add_argument('--depth_source', type=str, default='single_frame',
+                        choices=['single_frame', 'multiframe_integrated'],
+                        help='Depth source for the depth dynamic mask: single_frame uses the per-keyframe '
+                             'sparse LiDAR projection; multiframe_integrated accumulates point clouds over a '
+                             'time window (plan §9.13 C-Y2) to raise coverage.')
+    parser.add_argument('--depth_integration_window_sec', type=float, default=3.0,
+                        help='Time window (+/-) around the keyframe for multiframe LiDAR integration.')
+    parser.add_argument('--depth_integration_max_m', type=float, default=15.0,
+                        help='Max depth (m) kept by multiframe LiDAR integration.')
     parser.add_argument('--dynamic_depth_abs_threshold', type=float, default=0.3,
                         help='Absolute LiDAR/rendered-depth disagreement (metres) for dynamic candidates.')
     parser.add_argument('--dynamic_depth_dilate', type=int, default=0,

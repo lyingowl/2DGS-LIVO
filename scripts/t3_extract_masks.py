@@ -61,7 +61,8 @@ def build_camera(kf_dir, kf):
 
 def extract_for_frame(gaussians, cam, pipe, bg,
                       residual_q, residual_dilate, residual_abs,
-                      depth_thr, depth_min_alpha, depth_dilate):
+                      depth_thr, depth_min_alpha, depth_dilate,
+                      depth_source='single_frame', mf_integrator=None):
     from gaussian_renderer import render
     with torch.no_grad():
         out = render(cam, gaussians, pipe, bg)
@@ -74,9 +75,20 @@ def extract_for_frame(gaussians, cam, pipe, bg,
     # S3.2 depth-only mask (needs surf_depth + time-gated lidar_depth)
     surf_depth = out['surf_depth'].squeeze(0)
     lidar_depth = getattr(cam, 'lidar_depth', None)
+    if depth_source == 'multiframe_integrated' and mf_integrator is not None:
+        # C-Y2/C-Y4: replace sparse single-frame LiDAR projection with the
+        # multi-frame integrated depth (coverage >= 20%, plan §9.13).
+        mf_depth, mf_nc, mf_np = mf_integrator.integrate(
+            float(getattr(cam, 'ts', 0.0)), ts._camera_w2c(cam),
+            float(cam.fx), float(cam.fy), float(cam.cx), float(cam.cy),
+            int(surf_depth.shape[0]), int(surf_depth.shape[1]))
+        if torch.isfinite(mf_depth).any():
+            lidar_depth = mf_depth
     depth_valid = torch.zeros(residual_map.shape, dtype=torch.bool, device=residual_map.device)
     depth_mask = torch.zeros(residual_map.shape, dtype=torch.bool, device=residual_map.device)
     if lidar_depth is not None:
+        if depth_source == 'multiframe_integrated':
+            lidar_depth = lidar_depth.cuda()
         depth_mask, depth_err, depth_valid = ts._build_depth_dynamic_mask(
             surf_depth, lidar_depth,
             depth_thr, depth_dilate,
@@ -107,6 +119,12 @@ def main():
     ap.add_argument('--depth_thr', type=float, default=0.3)
     ap.add_argument('--depth_dilate', type=int, default=0)
     ap.add_argument('--depth_min_alpha', type=float, default=0.5)
+    ap.add_argument('--depth_source', type=str, default='single_frame',
+                    choices=['single_frame', 'multiframe_integrated'])
+    ap.add_argument('--replay_dir', default=str(REPO / 'output/record_run_v3/recordings/run_003'),
+                    help='replay dir for multiframe integration (manifest+pointclouds)')
+    ap.add_argument('--integration_window_sec', type=float, default=3.0)
+    ap.add_argument('--integration_max_m', type=float, default=15.0)
     args = ap.parse_args()
 
     ply = os.path.join(args.model_dir, 'point_cloud', f'iteration_{args.iteration}', 'point_cloud.ply')
@@ -118,6 +136,14 @@ def main():
     pipe = make_pipeline()
     bg = torch.zeros(3, device='cuda')
     print(f'[t3-4] loaded {gaussians.get_xyz.shape[0]} Gaussians from {ply}')
+
+    mf_integrator = None
+    if args.depth_source == 'multiframe_integrated':
+        from scripts.multiframe_lidar_integrator import MultiFrameLiDARIntegrator
+        mf_integrator = MultiFrameLiDARIntegrator(
+            args.replay_dir, window_sec=args.integration_window_sec,
+            max_depth_m=args.integration_max_m)
+        print(f'[t3-4] multiframe depth source ready (window={args.integration_window_sec}s)')
 
     import csv
     out_dir = Path(args.out_dir)
@@ -136,7 +162,8 @@ def main():
         cam = build_camera(args.kf_dir, kf)
         res = extract_for_frame(gaussians, cam, pipe, bg,
                                 args.residual_quantile, args.residual_dilate, args.residual_abs,
-                                args.depth_thr, args.depth_min_alpha, args.depth_dilate)
+                                args.depth_thr, args.depth_min_alpha, args.depth_dilate,
+                                depth_source=args.depth_source, mf_integrator=mf_integrator)
         # write PNGs (grayscale 0/1 like _save_dynamic_mask)
         for key in ('residual', 'depth', 'combined'):
             p = out_dir / key / f'kf{kf:06d}.png'
@@ -156,6 +183,7 @@ def main():
 
     (out_dir / 's3_mask_extract.json').write_text(json.dumps(
         {'model_dir': args.model_dir, 'iteration': args.iteration,
+         'depth_source': args.depth_source,
          'funnel_params': {'residual_quantile': args.residual_quantile,
                            'residual_dilate': args.residual_dilate,
                            'residual_abs': args.residual_abs,
