@@ -12,5 +12,3 @@ data
 eval
 *.npz
 **/tmp
-# downloaded model weights (large, not source)
-checkpoints/

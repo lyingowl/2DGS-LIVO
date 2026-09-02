@@ -62,8 +62,7 @@ def build_camera(kf_dir, kf):
 def extract_for_frame(gaussians, cam, pipe, bg,
                       residual_q, residual_dilate, residual_abs,
                       depth_thr, depth_min_alpha, depth_dilate,
-                      depth_source='single_frame', mf_integrator=None,
-                      mono_aligner=None):
+                      depth_source='single_frame', mf_integrator=None):
     from gaussian_renderer import render
     with torch.no_grad():
         out = render(cam, gaussians, pipe, bg)
@@ -85,22 +84,10 @@ def extract_for_frame(gaussians, cam, pipe, bg,
             int(surf_depth.shape[0]), int(surf_depth.shape[1]))
         if torch.isfinite(mf_depth).any():
             lidar_depth = mf_depth
-    if depth_source == 'monocular' and mono_aligner is not None:
-        # C-Y2-b/C-Y2-d (plan §9.14): dense monocular depth metric-aligned to
-        # the frame's single-frame sparse LiDAR. Replaces the gate depth input
-        # only; back-projection / depth loss stay on the original LiDAR path.
-        mono_aligner_info = {}
-        img_rgb = (gt.permute(1, 2, 0).cpu().numpy() * 255.0).astype(np.uint8)
-        m_depth, mono_aligner_info = mono_aligner.align_frame(
-            img_rgb, getattr(cam, 'lidar_depth', None).cpu().numpy()
-            if getattr(cam, 'lidar_depth', None) is not None else None,
-            float(cam.fx), float(cam.fy), float(cam.cx), float(cam.cy))
-        if mono_aligner_info.get('gate_pass'):
-            lidar_depth = torch.from_numpy(m_depth).cuda()
     depth_valid = torch.zeros(residual_map.shape, dtype=torch.bool, device=residual_map.device)
     depth_mask = torch.zeros(residual_map.shape, dtype=torch.bool, device=residual_map.device)
     if lidar_depth is not None:
-        if depth_source in ('multiframe_integrated', 'monocular'):
+        if depth_source == 'multiframe_integrated':
             lidar_depth = lidar_depth.cuda()
         depth_mask, depth_err, depth_valid = ts._build_depth_dynamic_mask(
             surf_depth, lidar_depth,
@@ -133,16 +120,11 @@ def main():
     ap.add_argument('--depth_dilate', type=int, default=0)
     ap.add_argument('--depth_min_alpha', type=float, default=0.5)
     ap.add_argument('--depth_source', type=str, default='single_frame',
-                    choices=['single_frame', 'multiframe_integrated', 'monocular'])
+                    choices=['single_frame', 'multiframe_integrated'])
     ap.add_argument('--replay_dir', default=str(REPO / 'output/record_run_v3/recordings/run_003'),
                     help='replay dir for multiframe integration (manifest+pointclouds)')
     ap.add_argument('--integration_window_sec', type=float, default=3.0)
     ap.add_argument('--integration_max_m', type=float, default=15.0)
-    ap.add_argument('--mono_checkpoint', default='',
-                    help='Depth Anything V2 checkpoint .pth; defaults to checkpoints/depth_anything_v2_vits.pth')
-    ap.add_argument('--mono_encoder', type=str, default='vits', choices=['vits', 'vitb', 'vitl'])
-    ap.add_argument('--mono_min_anchors', type=int, default=200)
-    ap.add_argument('--mono_anchor_std_min', type=float, default=0.5)
     args = ap.parse_args()
 
     ply = os.path.join(args.model_dir, 'point_cloud', f'iteration_{args.iteration}', 'point_cloud.ply')
@@ -163,16 +145,6 @@ def main():
             max_depth_m=args.integration_max_m)
         print(f'[t3-4] multiframe depth source ready (window={args.integration_window_sec}s)')
 
-    mono_aligner = None
-    if args.depth_source == 'monocular':
-        from mono_depth_aligner import MonoDepthAligner, default_checkpoint
-        ckpt = args.mono_checkpoint or default_checkpoint(args.mono_encoder)
-        mono_aligner = MonoDepthAligner(
-            ckpt, encoder=args.mono_encoder, device='cuda',
-            min_anchors=args.mono_min_anchors,
-            anchor_std_min=args.mono_anchor_std_min)
-        print(f'[t3-4] monocular depth source ready (encoder={args.mono_encoder})')
-
     import csv
     out_dir = Path(args.out_dir)
     for sub in ('residual', 'depth', 'combined'):
@@ -191,8 +163,7 @@ def main():
         res = extract_for_frame(gaussians, cam, pipe, bg,
                                 args.residual_quantile, args.residual_dilate, args.residual_abs,
                                 args.depth_thr, args.depth_min_alpha, args.depth_dilate,
-                                depth_source=args.depth_source, mf_integrator=mf_integrator,
-                                mono_aligner=mono_aligner)
+                                depth_source=args.depth_source, mf_integrator=mf_integrator)
         # write PNGs (grayscale 0/1 like _save_dynamic_mask)
         for key in ('residual', 'depth', 'combined'):
             p = out_dir / key / f'kf{kf:06d}.png'
