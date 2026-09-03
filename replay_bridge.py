@@ -198,7 +198,29 @@ def _estimate_cameras_extent(cameras: list) -> float:
     return max(extent, 1.0)
 
 
-def _keyframe_to_camera(record: Dict[str, Any], cam_id: int, replay_index: int = None) -> Camera:
+def _load_dense_depth_map(dense_depth_dir: str, frame_id: int, shape=None):
+    """Load a precomputed dense depth map (E-B1 / C-B1-1) for one keyframe.
+
+    dense_depth_dir holds ``kf{id:06d}_dense.npy`` (float32, metres, 0 = invalid)
+    produced by scripts/eb1_lrru_inference.py.  Returns a CUDA float32 (H, W)
+    tensor, or None when the frame has no map / the dir is not configured.
+    """
+    if not dense_depth_dir:
+        return None
+    path = Path(dense_depth_dir) / f'kf{frame_id:06d}_dense.npy'
+    if not path.exists():
+        return None
+    dense = np.asarray(np.load(path, allow_pickle=False), dtype=np.float32)
+    if shape is not None and dense.shape != tuple(shape):
+        # nearest-neighbour resize to the camera's render resolution
+        import torch.nn.functional as tnf
+        t = torch.from_numpy(dense)[None, None]
+        dense = tnf.interpolate(t, size=tuple(shape), mode='nearest')[0, 0].cpu().numpy()
+    return torch.from_numpy(dense).cuda()
+
+
+def _keyframe_to_camera(record: Dict[str, Any], cam_id: int, replay_index: int = None,
+                        dense_depth_dir: str = None) -> Camera:
     img_np = np.asarray(record['image'], dtype=np.uint8)
     img_h, img_w = img_np.shape[:2]
     fx = float(record.get('fx', 0.0))
@@ -243,9 +265,22 @@ def _keyframe_to_camera(record: Dict[str, Any], cam_id: int, replay_index: int =
     cam.image_width_input = int(record.get('image_width_input', img_w))
     cam.image_height_input = int(record.get('image_height_input', img_h))
     lidar_depth = record.get('lidar_depth', None)
-    if lidar_depth is not None:
-        cam.lidar_depth = torch.from_numpy(np.asarray(lidar_depth, dtype=np.float32)).cuda()
-    cam.lidar_depth_dt = float(record.get('lidar_depth_dt', float('inf')))
+    dense_depth_dir = dense_depth_dir or None
+    dense_depth = _load_dense_depth_map(dense_depth_dir,
+                                        int(record.get('replay_index', replay_index)
+                                            if replay_index is not None else cam_id),
+                                        shape=(img_h, img_w))
+    if dense_depth is not None:
+        # E-B1 (plan §9.4 C-B1-2): LRRU dense depth replaces the sparse single-frame
+        # LiDAR projection as the training depth signal / gate source.
+        cam.lidar_depth = dense_depth
+        cam.lidar_depth_dt = 0.0          # dense map is frame-aligned (no lidar dt gate)
+        cam.depth_source = 'dense_lrru'
+    else:
+        if lidar_depth is not None:
+            cam.lidar_depth = torch.from_numpy(np.asarray(lidar_depth, dtype=np.float32)).cuda()
+            cam.depth_source = 'single_frame'
+        cam.lidar_depth_dt = float(record.get('lidar_depth_dt', float('inf')))
     cam.lidar_cloud_ts = float(record.get('lidar_cloud_ts', float('nan')))
     cam.lidar_query_ts = float(record.get('lidar_query_ts', float('nan')))
     return cam
@@ -256,12 +291,13 @@ class ReplayCameraProvider:
                  max_keyframes: int = 0, start_keyframe: int = 0,
                  max_pose_step_m: float = 0.0, max_pose_rot_deg: float = 0.0,
                  min_pose_step_m: float = 0.0, min_pose_rot_deg: float = 0.0,
-                 ingest_every_n_iters: int = 0):
+                 ingest_every_n_iters: int = 0, dense_depth_dir: str = None):
         self.model_path = replay_dir
         self._repeat = max(1, int(repeat))
         self.cameras_extent = 5.0
         self._train_cameras: List[Camera] = []
         self._test_cameras: List[Camera] = []
+        self._dense_depth_dir = dense_depth_dir or None
         # Incremental sliding-window mode flags and state
         self._ingest_every_n_iters = max(0, int(ingest_every_n_iters))
         self._window_size = int(window_size)
@@ -306,7 +342,8 @@ class ReplayCameraProvider:
         if max_keyframes > 0:
             keyframe_records = keyframe_records[:int(max_keyframes)]
         cameras = [
-            _keyframe_to_camera(record, idx, int(record.get('replay_index', idx)))
+            _keyframe_to_camera(record, idx, int(record.get('replay_index', idx)),
+                                dense_depth_dir=self._dense_depth_dir)
             for idx, record in enumerate(keyframe_records)
         ]
         self._all_cameras = cameras  # full ordered list (for incremental mode)

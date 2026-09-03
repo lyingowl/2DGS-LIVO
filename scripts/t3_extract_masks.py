@@ -50,10 +50,11 @@ def load_keyframe_record(kf_dir, kf):
     return rec
 
 
-def build_camera(kf_dir, kf):
+def build_camera(kf_dir, kf, dense_depth_dir=None):
     from replay_bridge import _keyframe_to_camera
     rec = load_keyframe_record(kf_dir, kf)
-    cam = _keyframe_to_camera(rec, cam_id=0, replay_index=kf)
+    cam = _keyframe_to_camera(rec, cam_id=0, replay_index=kf,
+                              dense_depth_dir=dense_depth_dir)
     cam.image = torch.from_numpy(
         np.asarray(rec['image'], dtype=np.float32) / 255.0).permute(2, 0, 1).cuda()
     return cam
@@ -120,7 +121,11 @@ def main():
     ap.add_argument('--depth_dilate', type=int, default=0)
     ap.add_argument('--depth_min_alpha', type=float, default=0.5)
     ap.add_argument('--depth_source', type=str, default='single_frame',
-                    choices=['single_frame', 'multiframe_integrated'])
+                    choices=['single_frame', 'multiframe_integrated', 'dense_lrru'])
+    ap.add_argument('--dense_depth_dir', default='',
+                    help='LRRU dense depth maps dir (kf{id:06d}_dense.npy). When depth_source='
+                         'dense_lrru these override cam.lidar_depth so the depth gate runs on '
+                         'the dense completion (E-B1 / plan §9.4 C-B1-2).')
     ap.add_argument('--replay_dir', default=str(REPO / 'output/record_run_v3/recordings/run_003'),
                     help='replay dir for multiframe integration (manifest+pointclouds)')
     ap.add_argument('--integration_window_sec', type=float, default=3.0)
@@ -144,6 +149,10 @@ def main():
             args.replay_dir, window_sec=args.integration_window_sec,
             max_depth_m=args.integration_max_m)
         print(f'[t3-4] multiframe depth source ready (window={args.integration_window_sec}s)')
+    dense_depth_dir = args.dense_depth_dir or None
+    if args.depth_source == 'dense_lrru':
+        assert dense_depth_dir, '--depth_source dense_lrru requires --dense_depth_dir'
+        print(f'[t3-4] dense (LRRU) depth source ready: {dense_depth_dir}')
 
     import csv
     out_dir = Path(args.out_dir)
@@ -159,7 +168,7 @@ def main():
     per_frame = []
     for row in rows:
         kf = row['kf']
-        cam = build_camera(args.kf_dir, kf)
+        cam = build_camera(args.kf_dir, kf, dense_depth_dir=dense_depth_dir)
         res = extract_for_frame(gaussians, cam, pipe, bg,
                                 args.residual_quantile, args.residual_dilate, args.residual_abs,
                                 args.depth_thr, args.depth_min_alpha, args.depth_dilate,
