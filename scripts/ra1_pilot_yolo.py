@@ -212,19 +212,23 @@ def main():
         'pooled_dynamic_only': {'tp': dyn_tp, 'fp': dyn_fp, 'gt': dyn_gt,
                                 'precision': round(dyn_tp / (dyn_tp + dyn_fp), 4) if (dyn_tp + dyn_fp) else 0.0,
                                 'recall': round(dyn_tp / dyn_gt, 4) if dyn_gt else 0.0},
-        'static_frame_detections': len(sta),
+        'static_frames': len(sta),
         'static_frame_fp': static_fp,
         'dynamic_frames_with_static_human': len(static_huma),
         'unmatched_dets_on_static_human_frames': sum(f['fp'] for f in static_huma),
         'ap50_dynamic_mean': round(float(np.mean([f['ap50'] for f in dyn if f['ap50'] is not None])), 4)
         if any(f['ap50'] is not None for f in dyn) else None,
+        'gate_verdict': 'pass' if (p >= 0.7 and r >= 0.5)
+        else ('intermediate' if p >= 0.7 else 'fail (P<0.7 per plan §9.15)'),
         'per_frame': per_frame,
     }
-
-    (OUT_DIR / 'yolo_detections.json').write_text(json.dumps(metrics, indent=2))
+    dets_payload = {f'kf{f["kf"]:06d}': {
+        'semantics': f['semantics'], 'static_human_present': f['static_human_present'],
+        'dets': f['det_boxes']} for f in per_frame}
+    (OUT_DIR / 'yolo_detections.json').write_text(json.dumps(dets_payload, indent=2))
+    (OUT_DIR / 'yolo_metrics.json').write_text(json.dumps(metrics, indent=2))
     (OUT_DIR / 'ra1_pilot_run_summary.json').write_text(json.dumps(
-        {'verdict_if_frozen': 'P>=0.7 & R>=0.5' if (p >= 0.7 and r >= 0.5)
-         else ('intermediate (P>=0.7, R<0.5)' if p >= 0.7 else 'fail (P<0.7)'),
+        {'verdict_if_frozen': metrics['gate_verdict'],
          'pooled_p': round(p, 4), 'pooled_r': round(r, 4)}, indent=2))
     print(f'\n[R-A1] pooled: P={p:.4f} R={r:.4f} (tp={pooled["tp"]} fp={pooled["fp"]} gt={pooled["gt"]})')
     print(f'[R-A1] dynamic-only: P={metrics["pooled_dynamic_only"]["precision"]:.4f} '
