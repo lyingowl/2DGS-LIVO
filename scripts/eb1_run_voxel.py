@@ -73,6 +73,15 @@ def main():
     ap.add_argument('--residual_abs', type=float, default=0.0)
     ap.add_argument('--depth_thr', type=float, default=0.3)
     ap.add_argument('--depth_min_alpha', type=float, default=0.5)
+    ap.add_argument('--depth_grad_thr', type=float, default=0.0,
+                    help='D-2 (plan.md §9.11): exclude depth pixels with |grad| > thr (m/px) '
+                         'from the depth gate (seed mask); 0 = disabled.')
+    ap.add_argument('--erode_k', type=int, default=0,
+                    help='D-1 (plan.md §9.11): erode the combined seed mask by an odd kernel; '
+                         '0/1 = disabled.')
+    ap.add_argument('--out_prefix', default='C-B1-4',
+                    help='output file prefix (map/stats/metrics filenames); C-B1-4 keeps the '
+                         'original E-B1 names, branch-D runs use e.g. voxel_d1_k3.')
     ap.add_argument('--voxel_size', type=float, default=0.1)
     ap.add_argument('--min_hits', type=int, default=3)
     ap.add_argument('--min_observation_dt', type=float, default=0.01)
@@ -114,7 +123,21 @@ def main():
             depth_mask, _, _ = ts._build_depth_dynamic_mask(
                 surf_depth, dense, args.depth_thr, 0,
                 out['rend_alpha'].squeeze(0), args.depth_min_alpha)
+            if float(args.depth_grad_thr) > 0.0:
+                z = dense.clone()
+                z[~(torch.isfinite(z) & (z > 0.0))] = float('nan')
+                gx, gy = torch.gradient(z)
+                reliable = (torch.isfinite(z) & torch.isfinite(gx) & torch.isfinite(gy)
+                            & (torch.sqrt(gx * gx + gy * gy) <= float(args.depth_grad_thr)))
+                depth_mask = depth_mask & reliable
             combined = res_mask & depth_mask
+            if int(args.erode_k) > 1:
+                k = int(args.erode_k)
+                if k % 2 == 0:
+                    k += 1
+                combined = (-torch.nn.functional.max_pool2d(
+                    (-combined.float())[None, None], kernel_size=k, stride=1,
+                    padding=k // 2)[0, 0]) > 0.5
             # back-project with the same dense depth used for the gate
             points = ts._dynamic_mask_to_world_points(combined, dense, cam)
         else:
@@ -140,7 +163,8 @@ def main():
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    with open(out_dir / 'C-B1-4_voxel_map.pkl', 'wb') as f:
+    prefix = args.out_prefix
+    with open(out_dir / f'{prefix}_voxel_map.pkl', 'wb') as f:
         pickle.dump({
             'centres': centres, 'confidence': confidence, 'ages': ages,
             'voxel_size': args.voxel_size, 'min_hits': args.min_hits,
@@ -151,8 +175,9 @@ def main():
 
     stats = {
         'script': 'eb1_run_voxel',
+        'out_prefix': prefix,
         'model_dir': args.model_dir, 'iteration': args.iteration,
-        'mask_source': 'combined (residual AND dense-depth gate)',
+        'mask_source': f'combined (residual AND dense-depth gate){", eroded k=%d" % args.erode_k if int(args.erode_k) > 1 else ""}',
         'backproject_depth': 'LRRU dense',
         'window': f'kf{args.start_kf}-{args.start_kf + args.n_frames - 1}',
         'n_frames': args.n_frames,
@@ -160,7 +185,9 @@ def main():
                           'residual_dilate': args.residual_dilate,
                           'residual_abs': args.residual_abs,
                           'depth_thr': args.depth_thr,
-                          'depth_min_alpha': args.depth_min_alpha},
+                          'depth_min_alpha': args.depth_min_alpha,
+                          'depth_grad_thr': args.depth_grad_thr,
+                          'erode_k': args.erode_k},
         'voxel_params': {'voxel_size': args.voxel_size, 'min_hits': args.min_hits,
                          'min_observation_dt': args.min_observation_dt,
                          'min_observation_span_sec': args.min_observation_span_sec,
@@ -170,8 +197,8 @@ def main():
         'hit_count_histogram': {str(k): v for k, v in sorted(hit_hist.items())},
         'per_frame': stats_per_frame,
     }
-    (out_dir / 'C-B1-4_voxel_stats.json').write_text(json.dumps(stats, indent=2, default=str))
-    print(f'[C-B1-4] wrote {out_dir}/C-B1-4_voxel_map.pkl and C-B1-4_voxel_stats.json', flush=True)
+    (out_dir / f'{prefix}_voxel_stats.json').write_text(json.dumps(stats, indent=2, default=str))
+    print(f'[C-B1-4] wrote {out_dir}/{prefix}_voxel_map.pkl and {prefix}_voxel_stats.json', flush=True)
     print(f'[C-B1-4] total_voxels={len(voxel_map.cells)} high_hit_voxels={len(centres)}', flush=True)
 
 
