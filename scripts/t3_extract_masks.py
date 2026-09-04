@@ -50,55 +50,19 @@ def load_keyframe_record(kf_dir, kf):
     return rec
 
 
-def build_camera(kf_dir, kf, dense_depth_dir=None):
+def build_camera(kf_dir, kf):
     from replay_bridge import _keyframe_to_camera
     rec = load_keyframe_record(kf_dir, kf)
-    cam = _keyframe_to_camera(rec, cam_id=0, replay_index=kf,
-                              dense_depth_dir=dense_depth_dir)
+    cam = _keyframe_to_camera(rec, cam_id=0, replay_index=kf)
     cam.image = torch.from_numpy(
         np.asarray(rec['image'], dtype=np.float32) / 255.0).permute(2, 0, 1).cuda()
     return cam
 
 
-def _depth_grad_reliability(depth, grad_thr):
-    """D-2 (plan.md §9.11): exclude depth pixels whose absolute gradient
-    (m/px, central differences) exceeds grad_thr from the dynamic mask.
-
-    LRRU dense completion blurs depth across object boundaries; the blurred
-    halo has a large per-pixel gradient whose rendered-vs-observed depth
-    mismatch fires the depth gate and becomes an edge-ring false positive.
-    Marking steep-gradient pixels unreliable makes the gate silent there.
-    NaN/invalid pixels stay unreliable (they fail the gate's own valid test).
-    """
-    z = depth.clone()
-    z[~(torch.isfinite(z) & (z > 0.0))] = float('nan')
-    gx, gy = torch.gradient(z)
-    grad_mag = torch.sqrt(gx * gx + gy * gy)
-    reliable = (torch.isfinite(z) & torch.isfinite(grad_mag)
-                & (grad_mag <= float(grad_thr)))
-    return reliable
-
-
-def _erode_mask(mask, k):
-    """D-1 (plan.md §9.11): erosion of a bool mask with an odd kernel via
-    max-pool (same polarisation as the dilate path in
-    _build_residual_dynamic_mask)."""
-    k = int(k)
-    if k % 2 == 0:
-        k += 1
-    if k <= 1:
-        return mask
-    neg = (-mask.float())[None, None]
-    eroded = -torch.nn.functional.max_pool2d(
-        neg, kernel_size=k, stride=1, padding=k // 2)[0, 0]
-    return eroded > 0.5
-
-
 def extract_for_frame(gaussians, cam, pipe, bg,
                       residual_q, residual_dilate, residual_abs,
                       depth_thr, depth_min_alpha, depth_dilate,
-                      depth_source='single_frame', mf_integrator=None,
-                      depth_grad_thr=0.0, erode_k=0):
+                      depth_source='single_frame', mf_integrator=None):
     from gaussian_renderer import render
     with torch.no_grad():
         out = render(cam, gaussians, pipe, bg)
@@ -122,8 +86,6 @@ def extract_for_frame(gaussians, cam, pipe, bg,
             lidar_depth = mf_depth
     depth_valid = torch.zeros(residual_map.shape, dtype=torch.bool, device=residual_map.device)
     depth_mask = torch.zeros(residual_map.shape, dtype=torch.bool, device=residual_map.device)
-    excluded_ratio = 0.0
-    excluded_pixels = 0
     if lidar_depth is not None:
         if depth_source == 'multiframe_integrated':
             lidar_depth = lidar_depth.cuda()
@@ -131,17 +93,8 @@ def extract_for_frame(gaussians, cam, pipe, bg,
             surf_depth, lidar_depth,
             depth_thr, depth_dilate,
             out['rend_alpha'].squeeze(0), depth_min_alpha)
-        if float(depth_grad_thr) > 0.0:
-            reliable = _depth_grad_reliability(lidar_depth, depth_grad_thr)
-            excluded = depth_valid & ~reliable
-            excluded_pixels = int(excluded.sum().item())
-            denom = int(residual_map.numel())
-            excluded_ratio = excluded_pixels / denom if denom else 0.0
-            depth_mask = depth_mask & reliable
     # S3.3 combined = AND
     combined = res_mask & depth_mask
-    if int(erode_k) > 1:
-        combined = _erode_mask(combined, erode_k)
     return {
         'residual': res_mask.cpu().numpy(),
         'depth': depth_mask.cpu().numpy(),
@@ -149,8 +102,6 @@ def extract_for_frame(gaussians, cam, pipe, bg,
         'residual_threshold': float(res_thr),
         'depth_valid_ratio': float(depth_valid.float().mean().item()),
         'depth_valid_pixels': int(depth_valid.sum().item()),
-        'grad_excluded_pixels': excluded_pixels,
-        'grad_excluded_ratio': excluded_ratio,
     }
 
 
@@ -168,18 +119,8 @@ def main():
     ap.add_argument('--depth_thr', type=float, default=0.3)
     ap.add_argument('--depth_dilate', type=int, default=0)
     ap.add_argument('--depth_min_alpha', type=float, default=0.5)
-    ap.add_argument('--depth_grad_thr', type=float, default=0.0,
-                    help='D-2 (plan.md §9.11): exclude depth pixels with |grad| > thr (m/px) '
-                         'from the depth gate; 0 = disabled.')
-    ap.add_argument('--erode_k', type=int, default=0,
-                    help='D-1 (plan.md §9.11): erode the combined mask by an odd kernel of '
-                         'this width; 0/1 = disabled.')
     ap.add_argument('--depth_source', type=str, default='single_frame',
-                    choices=['single_frame', 'multiframe_integrated', 'dense_lrru'])
-    ap.add_argument('--dense_depth_dir', default='',
-                    help='LRRU dense depth maps dir (kf{id:06d}_dense.npy). When depth_source='
-                         'dense_lrru these override cam.lidar_depth so the depth gate runs on '
-                         'the dense completion (E-B1 / plan §9.4 C-B1-2).')
+                    choices=['single_frame', 'multiframe_integrated'])
     ap.add_argument('--replay_dir', default=str(REPO / 'output/record_run_v3/recordings/run_003'),
                     help='replay dir for multiframe integration (manifest+pointclouds)')
     ap.add_argument('--integration_window_sec', type=float, default=3.0)
@@ -203,10 +144,6 @@ def main():
             args.replay_dir, window_sec=args.integration_window_sec,
             max_depth_m=args.integration_max_m)
         print(f'[t3-4] multiframe depth source ready (window={args.integration_window_sec}s)')
-    dense_depth_dir = args.dense_depth_dir or None
-    if args.depth_source == 'dense_lrru':
-        assert dense_depth_dir, '--depth_source dense_lrru requires --dense_depth_dir'
-        print(f'[t3-4] dense (LRRU) depth source ready: {dense_depth_dir}')
 
     import csv
     out_dir = Path(args.out_dir)
@@ -222,12 +159,11 @@ def main():
     per_frame = []
     for row in rows:
         kf = row['kf']
-        cam = build_camera(args.kf_dir, kf, dense_depth_dir=dense_depth_dir)
+        cam = build_camera(args.kf_dir, kf)
         res = extract_for_frame(gaussians, cam, pipe, bg,
                                 args.residual_quantile, args.residual_dilate, args.residual_abs,
                                 args.depth_thr, args.depth_min_alpha, args.depth_dilate,
-                                depth_source=args.depth_source, mf_integrator=mf_integrator,
-                                depth_grad_thr=args.depth_grad_thr, erode_k=args.erode_k)
+                                depth_source=args.depth_source, mf_integrator=mf_integrator)
         # write PNGs (grayscale 0/1 like _save_dynamic_mask)
         for key in ('residual', 'depth', 'combined'):
             p = out_dir / key / f'kf{kf:06d}.png'
@@ -238,15 +174,12 @@ def main():
                'residual_threshold': res['residual_threshold'],
                'depth_valid_ratio': res['depth_valid_ratio'],
                'depth_valid_pixels': res['depth_valid_pixels'],
-               'grad_excluded_pixels': res['grad_excluded_pixels'],
-               'grad_excluded_ratio': res['grad_excluded_ratio'],
                'residual_pixels': int(res['residual'].sum()),
                'depth_pixels': int(res['depth'].sum()),
                'combined_pixels': int(res['combined'].sum())}
         per_frame.append(rec)
         print(f'  kf{kf}: res={rec["residual_pixels"]} depth={rec["depth_pixels"]} '
-              f'comb={rec["combined_pixels"]} depth_valid={rec["depth_valid_ratio"]:.4f} '
-              f'grad_excl={rec["grad_excluded_pixels"]}', flush=True)
+              f'comb={rec["combined_pixels"]} depth_valid={rec["depth_valid_ratio"]:.4f}', flush=True)
 
     (out_dir / 's3_mask_extract.json').write_text(json.dumps(
         {'model_dir': args.model_dir, 'iteration': args.iteration,
@@ -255,9 +188,7 @@ def main():
                            'residual_dilate': args.residual_dilate,
                            'residual_abs': args.residual_abs,
                            'depth_thr': args.depth_thr,
-                           'depth_min_alpha': args.depth_min_alpha,
-                           'depth_grad_thr': args.depth_grad_thr,
-                           'erode_k': args.erode_k},
+                           'depth_min_alpha': args.depth_min_alpha},
          'per_frame': per_frame}, indent=2, default=str))
     print(f'[t3-4] wrote masks to {out_dir} (residual/depth/combined), '
           f'run t3_eval_mask.py per subdir next', flush=True)

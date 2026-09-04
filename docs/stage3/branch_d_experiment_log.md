@@ -1,7 +1,13 @@
 # 分支 D 边缘专项处理实验记录（E-B1 后置 8 配置网格）
 
 **日期**：2026-09-04
-**状态**：`已完成执行，验收未通过（无任一配置通过 §9.11 通过线；边缘 P 对三类处理不敏感）`
+**状态**：`已完成执行，验收未通过（无任一配置通过 §9.11 通过线；边缘 P 对三类处理不敏感）` →
+**2026-09-04 代码回退**：按用户裁定，E-B1 + 分支 D 的专用代码已整体回退
+（删除 `scripts/eb1_*.py` 7 个 + `test_branch_d_helpers.py`；`replay_bridge.py`/`train_slam.py`/
+`t3_extract_masks.py` 恢复至 E-B1 前状态 `4ae691b`）。本文件、`branch_d_protocol.md` 与
+`output/eb1/`、`output/eb1/branch_d/` 全部保留作审计；回退请求见 commit 记录。
+注意：文中引用的 `scripts/eb1_branch_d.py` / `eb1_run_voxel.py` / `eb1_eval_edge.py` 等
+**已被回退删除**，如需复现请从 git 历史检出或先执行回退反向提交。
 **协议**：`docs/stage3/branch_d_protocol.md`（2026-09-04 提交 `fa75263`，先于实验运行冻结）
 **执行者**：Coder；**裁定权**：Planner（本文本不构成通过判定）
 

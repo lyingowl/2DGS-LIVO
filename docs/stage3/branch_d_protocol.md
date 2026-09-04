@@ -3,6 +3,10 @@
 **日期**：2026-09-04
 **来源**：plan.md §9.11（E-B1 失败后激活，边缘外扩主导归因）
 **Status**：预注册冻结（本文件先于任何实验运行提交 git；参数网格冻结后不得因结果调整）
+**2026-09-04 代码回退说明**：执行结果见 `branch_d_experiment_log.md`；按用户裁定，
+本协议涉及的全部专用代码（`scripts/eb1_*.py`、`test_branch_d_helpers.py` 及
+`t3_extract_masks.py`/`eb1_run_voxel.py` 增量）已在回退提交中删除，
+文档与 `output/eb1/branch_d/` 产物保留供审计；复现需从 git 历史恢复代码。
 
 ## 1. 假设（plan §9.11 原文）
 

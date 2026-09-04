@@ -1520,7 +1520,6 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             max_pose_rot_deg=float(getattr(slam_args, 'max_pose_rot_deg', 0.0)),
             min_pose_step_m=float(getattr(slam_args, 'min_pose_step_m', 0.0)),
             min_pose_rot_deg=float(getattr(slam_args, 'min_pose_rot_deg', 0.0)),
-            dense_depth_dir=getattr(slam_args, 'dense_depth_dir', None),
         )
         s1_r1_check_dir = getattr(slam_args, 's1_r1_check_dir', '')
         if s1_r1_check_dir:
@@ -2895,15 +2894,10 @@ if __name__ == "__main__":
     parser.add_argument('--dynamic_mask_from_depth', action='store_true', default=False,
                         help='Add time-aligned LiDAR-vs-rendered-depth inconsistencies to the dynamic mask.')
     parser.add_argument('--depth_source', type=str, default='single_frame',
-                        choices=['single_frame', 'multiframe_integrated', 'dense_lrru'],
+                        choices=['single_frame', 'multiframe_integrated'],
                         help='Depth source for the depth dynamic mask: single_frame uses the per-keyframe '
                              'sparse LiDAR projection; multiframe_integrated accumulates point clouds over a '
-                             'time window (plan §9.13 C-Y2) to raise coverage; dense_lrru uses the '
-                             'precomputed LRRU dense depth completion maps (plan §9.4 C-B1-2).')
-    parser.add_argument('--dense_depth_dir', type=str, default='',
-                        help='Directory of LRRU dense depth maps (kf{id:06d}_dense.npy) used when '
-                             'depth_source=dense_lrru. Maps override cam.lidar_depth so both the depth '
-                             'loss supervision and the depth dynamic mask see the dense depth.')
+                             'time window (plan §9.13 C-Y2) to raise coverage.')
     parser.add_argument('--depth_integration_window_sec', type=float, default=3.0,
                         help='Time window (+/-) around the keyframe for multiframe LiDAR integration.')
     parser.add_argument('--depth_integration_max_m', type=float, default=15.0,
