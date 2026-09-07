@@ -30,6 +30,10 @@ iter600 跳变消失。
 
 ## 2. 现象（正确窗口上复现）
 
+**曲线图**：`output/S1_1_static_baseline/t6_heldout_psnr_curves.png`（三面板：
+W-C T5 {0,1,2}、W-D T5+T6a {0,1,2,4,5}、densify500 对照 vs T5 seed0；iter600 竖线=
+首轮 densify 位置；脚本 `scripts/plot_t6_heldout_curves.py`）。
+
 T5 固定协议（`densify_from_iter=500`、`densification_interval=100`、
 `densify_until_iter=15000`）在 W-C/W-D 各 seed 的 held-out PSNR 十点曲线：
 
