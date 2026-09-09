@@ -44,7 +44,9 @@ def main():
     b_pf_p, b_pf_r = b_pr_pf['pooled']['precision'], b_pr_pf['pooled']['recall']
     b_last_p, b_last_r = b_pr_last['pooled']['precision'], b_pr_last['pooled']['recall']
     ea1_p, ea1_r = ea1['pooled']['precision'], ea1['pooled']['recall']
-    a_high, b_high = a_stats['high_hit_voxels'], b_stats['high_hit_voxels']  # 末帧快照口径
+    a_high, b_high_final = a_stats['high_hit_voxels'], b_stats['high_hit_voxels']  # 末帧快照口径
+    # §3 无结论条款"任一臂 high_hit < 1000"：判定口径为逐帧快照（§3 判定线即逐帧快照口径），
+    # 故臂 B 的 high_hit 采用 15 个评估帧快照 confirmed voxels 的均值；末帧单快照值另行报告。
     b_pf_high = sum(m['n_confirmed_voxels'] for m in b_pr_pf['per_frame']) / max(1, len(b_pr_pf['per_frame']))
     a_sfp, b_sfp, ea1_sfp = a_pr['static_frame_fp_pixels'], b_pr_pf['static_frame_fp_pixels'], ea1['static_frame_fp_pixels']
 
@@ -63,16 +65,16 @@ def main():
             'out_of_order_dropped': b_stats['dropped_out_of_order']},
         'B_ordered -- LAST-SNAPSHOT 口径(参考,不得用于判定)': {
             'P': b_last_p, 'R': b_last_r, 'staticFP': b_pr_last['static_frame_fp_pixels'],
-            'high_hit(final snapshot)': b_high},
+            'high_hit(final snapshot)': b_high_final},
         'E-A1 (LRRU dense, unordered) 参考': {
             'P': ea1_p, 'R': ea1_r, 'staticFP': ea1_sfp,
             'high_hit': ea1['n_high_hit_voxels']},
     }
 
     reasons = []
-    if a_high < NOCONF_HIGHHIT or b_high < NOCONF_HIGHHIT:
+    if a_high < NOCONF_HIGHHIT or b_pf_high < NOCONF_HIGHHIT:
         verdict = '无结论 (high_hit < 1000)'
-        reasons.append(f'armA high_hit={a_high}, armB high_hit(final)={b_high}')
+        reasons.append(f'armA high_hit={a_high}, armB high_hit (mean per-frame snapshots)={b_pf_high:.1f}, final-snapshot={b_high_final}')
     elif abs(a_p - ea1_p) > NOCONF_P_DELTA:
         verdict = '无结论 (|P_A - P_E-A1| > 0.05)'
         reasons.append(f'P_A={a_p:.4f} vs P_E-A1={ea1_p:.4f}')

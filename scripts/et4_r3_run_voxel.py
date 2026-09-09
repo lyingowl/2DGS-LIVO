@@ -104,13 +104,13 @@ def main():
         surf_depth = out['surf_depth'].squeeze(0)
         mask = np.asarray(Image.open(MASKS_DIR / f'kf{kf:06d}.png').convert('L')) > 127.5
         points = ts._dynamic_mask_to_world_points(
-            torch.from_numpy(mask.astype(bool)), surf_depth, cam)
+            torch.from_numpy(mask.astype(bool)).cuda(), surf_depth, cam)
         last_ts = float(cam.ts)
         voxel_map.update(points, observation_ts=last_ts)
         per_frame.append({'kf': int(kf), 'ts': last_ts,
                           'seed_points': int(len(points)),
                           'combined_pixels': int(mask.sum())})
-        if kf in EVAL_KFS:
+        if args.arm == 'B' and kf in EVAL_KFS:
             n_conf = dump_voxel_map(voxel_map, snap_dir / f'voxel_map_kf{kf}.pkl', last_ts)
             snap_meta.append({'kf': int(kf), 'ts': last_ts,
                               'confirmed_voxels': n_conf})
