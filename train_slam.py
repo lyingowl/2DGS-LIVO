@@ -265,6 +265,59 @@ def _save_dynamic_mask(dynamic_mask, path: str):
     plt.imsave(path, mask_np, cmap='gray', vmin=0.0, vmax=1.0)
 
 
+def _load_external_dynamic_mask(load_dir, view_uid, height, width, device):
+    """[T-B2-0, plan §11.4] Load a FIXED dynamic-mask PNG for the current keyframe.
+
+    The PNG is loaded verbatim (threshold at 127.5 like t3_eval_mask), NOT
+    recomputed from residual/depth, so the mask pixels are exactly the disk
+    pixels. A missing file or a size mismatch is a hard error: silently
+    skipping would silently disable the protection arm.
+    """
+    from PIL import Image as PILImage
+
+    path = os.path.join(load_dir, f'kf{int(view_uid):06d}.png')
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f'[dynamic_mask_load_dir] missing mask for keyframe {int(view_uid)}: {path}')
+    with PILImage.open(path) as im:
+        arr = np.asarray(im.convert('L'), dtype=np.float32)
+    if arr.shape[0] != int(height) or arr.shape[1] != int(width):
+        raise ValueError(
+            f'[dynamic_mask_load_dir] mask shape {tuple(arr.shape)} != render shape '
+            f'({int(height)}, {int(width)}) for keyframe {int(view_uid)} ({path})')
+    return torch.from_numpy(arr > 127.5).to(device)
+
+
+def _gaussians_in_dynamic_mask(xyz, dynamic_mask, camera, height, width):
+    """[T-B2-0] Select Gaussians whose 2D projection centre falls inside the mask.
+
+    Minimal camera projection shared with the training renderer conventions
+    (`_camera_w2c` / `_camera_intrinsics`); points behind the camera (z<=0.3 m)
+    or outside the image are never selected. Returns a numpy bool array over
+    the Gaussian list. Does not modify decay_opacity / prune_points / the
+    loss-exclusion branch themselves (plan §11.4 T-B2-0).
+    """
+    w2c = _camera_w2c(camera)
+    r_ = w2c[:3, :3]
+    t_ = w2c[:3, 3]
+    pc = xyz @ r_.T + t_
+    z = pc[:, 2]
+    in_front = z > 0.3
+    fx, fy, cx, cy = _camera_intrinsics(camera, height, width)
+    safe_z = np.where(in_front, z, 1.0)
+    u = fx * pc[:, 0] / safe_z + cx
+    v = fy * pc[:, 1] / safe_z + cy
+    ui = np.floor(u).astype(np.int64)
+    vi = np.floor(v).astype(np.int64)
+    in_bounds = in_front & (ui >= 0) & (ui < int(width)) & (vi >= 0) & (vi < int(height))
+    selected = np.zeros(len(xyz), dtype=bool)
+    idx = np.where(in_bounds)[0]
+    if len(idx):
+        mask_np = dynamic_mask.detach().cpu().numpy()
+        selected[idx] = mask_np[vi[idx], ui[idx]]
+    return selected
+
+
 def _camera_w2c(camera):
     """Return the explicit world-to-camera matrix used by the renderer."""
     pose = np.eye(4, dtype=np.float32)
@@ -1771,6 +1824,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     if dynamic_mask_dir and not os.path.isabs(dynamic_mask_dir):
         dynamic_mask_dir = os.path.join(dataset.model_path, dynamic_mask_dir)
     dynamic_mask_interval = int(getattr(slam_args, 'dynamic_mask_interval', 0))
+    dynamic_mask_load_dir = getattr(slam_args, 'dynamic_mask_load_dir', '')
+    if dynamic_mask_load_dir and not os.path.isabs(dynamic_mask_load_dir):
+        dynamic_mask_load_dir = os.path.join(dataset.model_path, dynamic_mask_load_dir)
     dynamic_candidate_dir = getattr(slam_args, 'dynamic_candidate_dir', '')
     if dynamic_candidate_dir and not os.path.isabs(dynamic_candidate_dir):
         dynamic_candidate_dir = os.path.join(dataset.model_path, dynamic_candidate_dir)
@@ -2141,6 +2197,17 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                         dynamic_mask = dynamic_mask & depth_dynamic_mask
                 dynamic_mask_ratio = dynamic_mask.float().mean()
 
+            # [T-B2-0, plan §11.4] 外部固定掩膜加载：完全取代实时 residual/depth
+            # 门控。加载是逐像素原样拷贝（阈值固定 127.5），不参与任何重算；
+            # 缺失/尺寸不符文件直接报错退出。
+            if dynamic_mask_load_dir:
+                dynamic_mask = _load_external_dynamic_mask(
+                    dynamic_mask_load_dir,
+                    int(getattr(viewpoint_cam, 'frame_uid', getattr(viewpoint_cam, 'uid', -1))),
+                    residual_map.shape[0], residual_map.shape[1], image.device)
+                dynamic_mask_ratio = dynamic_mask.float().mean()
+                dynamic_mask_threshold = torch.tensor(0.0, device=image.device)
+
             # A residual mask becomes a 3D candidate only when the LiDAR
             # observation passed the time gate and shares the renderer's K.
             dynamic_candidate_points = np.empty((0, 3), dtype=np.float32)
@@ -2429,8 +2496,15 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 if (bool(getattr(slam_args, 'prune_dynamic_gaussians', False)) and
                         iteration >= int(getattr(slam_args, 'dynamic_detect_from_iter', 0))):
                     xyz = gaussians.get_xyz.detach().cpu().numpy()
-                    with dynamic_voxel_lock:
-                        dynamic_gaussians = dynamic_voxel_map.contains(xyz, voxel_now_ts)
+                    if dynamic_mask_load_dir and dynamic_mask is not None:
+                        # [T-B2-0] 外部掩膜时保护触发源为 2D 固定掩膜（投影选择），
+                        # 不再使用体素查询；decay_opacity/prune_points 内部逻辑不变。
+                        dynamic_gaussians = _gaussians_in_dynamic_mask(
+                            xyz, dynamic_mask, viewpoint_cam,
+                            residual_map.shape[0], residual_map.shape[1])
+                    else:
+                        with dynamic_voxel_lock:
+                            dynamic_gaussians = dynamic_voxel_map.contains(xyz, voxel_now_ts)
                     if dynamic_gaussians.any():
                         dynamic_mask_t = torch.from_numpy(dynamic_gaussians).to(gaussians.get_xyz.device)
                         if bool(getattr(slam_args, 'dynamic_opacity_decay', False)):
@@ -2920,6 +2994,11 @@ if __name__ == "__main__":
                         help='Directory for dynamic mask PNGs. Relative paths are written under model_path; empty disables saving.')
     parser.add_argument('--dynamic_mask_interval', type=int, default=0,
                         help='Save dynamic mask PNG every N iterations. <=0 disables saving.')
+    parser.add_argument('--dynamic_mask_load_dir', type=str, default='',
+                        help='[T-B2-0, plan §11.4] Load FIXED dynamic mask PNGs from this dir instead of live '
+                             'residual/depth gating. Reads kf{view_uid:06d}.png for the current keyframe; a '
+                             'missing/mis-sized file is a hard error (no silent skip). Empty disables loading. '
+                             'Distinct from --dynamic_mask_dir which only SAVES masks produced during training.')
     parser.add_argument('--exclude_dynamic_from_rgb_loss', action='store_true', default=False,
                         help='Do not train the static map on residual-dynamic pixels.')
     parser.add_argument('--dynamic_candidate_dir', type=str, default='',
