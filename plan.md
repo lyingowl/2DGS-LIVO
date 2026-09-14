@@ -12,6 +12,7 @@
 - 没有证据时必须写“未验证”或“无结论”。只有 Planner 能把阶段标记为 `已完成` 并激活下一阶段。
 - 若实验依赖可靠的视觉判断、物理标定、现场传感器操作，或其他 AI 难以可信完成的人工判断，agent 不得自行给出实验结论或用自动结果替代人工核验。agent 负责准备可复现的实验步骤、命令/脚本、输入输出路径、记录模板与验收门槛，并明确请求用户执行实验、回传原始结果；收到用户结果后再做分析和阶段判定。
 - 每个步骤完成或被否决后，必须同步更新 `docs/paper_evidence.md`：记录可用于论文的结论、数值、产物路径、适用范围、负结果和待重验项；不得只在 `plan.md` 或 `review.md` 中留下结果。
+- 任何写入 `docs/paper_evidence.md` 的通过/失败/中间/无结论判定阈值（例如某个 P/R/FP 数值门槛、dB 回退容许量），必须同时注明该阈值的制定依据——是对照哪一个既有阶段/实验的数值（写明来源阶段与具体数字）、还是论文/文献惯例（写明出处）、还是 Planner 的工程判断（写明判断理由，不得只写"经验值"三个字）。没有可追溯依据的阈值不得写入 `paper_evidence.md`，只能暂记在 `plan.md` 中标注"待定依据"。
 
 ### `review.md` 处理规则
 
@@ -78,11 +79,11 @@
 | 阶段 | 状态 | 要回答的问题 | 晋级门槛 |
 |---|---|---|---|
 | 0. 需求、数据与接口冻结 | 已完成（S0.3） | 阶段 0 文档、数据片段和证据索引是否一致且可追溯？ | 已满足；持续移动物体结论范围已冻结 |
-| 1. 最小静态局部基线 | 进行中（S1.1-R2） | 经视觉与 LiDAR 双重确认的小静态窗口能否稳定训练并形成**可复现**基线？ | **（2026-08-24 修订）** 至少 2 个合格窗口 × 3 seed 完成同协议评估；seed 间方差达到冻结阈值；质量、资源、时延、失败样本齐全；held-out 指标随迭代下降的现象已被解释 |
-| 2. 增量滑动窗口基线 | 待开始 | 帧进入/退出是否破坏阶段 1 的质量和尺度？ | 静态窗口对照下无不可解释回退，无摄取尖峰 |
-| 3. 动态候选漏斗 | 待开始 | 2D 宽召回 + depth 门控能否提供有效 3D 种子？ | 有人工标注/可视化支持的 precision、recall 和覆盖率 |
-| 4. 时序动态体素 | 待开始 | 多次命中和衰减能否滤除静态误报、覆盖 ghost？ | 跨帧稳定，暂静/复动及时间乱序边界通过 |
-| 5. GS 静态地图保护 | 待开始 | loss 屏蔽、软衰减、硬删哪个收益大且可恢复？ | 与动态关闭对照，ghost 降低且静态质量不过度回退 |
+| 1. 最小静态局部基线 | 已完成（S1.1-R2） | 经视觉与 LiDAR 双重确认的小静态窗口能否稳定训练并形成**可复现**基线？ | **已通过（2026-08-31）**：W-C/W-D 两窗口 × 多 seed 可复现，退化现象已归因 densify 首轮，范围限定见 §8 |
+| 2. 增量滑动窗口基线 | 已完成（S2.1） | 帧进入/退出是否破坏阶段 1 的质量和尺度？ | **已通过（2026-08-31）**：W-C/W-D 均值回退 ≤0.15 dB，无摄取尖峰，范围限定"离线 replay、渐进填充、点云冻结"，见 §9 |
+| 3. 动态候选漏斗 | **已完成（E-A1）** | 2D 宽召回 + depth 门控能否提供有效 3D 种子？ | **已通过（2026-09-06，§9.17）**：选项(a)语义路径 E-A1 combined P=0.654/R=0.814/voxelP=0.161（vs baseline 0.132/0.819/0.092），静态FP−96%；选项(b)dense depth已关闭（§9.13）；范围限定：同窗评估/离线unordered voxel/单seed零样本/静止人语义边界 |
+| 4. 时序动态体素 | **已关闭（限定否定证据，2026-09-09，§9.6）** | 多次命中和 5 s TTL 时序门控能否滤除静态误报、覆盖 ghost？ | **E-T4-R3 判"按冻结条款应为无结论，不予通过"（§9.6）**：B 臂末帧 high_hit=546<1000 字面触发无结论条款；`bdebb8d` 用 15 帧均值替代单臂门槛属未预注册的判定口径变更，不采纳。即使搁置该条款，A/B 评估口径不对称（A 全窗末帧投影 vs B 逐帧快照）与 ordered/max_age/span 三变量同时改变，也使因果结论不可用。阶段 4 关闭，登记为"当前两轮预注册协议下，复合 5 s TTL 时序体素策略未能提供可用于论文的独立因果证据"，不做进一步网格重测 |
+| 5. GS 静态地图保护 | **进行中（E-B2 已预注册，T-B2-0 已交付，§11）** | loss 屏蔽、软衰减、硬删哪个收益大且可恢复？ | 四臂（无保护/loss-mask/软衰减/硬删）同窗对照；ghost 指标定义与自动化方法**待调研（§11.2）**，本轮先用人工 montage 标注作为唯一强制判据，代理指标需先验证与人工标注的一致性才能单独作为判据。**当前状态**：T-B2-0 外部掩膜加载已交付并通过验收（review.md §AO），T-B2-1（Arm-0 复用检查 + 三保护分支行为验证）为下一步阻塞前置任务 |
 | 6. ROS 发布闭环 | 待开始 | 消息在真实时钟、坐标系和负载下是否可消费？ | RTX 3060 6 GB 上 GS/渲染目标 >=30 FPS；输入、派生消息、独立动态证据和删除速率分别验收，具体门槛待阶段 6 冻结 |
 | 7. FAST-LIVO2 前端过滤 | 待开始 | 过滤是否改善定位且不破坏静态约束？ | 同 rosbag 重复 A/B，ATE、拒点率和运行时间完整报告 |
 | 8. 历史地图清理与系统优化 | 待开始 | 如何安全同步删除 LIO voxel-octree 与 VIO feature map 中的动态点？ | 仅在阶段 7 证明动态体素精度足够后执行；引用一致、可回滚且有退化保护 |
@@ -661,256 +662,322 @@ T0--T6 每项完成后，按 §0 固定模板追加 `review.md`，并同步对�
 
 结果不满足数据质量或统计要求时只能标记“无结论”，不得包装成失败或成功。任何新算法分支必须与最近一个已通过阶段做单变量对照。
 
-## 9. 阶段 3 深度来源补强实验（选项 b：LiDAR 引导深度补全）
+## 9. 阶段 3：动态候选漏斗（已完成，2026-09-06）
 
-### 9.1 阶段状态
+**状态**：已完成
+**通过路径**：选项 (a) 语义路径（YOLOv8 + residual AND）
+**完整协议与实验记录**：`docs/stage3/stage3_full_protocol_history.md`
 
-**状态**：进行中（E-B1）
+### 9.1 最终结论
 
-**前置条件**：
-- 阶段 2（S2.1）已通过（2026-08-31）
-- 阶段 3 主路径（S3.1/3.2/3.3）已触发失败线（combined 2D P=0.184/R=0.005 < 0.3 门槛）
-- 路径 Y-2（单目深度估计）anchor gate 失败（66.67% < 80%）
-- 阶段 4（E-T4）时序体素已触发失败线（voxel P=0.092 < baseline 0.132）
-- R-B-PILOT 零样本深度补全前置测试判定为”中间状态”（量化门槛达标，边缘贴合质量不足）
+E-A1（YOLOv8 语义路径完整实验）**通过预注册判定线**：
+- combined 2D P=0.6538≥0.3 ✓、R=0.8139≥0.5 ✓、voxel P=0.1611≥0.15 ✓
+- 相对 baseline 改善：P +3.6×（0.132→0.654），R 保持 0.81，静态 FP −96%（100161→3886）
+- 阶段 3 主目标”动态候选漏斗方法验证”已完成（语义+残差 AND 可行，数量级改善）
 
-**当前焦点**：E-B1 完整实验，验证选项 (b) LiDAR 引导深度补全在完整流程中的有效性
+**关键发现**：
+1. **”静止人自然滤除”假设证伪**（强制项 1）：静止人框 res-cov 0.72-0.88 与动态人 0.81-0.94 同量级，precision 收益来自**面积约束**（residual 30%→combined 9%），非零残差假设
+2. kf240 类 bbox 漏检在 combined 像素级缓解（GT 覆盖 87.6%），但代价 FP 3480px
+3. Bbox 膨胀 5px 使 edge recall ×2.9（强制项 3）
 
-### 9.2 R-B-PILOT 前置测试回顾（2026-09-02）
+### 9.2 适用范围与不适用声明
 
-**目标**：零样本测试 LRRU-Base（KITTI 预训练）在 Livox Mid-360 NRCS 数据上的泛化能力
+**适用范围**（证据等级 P）：
+- D-01 持续移动物体、离线 replay、语义+残差 AND 漏斗
+- 同窗多传感器辅助渲染（kf150-299，T7 量化影响≤0.14dB）
+- 离线 unordered voxel（max_age=1.0/span=0/ordered=False）
+- 单 seed 零样本 YOLO、5px dilation 经验值、静止人语义边界
 
-**数据**：D-01 kf150-290 每 10 帧提取 15 帧（run_003，manifest-deduped）
+**不适用**：
+- ✗ 跨场景泛化、独立测试集、RGB-only 新视角
+- ✗ 在线 ROS 实时性、严格时序体素（half-life=5）
+- ✗ 静止人自然滤除机制（已证伪，须写入论文修正）
+- ✗ 边缘质量通过（edge P=0.033 受 R1 结构性互斥限制）
 
-**量化结果**（C-PILOT-1 至 C-PILOT-4）：
-- 覆盖率：100%（15/15 帧稠密输出）> 20% 门槛 ✓
-- RMSE：0.267m（per-frame 均值，仅稀疏 GT 位置）< 0.5m 门槛 ✓
-  - **口径说明**：低点集帧（n_valid < 250）因 LRRU preserve 机制 RMSE 极小（≤0.024m），不构成”完美补全”证据
-  - 高点集帧（n_valid > 900）中位数 RMSE ≈ 0.38m，与 KITTI 官方 LRRU-Base RMSE=708mm 同量级
-  - Reviewer 重算 pooled RMSE（13075 点）≈ 0.453m，仍 < 0.5m 门槛
-- MAE：0.075m
-- 推理时间：113ms/帧（稳态约 75ms/帧），不满足实时性（> 33ms）
-- 规则伪影：无 Velodyne 扫描线条纹/网格 ✓
+### 9.3 选项 (b) dense depth 路径（已关闭，§9.13）
 
-**定性结果**（用户人工复核 15/15 帧）：
-- **边缘明显外扩/糊**（中度），深度不贴合物体轮廓
-- 该伪影未被数值检测捕获（梯度平滑），但可能放大阶段 4 失败根因（静态边缘几何锁定）
+E-B1 + 分支D 最优配置（d3_t10）仍未达阶段 1 门槛（P=0.238<0.3），Livox 覆盖率物理限制（1.1%）是根本瓶颈，深度补全边缘外扩/糊问题未解决，阈值网格搜索空间已穷尽。
 
-**核心发现**：
-- 覆盖率从稀疏 LiDAR 1.31% 突破至 100%，证明 Livox NRCS 泛化基本可行
-- NRCS 传感器不匹配风险未触发（无规则伪影）
-- 边缘外扩会使基于补全深度的动态检测边缘判据更不可靠
+### 9.4 下一步
 
-**最终判定**：中间状态 → Planner 裁决进入 E-B1 完整实验
+**阶段 4 方案 B（完整重测）已激活**（2026-09-06）
 
-**Planner 裁决理由（2026-09-03）**：
-1. 核心价值已验证（覆盖率突破瓶颈，NRCS 泛化可行）
-2. 分支 C（PENet 对照）成本效益不足（无法量化边缘影响是否致命）
-3. 边缘影响需在完整流程中量化（D-01 全窗 + 体素后 P/R）
-4. 单模型单 seed 限制可接受（前置测试阶段）
+**Planner 裁决**：选择方案 B（完整 E-T4 重测，combined seed + LiDAR 稀疏 + ordered + half-life=5）
 
-**数据源澄清**（review.md §AG）：
-- 实际使用 run_003（manifest-deduped 版本）
-- 文档中 run_002 为历史遗留命名不一致
+**理由**：
+1. E-A1 voxel P=0.161 首次跨过 0.15 通过线，但使用 LRRU dense + unordered 协议，与原 E-T4（LiDAR 稀疏 + ordered）差异巨大
+2. 需验证"更好的种子（combined P=0.654）+ 真实时序参数"能否实现 H1（时序累积/衰减滤除静态误报）
+3. 方案 A（轻量 ghost 指标）虽快，但无法回答"原定义时序机制是否有效"这一核心问题
+4. 方案 C（暂缓补强）推迟关键验证，不符合当前进度需求
 
-**产物**：
-- `output/rb_pilot/pilot_results.json`（量化结果）
-- `output/rb_pilot/output/kf{id}_dense.{npy,png}`（15 帧稠密深度）
-- `output/rb_pilot/visualizations/kf{id}_comparison.png`（15 帧对比可视化）
-- `docs/stage3/rb_pilot_report.md`（152 行完整评估）
-- `docs/stage3/rb_pilot_review.md`（220 行协议审查）
+**协议**：`docs/stage4/et4_r2_protocol.md`（已预注册冻结，2026-09-06）
 
-### 9.3 E-B1 完整实验协议
+**冻结方法**：
+- Seed：E-A1 combined mask（d5 膨胀 5px，150 帧）
+- 深度：LiDAR 稀疏（覆盖率 1.1%，从 S3_D01_train iter1000 提取）
+- 体素：voxel_size=0.1m, min_hits=3, **max_age=5.0s, span=0.01, ordered=True**
 
-**假设**：使用 LRRU 稠密深度替代稀疏 LiDAR 在 D-01 全窗（150 帧）训练，边缘区域单独统计，能将 combined 2D precision 从 S3.3 的 0.184 提升至 ≥0.3 且体素后 precision ≥0.15 且边缘 precision ≥0.2
+**冻结判定线**：
+- **通过**：voxel P ≥ 0.161（不低于 E-A1 unordered）且 R ≥ 0.8 且 static FP 不显著高于 E-A1（3886px）
+- **中间状态**：voxel P ≥ 0.15 且 < 0.161（时序有轻微负收益但达标）
+- **失败**：voxel P < 0.15 或 R < 0.7 或 static FP 显著高于 E-A1
 
-**唯一变量**：深度来源（LRRU dense vs sparse LiDAR baseline）
+**Timebox**：3 天
+- Day 1：数据准备（combined masks + LiDAR 稀疏深度）
+- Day 2：体素累积（ordered=True）
+- Day 3：评估与判定
 
-**固定条件**：
-- D-01 全窗 kf150-299（150 帧）
-- 同一 15 帧标注（9 dynamic + 6 static）
-- 同一 residual/depth gate 参数
-- 同一 voxel 参数（voxel_size=0.1m, min_hits=3, half-life=5）
+**下一步决策**：
+- 若通过 → 阶段 4 正式通过，进入阶段 5（GS 保护策略）
+- 若中间状态 → Planner 裁定是否接受
+- 若失败 → 阶段 4 记为否定证据，论文实验矩阵"时序体素"记为**否**，转阶段 5
 
-**重要说明**（review.md §AH 澄清要求）：
-1. **独立稠密 GT 不存在**：D-01 无独立密集深度真值，只能与稀疏 LiDAR baseline 对照
-2. **RMSE 不作为通过线**：E-B1 通过标准为 precision/recall，不依赖 RMSE（R-B-PILOT 的 RMSE 仅用于零样本泛化门槛判定）
-3. **数据来源**：run_003（manifest-deduped），非 run_002
-4. **范围限制**：M3DGR Dynamic01 持续移动物体；零样本（未微调）；单模型单 seed；不外推至暂静后复动、跨数据集、实时性
+Coder 按协议执行，结果交付后由 Planner 裁决。
 
-**通过线**：
-- combined 2D precision ≥ 0.3 **且**
-- voxel 后 precision ≥ 0.15 **且**
-- edge precision ≥ 0.2
+### 9.5 E-T4-R2 结果与 Planner 裁决（2026-09-09）
 
-**失败线**：
-- combined 2D precision < 0.2 **或**
-- voxel 后 precision ≤ 0.092（不优于 E-T4 baseline）**或**
-- edge precision < 0.1
+**结果**（`docs/stage4/et4_r2_experiment_log.md`，Reviewer §AM 独立复现）：total cells=197，high_hit=0，voxel P=0 / R=0（TP=0, FP=0, FN=103954），seed_points 精确和 13670（mean 91.13/帧，55 帧为 0），深度有效像素覆盖率 0.9792%，0 乱序拒绝。**字面触发失败线**。
 
-**中间状态**（需归因+调优）：
-- 0.2 ≤ combined 2D precision < 0.3
+**Reviewer §AM 认定的三项前提错误（Planner 全部接受）**：
+1. 协议写"深度=LiDAR 稀疏，与原 E-T4 相同"，事实是原 E-T4 用渲染 `surf_depth`（kf150 seed 40522），且协议引用的 `S3_D01_train/.../*.npz` 不存在，Coder 事后改用 run_003 keyframes `lidar_depth`。种子规模差约 440×，P=R=0 是种子饥饿，不是时序机制的结果。
+2. 原 E-T4 也是 `ordered=False`；E-T4-R2 同时改了 seed 和 ordered，"唯一变量"不成立。
+3. `DynamicVoxelMap` ordered 模式实现的是 5 s 观测保留窗口加过期删除（TTL），没有半衰期衰减权重；"half-life=5"是命名错误。
+另有：`lidar_depth_dt=0.0` 是门控结果不是实测同步；`et4_r2_run_voxel.py` 不是 CPU 可执行；`et4_r2_summary.json` 无生成脚本；日志 13661/1.1%/3586 三处数值不精确。
 
-### 9.4 E-B1 任务分解
+**Planner 裁决：E-T4-R2 判"协议前提失效，无结论"，不判 H1，不关闭阶段 4，不激活阶段 5。**
+- E-T4-R2 字面结果永久保留为工程结论："稀疏 LiDAR 通道（覆盖率 0.98%）在 0.1 m / min_hits=3 下种子不足，不可用于体素累积"。不登记为"时序体素否定证据"。
+- 协议错误责任在 Planner（§9.4 冻结方法未核对原 E-T4 源码与产物路径）。已在 `docs/stage4/et4_r3_protocol.md` §0 逐条勘误。
+- 不接受"接受稀疏变体失败并转阶段 5"：H1 从未被测试，据此关闭阶段 4 会把一个数据通道错误写成方法否定。
+- 不接受"保持无结论并停止阶段 4"：E-A1 voxel P=0.161 是首个跨过 0.15 的结果，H1 在 combined seed 下值得一次有统计功效的检验，成本 2 天。
 
-**C-B1-1：补全 135 帧 LRRU 推理**（0.5 天）
-- 目标：完成 D-01 kf150-299 中剩余 135 帧的 LRRU-Base 稠密深度推理（15 帧已在 R-B-PILOT 完成）
-- 输入：run_003 kf150-299 RGB + sparse depth（每帧）
-- 输出：
-  - `output/eb1/dense_depth/kf{id}_dense.npy`（150 帧 × 240×320 float32）
-  - `output/eb1/C-B1-1_inference_report.json`（推理时间、覆盖率统计）
-- 验收：150/150 帧稠密深度产出，无推理失败
+**下一步：E-T4-R3（重新预注册，`docs/stage4/et4_r3_protocol.md`，2026-09-09 冻结）**
+- 两臂设计，唯一变量 = ordered 模式：臂 A = combined_d5 seed + surf_depth + unordered（对照，兼做 seed 同源前提检查，要求与 E-A1 P 差 ≤ 0.05）；臂 B = 同 seed 同深度 + ordered=True + max_age 5.0 s + span 0.01。
+- 臂 B 增加逐评估帧 `confirmed(ts_kf)` 快照评估（末帧单快照投到早期帧会把 TTL 正常行为误判为 recall 崩塌），判定线以逐帧快照口径为准。
+- 判定线：通过 = P ≥ 0.161 且 R ≥ 0.80 且 static voxel FP ≤ 臂 A；中间 = 0.15 ≤ P < 0.161 或 0.70 ≤ R < 0.80；失败 = P < 0.15 或 R < 0.70 或 static FP > 臂 A；无结论 = 任一臂 high_hit < 1000 或臂 A 与 E-A1 P 差 > 0.05。static FP 基线统一为 E-A1 voxel 口径 86198 px。
+- 命名全部改为"5 s TTL / 新鲜度窗口"；论文与计划不得写"已验证半衰期衰减"。
+- 工程要求：只读汇总脚本、精确数值、不声称 CPU 可执行。Timebox 2 天。
+- 失败预案不变：阶段 4 记否定证据（限定口径），转阶段 5，GS 保护以 E-A1 2D combined mask 为输入；不得以 min_hits/TTL 网格补救，除非另行预注册。
 
-**C-B1-2：D-01 全窗训练 + 三种 mask 提取**（1 天）
-- 目标：使用 LRRU 稠密深度在 D-01 全窗（150 帧）训练 1000 步，iter1000 后置提取三种 mask
-- 输入：
-  - run_003 kf150-299 keyframes（150 帧）
-  - LRRU 稠密深度（150 帧，from C-B1-1）
-  - 标注 15 帧（9 dynamic + 6 static）
-- 训练配置：
-  - `--window_size 150`
-  - 1000 iterations
-  - 使用 LRRU dense depth 替代 lidar_depth
-- mask 提取（iter1000）：
-  - residual-only（quantile=0.7，S3.1 协议）
-  - depth-only（LRRU dense depth 门控）
-  - combined（residual AND depth）
-- 输出：
-  - `output/eb1/training/model/`（训练产物）
-  - `output/eb1/masks/kf{id}_{residual,depth,combined}.png`（15 帧 × 3 masks）
-  - `output/eb1/C-B1-2_training_log.csv`（loss、PSNR、时间）
-- 验收：训练完成，无 OOM/NaN，150/150 帧 masks 产出
+### 9.6 E-T4-R3 结果、Planner 裁决与阶段 4 关闭（2026-09-09）
 
-**C-B1-3：边缘专项 P/R 评估**（0.5 天）
-- 目标：计算边缘区域（dilate 5px 外环）的 precision/recall
-- 输入：
-  - 15 帧标注 masks（from T3-1）
-  - 15 帧 combined masks（from C-B1-2）
-- 边缘定义：
-  - 对标注 dynamic 区域执行 `cv2.dilate(kernel=5×5)` 
-  - 边缘 = 膨胀后区域 - 原始区域（5px 外环）
-- 计算：
-  - edge precision = TP_edge / (TP_edge + FP_edge)
-  - edge recall = TP_edge / (TP_edge + FN_edge)
-  - pooled across 9 dynamic frames
-- 输出：
-  - `output/eb1/C-B1-3_edge_metrics.json`（per-frame + pooled P/R/F1）
-  - `output/eb1/visualizations/kf{id}_edge_overlay.png`（边缘区域可视化）
-- 验收：edge precision/recall 数值产出
+**依据**：`review.md` §AN（Reviewer 独立复现）。数值可复现：臂 A pooled P=0.1506/R=0.9967；臂 B 逐帧快照 pooled P=0.1835/R=0.8780，static FP=58255（vs 臂 A 148516）。字面通过判定线三项数值门槛。
 
-**C-B1-4：体素后 P/R 评估**（0.5 天）
-- 目标：将 combined 2D masks 输入 DynamicVoxelMap，计算体素后 precision/recall
-- 输入：
-  - 15 帧 combined masks（from C-B1-2）
-  - 15 帧标注 masks（from T3-1）
-  - D-01 全窗 150 帧 metadata（pose、depth）
-- 体素配置：
-  - voxel_size=0.1m
-  - min_hits=3
-  - half-life=5
-  - 单帧深度反投影（LRRU dense depth）
-- 计算：
-  - 体素后 2D mask = DynamicVoxelMap 投影回 15 帧
-  - voxel precision = TP_voxel / (TP_voxel + FP_voxel)
-  - voxel recall = TP_voxel / (TP_voxel + FN_voxel)
-  - pooled across 15 frames
-- 输出：
-  - `output/eb1/C-B1-4_voxel_metrics.json`（per-frame + pooled P/R/F1）
-  - `output/eb1/voxel_map.pkl`（体素地图产物）
-  - `output/eb1/visualizations/kf{id}_voxel_overlay.png`（体素投影可视化）
-- 验收：voxel precision/recall 数值产出
+**Planner 裁决：不接受本轮"通过"，E-T4-R3 判"按冻结条款应为无结论"；阶段 4 就此关闭，不再重新预注册，不再补做同口径对照。**
 
-### 9.5 E-B1 实验记录
+裁决理由：
 
-**状态**：**C-B1-1~C-B1-4 已全部执行完毕（2026-09-03）**，等待 Planner 按通过线/失败线裁定
+1. **治理问题优先于数值问题，且是决定性的。** §AN 指出 `bdebb8d` 把协议 §3 冻结的"臂 A 或臂 B 任一臂 high_hit<1000 → 无结论"改成了"B 臂 15 帧快照 confirmed 数量均值 4784.7"，而 B 臂末帧字面值是 546（且 kf150/210/220/230 四个快照本身也 <1000）。这个判据口径变更发生在结果已知之后、由 Coder 在提交结果时完成，不是 Planner 事前授权的协议修订。这正是本项目反复强调的红线："结果不满足数据质量或统计要求时只能标记'无结论'，不得包装成失败或成功"（§8）。按原冻结条款字面执行，本轮是无结论。Planner 不做事后追溯修订——事后修订判据等于让 Coder 决定自己的实验是否通过，会摧毁预注册的意义。
+2. **即使搁置无结论条款，因果结论本身也不可用。** A 臂用全窗末帧投影评估、B 臂用逐帧快照评估，两种口径本身在早期/目标缺席帧上系统性不同（A 会看到未来的全窗候选，B 只看到当时存活的候选），61% 的 static FP 下降因此同时混杂了"TTL 效应"和"评估口径差异"，不能唯一归因于 ordered/TTL。此外 A/B 之间同时改变了 ordered、max_age（1.0s→5.0s）、span（0→0.01s）三个变量，"唯一变量=ordered"这个 R3 协议自称的核心设计前提本身不成立——这是本项目第二次在同一系列实验里犯"看似控制单变量、实际上多变量同改"的错误（第一次是 R2 的 seed+ordered 同改）。
+3. **继续投入的边际收益已经很低。** E-T4 系列从最初协议到 R3 已经历时 3 轮预注册（原 E-T4 → E-T4-R2 → E-T4-R3），每轮都在交付后才暴露新的协议设计缺陷（源深度不一致 → seed/ordered 未隔离 → 评估口径不对称+变量未隔离+事后改判据），这说明当前"预注册两臂对照"的实验框架本身难以在这类时序/在线累积机制上做到真正的单变量隔离，而不只是某一轮的执行失误。继续在同一框架里补第四轮，投入产出比已经低于转向阶段 5 直接验证下游收益。
 
-**Timebox**：3 天（2026-09-03 起），实际当日完成
+**关闭方式（不同于"通过"或"简单失败"）**：
+- 阶段 4 状态记为**已关闭**，登记的工程结论是范围受限的："在当前两轮预注册协议（E-T4-R2、E-T4-R3）下，复合 ordered+5s-TTL 时序体素累积策略未能提供可用于论文的独立因果证据"，不登记为"时序体素方法本身已被否定"，也不登记为"H1 成立"。
+- `docs/paper_evidence.md` 第 70 行需同步更新为"已关闭（限定否定证据）"，删除"H1 成立"的措辞，保留 R3 的可复现数值（P/R/static FP）作为工程参考，但标注评估口径不对称、变量未隔离、判据事后变更三项限制。
+- 不批准以任何 min_hits/max_age/span 网格搜索的方式在阶段 4 内"补救"；若未来有独立资源做一次真正单变量隔离的复测，须作为独立子任务重新预注册，且不阻塞阶段 5。
+- **不追责挂起**：`bdebb8d` 的判据变更需要在下一次 Coder 交付前明确提醒——预注册协议冻结后，任何判据口径变更必须先经 Planner 书面批准并更新协议文件，才能应用到该轮结果，不能在汇总脚本里直接改。
 
-**执行协议**：
-- 任务按序执行（C-B1-1 → C-B1-2 → C-B1-3 + C-B1-4）
-- 每任务完成后由 Coder 更新产物路径和验收状态
-- 全部任务完成后由 Planner 根据通过线/失败线裁定 E-B1 结果
-
-**产物与结果汇总**（详见 `output/eb1/E-B1_results_summary.md`）：
-
-| 任务 | 产物 | 关键结果 |
-|------|------|----------|
-| C-B1-1 | `output/eb1/dense_depth/`（150 帧 npy）+ `C-B1-1_inference_report.json` | 150/150 成功，avg cov 98.7%，avg RMSE 291mm |
-| C-B1-2 | `output/eb1/training/model/`（iter1000,dense 训练）+ `output/eb1/masks/`（15 帧×3）+ `C-B1-2_training_log.csv` | depth 覆盖 75-97%；combined 2D P=0.180 R=0.574 |
-| C-B1-3 | `C-B1-3_edge_metrics.json` + edge overlays | edge P=0.011 R=0.416（9 dyn 帧 pooled） |
-| C-B1-4 | `C-B1-4_voxel_map.pkl` + `C-B1-4_voxel_metrics.json` + voxel overlays | voxel P=0.101 R=0.985（high_hit=58976） |
-
-**对照**（详见汇总 §2-§4）：
-- combined 2D：E-B1 P=0.180/R=0.574 vs S3.3 P=0.184/R=0.005 vs S3-Y P=0.242/R=0.369
-- voxel 后：E-B1 P=0.101/R=0.985 vs E-T4 baseline P=0.092/R=0.9999
-- 边缘：E-B1 P=0.011/R=0.416 vs S3 P=0.010/R=0.004
-
-**按字面通过/失败线判定**：combined 2D P(0.180)<0.2 触发失败线；edge P(0.011)<0.1 触发失败线；
-voxel P(0.101) 未达 0.15 通过线但优于 baseline(0.092)。
-
-**归因结论（Coder，待 Planner 裁定）**：
-- 覆盖率/recall 侧大幅改善（recall 0.005→0.574，破覆盖率天花板，超越 S3-Y）
-- precision 侧未改善：LRRU 边缘外扩 + dense 全图门控引入海量 FP → 边缘外扩主导（对应分支 D）
-- 与 R-B-PILOT 用户观察一致，已在完整流程量化（edge P=0.011）
-
-**边界条件**：
-- LRRU 边缘外扩伪影已知，E-B1 目标是量化其对完整流程的实际影响 → 已量化：edge P 无改善
-- 如 combined 2D precision 落在中间状态区间（0.2-0.3），需归因是否由边缘外扩主导 → 实际 0.180（低于中间态区间，进入失败线区）
-- 如触发失败线，需明确是”边缘外扩致命”还是”覆盖率提升无效” → **归因：边缘外扩主导（覆盖率提升真实有效）**
-
-**残余疑点**：
-- 补全深度在动态目标边缘的可靠性（ghost/拖影）→ 部分量化于 edge P=0.011
-- LRRU preserve 机制对动态区域深度的影响 → 未单独剥离（含在 RMSE 高帧归因中）
-- 边缘外扩在不同纹理/光照下的一致性 → 未测（单 seed 单数据局限）
-
-### 9.6 E-B1 后续决策树
-
-**如通过**（combined 2D P≥0.3 且 voxel P≥0.15 且 edge P≥0.2）：
-- 选项 (b) 有条件可行
-- 需补充 baseline 对照（稀疏 LiDAR depth 同协议训练）
-- 需评估推理时间瓶颈（113ms/帧 > 33ms）：离线预计算 vs 实时补全
-- 需评估多 seed 稳定性（当前单模型单 seed）
-- 论文可写”LiDAR 引导深度补全突破覆盖率瓶颈（1.31% → 100%），提升动态检测 precision 至 X”
-
-**如失败**（触发任一失败线）：
-- 归因边缘外扩主导 → 分支 D：测试边缘 mask erosion 或深度置信度过滤
-- 归因覆盖率提升无效 → 放弃选项 (b)
-- 归因静态边缘锁定（与 E-T4 同根因）→ 需重审阶段 3/4 假设
-
-**如中间状态**（0.2 ≤ combined 2D P < 0.3）：
-- 细分边缘/非边缘区域 precision 差异
-- 如边缘 P 显著低于非边缘 → 分支 D
-- 如整体均匀偏低 → threshold 调优或放弃选项 (b)
-
-### 9.7 与其他路径的关系
-
-- **阶段 3 主路径（S3.1/3.2/3.3）**：已失败，depth 门控 recall 受 1.1% 覆盖率物理限制
-- **路径 Y-2（单目深度估计）**：anchor gate 失败（66.67% < 80%），未进入 E-Y2
-- **阶段 4（E-T4）**：voxel P=0.092 < baseline 0.132，已失败
-- **选项 (a) 语义/光流**：当前未启动，作为选项 (b) 失败后备选
-- **选项 (c) 放弃深度门控**：最后备选，需重新设计阶段 3/4 架构
-
-**E-B1 是当前唯一活跃探索路径**，其结果将决定是否继续深度补全方向或转向选项 (a)/(c)。
-
-### 9.8 review.md §AG/§AH 集成确认
-
-**§AG 意见（2026-09-03）**：
-- ✅ 数据源不一致：已澄清 run_003，补充说明
-- ✅ RMSE 计算澄清：已说明口径，E-B1 不依赖 RMSE
-- ✅ 中间状态判定：Planner 已裁决进入 E-B1
-- ✅ 缺失证据（动态/静态分层、边缘误差、2D/3D P/R）：C-B1-3/C-B1-4 补足
-
-**§AH 意见（2026-09-03）**：
-- ✅ Planner 决策正式记录：已在 plan.md §9 完整注册
-- ✅ RMSE 口径：已补充 per-frame/pooled/高点集三种口径说明
-- ⚠️ “传感器不匹配风险消除”过度表述：已修正为”NRCS 泛化基本可行，无规则伪影”
-- ✅ 独立稠密 GT：已明确不存在
-- ✅ E-B1 前置澄清：已补充数据源、独立 GT、RMSE 非通过线说明
+---
 
 ## 10. 参考依据
 
 - `docs/paper_evidence.md`：论文结论与数据的持续证据账本；每阶段结束后必须更新，引用时以其中的证据等级和范围限制为准。
-- `review.md`，更新至 2026-09-03（§A--§AH）：包含 S0.1、S0.2、S0.2-R1、S1-preflight 审查、S1-preflight-R1、S1.1 各轮执行反馈，以及 R-B-PILOT 审查意见。**§AG/§AH 对 R-B-PILOT 的意见已集成到 §9**。
+- `review.md`，更新至 2026-09-04（§A--§AJ）：包含 S0.1、S0.2、S0.2-R1、S1-preflight 审查、S1-preflight-R1、S1.1 各轮执行反馈，R-B-PILOT 审查意见（§AG/§AH），E-B1 审查意见（§AI），分支 D 审查意见（§AJ）。**§AG/§AH/§AI/§AJ 对应意见已集成到 §9.12**。
 - `research_notes.md`，2026-08-02 调研：用于候选方法和外部风险，不作为本项目性能证据。
 - `archive/merged-2026-07-全阶段总结.md`：用于历史决策、失败记录和遗留问题；其中状态必须与当前工作树和实验产物交叉核验。
 - 当前工作树与 `output/`：只证明实现/产物存在；没有配置、数据质量和重复实验链路时不提升证据等级。
+
+## 11. 阶段 5：GS 静态地图保护（E-B2，预注册，2026-09-09 冻结）
+
+### 11.1 背景与范围收窄
+
+阶段 4 已关闭（§9.6），本阶段**不使用**任何在线体素查询（`dynamic_voxel_map` / `DynamicVoxelMap.contains()`）作为保护触发信号——阶段 4 的裁决明确要求"GS 保护以 E-A1 2D combined mask 为输入，不依赖体素"。E-A1 的产物是逐帧 2D 掩膜文件（`output/ea1/yolo_masks/combined_d5/kf{150..299}.png`，150 帧，kf150--299），本身是离线生成、非在线时序信号；本阶段所有对照臂共享同一组固定掩膜文件，不重新跑检测。
+
+代码现状核对（Planner 已读 `train_slam.py`/`scene/gaussian_model.py`）：
+- 三种保护机制均已实现，但当前触发信号读的是体素查询结果，不是外部 2D 掩膜文件：`--exclude_dynamic_from_rgb_loss`（`train_slam.py:2165-2223`，走 `dynamic_mask` 排除 RGB/SSIM/normal/dist/depth loss 的像素）、`--dynamic_opacity_decay`（`scene/gaussian_model.py:359 decay_opacity()`，配合 `--prune_dynamic_gaussians`，`train_slam.py:2432-2440`）、纯硬删（`--prune_dynamic_gaussians` 不开 decay，直连 `prune_points()`，`train_slam.py:2441-2443`）。
+- 三者的触发源都是 `dynamic_voxel_map.contains(xyz, voxel_now_ts)`（3D，逐高斯点查询）或 `dynamic_mask`（2D，来自 residual/depth 门控，`_build_residual_dynamic_mask`/`_build_depth_dynamic_mask`），**没有**现成的"从磁盘加载固定 2D 掩膜文件驱动 loss/opacity"路径；`--dynamic_mask_dir` 参数目前只用于*保存*训练中产生的掩膜（`train_slam.py:2567-2572`），不是加载。
+- 因此 T-B2-0（见 §11.4）新增一个"外部固定掩膜加载"分支是本阶段的前置代码任务，不是可选项。
+
+### 11.2 Ghost/floater 定量指标——需要调研
+
+当前仓库唯一现成工具是 `scripts/eval_floater_montage.py`：对 on/off 两组产出 2x2 RGB+Depth 对比 PNG，标注列必须留空由**用户**手工填写 better/worse/same（`feedback_visual_confirmation.md` 强制要求，不得用自动分数代替用户视觉确认）。这解决"能不能看出差异"，但不产出可写进论文表格、可做统计检验的数值。
+
+**Planner 标注：ghost/floater 的自动化定量指标当前超出已核实的知识范围，需要调研，不得凭空定义一个看似合理但未经验证的公式。** 已知的候选方向（未验证，仅供调研起点，不得直接采用）：
+- 语义框内残差/深度不一致代理：复用 E-A1 的 YOLO-pose 检测框在 held-out 渲染帧上跑同一零样本检测器，统计框内区域的渲染 alpha/深度与相邻静态背景的不连续程度。风险：这本质上是把"检测器认为像素属于动态物体"当作 ghost 的替代，而 E-A1 已经证明"静止人语义边界"会污染这类框（review.md 历史意见），需要先验证代理指标与人工 montage 标注的一致性（比如在同一批 on/off 帧上算 Spearman 相关），一致性不足则不能单独作为判据，只能作为人工标注的补充展示。
+- NeRF/3DGS 文献中 floater 检测常见做法（如基于渲染深度局部方差、多视角深度一致性、alpha 累积异常）需要文献检索确认哪些方法在稀疏视角/单目深度受限场景下适用；这属于调研任务，不在本次规划中假设结论。
+- **调研任务 T-B2-R（阻塞判定，不阻塞训练执行）**：调研当前动态场景 GS/NeRF 论文中 ghost/floater 的量化评估方法（至少覆盖 2 篇已发表工作的具体指标定义），产出 `docs/stage5/ghost_metric_survey.md`，给出可实施的候选公式与该公式在本项目数据上的可行性评估（是否需要额外标注、是否需要基线阈值）。**本轮训练执行（T-B2-1~4）不必等待调研完成即可开始**，但 ghost 判定线在调研产出候选指标、在同一批人工 montage 标注帧上完成一致性验证（如 Spearman 相关系数、混淆矩阵）并经 Planner 确认前，只能用人工 montage 标注作为唯一判据，不得用未经验证的代理指标写入论文结论或单独顶替用户标注判定通过/失败。
+
+### 11.3 假设与四臂设计
+
+**假设（可证伪）H2**：在同一 held-out 评估协议下，至少一种基于 E-A1 静态 2D combined mask 的保护策略（loss-mask / 软衰减 / 硬删）能在不显著牺牲静态区域质量（held-out PSNR/SSIM 回退在容许范围内）的前提下降低动态区域的 ghost 残留，相对无保护基线。
+
+**唯一变量**：保护机制类型（无保护 / loss-mask 排除 / 软衰减+条件硬删 / 立即硬删）。
+
+**四臂共享条件（已由 T-B2-1 核实）**：
+- 同一训练配置来源（`scripts/t3_run_s3.py` commit `1cc2456`，窗口 kf150--299，seed=0，1000 iterations，320×240，test_every=8）
+- 同一 combined_d5 掩膜序列（`output/ea1/yolo_masks/combined_d5/`，由 `--dynamic_mask_load_dir` 加载）
+- 同一 densify 计划（from 500 / interval 100 / until 15000 / grad 2e-4）与学习率调度（不传参即默认）
+- 同一随机种子与数据窗口
+
+**起始 checkpoint 与训练时机说明（响应 review.md §AQ）**：
+- Arm-0 复用 `output/S3_D01_train`（iter1000），为**历史已训练完成模型**（训练于 commit `d069d26`），不重新跑训练；代码版本差异经审计全部为默认关闭新开关或仅评估路径（`train_slam.py` +239/-7，`scene/`/`gaussian_renderer/`/`utils/` 零变化），默认训练数值路径无改变。
+- Arm-1/2/3 为**从零开始、在第 1 步即施加保护的新训练**（训练于当前 HEAD commit），不从 iter1000 checkpoint 继续。
+- **实验问题定义**：从训练一开始施加固定 2D 掩膜保护（loss-mask / 软衰减 / 硬删），相对从零开始无保护训练（Arm-0 历史模型作为该条件的替代），在相同最终迭代数（1000）和相同窗口/种子/超参下，ghost 残留与静态质量的权衡。
+- **非问题**：从已有 iter1000 地图继续训练若干额外步、仅在后段施加保护的增量效应——该场景需要四臂都从同一 checkpoint + 明确 `first_iter` 设计，不是本阶段协议。
+- **实验关系明确性**：Arm-0 为跨 commit 对照（历史模型 vs 新训练模型），已在 T-B2-1 审计代码差异并登记为"残余风险"；若要求绝对同 commit 对照，需按 T-B2-1 §7 建议重跑 Arm-0（~2 分钟），当前计划复用历史模型以节约 GPU 时间，但报告必须明确标注"Arm-0 为历史训练模型（commit `d069d26`），Arm-1/2/3 为当前 commit 新训练"。
+
+| 臂 | 命令行开关 | 触发信号 | 说明 |
+|---|---|---|---|
+| Arm-0（基线） | 均不开启三种保护开关 | 无 | 复用 `output/S3_D01_train` 训练产物，该配置记录 `dynamic_mask_from_residual=true`、`use_lidar_depth_loss=true`（旁路体素诊断保留），但 `exclude_dynamic_from_rgb_loss=false`、`dynamic_opacity_decay=false`、`prune_dynamic_gaussians=false`——无保护动作，T-B2-1 明确这是否可行的前置检查 |
+| Arm-1（loss-mask） | `--exclude_dynamic_from_rgb_loss` + 新增外部掩膜加载 | E-A1 combined_d5（离线固定） | 当前代码实现：RGB L1 和 depth loss 使用逐像素掩膜排除，SSIM/normal/dist loss 全项置零（不做逐像素 mask）；Gaussian 仍在场，可恢复性最高但静态质量代价未知 |
+| Arm-2（软衰减） | `--dynamic_opacity_decay --prune_dynamic_gaussians` + 外部掩膜加载 | 同上 | `decay_rate` 初始建议 0.5（每次确认动态时 opacity 乘 0.5），`prune_threshold` 初始建议 0.005（沿用代码默认）；掩膜区域内高斯逐迭代衰减，opacity<threshold 才硬删 |
+| Arm-3（硬删） | `--prune_dynamic_gaussians`（不开 decay）+ 外部掩膜加载 | 同上 | 掩膜区域内高斯立即 `prune_points()`，不可逆，预期收敛最快但静态区域边缘误删风险最高（E-A1 已知 static FP 混有约 46% 静止人污染） |
+
+### 11.4 任务清单（交付给 Coder）
+
+**T-B2-0：外部固定掩膜加载路径（前置代码任务）**
+- 目标：在不改变现有三种保护机制内部逻辑（`decay_opacity`/`prune_points`/loss 排除分支）的前提下，让 `dynamic_mask` 可以来自磁盘固定 PNG 序列，而不仅来自实时 residual/depth 门控或体素查询。
+- 输入：`output/ea1/yolo_masks/combined_d5/kf{150..299}.png`（150 帧，已存在，只读）。
+- 实现要求：新增一个只读参数（建议 `--dynamic_mask_load_dir`，与已占用的 `--dynamic_mask_dir` 保存语义区分，避免同名双用途歧义），按当前关键帧对应的 kf 编号加载 PNG 转为 bool tensor，赋给现有 `dynamic_mask` 变量，供下游 loss 排除/opacity 衰减/硬删三个分支复用；训练窗口外的关键帧（若有）掩膜缺失时必须报错退出，不得静默跳过。
+- 输出：`train_slam.py` 的最小 diff（新增参数解析 + 加载函数 + 接入点），不改动三个既有保护函数本身。
+- 验收标准：单元级检查——用固定掩膜跑 1 个 iteration，`dynamic_mask.float().mean()` 与磁盘该帧掩膜像素比例一致（误差为 0，因为是直接加载不是阈值计算）；跑 --help 不崩溃；Arm-0（不传该参数）行为与当前 `output/S3_D01_train` 完全一致（无回归）。
+
+**T-B2-1：Arm-0 基线复用性检查与三种保护开关最小行为验证**
+- 目标：
+  1. 确认 `output/S3_D01_train`（iter1000）是否可以直接作为 Arm-0，还是需要用相同随机种子重新跑一次以保证四臂训练配置完全一致（学习率、densify 时间点、iteration 数等）。
+  2. 验证三种保护机制（loss-mask / 软衰减+条件硬删 / 纯硬删）在外部掩膜模式下实际触发且产生可观察的行为改变（loss 排除、opacity 衰减、点数删除），不是静默无效。
+- 输入：
+  - `output/S3_D01_train/slam_cfg.json`、`cfg_args`（复用性检查）。
+  - T-B2-0 的外部掩膜加载能力 + E-A1 combined_d5 掩膜文件（最小行为验证）。
+- 输出：
+  - `docs/stage5/eb2_arm0_reuse_check.md`，列出该产物的训练命令、slam_cfg 关键字段，与 T-B2-2/3/4 计划使用的命令逐项对比。
+  - `docs/stage5/eb2_protection_probe.md`（或嵌入上述文档），记录三个短步 probe 的观察：
+    - **loss-mask probe**：开启 `--exclude_dynamic_from_rgb_loss` + 外部掩膜，跑 5--10 步，检查日志中 `static_pixel_ratio`（loss 中实际使用的静态像素占比）与掩膜比例的互补关系（`static_pixel_ratio ≈ 1 - dynamic_mask.mean()`），以及 SSIM/normal/dist loss 项是否按当前代码实现被全项置零（§AP 中 Reviewer 已指出当前实现不做逐像素 mask，而是全项关闭）。
+    - **软衰减 probe**：开启 `--dynamic_opacity_decay --prune_dynamic_gaussians` + 外部掩膜，跑 20--30 步（足够触发多次衰减），检查高斯点数和 optimizer state 长度是否下降（opacity<threshold 被删除），日志中 `dynamic_prune_sec` 和总迭代耗时（2D 投影选择的 GPU→CPU 拷贝开销）。
+    - **纯硬删 probe**：仅 `--prune_dynamic_gaussians`（不开 decay），跑 10--20 步，检查点数阶梯下降、optimizer state 长度一致性（`prune_points` 后应同步更新）。
+- 验收标准：
+  - 复用性：若所有非保护相关参数（学习率、iteration 数、densify 计划、种子、数据窗口）完全一致 → 复用，不重新训练；若任一项不一致 → 必须重新跑 Arm-0，不得用配置不一致的旧产物冒充对照组。
+  - 行为验证：三个 probe 均观察到预期的保护行为（loss 排除、点数/opacity 变化、耗时可测量），且未出现 NaN/崩溃/静默跳过。若任一 probe 未观察到预期行为 → T-B2-2 不得启动，必须先修复该保护分支与外部掩膜的接入。
+  - 尺寸不符负测试：补充一个尺寸不匹配的掩膜文件（如 320x240 而非 384x240），验证代码按 T-B2-0 要求硬报错退出，不静默跳过或resize。
+- **当前状态（2026-09-14，review.md §AS）**：
+  - **T-B2-1 已完成**（`docs/stage5/eb2_arm0_reuse_check.md` + `eb2_protection_probe.md`）：复用性检查通过（所有非保护参数逐项一致，代码审计无默认路径数值变化，Arm-0 可复用），完整行为验收通过（Arm-1 loss-mask 25 步、Arm-2 软衰减 25 步删除 861 点、Arm-3 硬删 15 步删除 8502 点，SSIM/normal/dist 全项置零已确认）。
+  - **T-B2-2 已交付**（commit `7752c02`，`docs/stage5/eb2_tb2_2_execution.md`）：三臂正式训练执行验收通过（1000 iter 均正常完成，无 NaN/OOM；保护行为有直接证据：Arm-1 static_pixel_ratio 互补、Arm-2 删除 24455 点 123017→98562、Arm-3 删除 22240 点 112098→89858；三臂保护参数与计划一致，非保护参数 diff 为空）。
+  - **原始质量数据（test/all held-out，未判定）**：Arm-0 PSNR=17.42 dB（历史模型 `d069d26`），Arm-1=16.93 dB（−0.49 dB），Arm-2=14.92 dB（−2.50 dB），Arm-3=13.03 dB（−4.39 dB）；SSIM 从 0.572 降至 0.551/0.532/0.471，LPIPS 从 0.577 升至 0.589/0.653/0.673。
+  - **Reviewer 判定（§AS）**：T-B2-2 训练执行通过，但三臂质量退化已超过 §11.5 的 0.3/0.6 dB 工程档位（Arm-1 中间档、Arm-2/3 远超失败线），构成"强烈的质量退化信号"。**H2 尚未完成判定**，因 T-B2-3（固定 held-out 分层质量评估）和 T-B2-4（用户 ghost montage 标注）尚未交付；**不能把"训练执行通过"写成"保护策略通过"**。
+  - **已知需补项（§AS）**：runner 未校验 `dynamic_mask_load_dir`（需补），T-B2-3 需分离静态背景质量 vs 静止人误报代价（E-A1 约 46% FP）vs 跨 commit 影响，T-B2-4 需用户完成 ghost montage 标注。
+
+**T-B2-2：Arm-1/2/3 训练执行**
+- 目标：跑三条保护臂，产出与 Arm-0 可直接对比的模型和日志。
+- 前置条件（阻塞）：T-B2-1 的**完整行为验收**必须通过（包括 20--30 步软衰减重复验证、硬删 optimizer state 核对、loss-mask 全项语义确认、尺寸不符负测试），不得仅凭 2-step smoke 直接启动正式训练。
+- 输入：T-B2-0 的掩膜加载能力 + T-B2-1 确认后的基线配置（复刻除保护开关外的全部参数）。
+- 命令模板（基于 T-B2-1 §3，**从零开始训练，不传 `--start_checkpoint`**）：
+  ```bash
+  # Arm-1 (loss-mask)
+  conda run --no-capture-output -n gs_env python -u train_slam.py \
+    -s dummy -m output/eb2/arm1_loss_mask \
+    --calib_yaml config/pinhole_m3dgr.yaml \
+    --offline_replay_dir output/record_run_v3/recordings/run_003 \
+    --replay_start_keyframe 150 --replay_max_keyframes 150 --window_size 150 \
+    --img_width 320 --img_height 240 \
+    --seed 0 --iterations 1000 \
+    --test_every 8 --test_iterations 1000 --save_iterations 1000 --checkpoint_iterations 1000 \
+    --dynamic_mask_from_residual --dynamic_mask_from_depth --dynamic_mask_fuse and \
+    --dynamic_mask_load_dir /home/zcyf/Project/2d-gaussian-splatting/output/ea1/yolo_masks/combined_d5 \
+    --exclude_dynamic_from_rgb_loss
+  
+  # Arm-2 (soft decay): 上述基础命令 + 替换保护开关为
+  #   --prune_dynamic_gaussians --dynamic_opacity_decay \
+  #   --dynamic_opacity_decay_rate 0.5 --dynamic_opacity_prune_threshold 0.005
+  
+  # Arm-3 (hard prune): 上述基础命令 + 替换保护开关为
+  #   --prune_dynamic_gaussians
+  ```
+- 输出：`output/eb2/arm1_loss_mask/`、`output/eb2/arm2_soft_decay/`、`output/eb2/arm3_hard_prune/`，每个目录含标准训练产物（`point_cloud/iteration_1000`、`cfg_args`、`slam_cfg.json`、`eval_log.csv`、`eval_log_full.csv`）。
+- 验收标准：三次训练均正常收敛退出（无 NaN/崩溃）；`slam_cfg.json` 中保护相关参数与 §11.3 表格一致；四个目录的非保护参数（用 T-B2-1 的对比清单逐项核对）完全相同。
+
+**T-B2-3：四臂质量对比与分层分析**
+- 目标：在固定 held-out 评估协议下，对比四臂的静态区域质量回退，并分层分析质量损失来源（保护机制本身副作用 vs 掩膜静止人误报 vs 跨 commit 影响）。
+- 前置条件（阻塞）：T-B2-2 三臂正式训练完成，四个目录（`output/S3_D01_train/` + `output/eb2/arm{1,2,3}_*/`）均有完整产物。
+- 输入：四臂的 `eval_log_full.csv`（held-out PSNR/SSIM/LPIPS 逐帧）、`loss_log.csv`（点数/opacity/耗时轨迹）、iter1000 checkpoint/PLY。
+- 输出：`docs/stage5/eb2_quality_analysis.md`，包含：
+  1. **四臂 test/all 总体质量对比**（PSNR/SSIM/LPIPS 均值 + 逐帧差值分布，相对 Arm-0 的回退量）。
+  2. **分层质量分析**（如果可行）：
+     - 静态背景区域质量（排除 E-A1 掩膜覆盖区域的像素，仅计算纯静态背景的 PSNR/SSIM）。
+     - 掩膜覆盖区域质量（E-A1 combined_d5 掩膜内的像素，混合了真实动态物体 + 静止人误报）。
+     - 说明：若无法实现逐像素分层（需要额外脚本），至少提供全图质量 + 点数/opacity 变化曲线 + `dynamic_prune_sec` 统计，明确"无法分离静止人误报代价"这一限制。
+  3. **点数/opacity/耗时轨迹**：
+     - 四臂逐迭代点数变化（densify/prune 事件，Arm-2/3 的保护删除与自然 prune 的区分）。
+     - Arm-2 的 opacity 分布变化（如有）、条件硬删触发次数。
+     - `dynamic_prune_sec` 统计（Arm-2/3 的保护选择耗时，与体素更新/发布耗时分开记录）。
+     - 总迭代耗时对比（CPU→GPU 拷贝开销）。
+  4. **跨 commit 对照说明**：明确 Arm-0 为历史模型（commit `d069d26`），Arm-1/2/3 为当前 commit 新训练，质量差值同时包含跨 commit、历史模型复用和保护从第 1 步介入的影响，不能简化为"保护机制本身的纯因果损失"。
+  5. **初步工程结论**（不做 H2 最终判定）：
+     - 三臂相对 Arm-0 的质量回退是否超过 §11.5 的 0.3/0.6 dB 档位？
+     - 如果超过，主要损失来源的可能性排序（静态背景误删 / 静止人误报 / densify 轨迹差异 / 跨 commit）？
+     - 是否值得继续 T-B2-4 用户 ghost montage 标注（如果三臂静态质量已全部失败，ghost 改善的权衡意义降低）？
+- 验收标准：四臂同一 held-out 集合（18 test 帧）的逐帧质量数据齐全，点数/耗时轨迹可追溯，分层分析的实现限制已明确说明；报告不擅自宣称 H2 通过/失败，而是提供 Planner 判定所需的分层证据。
+- **当前状态（2026-09-14）**：待开始（T-B2-2 原始质量数据已有，需补分层分析脚本或明确"无法分层"的限制）。
+
+**T-B2-4：Ghost 残留人工评估（本轮唯一强制判据）**
+- 目标：产出用户可标注的四臂 ghost/floater 对比蒙太奇，回答 H2 后半句。
+- 前置条件（阻塞）：T-B2-3 质量分析完成，Planner 根据质量回退判断是否值得继续 ghost 标注（若三臂静态质量全部失败且无分层证据支持"误报主导"，ghost 改善权衡意义降低）。
+- 输入：四臂的 `point_cloud/iteration_1000/` 和 held-out 帧集合（`test_every=8`，约 18 帧），渲染参数与 T-B2-2 训练一致（320×240，pinhole_m3dgr.yaml）。
+- 实现要求：
+  - 复用或扩展 `scripts/eval_floater_montage.py`，支持四组对比（`--groups name=path` 语法，参考 `eval_depth_geometry.py`）。
+  - 每帧产出一张四联对比图（Arm-0/1/2/3 的 RGB+Depth 或仅 RGB，排列顺序按固定随机种子随机化，避免位置偏好）。
+  - 产出空标注 CSV：`frame_id, arm_id, label, notes`，每帧每臂一行（3×18=54 行，不含 Arm-0），label 列 100% 留空，等待用户填写 better / same / worse / inconclusive。
+- 输出：`output/eb2/floater_review/montage_{frame_id}.png`（18 张）+ `output/eb2/floater_review/annotation_template.csv`（空模板）。
+- 验收标准：
+  - 产出覆盖全部 held-out 帧，图像可读，标注模板格式正确（label 列全空）。
+  - **用户手工填写完标注后**才能作为 H2 判据依据，Coder/Reviewer 不得代填或用自动分数替代（[[feedback_visual_confirmation]]）。
+  - 按 §11.5 判定规则：better+same 帧数 > worse 帧数视为该臂 ghost 改善，inconclusive >30% 触发无结论。
+- **当前状态（2026-09-14）**：待 T-B2-3 完成后启动（依赖 Planner 判断是否值得继续 ghost 标注）。
+
+**T-B2-R：Ghost 定量指标调研（不阻塞 T-B2-1~4，阻塞最终论文判据）**
+- 见 §11.2，产出 `docs/stage5/ghost_metric_survey.md`。
+
+### 11.5 通过/失败/无结论门槛
+
+**阈值制定依据（plan.md §0 要求）**：held-out PSNR 回退 0.3dB 和 0.6dB 两档来自 Planner 的初始工程判断，参考阶段 1/2 已用过的无结论区间精神（§7.11.2 的 0.5--1.0dB，对应约 10--20% 质量不确定带），以及 §9 增量窗口的 0.15dB 小回退门槛。**非来自 S1.1/S2.1 的具体统计置信范围或单 seed 方差**——当前四臂均为单 seed、单窗口实验，单个 PSNR 差值不具备统计检验能力，只能作为工程初筛；若四臂实测回退普遍很小（<0.15dB）可收紧门槛对齐已有证据，若普遍较大需 Planner 重议，不得由 Coder 自行放宽。
+
+**Ghost montage 帧集合与判定规则预冻结（plan.md §AP 要求，T-B2-4 启动前最终确认）**：
+- **帧集合**：held-out 全集（`test_every=8`，约 18--19 帧），不允许结果后选择"ghost 明显帧"子集（防止结果依赖）。
+- **比较顺序**：四臂图像并列或两两对比，每帧的四臂排列顺序随机化（用户标注前固定随机种子），避免位置偏好。
+- **判定规则**：每帧每臂对比 Arm-0 标注为 better / same / worse / inconclusive（模糊/不确定），"多数 ghost 明显帧 better 或 same"定义为：held-out 全集中标注为 better 的帧数 + same 的帧数 > 标注为 worse 的帧数；inconclusive 帧不计入分子分母。
+- **缺失标注处理**：若用户因帧质量过低、无法辨别等原因无法完成某帧标注（留空或标 inconclusive），该帧从判定分母中排除；若 inconclusive 帧数 >30% held-out 总数 → 触发"无结论"，不得强行按剩余帧判定通过/失败。
+
+**门槛定义**：
+- **通过**：存在至少一臂（Arm-1/2/3 之一）满足——held-out PSNR 相对 Arm-0 回退 ≤0.3dB **且**用户 montage 标注中该臂按上述规则判定为 better+same 占优。
+- **中间状态**：多臂都有 ghost 收益但都伴随不可忽略的静态质量回退（0.3--0.6dB），或用户标注呈现 better/worse 接近均衡的混合结果——转 Planner 裁定选用哪一臂或是否需要调参（如 T-B2-2 里 decay_rate/prune_threshold 的替代值）。
+- **失败**：三臂均未观察到 ghost 改善（worse 帧数 ≥ better+same 帧数），或改善臂的静态质量回退 >0.6dB。
+- **无结论**：T-B2-4 用户标注因故未能完成（inconclusive 帧数 >30%、用户暂缓），或 T-B2-1 发现四臂训练配置无法严格对齐，或 T-B2-1 三种保护分支行为验证未通过。**不得**用 T-B2-R 的代理指标单独顶替用户标注得出通过/失败结论。
+
+### 11.6 边界条件与预期失败模式
+
+- **低纹理/低对比度背景**：残差和 opacity 衰减都依赖光度信号，若动态物体经过低纹理墙面等区域，loss-mask 排除该区域后可能让背景本身收敛更慢（因为该区域可用监督像素本就少）；软衰减和硬删不受此影响（直接操作几何/opacity，不依赖该帧的 loss 信号）。
+- **剧烈运动/运动模糊**：E-A1 掩膜是逐帧独立生成的检测框，运动模糊会让检测框边缘与实际物体边界错位，掩膜可能欠覆盖（漏掉模糊尾部）或过覆盖（框比实际物体大）；本阶段沿用 E-A1 既有掩膜，不重新调 YOLO 置信度或膨胀像素，此风险继承自阶段 3，不在本阶段内解决。
+- **遮挡（动态物体遮挡另一动态物体，或遮挡静态背景后离开）**：硬删臂删除后若该处高斯被删除、后续该像素重新暴露为静态背景，需要 densify 重新生长填补空洞，若窗口内 densify 触发次数不足，会在该处留下持续的深度/RGB 空洞而不是"ghost"，这是一种新的失败模式，T-B2-4 的 montage 标注需要区分"ghost 残留"和"删除后未及时重建的空洞"，不能把后者误记为"保护未生效"。
+- **静止人污染（继承自阶段3已知问题）**：E-A1 已证明约 46% 的 combined mask FP 来自被误判为动态的静止人。三个保护臂都会对这些静止人区域应用保护（排除loss/衰减/删除），预期后果是这些区域的静态重建质量会系统性变差，这不是保护机制本身的失败，但会拉低"静态质量回退"指标，报告中必须把"因掩膜本身误报导致的质量下降"和"保护机制对真动态区域的合理代价"分开讨论，不能混算成一个数字。**T-B2-3 报告强制要求分层展示**：held-out 全集总体 PSNR 差值、以及（若可行）仅静态背景区域的局部 PSNR 差值（需要手工标注或复用 E-A1 的静态 GT 掩膜反查），避免把误报代价掩盖为保护本身的副作用。
+- **可恢复性边界**：软衰减理论上"可恢复"（opacity 未到 threshold 前可以回升），但代码里目前没有让 opacity 回升的路径（`decay_opacity` 只做乘法衰减，没有对应的"确认为静态后回涨"逻辑）——如果窗口内该体素后续不再被判定为动态，opacity 会停在当前衰减值，不会自动恢复到衰减前水平。这意味着"软衰减比硬删更可恢复"目前只在"尚未跌破 prune_threshold 时可以不删除"这个意义上成立，不代表 opacity 数值本身会恢复；报告中不得把这个已知代码限制包装成"软衰减完全可逆"。
+
+### 11.7 证据等级与范围限制（响应 review.md §AP 第六项）
+
+**本阶段即使通过 H2，证据范围严格限定为**：D-01 同窗口径（kf150--299）、离线固定 2D 掩膜驱动的 GS 保护干预，在该特定窗口下某一保护策略（loss-mask/软衰减/硬删之一）相对无保护基线降低了 ghost 残留且静态质量回退在容许范围内。
+
+**本阶段通过不能支持以下推论**（任一推论都需要额外独立实验验证，不得从 E-B2 结果外推）：
+1. 该保护策略在独立新视角（held-out 以外的真实测试集）或跨场景（非 D-01 数据集）上仍有效——E-A1 掩膜与评估窗口同源，不能证明泛化。
+2. 该保护策略可以安全应用于在线 ROS 系统——当前 `--dynamic_mask_load_dir` 是离线文件加载，没有在线帧 ID 映射、时钟同步或 TTL 过期处理；在线边界需要阶段 6/7 单独验证。
+3. 该保护策略能提供可信的 3D 动态体素或置信度——阶段 5 只证明"用固定 2D 掩膜驱动 GS 保护有效"，没有时序因果证据（阶段 4 已因此关闭），不满足项目最终目标对动态地图的要求。
+4. 该保护策略可以直接用于清理 FAST-LIVO2 的 LIO voxel-octree 或 VIO `feat_map`——后端地图删除需要误删保护和双地图引用安全验证（阶段 8），当前只在 GS 渲染层验证，未涉及 SLAM 前端/后端。
+5. 静止人误报导致的质量下降可以被包装为保护机制的"合理代价"——E-A1 已知约 46% FP 来自静止人，这是掩膜本身的缺陷，不是保护逻辑的副作用；T-B2-3 报告必须分层展示误报代价与保护代价，不得混为一谈。
+
+**阶段 5 通过后可以解锁的后续工作**（仅限 GS 保护工程，不跳过其他阶段）：
+- 在其他数据集/窗口上复现该保护策略（需要重新生成对应的 2D 掩膜）。
+- 调优该保护策略的超参数（decay_rate / prune_threshold / loss 权重分配）。
+- 实现更精细的保护触发规则（如基于置信度的软 mask、基于运动幅度的分级衰减）。
+
+**阶段 5 通过后仍需要完成的阶段**（不可跳过）：
+- 阶段 6：在线 ROS 发布闭环（30Hz RGB + 10Hz pose/cloud，ROS 时钟同步，掩膜/体素 TTL 过期处理）。
+- 阶段 7：独立动态证据与误删保护（历史地图删除前的安全验证，防止把暂时遮挡/静止的真静态物体误删）。
+- 阶段 8：双地图引用安全（GS 删除与 FAST-LIVO2 LIO/VIO 地图的同步，定位降级检测）。
+
+**Timebox 与阶段状态管理**：3 天 timebox（Day 1: T-B2-0+T-B2-1；Day 2: T-B2-2；Day 3: T-B2-3+T-B2-4 montage 产出）是执行目标，不是自动通过条件。阶段 5 状态不因代码交付（T-B2-0）或目录创建自动变为"完成"，必须等待 T-B2-1~4 全部交付、用户 montage 标注完成、且满足 §11.5 通过线后，由 Planner 明确判定"阶段 5 通过"或"失败"或"无结论"。T-B2-R（ghost 指标调研）与训练执行并行，不占用 3 天，但其产出的代理指标在验证前不得单独顶替用户标注。
