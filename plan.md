@@ -915,22 +915,26 @@ Coder 按协议执行，结果交付后由 Planner 裁决。
      - 如果超过，主要损失来源的可能性排序（静态背景误删 / 静止人误报 / densify 轨迹差异 / 跨 commit）？
      - 是否值得继续 T-B2-4 用户 ghost montage 标注（如果三臂静态质量已全部失败，ghost 改善的权衡意义降低）？
 - 验收标准：四臂同一 held-out 集合（18 test 帧）的逐帧质量数据齐全，点数/耗时轨迹可追溯，分层分析的实现限制已明确说明；报告不擅自宣称 H2 通过/失败，而是提供 Planner 判定所需的分层证据。
-- **当前状态（2026-09-14）**：待开始（T-B2-2 原始质量数据已有，需补分层分析脚本或明确"无法分层"的限制）。
+- **当前状态（2026-09-14）**：**已完成**（`docs/stage5/eb2_quality_analysis.md`），分层分析已实现，held-out ΔPSNR: Arm-1 −0.485/Arm-2 −2.50/Arm-3 −4.39 dB；分层证据显示 Arm-1 为唯一静态 PSNR 非负（GT 静态 +0.149、未触 +0.336、held-out nonmask +0.059）且动态退化明显的中间档候选，Arm-2/3 未触静态退化大于误报区（−3.26/−5.69 vs −1.64/−4.50）说明代价为全局性；分层证据**不支持"误报主导"**。
 
 **T-B2-4：Ghost 残留人工评估（本轮唯一强制判据）**
-- 目标：产出用户可标注的四臂 ghost/floater 对比蒙太奇，回答 H2 后半句。
+- 目标：产出用户可标注的 Arm-0 vs Arm-1 ghost/floater 对比蒙太奇，回答 H2 后半句。
 - 前置条件（阻塞）：T-B2-3 质量分析完成，Planner 根据质量回退判断是否值得继续 ghost 标注（若三臂静态质量全部失败且无分层证据支持"误报主导"，ghost 改善权衡意义降低）。
-- 输入：四臂的 `point_cloud/iteration_1000/` 和 held-out 帧集合（`test_every=8`，约 18 帧），渲染参数与 T-B2-2 训练一致（320×240，pinhole_m3dgr.yaml）。
+- **Planner 裁定（2026-09-14，基于 T-B2-3 报告 §6.3）**：**批准启动 T-B2-4，但范围限定为 Arm-1 vs Arm-0 二路对比**。
+  - **批准理由**：Arm-1 为唯一静态 PSNR 非负（−0.485 dB 中间档）且动态区明显退化（−1.4 to −4.3 dB）的候选，其"ghost 减少是否值得 −0.5 dB 静态 + 动态区质量损失"是合法实验问题，只能由用户视觉 montage 回答（[[feedback_visual_confirmation]]）。
+  - **不包含 Arm-2/3**：两臂均远超 0.6 dB 失败线（−2.5/−4.4 dB），分层证据显示代价为全局性（未触静态退化大于误报区），即使 ghost 改善存在也无法抵消静态退化，纳入 montage 增加标注负担但无决策价值。
+  - **非"三臂全部失败"**：T-B2-3 §6.3 明确声明不是该场景，Arm-1 的分层证据支持继续评估。
+- 输入：Arm-0 `output/S3_D01_train` 和 Arm-1 `output/eb2/arm1_loss_mask` 的 `point_cloud/iteration_1000/`，held-out 帧集合（18 帧，kf[157,165,173,181,189,197,205,213,221,229,237,245,253,261,269,277,285,293]），渲染参数与 T-B2-2 训练一致（320×240，pinhole_m3dgr.yaml）。
 - 实现要求：
-  - 复用或扩展 `scripts/eval_floater_montage.py`，支持四组对比（`--groups name=path` 语法，参考 `eval_depth_geometry.py`）。
-  - 每帧产出一张四联对比图（Arm-0/1/2/3 的 RGB+Depth 或仅 RGB，排列顺序按固定随机种子随机化，避免位置偏好）。
-  - 产出空标注 CSV：`frame_id, arm_id, label, notes`，每帧每臂一行（3×18=54 行，不含 Arm-0），label 列 100% 留空，等待用户填写 better / same / worse / inconclusive。
+  - 复用或扩展 `scripts/eval_floater_montage.py`，支持二组对比（`--groups arm0=path,arm1=path`）。
+  - 每帧产出一张 2-panel 对比图（Arm-0 | Arm-1，RGB+Depth 或 RGB-only，左右排列顺序按固定随机种子随机化以避免位置偏好）。
+  - 产出空标注 CSV：`frame_id, label, notes`，18 行（每帧一行），label 列 100% 留空，等待用户填写 better / same / worse / inconclusive（Arm-1 相对 Arm-0 的 ghost/floater 表现）。
 - 输出：`output/eb2/floater_review/montage_{frame_id}.png`（18 张）+ `output/eb2/floater_review/annotation_template.csv`（空模板）。
 - 验收标准：
-  - 产出覆盖全部 held-out 帧，图像可读，标注模板格式正确（label 列全空）。
+  - 产出覆盖全部 18 held-out 帧，图像可读，标注模板格式正确（label 列全空）。
   - **用户手工填写完标注后**才能作为 H2 判据依据，Coder/Reviewer 不得代填或用自动分数替代（[[feedback_visual_confirmation]]）。
-  - 按 §11.5 判定规则：better+same 帧数 > worse 帧数视为该臂 ghost 改善，inconclusive >30% 触发无结论。
-- **当前状态（2026-09-14）**：待 T-B2-3 完成后启动（依赖 Planner 判断是否值得继续 ghost 标注）。
+  - 按 §11.5 判定规则：Arm-1 better+same 帧数 > worse 帧数视为 ghost 改善，worse ≥ better+same 视为未改善，inconclusive >30%（>5.4 帧）触发无结论。
+- **当前状态（2026-09-14）**：批准启动（Planner 依据 T-B2-3 分层证据裁定 Arm-1 值得标注，Arm-2/3 排除）。
 
 **T-B2-R：Ghost 定量指标调研（不阻塞 T-B2-1~4，阻塞最终论文判据）**
 - 见 §11.2，产出 `docs/stage5/ghost_metric_survey.md`。
@@ -946,9 +950,9 @@ Coder 按协议执行，结果交付后由 Planner 裁决。
 - **缺失标注处理**：若用户因帧质量过低、无法辨别等原因无法完成某帧标注（留空或标 inconclusive），该帧从判定分母中排除；若 inconclusive 帧数 >30% held-out 总数 → 触发"无结论"，不得强行按剩余帧判定通过/失败。
 
 **门槛定义**：
-- **通过**：存在至少一臂（Arm-1/2/3 之一）满足——held-out PSNR 相对 Arm-0 回退 ≤0.3dB **且**用户 montage 标注中该臂按上述规则判定为 better+same 占优。
-- **中间状态**：多臂都有 ghost 收益但都伴随不可忽略的静态质量回退（0.3--0.6dB），或用户标注呈现 better/worse 接近均衡的混合结果——转 Planner 裁定选用哪一臂或是否需要调参（如 T-B2-2 里 decay_rate/prune_threshold 的替代值）。
-- **失败**：三臂均未观察到 ghost 改善（worse 帧数 ≥ better+same 帧数），或改善臂的静态质量回退 >0.6dB。
+- **通过**：Arm-1 满足——held-out PSNR 相对 Arm-0 回退 ≤0.3dB **且**用户 montage 标注中 Arm-1 按上述规则判定为 better+same 占优（>worse 帧数）。**注**：Arm-1 实测回退 −0.485 dB 已超过 0.3 dB 线但仍在 0.3--0.6 dB 中间档，若 ghost 改善明显，转 Planner 裁定是否接受该权衡；Arm-2/3 已排除（静态质量远超失败线且代价全局性）。
+- **中间状态**：Arm-1 有 ghost 收益但静态质量回退在 0.3--0.6 dB 中间档（实测 −0.485 dB），或用户标注呈现 better/worse 接近均衡的混合结果——转 Planner 裁定是否接受该权衡，或是否需要调参（如不同的 loss 权重分配、更激进的 SSIM/normal/dist 逐像素 mask 实现）。
+- **失败**：Arm-1 未观察到 ghost 改善（worse 帧数 ≥ better+same 帧数），或虽有改善但 Planner 判定 −0.485 dB 静态回退不可接受且无调参空间。
 - **无结论**：T-B2-4 用户标注因故未能完成（inconclusive 帧数 >30%、用户暂缓），或 T-B2-1 发现四臂训练配置无法严格对齐，或 T-B2-1 三种保护分支行为验证未通过。**不得**用 T-B2-R 的代理指标单独顶替用户标注得出通过/失败结论。
 
 ### 11.6 边界条件与预期失败模式
