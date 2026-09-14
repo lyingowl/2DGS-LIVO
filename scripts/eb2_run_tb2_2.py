@@ -47,6 +47,7 @@ ARMS = {
 NON_PROTECTION_KEYS = [
     'offline_replay_dir', 'replay_start_keyframe', 'replay_max_keyframes', 'window_size',
     'img_width', 'img_height', 'seed', 'iterations', 'test_every',
+    'dynamic_mask_load_dir',
     'densify_from_iter', 'densification_interval', 'densify_until_iter',
     'densify_grad_threshold', 'opacity_reset_interval',
     'position_lr_init', 'position_lr_final', 'position_lr_max_steps',

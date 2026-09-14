@@ -33,12 +33,13 @@ sys.path.insert(0, str(REPO / 'scripts'))
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 
 from PIL import Image
 from scene.gaussian_model import GaussianModel
 from gaussian_renderer import render
 from utils.image_utils import psnr as psnr_fn
-from utils.loss_utils import ssim as ssim_fn
+from utils.loss_utils import ssim as ssim_fn, create_window
 from lpipsPyTorch import lpips as lpips_fn
 from t3_eval_mask import rasterize_labelme
 
@@ -78,6 +79,25 @@ def region_psnr(img, gt, mask_np):
     return float(-10.0 * torch.log10(mse))
 
 
+def region_ssim(img, gt, mask_np, window_size=11):
+    if mask_np is None or not mask_np.any():
+        return None
+    channel = img.size(0)
+    window = create_window(window_size, channel).to(img.device).type_as(img)
+    img_b, gt_b = img[None], gt[None]
+    mu1 = F.conv2d(img_b, window, padding=window_size // 2, groups=channel)
+    mu2 = F.conv2d(gt_b, window, padding=window_size // 2, groups=channel)
+    mu1_sq, mu2_sq, mu1_mu2 = mu1.pow(2), mu2.pow(2), mu1 * mu2
+    sigma1_sq = F.conv2d(img_b * img_b, window, padding=window_size // 2, groups=channel) - mu1_sq
+    sigma2_sq = F.conv2d(gt_b * gt_b, window, padding=window_size // 2, groups=channel) - mu2_sq
+    sigma12 = F.conv2d(img_b * gt_b, window, padding=window_size // 2, groups=channel) - mu1_mu2
+    c1, c2 = 0.01 ** 2, 0.03 ** 2
+    ssim_map = (((2 * mu1_mu2 + c1) * (2 * sigma12 + c2)) /
+                ((mu1_sq + mu2_sq + c1) * (sigma1_sq + sigma2_sq + c2)))[0]
+    m = torch.from_numpy(mask_np).to(img.device)
+    return float(ssim_map[:, m].mean())
+
+
 def render_metrics(cam, g, pipe, bg, regions):
     with torch.no_grad():
         out = render(cam, g, pipe, bg)
@@ -92,6 +112,7 @@ def render_metrics(cam, g, pipe, bg, regions):
     }
     for name, mask_np in regions.items():
         row[f'psnr_{name}'] = region_psnr(img, gt, mask_np)
+        row[f'ssim_{name}'] = region_ssim(img, gt, mask_np)
         row[f'n_{name}_px'] = int(mask_np.sum()) if mask_np is not None else 0
     del out, img, gt
     return row
@@ -254,7 +275,8 @@ def main():
 
     Path(args.per_frame_out).parent.mkdir(parents=True, exist_ok=True)
     base_fields = ['arm', 'split', 'frame_id', 'psnr', 'ssim', 'lpips', 'mse']
-    region_fields = [f'psnr_{k}' for k in REGION_KEYS] + [f'n_{k}_px' for k in REGION_KEYS]
+    region_fields = ([f'psnr_{k}' for k in REGION_KEYS] + [f'ssim_{k}' for k in REGION_KEYS] +
+                     [f'n_{k}_px' for k in REGION_KEYS])
     with open(args.per_frame_out, 'w', newline='') as f:
         w = csv.DictWriter(f, fieldnames=base_fields + region_fields, extrasaction='ignore')
         w.writeheader()
@@ -287,6 +309,8 @@ def main():
         for k in REGION_KEYS:
             s[f'psnr_test_{k}'] = mean([r.get(f'psnr_{k}') for r in test])
             s[f'psnr_ann_{k}'] = mean([r.get(f'psnr_{k}') for r in ann])
+            s[f'ssim_test_{k}'] = mean([r.get(f'ssim_{k}') for r in test])
+            s[f'ssim_ann_{k}'] = mean([r.get(f'ssim_{k}') for r in ann])
         summary.append(s)
 
     with open(args.out, 'w', newline='') as f:
@@ -300,16 +324,18 @@ def main():
         for split in ('test', 'ann'):
             for k in REGION_KEYS:
                 vals = [r.get(f'psnr_{k}') for r in arm_rows(name, split)]
+                svals = [r.get(f'ssim_{k}') for r in arm_rows(name, split)]
                 px = [r.get(f'n_{k}_px', 0) for r in arm_rows(name, split)]
                 strat.append({
                     'arm': name, 'split': split, 'region': k,
                     'n_frames_with_region': sum(1 for v in vals if v is not None),
                     'n_pixels_total': int(sum(px)),
                     'psnr_mean': mean(vals),
+                    'ssim_mean': mean(svals),
                 })
     with open(args.stratified_out, 'w', newline='') as f:
         w = csv.DictWriter(f, fieldnames=['arm', 'split', 'region', 'n_frames_with_region',
-                                          'n_pixels_total', 'psnr_mean'])
+                                          'n_pixels_total', 'psnr_mean', 'ssim_mean'])
         w.writeheader()
         w.writerows(strat)
     print(f'[eb2-quality] stratified -> {args.stratified_out}', flush=True)
@@ -323,7 +349,8 @@ def main():
                   'psnr_train_delta': (s['psnr_train'] - ref['psnr_train']),
               } for s in summary},
               'per_frame_test_psnr_delta': {}, 'region_test_psnr_delta': {},
-              'region_ann_psnr_delta': {}}
+              'region_ann_psnr_delta': {}, 'region_test_ssim_delta': {},
+              'region_ann_ssim_delta': {}}
     for s in summary:
         if s['arm'] == ref_name:
             continue
@@ -339,6 +366,14 @@ def main():
         deltas['region_ann_psnr_delta'][arm] = {
             k: (None if s[f'psnr_ann_{k}'] is None or ref[f'psnr_ann_{k}'] is None
                 else round(s[f'psnr_ann_{k}'] - ref[f'psnr_ann_{k}'], 4))
+            for k in REGION_KEYS}
+        deltas['region_test_ssim_delta'][arm] = {
+            k: (None if s[f'ssim_test_{k}'] is None or ref[f'ssim_test_{k}'] is None
+                else round(s[f'ssim_test_{k}'] - ref[f'ssim_test_{k}'], 5))
+            for k in REGION_KEYS}
+        deltas['region_ann_ssim_delta'][arm] = {
+            k: (None if s[f'ssim_ann_{k}'] is None or ref[f'ssim_ann_{k}'] is None
+                else round(s[f'ssim_ann_{k}'] - ref[f'ssim_ann_{k}'], 5))
             for k in REGION_KEYS}
     Path(args.deltas_out).write_text(json.dumps(deltas, indent=2))
     print(f'[eb2-quality] deltas -> {args.deltas_out}', flush=True)
