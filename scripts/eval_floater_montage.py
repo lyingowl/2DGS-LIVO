@@ -208,15 +208,21 @@ def run_groups(args):
         print(f'[floater-montage] kf{kf} order={order} -> {png_path.name}', flush=True)
 
     annotation_rows = []
-    for kf in test_ids:
-        for name in arms:
-            if name == args.reference_arm:
-                continue
-            annotation_rows.append({'frame_id': kf, 'arm_id': name, 'label': '', 'notes': ''})
+    if len(arms) == 2:
+        for kf in test_ids:
+            annotation_rows.append({'frame_id': kf, 'label': '', 'notes': ''})
+        ann_fields = ['frame_id', 'label', 'notes']
+    else:
+        for kf in test_ids:
+            for name in arms:
+                if name == args.reference_arm:
+                    continue
+                annotation_rows.append({'frame_id': kf, 'arm_id': name, 'label': '', 'notes': ''})
+        ann_fields = ['frame_id', 'arm_id', 'label', 'notes']
 
     ann_path = out_dir / 'annotation_template.csv'
     with open(ann_path, 'w', newline='') as f:
-        w = csv.DictWriter(f, fieldnames=['frame_id', 'arm_id', 'label', 'notes'])
+        w = csv.DictWriter(f, fieldnames=ann_fields)
         w.writeheader()
         w.writerows(annotation_rows)
 
@@ -228,17 +234,27 @@ def run_groups(args):
         w.writeheader()
         w.writerows(panel_rows)
 
-    readme = out_dir / 'README_annotation.md'
-    readme.write_text(
-        '# T-B2-4 ghost montage 用户标注说明\n\n'
-        f'- 帧集合：held-out 全集（test_every={args.test_every}，共 {len(test_ids)} 帧），不得只挑“ghost 明显帧”。\n'
-        f'- 每帧一张 4x2 montage：上排 RGB、下排共享色标 depth；面板顺序每帧随机（seed={args.seed}），\n'
-        '  面板左上角标注 arm 名，映射同时记录在 `panel_order.csv`。\n'
-        '- 请逐帧对比 Arm-1/2/3 相对 Arm-0（基线），在 `annotation_template.csv` 的 `label` 列填写\n'
-        '  `better` / `same` / `worse` / `inconclusive`（模糊或不确定），不得留自动分数替代。\n'
-        '- 判定规则（plan §11.5）：某臂 better+same 帧数 > worse 帧数视为 ghost 改善；\n'
-        '  inconclusive 帧不计入分子分母；inconclusive >30% 触发无结论。\n'
-        '- 本文件由脚本生成；label 列必须由用户手工填写，Coder/Reviewer 不得代填。\n')
+    if len(arms) == 2:
+        target = [a for a in arms if a != args.reference_arm][0]
+        readme = out_dir / 'README_annotation.md'
+        readme.write_text(
+            '# T-B2-4 ghost montage 用户标注说明（Arm-0 vs Arm-1 二路对比）\n\n'
+            f'- 帧集合：held-out 全集（test_every={args.test_every}，共 {len(test_ids)} 帧），不得只挑“ghost 明显帧”。\n'
+            f'- 每帧一张 2x2 montage：上排 RGB、下排共享色标 depth；左右面板顺序每帧随机（seed={args.seed}），\n'
+            '  面板左上角标注 arm 名，映射同时记录在 `panel_order.csv`。\n'
+            f'- 请逐帧对比 {target} 相对 {args.reference_arm}（基线），在 `annotation_template.csv` 的 `label` 列填写\n'
+            '  `better` / `same` / `worse` / `inconclusive`（模糊或不确定），不得留自动分数替代。\n'
+            '- 判定规则（plan §11.5）：better+same 帧数 > worse 帧数视为 ghost 改善；\n'
+            '  inconclusive 帧不计入分子分母；inconclusive >30% held-out 总数（18 帧的 30% = 5.4，即 ≥6 帧）触发无结论。\n'
+            '- 请在 notes 列区分“ghost 残留”与“删除后未及时重建的空洞”（plan §11.6）。\n'
+            '- 本文件由脚本生成；label 列必须由用户手工填写，Coder/Reviewer 不得代填。\n')
+    else:
+        readme = out_dir / 'README_annotation.md'
+        readme.write_text(
+            '# T-B2-4 ghost montage 用户标注说明（多臂）\n\n'
+            f'- 帧集合：held-out 全集（test_every={args.test_every}，共 {len(test_ids)} 帧）。\n'
+            f'- 每帧一张多面板 montage；面板顺序每帧随机（seed={args.seed}），映射见 `panel_order.csv`。\n'
+            '- 请在 `annotation_template.csv` 的 `label` 列逐 (frame, arm) 填 better/same/worse/inconclusive。\n')
 
     assert len(montage_paths) == len(test_ids), 'montage coverage mismatch'
     assert len(annotation_rows) == (len(arms) - 1) * len(test_ids), 'annotation row count mismatch'
