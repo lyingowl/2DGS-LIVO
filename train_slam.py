@@ -61,6 +61,7 @@ import time
 import csv
 import json
 import subprocess
+from collections import deque
 from random import randint, random, seed as random_seed
 from argparse import ArgumentParser, Namespace
 import matplotlib
@@ -406,6 +407,44 @@ def _convergence_decision(iterations_observed, max_iterations, loss_value, psnr_
     return 'pending'
 
 
+class MainLoopRateTracker:
+    """T-S6-0: rolling-window main-loop FPS/iteration-time tracker.
+
+    Records one sample per completed training-loop iteration and reports the
+    event rate over the trailing `window_sec`, plus mean iteration time and
+    mean data-wait time. Used for the plan §12 H6 "main loop >=30 FPS" gate.
+    """
+
+    def __init__(self, window_sec=5.0):
+        self.window_sec = max(0.1, float(window_sec))
+        self._samples = deque()
+
+    def tick(self, iter_total_sec, data_wait_sec, points, now=None):
+        now = time.monotonic() if now is None else float(now)
+        self._samples.append((now, float(iter_total_sec), float(data_wait_sec), int(points)))
+        cutoff = now - self.window_sec
+        while self._samples and self._samples[0][0] < cutoff:
+            self._samples.popleft()
+
+    def snapshot(self, now=None):
+        now = time.monotonic() if now is None else float(now)
+        cutoff = now - self.window_sec
+        while self._samples and self._samples[0][0] < cutoff:
+            self._samples.popleft()
+        n = len(self._samples)
+        if n < 2:
+            return {'fps': 0.0, 'n_iters': n, 'iter_ms_mean': 0.0,
+                    'data_wait_ms_mean': 0.0, 'points_last': 0}
+        span = max(1e-9, self._samples[-1][0] - self._samples[0][0])
+        return {
+            'fps': (n - 1) / span,
+            'n_iters': n,
+            'iter_ms_mean': 1000.0 * sum(s[1] for s in self._samples) / n,
+            'data_wait_ms_mean': 1000.0 * sum(s[2] for s in self._samples) / n,
+            'points_last': self._samples[-1][3],
+        }
+
+
 class DynamicVoxelMap:
     """Temporally accumulated, depth-supported dynamic candidates."""
 
@@ -445,6 +484,48 @@ class DynamicVoxelMap:
         self.dropped_invalid_ts = 0
         self.accepted_out_of_order = 0
         self.dropped_out_of_order = 0
+        # T-S6-1: rolling update-rate instrumentation (plan §12).
+        self._rate_window = deque(maxlen=1024)
+        self._source_rate_window = deque(maxlen=1024)
+        self._last_recorded_source_ts = float('-inf')
+        self.total_updates = 0
+        self.total_expired_removals = 0
+        self.total_source_advances = 0
+
+    def _prune_rate_windows(self, now, window_sec):
+        cutoff = now - max(0.1, float(window_sec))
+        while self._rate_window and self._rate_window[0] < cutoff:
+            self._rate_window.popleft()
+        while self._source_rate_window and self._source_rate_window[0] < cutoff:
+            self._source_rate_window.popleft()
+
+    @staticmethod
+    def _window_rate(times):
+        if len(times) < 2:
+            return 0.0
+        span = max(1e-9, times[-1] - times[0])
+        return (len(times) - 1) / span
+
+    def update_rate_hz(self, window_sec=5.0, now=None):
+        """Rolling call rate of update() (T-S6-1)."""
+        now = time.monotonic() if now is None else float(now)
+        self._prune_rate_windows(now, window_sec)
+        return self._window_rate(self._rate_window)
+
+    def source_rate_hz(self, window_sec=5.0, now=None):
+        """Rolling rate of accepted distinct source-time advances (T-S6-1)."""
+        now = time.monotonic() if now is None else float(now)
+        self._prune_rate_windows(now, window_sec)
+        return self._window_rate(self._source_rate_window)
+
+    def rate_stats(self, window_sec=5.0, now=None):
+        now = time.monotonic() if now is None else float(now)
+        return {
+            'voxel_update_hz': self.update_rate_hz(window_sec, now),
+            'voxel_source_hz': self.source_rate_hz(window_sec, now),
+            'voxel_expired_total': self.total_expired_removals,
+            'voxel_cells': len(self.cells),
+        }
 
     def _trim_observations(self, cell, reference_ts):
         if not self.ordered:
@@ -484,6 +565,13 @@ class DynamicVoxelMap:
             self.accepted_out_of_order += int(observation_ts < self.latest_observation_ts)
             self.latest_observation_ts = max(self.latest_observation_ts, observation_ts)
         self.last_update_wall_time = time.monotonic()
+        # T-S6-1: record every accepted update() call and source-time advance.
+        self.total_updates += 1
+        self._rate_window.append(self.last_update_wall_time)
+        if observation_ts > self._last_recorded_source_ts:
+            self._last_recorded_source_ts = observation_ts
+            self.total_source_advances += 1
+            self._source_rate_window.append(self.last_update_wall_time)
         if len(points):
             keys = np.floor(np.asarray(points) / self.voxel_size).astype(np.int64)
             for key in np.unique(keys, axis=0):
@@ -504,6 +592,7 @@ class DynamicVoxelMap:
                      if self.latest_observation_ts - cell['last_observation_ts'] > self.max_age_sec]
             for key in stale:
                 del self.cells[key]
+            self.total_expired_removals += len(stale)
         return True
 
     def confirmed(self, now_ts):
@@ -1811,9 +1900,32 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             'dynamic_mask_abs_threshold', 'residual_mean', 'residual_p90', 'residual_max',
             'points', 'visible_points', 'visible_ratio', 'skipped', 'skip_reason',
             'data_wait_sec', 'render_loss_sec', 'backward_sec', 'densify_merge_sec',
-            'optimizer_step_sec', 'dynamic_prune_sec', 'iter_total_sec'
+            'optimizer_step_sec', 'dynamic_prune_sec', 'iter_total_sec',
+            'voxel_update_hz', 'voxel_source_hz', 'voxel_expired_total', 'voxel_cells'
         ])
         writer.writeheader()
+
+    # ── T-S6-0/T-S6-1: main-loop FPS + dynamic-voxel update-rate instrumentation ──
+    fps_log_interval_sec = max(0.0, float(getattr(slam_args, 'fps_log_interval_sec', 5.0)))
+    fps_window_sec = max(0.1, float(getattr(slam_args, 'fps_window_sec', 5.0)))
+    fps_log_path = getattr(slam_args, 'fps_log_path', 'fps_log.csv')
+    if fps_log_path and not os.path.isabs(fps_log_path):
+        fps_log_path = os.path.join(dataset.model_path, fps_log_path)
+    fps_writer = None
+    if fps_log_path:
+        os.makedirs(os.path.dirname(fps_log_path) or '.', exist_ok=True)
+        fps_csv = open(fps_log_path, 'w', newline='')
+        fps_writer = csv.DictWriter(fps_csv, fieldnames=[
+            'wall_time', 'iteration', 'window_sec', 'fps', 'n_iters',
+            'iter_ms_mean', 'data_wait_ms_mean', 'points',
+            'voxel_update_hz', 'voxel_source_hz', 'voxel_expired_total', 'voxel_cells'])
+        fps_writer.writeheader()
+    main_loop_tracker = MainLoopRateTracker(window_sec=fps_window_sec)
+    last_fps_log_mono = time.monotonic()
+    last_fps_csv_iteration = None
+    if fps_log_interval_sec > 0:
+        rospy.loginfo('[FPS] tracker enabled: interval=%.1fs window=%.1fs csv=%s',
+                      fps_log_interval_sec, fps_window_sec, fps_log_path or '(disabled)')
 
     residual_debug_dir = getattr(slam_args, 'residual_debug_dir', '')
     if residual_debug_dir and not os.path.isabs(residual_debug_dir):
@@ -2626,6 +2738,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                     'optimizer_step_sec': float(_optstep_ms / 1000.0) if not skip_train_step else 0.0,
                     'dynamic_prune_sec': float(_dynprune_ms / 1000.0) if not skip_train_step else 0.0,
                     'iter_total_sec': float(_t3 - _t0) if _t3 is not None else float(_t1 - _t0),
+                    **dynamic_voxel_map.rate_stats(fps_window_sec),
                 }
                 loss_log_rows.append(loss_row)
                 with open(loss_log_path, 'a', newline='') as f:
@@ -2793,8 +2906,71 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 except Exception:
                     network_gui.conn = None
 
+        # ── T-S6-0/T-S6-1: rolling FPS / voxel-rate sample + periodic log ──
+        _iter_total_sec = time.time() - _t0
+        main_loop_tracker.tick(_iter_total_sec, data_wait_this_iter,
+                               int(gaussians.get_xyz.shape[0]))
+        _now_mono = time.monotonic()
+        if fps_log_interval_sec > 0 and (_now_mono - last_fps_log_mono) >= fps_log_interval_sec:
+            _snap = main_loop_tracker.snapshot(_now_mono)
+            _vrate = dynamic_voxel_map.rate_stats(fps_window_sec, _now_mono)
+            rospy.loginfo(
+                '[FPS] window=%.1fs fps=%.2f iters=%d iter_ms=%.1f data_wait_ms=%.1f '
+                'points=%d | voxel_update_hz=%.2f voxel_source_hz=%.2f expired=%d cells=%d',
+                fps_window_sec, _snap['fps'], _snap['n_iters'], _snap['iter_ms_mean'],
+                _snap['data_wait_ms_mean'], _snap['points_last'],
+                _vrate['voxel_update_hz'], _vrate['voxel_source_hz'],
+                _vrate['voxel_expired_total'], _vrate['voxel_cells'])
+            if tb_writer is not None:
+                tb_writer.add_scalar('main_loop/fps', _snap['fps'], iteration)
+                tb_writer.add_scalar('main_loop/iter_ms', _snap['iter_ms_mean'], iteration)
+                tb_writer.add_scalar('main_loop/data_wait_ms', _snap['data_wait_ms_mean'], iteration)
+                tb_writer.add_scalar('dynamic_voxel/update_hz', _vrate['voxel_update_hz'], iteration)
+                tb_writer.add_scalar('dynamic_voxel/source_hz', _vrate['voxel_source_hz'], iteration)
+                tb_writer.add_scalar('dynamic_voxel/cells', _vrate['voxel_cells'], iteration)
+            if fps_writer is not None:
+                fps_writer.writerow({
+                    'wall_time': time.time(), 'iteration': iteration,
+                    'window_sec': fps_window_sec, 'fps': round(_snap['fps'], 4),
+                    'n_iters': _snap['n_iters'],
+                    'iter_ms_mean': round(_snap['iter_ms_mean'], 3),
+                    'data_wait_ms_mean': round(_snap['data_wait_ms_mean'], 3),
+                    'points': _snap['points_last'],
+                    'voxel_update_hz': round(_vrate['voxel_update_hz'], 4),
+                    'voxel_source_hz': round(_vrate['voxel_source_hz'], 4),
+                    'voxel_expired_total': _vrate['voxel_expired_total'],
+                    'voxel_cells': _vrate['voxel_cells'],
+                })
+                fps_csv.flush()
+                last_fps_csv_iteration = iteration
+            last_fps_log_mono = _now_mono
+
     # ── 循环结束（ROS shutdown）──────────────────────────────────────────────
     progress_bar.close()
+    _final_snap = main_loop_tracker.snapshot()
+    _final_vrate = dynamic_voxel_map.rate_stats(fps_window_sec)
+    rospy.loginfo('[FPS] final: window=%.1fs fps=%.2f iters=%d iter_ms=%.1f '
+                  'data_wait_ms=%.1f points=%d | voxel_update_hz=%.2f voxel_source_hz=%.2f '
+                  'expired=%d cells=%d',
+                  fps_window_sec, _final_snap['fps'], _final_snap['n_iters'],
+                  _final_snap['iter_ms_mean'], _final_snap['data_wait_ms_mean'],
+                  _final_snap['points_last'], _final_vrate['voxel_update_hz'],
+                  _final_vrate['voxel_source_hz'], _final_vrate['voxel_expired_total'],
+                  _final_vrate['voxel_cells'])
+    if fps_writer is not None:
+        if iteration != last_fps_csv_iteration:
+            fps_writer.writerow({
+                'wall_time': time.time(), 'iteration': iteration, 'window_sec': fps_window_sec,
+                'fps': round(_final_snap['fps'], 4), 'n_iters': _final_snap['n_iters'],
+                'iter_ms_mean': round(_final_snap['iter_ms_mean'], 3),
+                'data_wait_ms_mean': round(_final_snap['data_wait_ms_mean'], 3),
+                'points': _final_snap['points_last'],
+                'voxel_update_hz': round(_final_vrate['voxel_update_hz'], 4),
+                'voxel_source_hz': round(_final_vrate['voxel_source_hz'], 4),
+                'voxel_expired_total': _final_vrate['voxel_expired_total'],
+                'voxel_cells': _final_vrate['voxel_cells'],
+            })
+        fps_csv.close()
     rospy.loginfo('[train_slam] Training loop ended.')
     camera_provider.shutdown()
     point_provider.shutdown()
@@ -2914,6 +3090,15 @@ if __name__ == "__main__":
                         help='CSV path for explicit loss logging. Relative paths are written under model_path; default is loss_log.csv.')
     parser.add_argument('--loss_log_interval', type=int, default=10,
                         help='Write one loss CSV row every N training iterations.')
+    parser.add_argument('--fps_log_interval_sec', type=float, default=5.0,
+                        help='[T-S6-0, plan §12] Emit a rolling main-loop FPS line every N seconds '
+                             '(0 disables). Also writes fps_log.csv and TensorBoard scalars.')
+    parser.add_argument('--fps_window_sec', type=float, default=5.0,
+                        help='[T-S6-0/T-S6-1, plan §12] Rolling window length (seconds) for the main-loop '
+                             'FPS tracker and the dynamic-voxel update-rate counters.')
+    parser.add_argument('--fps_log_path', type=str, default='fps_log.csv',
+                        help='[T-S6-0] CSV path for rolling FPS samples. Relative paths are written under '
+                             'model_path; empty disables the CSV (log/TensorBoard still active).')
     parser.add_argument('--convergence_max_iterations', type=int, default=20,
                         help='Short-window acceptance deadline in training iterations.')
     parser.add_argument('--convergence_loss_target', type=float, default=0.05,
