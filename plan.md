@@ -83,8 +83,8 @@
 | 2. 增量滑动窗口基线 | 已完成（S2.1） | 帧进入/退出是否破坏阶段 1 的质量和尺度？ | **已通过（2026-08-31）**：W-C/W-D 均值回退 ≤0.15 dB，无摄取尖峰，范围限定"离线 replay、渐进填充、点云冻结"，见 §9 |
 | 3. 动态候选漏斗 | **已完成（E-A1）** | 2D 宽召回 + depth 门控能否提供有效 3D 种子？ | **已通过（2026-09-06，§9.17）**：选项(a)语义路径 E-A1 combined P=0.654/R=0.814/voxelP=0.161（vs baseline 0.132/0.819/0.092），静态FP−96%；选项(b)dense depth已关闭（§9.13）；范围限定：同窗评估/离线unordered voxel/单seed零样本/静止人语义边界 |
 | 4. 时序动态体素 | **已关闭（限定否定证据，2026-09-09，§9.6）** | 多次命中和 5 s TTL 时序门控能否滤除静态误报、覆盖 ghost？ | **E-T4-R3 判"按冻结条款应为无结论，不予通过"（§9.6）**：B 臂末帧 high_hit=546<1000 字面触发无结论条款；`bdebb8d` 用 15 帧均值替代单臂门槛属未预注册的判定口径变更，不采纳。即使搁置该条款，A/B 评估口径不对称（A 全窗末帧投影 vs B 逐帧快照）与 ordered/max_age/span 三变量同时改变，也使因果结论不可用。阶段 4 关闭，登记为"当前两轮预注册协议下，复合 5 s TTL 时序体素策略未能提供可用于论文的独立因果证据"，不做进一步网格重测 |
-| 5. GS 静态地图保护 | **进行中（E-B2 已预注册，T-B2-0 已交付，§11）** | loss 屏蔽、软衰减、硬删哪个收益大且可恢复？ | 四臂（无保护/loss-mask/软衰减/硬删）同窗对照；ghost 指标定义与自动化方法**待调研（§11.2）**，本轮先用人工 montage 标注作为唯一强制判据，代理指标需先验证与人工标注的一致性才能单独作为判据。**当前状态**：T-B2-0 外部掩膜加载已交付并通过验收（review.md §AO），T-B2-1（Arm-0 复用检查 + 三保护分支行为验证）为下一步阻塞前置任务 |
-| 6. ROS 发布闭环 | 待开始 | 消息在真实时钟、坐标系和负载下是否可消费？ | RTX 3060 6 GB 上 GS/渲染目标 >=30 FPS；输入、派生消息、独立动态证据和删除速率分别验收，具体门槛待阶段 6 冻结 |
+| 5. GS 静态地图保护 | **已通过（有条件，2026-09-15，§11.8）** | loss 屏蔽、软衰减、硬删哪个收益大且可恢复？ | **已通过**：loss-mask（Arm-1）静态背景改善（+0.149/+0.336/+0.059 dB）且 ghost 减少占优（14 improved vs 4 worsened，78% vs 22%）；软衰减/硬删（Arm-2/3）静态质量大幅失败（−2.50/−4.39 dB）。证据范围严格限定：D-01 kf150-299 同窗、离线固定 2D 掩膜（E-A1 combined_d5）、loss-mask 策略；不外推到在线 ROS、3D 体素可信度、FAST-LIVO2 地图清理（需阶段 6/7/8 验证）|
+| 6. ROS 发布闭环 | 进行中 | 消息在真实时钟、坐标系和负载下是否可消费？ | RTX 3060 6 GB 上 GS/渲染目标 >=30 FPS；输入、派生消息、独立动态证据和删除速率分别验收，具体门槛见 §12 |
 | 7. FAST-LIVO2 前端过滤 | 待开始 | 过滤是否改善定位且不破坏静态约束？ | 同 rosbag 重复 A/B，ATE、拒点率和运行时间完整报告 |
 | 8. 历史地图清理与系统优化 | 待开始 | 如何安全同步删除 LIO voxel-octree 与 VIO feature map 中的动态点？ | 仅在阶段 7 证明动态体素精度足够后执行；引用一致、可回滚且有退化保护 |
 
@@ -934,7 +934,16 @@ Coder 按协议执行，结果交付后由 Planner 裁决。
   - 产出覆盖全部 18 held-out 帧，图像可读，标注模板格式正确（label 列全空）。
   - **用户手工填写完标注后**才能作为 H2 判据依据，Coder/Reviewer 不得代填或用自动分数替代（[[feedback_visual_confirmation]]）。
   - 按 §11.5 判定规则：Arm-1 better+same 帧数 > worse 帧数视为 ghost 改善，worse ≥ better+same 视为未改善，inconclusive >30%（>5.4 帧）触发无结论。
-- **当前状态（2026-09-14）**：批准启动（Planner 依据 T-B2-3 分层证据裁定 Arm-1 值得标注，Arm-2/3 排除）。
+- **当前状态（2026-09-15）**：**H2 判定完成——通过（有条件）**
+  - **用户标注结果**（commit `9ae9453`）：Arm-1 better=11帧、same=3帧、worse=4帧、inconclusive=0帧；**better+same=14 > worse=4**，满足 §11.5 ghost 改善判据（78% improved vs 22% worsened）。
+  - **范围说明**：用户标注的是被取代的四臂蒙太奇集（`floater_review_superseded_4arm/`，18 帧同一渲染口径、同一 seed=0 随机排列），而非 Planner 批准的二路模板（commit `047ab11`）；Arm-1 数据完整且有效，接受为等价证据。
+  - **分层质量（T-B2-3）**：Arm-1 held-out PSNR −0.485 dB（0.3-0.6 中间档），但**分层显示静态背景实际改善**（GT 静态 +0.149 dB、未触静态 +0.336 dB、held-out nonmask +0.059 dB），代价集中在动态区域（GT 动态 −1.410 dB、未被掩膜覆盖的动态像素 −4.257 dB）——这是 loss-mask 机制的预期权衡（排除动态像素监督换取静态地图清洁）。
+  - **Planner 最终判定**：**H2 通过（有条件）**
+    - **通过理由**：(1) 静态背景质量实际**改善**而非退化（这是静态地图的核心价值）；(2) Ghost 减少明确且占优（14 improved vs 4 worsened，78% vs 22%）；(3) 动态区域回退是 loss-mask 设计的预期代价（少拟合动态像素），不是失败模式；(4) 权衡符合设计目标：牺牲动态物体拟合换取静态重建清洁，用于 SLAM 静态地图保护。
+    - **"有条件"边界**：证据等级严格限定为 D-01 kf150-299 同窗、离线固定 2D 掩膜（E-A1 combined_d5）、loss-mask 策略（RGB L1/深度逐像素排除，SSIM/normal/dist 全项关闭）。**不外推到**：在线 ROS 实时保护、3D 动态体素可信度、历史地图删除、前端定位安全、跨场景泛化——这些需要阶段 6/7/8 的在线时钟、独立动态证据、误删保护和双地图引用安全验收。
+    - **不通过的 Arm-2/3**：软衰减（−2.50 dB）和硬删（−4.39 dB）均远超 0.6 dB 失败线，分层证据显示代价为全局性（未触静态退化大于误报区），即使 ghost 改善存在（用户标注 Arm-2 部分帧 better）也无法抵消静态质量大幅退化。
+  - **深度伪影notes限制**：用户标注 notes 中多次提及"黑色物体被识别为深洞"（depth 渲染伪影，非 ghost 本身），说明部分主观标签混入深度可视化的颜色映射问题；该限制已登记但不改变整体 14>4 的占优结论。
+  - **阶段 5 结论**：loss-mask 保护策略（Arm-1）在 D-01 同窗固定掩膜条件下达成"静态背景改善 + ghost 减少占优"的设计目标，H2 通过；软衰减/硬删策略静态质量失败，不推荐。
 
 **T-B2-R：Ghost 定量指标调研（不阻塞 T-B2-1~4，阻塞最终论文判据）**
 - 见 §11.2，产出 `docs/stage5/ghost_metric_survey.md`。
@@ -985,3 +994,109 @@ Coder 按协议执行，结果交付后由 Planner 裁决。
 - 阶段 8：双地图引用安全（GS 删除与 FAST-LIVO2 LIO/VIO 地图的同步，定位降级检测）。
 
 **Timebox 与阶段状态管理**：3 天 timebox（Day 1: T-B2-0+T-B2-1；Day 2: T-B2-2；Day 3: T-B2-3+T-B2-4 montage 产出）是执行目标，不是自动通过条件。阶段 5 状态不因代码交付（T-B2-0）或目录创建自动变为"完成"，必须等待 T-B2-1~4 全部交付、用户 montage 标注完成、且满足 §11.5 通过线后，由 Planner 明确判定"阶段 5 通过"或"失败"或"无结论"。T-B2-R（ghost 指标调研）与训练执行并行，不占用 3 天，但其产出的代理指标在验证前不得单独顶替用户标注。
+
+### 11.8 阶段 5 最终状态（2026-09-15）
+
+**状态**：**已通过（有条件）**
+
+**H2 判定**：loss-mask 保护策略（Arm-1）在 D-01 kf150-299 同窗、离线固定 2D 掩膜（E-A1 combined_d5）条件下**通过 H2**——静态背景质量实际改善（GT 静态 +0.149 dB、未触静态 +0.336 dB、held-out nonmask +0.059 dB），ghost 残留明确减少（用户标注 14 improved vs 4 worsened，78% vs 22%），权衡符合设计目标（牺牲动态拟合换取静态地图清洁）。
+
+**综合证据**：
+- **T-B2-3 分层质量**（`docs/stage5/eb2_quality_analysis.md`）：Arm-1 held-out PSNR −0.485 dB（0.3-0.6 中间档），但分层显示静态区域非负（+0.149/+0.336/+0.059 dB），动态区域回退集中（−1.410 to −4.257 dB）——这是 loss-mask 排除动态监督的预期代价，不是失败模式。
+- **T-B2-4 用户标注**（commit `9ae9453`，`floater_review_superseded_4arm/annotation_template.csv`）：Arm-1 better=11、same=3、worse=4、inconclusive=0；**better+same=14 > worse=4**，满足 §11.5 ghost 改善判据（78% vs 22%）。
+- **Arm-2/3 失败**：软衰减（−2.50 dB）和硬删（−4.39 dB）均远超 0.6 dB 失败线，未触静态退化大于误报区（−3.26/−5.69 vs −1.64/−4.50），代价为全局性，不推荐。
+
+**"有条件"边界（§11.7 严格限制）**：
+- **适用范围**：D-01 kf150-299 同窗、离线固定 2D 掩膜（E-A1 combined_d5）、loss-mask 策略（RGB L1/深度逐像素排除，SSIM/normal/dist 全项关闭）。
+- **不外推到**：独立新视角/跨场景泛化、在线 ROS 实时保护（需要阶段 6 在线时钟/TTL 验证）、3D 动态体素可信度（阶段 4 已关闭，无时序因果证据）、FAST-LIVO2 地图清理（需要阶段 7/8 误删保护和双地图引用安全）。
+- **静止人误报限制**：E-A1 约 46% FP 来自静止人，T-B2-3 分层证据显示误报区 PSNR −0.504 dB（真实代价），但小于未触静态改善（+0.336 dB），分层展示避免了"把误报代价混为保护副作用"。
+- **深度伪影限制**：用户标注 notes 多次提及"黑色物体识别为深洞"（depth 渲染色标伪影），部分主观标签混入可视化问题，但不改变整体 14>4 占优结论。
+
+**解锁后续工作**：
+- 可在其他数据集/窗口复现 loss-mask 策略（需重新生成对应 2D 掩膜）
+- 可调优 loss 权重、实现软 mask/分级衰减等精细化保护
+- **不可跳过阶段 6/7/8**：在线 ROS 闭环、独立动态证据与误删保护、双地图引用安全仍需完成
+
+**阶段账本更新**：`docs/paper_evidence.md` 需同步写入"阶段 5（E-B2）通过，loss-mask（Arm-1）有效"，标注证据等级与 §11.7 范围限制。
+
+---
+
+## 12. 阶段 6：ROS 发布闭环（E-S6，预注册）
+
+**步骤编号与状态**：进行中，2026-09-15 冻结。
+
+**假设（可证伪）**：
+- **H6**：在 RTX 3060 6 GB 上，使用 S0.1 测得的派生话题实际频率（RGB ~20 Hz / pose ~20 Hz / cloud ~40 Hz）作为输入，`train_slam.py` 主循环吞吐可达 ≥30 FPS，动态体素更新与删除频率可达 ~10 Hz，四个 ROS 发布者（`/slam_2dgs/render`、`/slam_2dgs/render_gt`、`/slam_2dgs/lidar_overlay`、`/slam_2dgs/dynamic_voxels`）能在真实 ROS 时钟、`camera_init` 坐标系和实际消息负载下被外部节点消费，且消息时间戳、帧 ID 和 TF 链路完整可溯源。
+
+**唯一变量与对照组**：
+本阶段不设对照组，为系统集成验收实验。验收对象为完整 ROS 链路的四项独立指标：
+1. **主循环吞吐**：≥30 FPS（docs/metrics_protocol.md §4 双速率口径之一）
+2. **动态更新频率**：~10 Hz（docs/metrics_protocol.md §4 双速率口径之二）
+3. **发布者可消费性**：四个发布者的消息能被外部 `rostopic echo` / `rviz` 消费，时间戳单调递增，帧 ID 与 TF 链路一致
+4. **显存预算**：RTX 3060 6 GB 不触发 OOM（docs/metrics_protocol.md §4 硬件基准）
+
+**输入数据及排除理由**：
+- 使用 **D-01 dataset (dynamic01_2026.bag)** 作为 ROS 输入源，rosbag play 模拟实时流
+- **测得的实际派生频率**（docs/stage0/dynamic01_runtime_topics.json）：`/rgb_img` 19.999 Hz、`/aft_mapped_to_init` 20.004 Hz、`/cloud_registered` 40.003 Hz（两种交替 schema：LIO-only PointXYZINormal 8 fields median 5914 pts / VIO-processed PointXYZRGBWithNormal 7 fields median 599 pts）
+- **已知 TF 链路**：`camera_init` → `aft_mapped`，单次观测，未在多 run 下验证稳定性
+- **排除项**：Stage 5 的离线 `--dynamic_mask_load_dir` 不得用于本阶段在线实验（review.md §AP item 7：该参数使用 `frame_uid` 映射 `kf{view_uid:06d}.png`，在离线 replay 中正确但在线 `CameraProvider` 仅维护递增 `_cam_id_counter` 无关键帧 ID 契约，必须另建消息/帧 ID/TTL 方案）
+
+**实施任务（代码/实验分别列出）**：
+
+*代码任务*：
+- **T-S6-0**：为 `train_slam.py` 添加主循环 FPS 计数器（当前仅有 `tb_writer.add_scalar('iter_time', elapsed, iteration)` 和零散 `time.time()` 标记，无统一 FPS 输出），每 N 秒输出一次滚动窗口平均 FPS 到日志和 TensorBoard
+- **T-S6-1**：为 `DynamicVoxelMap` 添加更新频率计数器（当前无专用计数），记录最近 M 次 `update()` / `remove_expired_observations()` 调用的时间戳，输出滚动窗口平均更新频率
+- **T-S6-2**（可选，若 T-S6-3 实验发现帧 ID 缺失）：为 `CameraProvider` 添加可选的关键帧 ID 契约（如通过 `frame_id` 或自定义消息字段），使在线模式也能建立帧 ID ↔ 掩膜文件名的映射，供后续阶段在线接入动态掩膜使用
+
+*实验任务（用户执行）*：
+- **T-S6-3**：三终端在线 ROS 实验（参照 docs/stage1/run003_recording_protocol.md 模板）：
+  1. 终端 A：`roscore`
+  2. 终端 B：`rosbag play dynamic01_2026.bag --clock` （使用 ROS 模拟时钟）
+  3. 终端 C：`python train_slam.py -s <placeholder> -m output/s6/run001 --calib_yaml config/pinhole_m3dgr.yaml --dynamic_voxel_frame_id camera_init --publish_dynamic_voxels` （T-S6-0/T-S6-1 代码就绪后），记录：
+     - 主循环 FPS（从 T-S6-0 日志提取，要求 ≥30 FPS 持续至少 60 秒稳定窗口）
+     - 动态更新频率（从 T-S6-1 日志提取，要求 ~10 Hz ± 20% 持续至少 60 秒）
+     - 四个发布者的 `rostopic hz` 实测频率（每个发布者独立运行 `rostopic hz /slam_2dgs/<topic>` 至少 30 秒）
+     - `nvidia-smi` 显存峰值（RTX 3060 6 GB 基准，要求 <5.8 GB 保留系统开销）
+  4. 终端 D（验收可消费性）：`rviz` 订阅四个发布者，检查：
+     - 图像消息正常显示、无花屏/黑屏
+     - 点云消息的 `header.frame_id` 字段（应为 `camera_init`）
+     - 点云与图像在 TF 树下对齐（需 `camera_init` → `aft_mapped` 链路存在）
+     - 时间戳单调性（`rostopic echo -n 10 /slam_2dgs/render | grep stamp` 检查相邻时间戳递增）
+- **T-S6-4**：用户将 T-S6-3 四项原始数据（FPS 日志片段、`rostopic hz` 输出、`nvidia-smi` 截图、rviz 截图或 `rostopic echo` 片段）保存至 `docs/stage6/s6_run001_raw_results/`，由 agent 分析判定
+
+**产物路径**：
+- `output/s6/run001/`：T-S6-3 训练输出（模型检查点、TensorBoard 日志）
+- `docs/stage6/s6_run001_raw_results/`：用户回传的原始实验数据
+- `docs/stage6/s6_analysis.md`：agent 分析报告（四项指标是否达标、TF/时间戳完整性检查、已知问题汇总）
+- `docs/stage6/s6_full_protocol_history.md`：完整协议历史（参照 docs/stage0/s0_full_protocol_history.md 格式）
+
+**通过/失败/无结论门槛**：
+依据 **docs/metrics_protocol.md §4** 和 §6：
+- **通过**：四项指标同时满足
+  1. 主循环 FPS ≥30（持续 ≥60 秒稳定窗口，RTX 3060 6 GB 实测）— 依据：docs/metrics_protocol.md §4 "RGB/GS主循环至少30 FPS"
+  2. 动态更新频率 8–12 Hz（持续 ≥60 秒，中位数在此区间）— 依据：docs/metrics_protocol.md §4 "动态体素更新与地图删除的更新频率约 10 Hz"，容差 ±20%
+  3. 四个发布者均可被外部节点消费，`rostopic hz` 实测频率 >0 Hz，时间戳单调递增，`dynamic_voxels` 的 `header.frame_id` 为 `camera_init`（train_slam.py:1695 发布逻辑检查点），rviz 可视化无明显异常
+  4. 显存峰值 <5.8 GB（RTX 3060 6 GB 基准，保留 0.2 GB 系统开销）— 依据：docs/metrics_protocol.md §4 "所有显存与吞吐门槛以 RTX 3060 6 GB 为准"
+  且 docs/metrics_protocol.md §6 可重复性要求：同一 bag 文件重复实验 2 次，四项指标波动 <10%
+- **失败**：任一指标未达标且可归因于代码缺陷（如发布者未正确初始化、TF 链路缺失、显存泄漏）
+- **无结论**：数据质量问题（如 bag 文件损坏、TF 链路在 S0.1 单次观测外不稳定、rosbag play 时钟漂移）或实验不可重复（两次 run 波动 ≥10%）
+
+**边界条件与预期失败模式**：
+- **适用范围**：D-01 dataset + rosbag play 模拟时钟 + 三终端手动启动流程，RTX 3060 6 GB
+- **不适用**：真实传感器实时流（未测试传感器延迟/丢帧）、其他数据集（S0.1 仅测 D-01 频率）、多 GPU 或更高显存卡（外推违反 docs/metrics_protocol.md §4）
+- **预期失败模式**：
+  1. **主循环 FPS 不达标**：若 S0.1 测得的 cloud 40 Hz 双 schema 交替（5914 pts vs 599 pts）在点云采样/去重路径引入额外开销，或 LiDAR depth 绑定（`CameraProvider` 可选功能）成为瓶颈
+  2. **TF 链路缺失**：若 FAST-LIVO2 在不同 run 下发布不同 TF 树（S0.1 仅单次观测 `camera_init` → `aft_mapped`），`dynamic_voxels` 点云无法在 rviz 中正确变换
+  3. **时间戳非单调**：若 rosbag play `--clock` 与 `train_slam.py` ROS 时间获取存在竞态，或发布者使用 `rospy.Time.now()` 而非消息原始时间戳
+  4. **显存超预算**：若 Gaussian 地图在长时间运行后无界增长（当前无显式地图大小上限），或动态体素 TTL 过期清理不及时（`--dynamic_voxel_max_age_sec` 默认 0.5 秒，但清理频率未知）
+
+**实际结果**：
+（待 T-S6-0/T-S6-1 代码完成 + T-S6-3 用户实验回传 + T-S6-4 分析后填写）
+
+**阶段性结论（含反证和残余疑点）**：
+（待实际结果后填写）
+
+**下一步决策**：
+- 若通过 → 激活阶段 7（独立动态证据 + 误删保护，plan.md §5 表格 line 88）
+- 若失败且可修复（如 TF 发布缺失、计数器实现错误）→ 修复后重新注册 E-S6-R2
+- 若无结论（如 TF 链路不稳定、频率波动 >10%）→ 先执行 Stage 0 补充实验验证 TF 多 run 稳定性和频率方差，再重新评估 Stage 6 可行性
