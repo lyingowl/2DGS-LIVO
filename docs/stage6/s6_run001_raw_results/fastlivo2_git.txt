@@ -1,0 +1,19 @@
+== git rev-parse HEAD ==
+b145cbdd5816176f2962036ce081d6c6cf2fcf9a
+== git status --short (head -30) ==
+ M CMakeLists.txt
+ M include/LIVMapper.h
+ M src/LIVMapper.cpp
+?? config/camera_oak_D_s2.yaml
+?? config/camera_pinhole_m3dgr.yaml
+?? config/camera_pinhole_realsense.yaml
+?? config/m3dgr_mid360.yaml
+?? config/oak_D_s2_mid360.yaml
+?? config/realsense_mid360.yaml
+?? datasets/
+?? inspect_.pointcloud_fields.py
+?? launch/mapping_m3dgr_mid360.launch
+?? launch/mapping_oakDs2_mid360.launch
+?? launch/mapping_realsense_mid360.launch
+?? scripts/oak_ros1_driver.py
+?? "src/LIVMapper\357\274\210\345\244\215\344\273\266\357\274\211.cpp"

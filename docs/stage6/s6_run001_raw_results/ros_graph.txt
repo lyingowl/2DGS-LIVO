@@ -1,0 +1,45 @@
+== /use_sim_time ==
+== rosnode list ==
+/image_transport_1
+/laserMapping
+/republish
+/rosout
+== rostopic list ==
+/LIVO2/imu_propagate
+/Laser_map
+/aft_mapped_to_init
+/camera/color/image_raw
+/camera/color/image_raw/compressed
+/cloud_effected
+/cloud_registered
+/cloud_visual_sub_map_before
+/dyn_obj
+/dyn_obj_dbg_hist
+/dyn_obj_removed
+/image_transport_1/compressed/parameter_descriptions
+/image_transport_1/compressed/parameter_updates
+/left_camera/image
+/left_camera/image/compressed
+/livox/mid360/imu
+/livox/mid360/lidar
+/mavros/vision_pose/pose
+/path
+/planes
+/planner_normal
+/republish/compressed/parameter_descriptions
+/republish/compressed/parameter_updates
+/rgb_img
+/rgb_img/compressed
+/rgb_img/compressed/parameter_descriptions
+/rgb_img/compressed/parameter_updates
+/rgb_img/compressedDepth
+/rgb_img/compressedDepth/parameter_descriptions
+/rgb_img/compressedDepth/parameter_updates
+/rgb_img/theora
+/rgb_img/theora/parameter_descriptions
+/rgb_img/theora/parameter_updates
+/rosout
+/rosout_agg
+/visualization_marker
+/voxels
+ERROR: Parameter [/use_sim_time] is not set

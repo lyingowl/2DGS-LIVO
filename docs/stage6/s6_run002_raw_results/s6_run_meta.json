@@ -1,0 +1,15 @@
+{
+  "run_id": "run002",
+  "mode": "full",
+  "clock_mode": "wall",
+  "bag": "/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/datasets/Dynamic01.bag",
+  "measure_sec": 120,
+  "stabilize_sec": 10,
+  "started_at": "2026-09-16 21:41:59",
+  "T0_epoch": 1789566135.9054334,
+  "T1_epoch": 1789566145.9138637,
+  "end_epoch": 1789566266.246349,
+  "bag_size": 2296577132,
+  "bag_mtime": "2026-01-15 17:09:55",
+  "monitor_sec": 120.0
+}
