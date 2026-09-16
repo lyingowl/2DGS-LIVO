@@ -42,7 +42,7 @@ T-S6-4 原始数据回传后由 agent 出 `docs/stage6/s6_analysis.md`。**H6 �
 - 这四个字段写入 `loss_log.csv` 每行，并随 T-S6-0 的周期日志/TensorBoard 输出
   （`dynamic_voxel/update_hz`、`dynamic_voxel/source_hz`、`dynamic_voxel/cells`）。
 
-**与 plan 文字的映射与语义提醒（需 Planner 注意）**：
+**与 plan 文字的映射与语义提醒**：
 
 - plan 写"记录 `update()` / `remove_expired_observations()` 调用时间戳"。当前代码**没有**独立
   `remove_expired_observations()` 方法；过期删除内联在 `update()` 的 `ordered=True` 分支
@@ -51,9 +51,9 @@ T-S6-4 原始数据回传后由 agent 出 `docs/stage6/s6_analysis.md`。**H6 �
 - **`voxel_update_hz` 是每次训练迭代调用 `update()` 的速率，≈主循环 FPS**；而 plan 门槛②的
   "动态更新频率 ~10 Hz"在物理上更接近 **LiDAR 源时间驱动的更新率**（`voxel_source_hz`）。
   离线 100 步 smoke 实测：`voxel_update_hz`≈45--50 Hz、`voxel_source_hz`≈0--4.8 Hz（unordered
-  replay 随机采样源时间）。**若按字面用 `voxel_update_hz` 对 8--12 Hz 门槛判定，代码的逐迭代更新
-  必然超上限**；请 Planner 在 T-S6-3 前确认门槛②对应哪个指标（建议用 `voxel_source_hz`，或把门槛
-  ②改为"发布/确认 cadence"）。
+  replay 随机采样源时间）。**Planner 已裁定（§6A.1，2026-09-16）：门槛②正式口径 =
+  `voxel_source_hz`；`voxel_update_hz` 只作主循环吞吐交叉检查；8--12 Hz 区间标「待定依据」，
+  不得事后截取窗口**。
 
 ## 4. 最小可行性测试（已通过）
 
@@ -79,7 +79,7 @@ T-S6-4 原始数据回传后由 agent 出 `docs/stage6/s6_analysis.md`。**H6 �
 - 60 步不带动态门控时 `voxel_cells=0`（无候选点→不调用 update）——**证明 T-S6-3 若不传动态门控
   开关，T-S6-1 指标会恒为 0**，见 §5 协议缺口。
 
-## 5. 发现的协议缺口（T-S6-3 前需 Planner 确认）
+## 5. 发现的协议缺口（已由 Planner §6A.2 逐项确认）
 
 1. **T-S6-3 命令缺少动态门控开关**：plan §12 的三终端命令只传
    `--dynamic_voxel_frame_id camera_init --publish_dynamic_voxels`，未传
@@ -190,6 +190,41 @@ FPS 解耦，能真实反映输入速率受限。用逐迭代的 `voxel_update_h
 `docs/stage6/s6_analysis.md` **不存在**。四项门槛全部未验收。
 唯一允许的下一步：用户在真实 FAST-LIVO2 / ROS 时钟 / RTX 3060 环境执行 run001 + run002，
 按运行手册 §2 九项清单回传原始产物。
+
+## 6B. T-S6-3 执行前置补强（agent，2026-09-16）
+
+为满足 plan §12 对 provenance 的要求（FAST-LIVO2 HEAD+dirty、`/use_sim_time` 实际取值、
+`calib_yaml` 路径核实），本轮补强了运行手册与回传模板：
+
+1. **标定路径疑点已核实**：本仓库 `config/pinhole_m3dgr.yaml` 与 FAST-LIVO2
+   `config/camera_pinhole_m3dgr.yaml` 的内参值完全一致（fx=607.79772949218、
+   fy=607.83526613281、cx=328.79772949218、cy=245.53321838378，640×480；FAST-LIVO2 侧带
+   `scale: 0.5`），是同一相机的两种文件写法。**残余风险降级**：仍需以 run 的 `slam_cfg.json`
+   落盘有效内参为准记录，但"两个文件是否同一标定"不再是未决疑点。
+2. **运行手册新增 provenance 采集命令**（终端 A/B 附加）：`fastlivo2_git.txt`（HEAD + dirty 前
+   30 行）、`ros_params.yaml`（`rosparam dump`）、`ros_graph.txt`（`/use_sim_time`、`rosnode list`、
+   `rostopic list`）、`tf_check.txt`（`/tf` 片段 + `view_frames`）。
+3. **测量窗口预注册**：T0 = 日志 `Data flowing. Starting training loop.`；稳定 10 s 后记录稳态
+   起点 T1（**Unix epoch 秒**）；从 T1 连续采集 ≥90 s；分析窗口固定为 T1 起第一个 ≥60 s，
+   **不得回看挑选**；run001/run002 窗口长度与时钟变体必须一致。
+4. **回传模板新增 provenance 附加文件**，并明确：缺失时相关结论只能记"无结论/不可归因"。
+
+## 6C. T-S6-4 预注册分析程序（数据回传前冻结）
+
+以下计算方式在 run001/run002 数据回传前冻结，分析时不得更改：
+
+| 门槛 | 数据源 | 计算 | 判定 |
+|------|--------|------|------|
+| ① 主循环 FPS | `fps_log.csv` | 取 `wall_time ∈ [T1, T1+60s]` 的行，`fps` 中位数；同时报告窗口内 `iter_ms_mean`、`data_wait_ms_mean` 中位数 | ≥30 → 达标；否则未达标 |
+| ② 动态更新频率 | `fps_log.csv` 的 `voxel_source_hz` 列（plan §12.1 冻结口径；`loss_log.csv` 同名字段作交叉核对） | 同一时间窗口 `[T1, T1+60s]` 内 `voxel_source_hz` 的中位数 | 报告是否落入 8--12 Hz；区间标「待定依据」，不直接判通过 |
+| ③ 发布者可消费 | `rostopic_hz.txt`、`stamp_check.txt`、`rviz_screenshot.png` | 四话题 hz>0；`header.stamp` 单调；`dynamic_voxels.header.frame_id == camera_init` | 全部满足 → 达标 |
+| ④ 显存 | `gpu_mem.csv` | `memory.used` 峰值；与离线基线 1159--1373 MiB 比较并归因 | 不 OOM → 不判失败；峰值须报告 |
+| 删除频率 | `loss_log.csv` | `voxel_expired_total` 相邻差分 | 只报告，不设阈值 |
+| 可重复性 | run001 vs run002 | 四项指标（同窗口长度中位数）相对差 | <10% → 可重复；≥10% → 无结论 |
+
+**缺失处理**：任一必交文件缺失或窗口 <60 s，对应门槛记"数据不足/无结论"，不强行判定。
+**禁止**：不得事后挑选窗口使门槛②落入区间；不得用 `voxel_update_hz` 替代门槛②；不得用离线
+smoke 作为门槛证据。
 
 ## 7. §0 执行反馈（固定模板）
 

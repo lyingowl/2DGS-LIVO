@@ -57,6 +57,36 @@ roslaunch fast_livo mapping_m3dgr_mid360.launch rviz:=false
 
 等其完成初始化（日志出现 `Initialize` / 等待数据），再进入终端 D。
 
+**校定路径已核对（2026-09-16，agent）**：本仓库 `config/pinhole_m3dgr.yaml` 与 FAST-LIVO2
+`config/camera_pinhole_m3dgr.yaml` 的内参值一致（fx=607.79772949218、fy=607.83526613281、
+cx=328.79772949218、cy=245.53321838378，640×480；FAST-LIVO2 侧含 `scale: 0.5`），是同一相机的
+两种文件写法。仍请以 `slam_cfg.json` 落盘的有效内参为准并随 run 回传。
+
+### 终端 A/B 附加：provenance 采集（在终端 B 起来后、开始回放前执行一次）
+
+```bash
+source /opt/ros/noetic/setup.bash
+RAW=docs/stage6/s6_run001_raw_results          # run002 改为 s6_run002_raw_results
+mkdir -p "$RAW"
+
+# 1) FAST-LIVO2 运行时代码状态（HEAD 不足，必须带 dirty 摘要）
+FL=/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2
+{ echo "== git rev-parse HEAD =="; git -C "$FL" rev-parse HEAD; \
+  echo "== git status --short (head -30) =="; git -C "$FL" status --short | head -30; } > "$RAW/fastlivo2_git.txt"
+
+# 2) ROS 参数快照（含 /use_sim_time 与各节点命名空间参数）
+rosparam dump "$RAW/ros_params.yaml"
+
+# 3) 时钟与话题清单
+{ echo "== /use_sim_time =="; rosparam get /use_sim_time; \
+  echo "== rosnode list =="; rosnode list; \
+  echo "== rostopic list =="; rostopic list; } > "$RAW/ros_graph.txt"
+```
+
+> `/use_sim_time` 是节点启动时读取的；若中途修改不会生效。请对 FAST-LIVO2 节点与 `train_slam.py`
+> 节点分别确认其实际取值（`rosnode list` 找到节点名后 `rosparam get /<node>/use_sim_time`，
+> 全局值见 `ros_graph.txt`）。
+
 ### 终端 D：train_slam.py（在线闭环，先启动等待数据）
 
 ```bash
@@ -111,10 +141,20 @@ nvidia-smi --query-gpu=timestamp,memory.used --format=csv -l 1 > gpu_mem.csv
 
 # 4) rviz（另开窗口）：订阅四个话题 + TF，确认无花屏/黑屏、点云与图像对齐
 rviz
+
+# 5) TF 链路（记录 camera_init -> aft_mapped 是否存在）
+{ echo "== /tf frames =="; timeout 10 rostopic echo -n 20 /tf | grep -E "frame_id|child_frame_id" | head -40; \
+  echo "== view_frames =="; rosrun tf view_frames 2>&1 | tail -5; } > tf_check.txt 2>&1
 ```
 
-**测量窗口**：FAST-LIVO2 初始化 + GS bootstrap 完成后，稳定运行 **≥90 s**（分析取其中 ≥60 s
-连续稳定窗），再停止记录。
+**测量窗口（预注册，不得事后挑选）**：
+
+1. 以终端 D 日志出现 `Data flowing. Starting training loop.` 的时刻为 T0；
+2. T0 后先稳定 ≥10 s（丢弃启动瞬态），用 `date +%s` 记录稳态窗口起点 **T1（Unix epoch 秒）**，
+   写入 `run_notes.md`；
+3. 从 T1 起连续采集 **≥90 s**（`gpu_mem.csv`、`rostopic hz`、FPS/voxel 日志持续写入）；
+4. 分析窗口 = T1 起第一个 ≥60 s 的连续片段（固定起点、固定长度，**不得回看挑选**）；
+5. run001 与 run002 的窗口长度、时钟变体、命令必须一致，并在 `run_notes.md` 记录两轮的 T0/T1/结束时间。
 
 ## 2. 每轮需保存的原始文件（run001；run002 同构）
 
@@ -131,6 +171,12 @@ rviz
 | `gpu_mem.csv` | 显存 1 Hz 采样 | 终端 E |
 | `rviz_screenshot.png` | 四话题+TF 可视化截图 | 终端 E |
 | `run_notes.md` | 起止时间、时钟变体、bag 路径、异常现象 | 用户手填 |
+| `fastlivo2_git.txt` | FAST-LIVO2 HEAD + dirty 摘要（plan §12 要求） | 终端 A/B 附加 |
+| `ros_params.yaml` | `rosparam dump`（含 `/use_sim_time` 与节点参数） | 终端 A/B 附加 |
+| `ros_graph.txt` | `/use_sim_time`、`rosnode list`、`rostopic list` | 终端 A/B 附加 |
+| `tf_check.txt` | `/tf` frame_id/child_frame_id 片段 + `view_frames` 输出 | 终端 E |
+
+（前九项为 plan §12 的必交清单；后四项为 provenance 附加，缺失时对应结论只能记"无结论/不可归因"。）
 
 ## 3. 停止顺序与重复实验
 
@@ -144,7 +190,7 @@ rviz
 | 门槛 | 判定数据源 |
 |------|------------|
 | ① 主循环 FPS ≥30（≥60 s） | `fps_log.csv` 的 `fps` 列（≥60 s 稳态窗口内中位数） |
-| ② 动态更新频率 | **口径已冻结 = `loss_log.csv` 的 `voxel_source_hz`**（plan §12.1）。目标区间 8–12 Hz 标「待定依据」，本轮数据用于判定该区间能否被本平台达成。`voxel_update_hz` 只作主循环吞吐的交叉检查，**不用于门槛②** |
+| ② 动态更新频率 | **口径已冻结 = `fps_log.csv` 的 `voxel_source_hz` 列**（plan §12.1；`loss_log.csv` 同名字段作交叉核对）。目标区间 8–12 Hz 标「待定依据」，本轮数据用于判定该区间能否被本平台达成。`voxel_update_hz` 只作主循环吞吐的交叉检查，**不用于门槛②** |
 | ③ 四发布者可消费 | `rostopic_hz.txt`（>0）、`stamp_check.txt`（stamp 单调、`dynamic_voxels.frame_id=camera_init`）、rviz 截图 |
 | ④ 显存 | `gpu_mem.csv` 的 `memory.used` 峰值 —— **只要不 OOM 即不判失败**；峰值须与离线基线（1159–1373 MiB）比较并在 `s6_analysis.md` 中归因 |
 | 删除频率 | `loss_log.csv` 的 `voxel_expired_total` 相邻差分 —— **本阶段只报告，不设阈值** |
