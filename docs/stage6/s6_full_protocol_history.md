@@ -107,6 +107,90 @@ T-S6-4 原始数据回传后由 agent 出 `docs/stage6/s6_analysis.md`。**H6 �
 - 原始数据模板：`docs/stage6/s6_run001_raw_results/README.md`（run002 同构）。
 - 用户回传后 agent 产出 `docs/stage6/s6_analysis.md`，按 §12 门槛给出通过/失败/无结论。
 
+## 6A. Planner 裁定（2026-09-16，响应 review.md §AV）
+
+review.md §AV 审查了本阶段 `a58beec` 交付，结论为：T-S6-0/T-S6-1 代码与最小单元测试**通过**，
+离线 smoke 仅支持"指标链路可运行"；T-S6-3/T-S6-4 未完成，**H6 保持无结论**，不得激活阶段 7。
+Planner 已按该结论修订 `plan.md` §12，并冻结门槛②口径。以下为裁定要点与依据。
+
+### 6A.1 门槛②「动态更新频率」口径冻结（plan §12.1）
+
+**裁定：门槛②的正式计数口径 = `voxel_source_hz`。**
+
+| 候选口径 | 物理含义 | 裁定 |
+|---|---|---|
+| `voxel_update_hz`（`train_slam.py:509`） | 每次训练迭代调用 `update()` 的速率，≈主循环 FPS（离线 smoke 44.8–49.9 Hz） | **不得用于门槛②**，仅作主循环吞吐的交叉检查 |
+| `voxel_source_hz`（`train_slam.py:515`） | 被接受且刷新历史最大源时间戳的前进速率（离线 smoke 0–4.8 Hz） | **本阶段门槛②口径** |
+| 发布/确认 cadence（`train_slam.py:2675-2676`） | `iteration % publish_interval == 0`，按迭代计数节流，无时间基准 | 不采用；当前**无计数器**，补计数器会引入新的未验证代码路径 |
+| `voxel_expired_total`（`train_slam.py:595`） | 过期删除**累计**数（内联在 `update()` 的 ordered 分支） | 删除频率单列报告，**本阶段不设阈值**（§4 无依据） |
+
+选择 `voxel_source_hz` 的理由：它对应 S0.1 已实测的**源时间驱动**事件，与"更新"语义最接近，且与主循环
+FPS 解耦，能真实反映输入速率受限。用逐迭代的 `voxel_update_hz` 去对 8–12 Hz 判据在物理上无意义。
+
+**8–12 Hz 区间本身标为「待定依据」**：`docs/metrics_protocol.md §4` 只写「动态体素更新与地图删除的
+更新频率（约 10 Hz）」，**未定义"更新"指哪次调用，也未给出 10 Hz 的推导依据**。按 plan §0 溯源规则，
+该阈值目前不可写入 `docs/paper_evidence.md`。本次实验的用途是判定该区间**能否被本平台达成**，
+据此再决定保持、重新推导或判无结论。**不得反向截取 60 秒窗口使中位数落入区间。**
+
+### 6A.2 修正确认（原 §5 五项缺口）
+
+1. **动态门控**：**同意修订**。在线命令必须含
+   `--dynamic_mask_from_residual --dynamic_mask_from_depth --dynamic_mask_fuse and`，
+   否则 `dynamic_mask` 恒为 None、`update()` 从不被调用、门槛②必为 0。
+2. **bag 文件名**：**同意修订**。以
+   `/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/datasets/Dynamic01.bag` 为准；
+   plan 原写的 `dynamic01_2026.bag` 已作废。
+3. **五终端流程**：**同意修订**。必须同时启动
+   `roslaunch fast_livo mapping_m3dgr_mid360.launch rviz:=false`，否则三个派生话题不存在。
+4. **`--clock` / `use_sim_time`**：**保留为待观测项**。S0.1 实测 `--clock` 输出被忽略（wall-clock 运行）。
+   用户须在 `run_notes.md` 记录实际变体及各自 `/use_sim_time`，否则门槛③的时钟结论不可归因。
+5. **重复 2 次**：**同意**。run001/run002 分别入 `s6_run001_raw_results/`、`s6_run002_raw_results/`。
+
+### 6A.3 新增登记：两项在线观测缺口（不修代码，待实测定性）
+
+1. **在线 `observation_ts` 来源与代码注释不符**。`train_slam.py:2332` 处注释称
+   「Dynamic voxels use the LiDAR sensor clock」，但已核实 `lidar_cloud_ts` **仅离线赋值**
+   （`replay_bridge.py:249`，全仓唯一赋值点）；在线路径 `scene/__init__.py:335-355` 经
+   `get_lidar_depth_at()` 绑定深度，该函数丢弃 `cloud_ts`，只写 `cam.lidar_depth` /
+   `cam.lidar_depth_dt`，**从不设置 `cam.lidar_cloud_ts`**。故在线时 `observation_ts`
+   静默回落到 RGB `header_ts`（`ros_bridge.py:134/174`，~20.0 Hz）。
+   **后果**：在线 `voxel_source_hz` 理论上界约 20 Hz（而非 `/cloud_registered` 的 40 Hz），
+   8–12 Hz 门槛将要求丢弃约 40–60% 的帧。**不得由 agent 自行判为缺陷或自行修复。**
+2. **发布路径时钟混用**。`train_slam.py:2668` 的 `frontend_now_ts` 在线取
+   `rospy.Time.now().to_sec()`，而 `2677` 的 `stamp` 在 `dynamic_voxel_frontend_safe` 为真时取
+   `voxel_now_ts`（源时钟）；两者仅在共享同一 epoch 时自洽。
+
+### 6A.4 门槛④显存口径更正（plan §0 溯源规则）
+
+原 plan §12 写「显存峰值 <5.8 GB，依据 docs/metrics_protocol.md §4」——**该数值在项目任何文档中
+均无依据**；`metrics_protocol.md §4` 只规定硬件基准为 RTX 3060 6 GB，未给出余量数值。
+已改为「**全程不 OOM + 回传 `gpu_mem.csv` 实测峰值**」，并附可追溯基线：
+
+| 来源 | 实测峰值显存 |
+|---|---|
+| `docs/stage1/s1_1_r2_summary_20260831.md:48` | 1159–1373 MiB（8/8 训练无 OOM/NaN/中断） |
+| `docs/stage1/t5_baseline_report.md` §4（W-C/W-D 各 seed） | 1159–1315 MiB |
+
+这两处是本项目**仅有**的显存实测记录（均为**离线**训练，非在线 ROS 闭环）。阶段 6 实测峰值若显著
+高于 1.37 GB，须在 `s6_analysis.md` 中归因（LiDAR depth 绑定、动态体素、ROS 发布缓冲等），
+但**不设硬性上限**——任何上限需先有可追溯依据。
+
+**账本影响：无。** `docs/paper_evidence.md` 从未写入 5.8 GB，也从未把阶段 6 记为通过，无需撤回。
+
+### 6A.5 原 §3 T-S6-1 描述更正
+
+原 plan §12 与本文档早期文本提到 `remove_expired_observations()` 方法——**代码中不存在该方法**。
+过期清理内联在 `update()` 的 `ordered=True` 分支（`train_slam.py:591-595` 的 `stale = [...]` 段），
+以 `total_expired_removals` 累加并暴露为 `voxel_expired_total`。删除**速率**须由相邻记录差分求得。
+
+### 6A.6 当前状态
+
+**阶段 6 未通过；H6 进行中 / 无结论；阶段 7 不得激活。**
+`docs/stage6/s6_run001_raw_results/` 与 `s6_run002_raw_results/` 目前**仅有 README 模板**，
+`docs/stage6/s6_analysis.md` **不存在**。四项门槛全部未验收。
+唯一允许的下一步：用户在真实 FAST-LIVO2 / ROS 时钟 / RTX 3060 环境执行 run001 + run002，
+按运行手册 §2 九项清单回传原始产物。
+
 ## 7. §0 执行反馈（固定模板）
 
 ```text
@@ -133,9 +217,10 @@ T-S6-4 原始数据回传后由 agent 出 `docs/stage6/s6_analysis.md`。**H6 �
 
 | 项 | 值 |
 |----|----|
-| 要求来源 | plan.md §12（Planner commit `8a9df88`，2026-09-15 冻结） |
+| 要求来源 | plan.md §12（Planner commit `8a9df88`，2026-09-15 冻结）；**2026-09-16 按 review.md §AV 修订，门槛②口径冻结见 plan.md §12.1** |
 | 代码 | `train_slam.py`（T-S6-0/T-S6-1）；`scripts/test_s6_metrics.py` |
-| 测试证据 | CPU 单元测试输出；`/tmp/opencode/s6_smoke*`（离线 smoke，含 fps_log.csv/loss_log.csv） |
-| 输入频率依据 | `docs/stage0/dynamic01_runtime_topics.json`（S0.1：19.999/20.004/40.003 Hz） |
-| 性能口径依据 | `docs/metrics_protocol.md` §4/§6 |
+| 测试证据 | CPU 单元测试输出；`/tmp/opencode/s6_smoke*`（离线 smoke，含 fps_log.csv/loss_log.csv；**仅供"链路可运行"，不构成门槛证据**） |
+| 输入频率依据 | `docs/stage0/dynamic01_runtime_topics.json`（S0.1：19.999/20.004/40.003 Hz 派生频率） |
+| 显存基线依据 | `docs/stage1/s1_1_r2_summary_20260831.md:48`（1159–1373 MiB）；`docs/stage1/t5_baseline_report.md` §4（1159–1315 MiB） |
+| 性能口径依据 | `docs/metrics_protocol.md` §4/§6（10 Hz 区间本身**无追溯依据**，标"待定依据"） |
 | 环境 | gs_env（Python 3.9, rospy Noetic）/ RTX 3060 Laptop 6 GB；无新增依赖 |

@@ -84,7 +84,7 @@
 | 3. 动态候选漏斗 | **已完成（E-A1）** | 2D 宽召回 + depth 门控能否提供有效 3D 种子？ | **已通过（2026-09-06，§9.17）**：选项(a)语义路径 E-A1 combined P=0.654/R=0.814/voxelP=0.161（vs baseline 0.132/0.819/0.092），静态FP−96%；选项(b)dense depth已关闭（§9.13）；范围限定：同窗评估/离线unordered voxel/单seed零样本/静止人语义边界 |
 | 4. 时序动态体素 | **已关闭（限定否定证据，2026-09-09，§9.6）** | 多次命中和 5 s TTL 时序门控能否滤除静态误报、覆盖 ghost？ | **E-T4-R3 判"按冻结条款应为无结论，不予通过"（§9.6）**：B 臂末帧 high_hit=546<1000 字面触发无结论条款；`bdebb8d` 用 15 帧均值替代单臂门槛属未预注册的判定口径变更，不采纳。即使搁置该条款，A/B 评估口径不对称（A 全窗末帧投影 vs B 逐帧快照）与 ordered/max_age/span 三变量同时改变，也使因果结论不可用。阶段 4 关闭，登记为"当前两轮预注册协议下，复合 5 s TTL 时序体素策略未能提供可用于论文的独立因果证据"，不做进一步网格重测 |
 | 5. GS 静态地图保护 | **已通过（有条件，2026-09-15，§11.8）** | loss 屏蔽、软衰减、硬删哪个收益大且可恢复？ | **已通过**：loss-mask（Arm-1）静态背景改善（+0.149/+0.336/+0.059 dB）且 ghost 减少占优（14 improved vs 4 worsened，78% vs 22%）；软衰减/硬删（Arm-2/3）静态质量大幅失败（−2.50/−4.39 dB）。证据范围严格限定：D-01 kf150-299 同窗、离线固定 2D 掩膜（E-A1 combined_d5）、loss-mask 策略；不外推到在线 ROS、3D 体素可信度、FAST-LIVO2 地图清理（需阶段 6/7/8 验证）|
-| 6. ROS 发布闭环 | 进行中 | 消息在真实时钟、坐标系和负载下是否可消费？ | RTX 3060 6 GB 上 GS/渲染目标 >=30 FPS；输入、派生消息、独立动态证据和删除速率分别验收，具体门槛见 §12 |
+| 6. ROS 发布闭环 | 进行中（2026-09-16 按 review.md §AV 修订） | 消息在真实时钟、坐标系和负载下是否可消费？ | RTX 3060 6 GB 上 GS/渲染目标 >=30 FPS；输入、派生消息、独立动态证据和删除速率分别验收，具体门槛见 §12。**T-S6-0/T-S6-1 代码与单元测试已通过审查，但 T-S6-3/T-S6-4 未执行，H6 无结论，阶段 7 不得激活**；门槛②口径已冻结为 `voxel_source_hz`（§12.1），8–12 Hz 区间标记"待定依据"；门槛④原 5.8 GB 无依据已作废，改为"不 OOM + 报告实测峰值" |
 | 7. FAST-LIVO2 前端过滤 | 待开始 | 过滤是否改善定位且不破坏静态约束？ | 同 rosbag 重复 A/B，ATE、拒点率和运行时间完整报告 |
 | 8. 历史地图清理与系统优化 | 待开始 | 如何安全同步删除 LIO voxel-octree 与 VIO feature map 中的动态点？ | 仅在阶段 7 证明动态体素精度足够后执行；引用一致、可回滚且有退化保护 |
 
@@ -1023,7 +1023,35 @@ Coder 按协议执行，结果交付后由 Planner 裁决。
 
 ## 12. 阶段 6：ROS 发布闭环（E-S6，预注册）
 
-**步骤编号与状态**：进行中，2026-09-15 冻结。
+**步骤编号与状态**：进行中，2026-09-15 冻结；**2026-09-16 按 review.md §AV 修订**（门槛②计数口径冻结见 §12.1；T-S6-3 改为五终端运行手册 `docs/stage6/s6_runbook_t_s6_3.md`）。T-S6-0/T-S6-1 的代码与最小单元测试部分已交付并通过审查；**H6 仍为无结论，阶段 6 未通过，阶段 7 不得激活**。
+
+### 12.1 门槛②「动态更新频率」计数口径冻结（Planner 裁定，2026-09-16）
+
+**背景**：review.md §AV 指出计划中的「动态更新频率 ~10 Hz」与已交付代码的两个计数口径均不对齐，实验后不得在多个字段中挑选较有利者。因此本节先行冻结口径，**先于 T-S6-3 任何数据采集**，冻结后不得修改。
+
+**已核实的代码事实**（`train_slam.py`，交付提交 `a58beec`）：
+
+| 指标 | 代码位置 | 物理含义 | 离线 smoke 实测 |
+|---|---|---|---|
+| `voxel_update_hz` | `rate_stats()` 521；`update_rate_hz()` 509；`_rate_window` 在 `update()` 550 内追加 | 每次训练迭代调用 `DynamicVoxelMap.update()` 的速率，≈主循环 FPS | 44.8–49.9 Hz |
+| `voxel_source_hz` | `source_rate_hz()` 515；`_source_rate_window` 仅在 `observation_ts > _last_recorded_source_ts` 时追加 | 被接受且刷新历史最大源时间戳的前进速率 | 0–4.8 Hz |
+| `voxel_expired_total` | `total_expired_removals +=`（591–595，内联在 `update()` 的 `ordered=True` 分支） | 过期删除的**累计**计数，不是速率；速率需对相邻记录做差分 | — |
+| `voxel_cells` | `rate_stats()` | 当前体素数量 | 0 → 10358 |
+| 发布/确认 cadence | `publish_interval = max(1, ...)`（2675）、`iteration % publish_interval == 0`（2676） | 按**迭代计数**节流，非按时间；且**当前无任何计数器** | — |
+
+**必须同时登记的阈值依据缺口（§0 溯源规则）**：`docs/metrics_protocol.md §4` 只规定「动态体素更新与地图删除的更新频率（约 10 Hz）」，**没有定义"更新"是指哪一次调用、也没有为 10 Hz 给出推导依据**。因此 8–12 Hz 这一区间的制定依据在项目文档中不可追溯，按 §0 目前只能标为「待定依据」。
+
+**Planner 裁定**：
+
+1. **门槛②的正式计数口径 = `voxel_source_hz`**，与交付运行手册 `docs/stage6/s6_runbook_t_s6_3.md` §4 的映射一致。理由：它对应 S0.1 已实测的**源时间驱动**事件（每个被接受的 LiDAR 源时间戳前进一次），与"更新"的语义最接近，且与主循环 FPS 解耦，能真实反映输入速率受限。
+2. **`voxel_update_hz` 不得用于门槛②判定**，只作为主循环吞吐的辅助交叉检查（与 `fps_log.csv` 的 FPS 互证）。逐迭代调用的速率必然接近主循环 FPS，用它去对 8–12 Hz 判据在物理上无意义。
+3. **删除频率单列，不并入门槛②**。以 `voxel_expired_total` 对相邻记录差分得到每次删除事件数，只在 `docs/stage6/s6_analysis.md` 中报告实际值与环境负载，**本阶段不设通过/失败阈值**（§4 未给出依据，不得臆造）。
+4. **8–12 Hz 区间标记为「待定依据」（§0）**。T-S6-3 采集到的 `voxel_source_hz` 实测序列，其用途是**判定该区间是否可以由本平台实际达成**，据此再决定门槛是保持 8–12 Hz、按实测重新推导，还是判定为无结论。**不得反向在实测值中截取 60 秒窗口使中位数落入区间**——窗口必须按运行手册 §1 在稳态段连续取值。若本次实验后 Planner 仍未能为 8–12 Hz 给出可追溯依据，则不得写入 `docs/paper_evidence.md`，门槛②只能记「无结论」。
+5. **在线口径的已知削弱（必须登记为残余疑点）**：`voxel_source_hz` 的输入速率上界受 `observation_ts` 来源限制。已核实 `lidar_cloud_ts` **仅在离线 replay 路径被赋值**（`replay_bridge.py:249`，全仓唯一赋值点）；在线路径 `scene/__init__.py:335-355` 通过 `get_lidar_depth_at()` 绑定深度，该函数丢弃 `cloud_ts` 且只写 `cam.lidar_depth` / `cam.lidar_depth_dt`，**从不设置 `cam.lidar_cloud_ts`**。因此 `train_slam.py:2332` 的 `observation_ts` 在线时会静默回落到 RGB `header_ts`（`ros_bridge.py:134/174`，来源为 `/rgb_img` 消息头，S0.1 实测 ~20.0 Hz），与该行注释「Dynamic voxels use the LiDAR sensor clock」不符。**后果**：在线 `voxel_source_hz` 的理论上界约为 20 Hz（`/cloud_registered` 虽有 40 Hz，其 `header_ts` 走 `pc_callback` 263，但当前未被用作 `observation_ts`）；8–12 Hz 的门槛将要求丢弃约 40–60% 的帧。此疑问不得由 agent 自行判为代码缺陷或自行修复，只能作为观测登记，由 T-S6-3 实测结果与 §12.2 的分析一并裁定。
+6. **发布/确认路径的时钟混用（必须登记）**：`train_slam.py:2668` 的 `frontend_now_ts` 在线时取 `rospy.Time.now().to_sec()`，而 2677 的 `stamp` 在 `dynamic_voxel_frontend_safe` 为真时取 `voxel_now_ts`（源时钟）。两者只有在共享同一 epoch 时才自洽。T-S6-3 必须记录 `rosbag play` 是否使用 `--clock`、以及 FAST-LIVO2 与本节点各自的 `/use_sim_time` 实际取值，否则门槛③的时间戳单调性与 TF 一致性无法归因。
+
+**为何不新增计数器**：口径 1 选择 `voxel_source_hz` 后，T-S6-1 已交付的观测面（`voxel_update_hz` / `voxel_source_hz` / `voxel_expired_total` / `voxel_cells`）足以完成门槛②判定，无需为"发布 cadence"再补计数器；而补一个计数器会引入新的未验证代码路径，与本阶段"先冻结口径、再采数据"的纪律冲突。若 T-S6-3 结果显示 `voxel_source_hz` 无法表征目标语义，则由 Planner 另立 E-S6-R2 并显式登记口径变更，不得在本次分析中改口径。
+
 
 **假设（可证伪）**：
 - **H6**：在 RTX 3060 6 GB 上，使用 S0.1 测得的派生话题实际频率（RGB ~20 Hz / pose ~20 Hz / cloud ~40 Hz）作为输入，`train_slam.py` 主循环吞吐可达 ≥30 FPS，动态体素更新与删除频率可达 ~10 Hz，四个 ROS 发布者（`/slam_2dgs/render`、`/slam_2dgs/render_gt`、`/slam_2dgs/lidar_overlay`、`/slam_2dgs/dynamic_voxels`）能在真实 ROS 时钟、`camera_init` 坐标系和实际消息负载下被外部节点消费，且消息时间戳、帧 ID 和 TF 链路完整可溯源。
@@ -1031,72 +1059,100 @@ Coder 按协议执行，结果交付后由 Planner 裁决。
 **唯一变量与对照组**：
 本阶段不设对照组，为系统集成验收实验。验收对象为完整 ROS 链路的四项独立指标：
 1. **主循环吞吐**：≥30 FPS（docs/metrics_protocol.md §4 双速率口径之一）
-2. **动态更新频率**：~10 Hz（docs/metrics_protocol.md §4 双速率口径之二）
+2. **动态更新频率**：**口径已冻结 = `voxel_source_hz`**（见 §12.1）。目标区间 8–12 Hz 标为**「待定依据」**——`docs/metrics_protocol.md §4` 未给出 10 Hz 的推导依据，本次实验的用途是判定该区间可否由本平台达成，不得反向截取窗口
 3. **发布者可消费性**：四个发布者的消息能被外部 `rostopic echo` / `rviz` 消费，时间戳单调递增，帧 ID 与 TF 链路一致
-4. **显存预算**：RTX 3060 6 GB 不触发 OOM（docs/metrics_protocol.md §4 硬件基准）
+4. **显存预算**：RTX 3060 6 GB 不触发 OOM（docs/metrics_protocol.md §4 硬件基准；具体门槛见下表，已按实测重述）
 
 **输入数据及排除理由**：
-- 使用 **D-01 dataset (dynamic01_2026.bag)** 作为 ROS 输入源，rosbag play 模拟实时流
-- **测得的实际派生频率**（docs/stage0/dynamic01_runtime_topics.json）：`/rgb_img` 19.999 Hz、`/aft_mapped_to_init` 20.004 Hz、`/cloud_registered` 40.003 Hz（两种交替 schema：LIO-only PointXYZINormal 8 fields median 5914 pts / VIO-processed PointXYZRGBWithNormal 7 fields median 599 pts）
-- **已知 TF 链路**：`camera_init` → `aft_mapped`，单次观测，未在多 run 下验证稳定性
+- 使用 **D-01 dataset** 作为输入源。**实际 bag 文件路径以 S0.1 记录为准**：`/home/zcyf/Project/FAST_LIVO2_ws/src/FAST_LIVO2/datasets/Dynamic01.bag`（本计划早期草稿写的 `dynamic01_2026.bag` 不存在，已作废）
+- **必须同时启动 FAST-LIVO2**：直接 `rosbag play` D-01 原始 bag **不会**产生 `/rgb_img`、`/aft_mapped_to_init`、`/cloud_registered` 这三个派生话题；它们由 `roslaunch fast_livo mapping_m3dgr_mid360.launch rviz:=false` 实时生成。S0.1 的 `provenance.command` 已固化该启动方式
+- **测得的实际派生频率**（docs/stage0/dynamic01_runtime_topics.json）：`/rgb_img` 19.999 Hz（`frame_id=''`，bgr8，320×240）、`/aft_mapped_to_init` 20.004 Hz（frame `camera_init` → child `aft_mapped`）、`/cloud_registered` 40.003 Hz（两种交替 schema：LIO-only PointXYZINormal 8 fields median 5914 pts / VIO-processed PointXYZRGBWithNormal 7 fields median 599 pts）。这三个数是 FAST-LIVO2 节点内处理后的**派生**频率，不是原始传感器源频率，两者不可互相替代；本阶段规划输入一律取派生频率
+- **S0.1 采样窗口**：排除前 1.5 s（IMU 初始化瞬态），有效时长 173.32 s；bag 全长 174 s
+- **FAST-LIVO2 运行时状态必须随实验记录**：S0.1 记录 `fast_livo2_commit = b145cbdd5816176f2962036ce081d6c6cf2fcf9a` 且 **`fast_livo2_dirty = True`**（`src/LIVMapper.cpp` 净增约 139 行 / 减 22 行，另有未跟踪的 launch/config 文件）。HEAD commit 单独不能代表运行时代码状态，T-S6-3 必须记录同样的 provenance（HEAD + `git status`/dirty diff 摘要），否则三次运行的"同一环境"不可复现
+- **已知 TF 链路**：`camera_init` → `aft_mapped`，单次观测，未在多 run 下验证稳定性。T-S6-3 的 run001/run002 是对该稳定性的唯一现有多 run 采样
+- **`--clock` / `use_sim_time` 的实际取值未知**：S0.1 记录 `use_sim_time = False`，并注明「`--clock` 仅发布 `/clock` 话题；FAST-LIVO2 与 rosbag record 均未设置 `/use_sim_time`，实际按 wall-clock 运行，`--clock` 的输出被忽略」。运行手册 §1 因此提供两个变体（sim-time 与 wall-clock），**T-S6-3 必须显式记录用的是哪个变体**，以及 FAST-LIVO2 与本节点各自的 `/use_sim_time`
+- **校定文件路径待核实**：S0.1 的 `launch_params.calib_yaml = config/camera_pinhole_m3dgr.yaml`，而运行手册写 `config/pinhole_m3dgr.yaml`。两者是否同一文件（软链/命名差异）**尚未核实**，T-S6-3 须以实际 `slam_cfg.json` 中落盘值为准并记录
 - **排除项**：Stage 5 的离线 `--dynamic_mask_load_dir` 不得用于本阶段在线实验（review.md §AP item 7：该参数使用 `frame_uid` 映射 `kf{view_uid:06d}.png`，在离线 replay 中正确但在线 `CameraProvider` 仅维护递增 `_cam_id_counter` 无关键帧 ID 契约，必须另建消息/帧 ID/TTL 方案）
+- **排除项（review.md §AV）**：`/tmp/opencode/s6_smoke*` 的离线 smoke 结果**不得**作为阶段 6 的任何门槛证据。它们只证明"指标链路可运行"，且位于 `/tmp`（非持久），既不是真实 ROS 负载，也没有 60 秒稳定窗口与 RTX 3060 显存采样。若需保留，须由用户显式复制进 `docs/stage6/s6_run001_raw_results/` 并标注为离线可观测性证据
 
 **实施任务（代码/实验分别列出）**：
 
 *代码任务*：
-- **T-S6-0**：为 `train_slam.py` 添加主循环 FPS 计数器（当前仅有 `tb_writer.add_scalar('iter_time', elapsed, iteration)` 和零散 `time.time()` 标记，无统一 FPS 输出），每 N 秒输出一次滚动窗口平均 FPS 到日志和 TensorBoard
-- **T-S6-1**：为 `DynamicVoxelMap` 添加更新频率计数器（当前无专用计数），记录最近 M 次 `update()` / `remove_expired_observations()` 调用的时间戳，输出滚动窗口平均更新频率
+- **T-S6-0（已交付，2026-09-16 审查通过）**：`train_slam.py` 新增 `MainLoopRateTracker`（`train_slam.py:410`，滚动窗口 fps / n_iters / iter_ms_mean / data_wait_ms_mean / points_last），每 N 秒输出到日志与 TensorBoard，并新增 `--fps_log_interval_sec`、`--fps_window_sec`、`--fps_log_path` 参数，产出 `fps_log.csv`
+- **T-S6-1（已交付，2026-09-16 审查通过；口径修订见 §12.1）**：`DynamicVoxelMap` 新增滚动速率计数，写入 `loss_log.csv` 与 TensorBoard。**实际交付的观测面**：`voxel_update_hz`（`train_slam.py:509`，每次迭代调用 `update()` 的速率）、`voxel_source_hz`（`train_slam.py:515`，被接受且刷新历史最大源时间戳的前进速率）、`voxel_expired_total`（`train_slam.py:595`，过期删除**累计**数）、`voxel_cells`（当前体素数），另有 `dynamic_voxel_dropped_invalid_ts` / `dynamic_voxel_accepted_out_of_order`。
+  **更正（2026-09-16）**：本计划原写「记录最近 M 次 `update()` / `remove_expired_observations()` 调用的时间戳」——**代码中不存在 `remove_expired_observations()` 方法**。过期清理内联在 `update()` 的 `ordered=True` 分支（`train_slam.py:591-595` 的 `stale = [...]` 段），以 `total_expired_removals` 累加。原文已作废，改为上表的实际观测面。删除**速率**不由代码直接给出，须对 `voxel_expired_total` 的相邻记录差分求得
 - **T-S6-2**（可选，若 T-S6-3 实验发现帧 ID 缺失）：为 `CameraProvider` 添加可选的关键帧 ID 契约（如通过 `frame_id` 或自定义消息字段），使在线模式也能建立帧 ID ↔ 掩膜文件名的映射，供后续阶段在线接入动态掩膜使用
+- **不在本阶段范围内**：为 §12.1 第 5/6 项登记的两个在线观测缺口（`lidar_cloud_ts` 在线未赋值、发布路径时钟混用）写修复代码。二者是**观测到的疑问**，未经 T-S6-3 实测与 Planner 裁定，不得由 agent 自行判为缺陷并修复
 
 *实验任务（用户执行）*：
-- **T-S6-3**：三终端在线 ROS 实验（参照 docs/stage1/run003_recording_protocol.md 模板）：
-  1. 终端 A：`roscore`
-  2. 终端 B：`rosbag play dynamic01_2026.bag --clock` （使用 ROS 模拟时钟）
-  3. 终端 C：`python train_slam.py -s <placeholder> -m output/s6/run001 --calib_yaml config/pinhole_m3dgr.yaml --dynamic_voxel_frame_id camera_init --publish_dynamic_voxels` （T-S6-0/T-S6-1 代码就绪后），记录：
-     - 主循环 FPS（从 T-S6-0 日志提取，要求 ≥30 FPS 持续至少 60 秒稳定窗口）
-     - 动态更新频率（从 T-S6-1 日志提取，要求 ~10 Hz ± 20% 持续至少 60 秒）
-     - 四个发布者的 `rostopic hz` 实测频率（每个发布者独立运行 `rostopic hz /slam_2dgs/<topic>` 至少 30 秒）
-     - `nvidia-smi` 显存峰值（RTX 3060 6 GB 基准，要求 <5.8 GB 保留系统开销）
-  4. 终端 D（验收可消费性）：`rviz` 订阅四个发布者，检查：
-     - 图像消息正常显示、无花屏/黑屏
-     - 点云消息的 `header.frame_id` 字段（应为 `camera_init`）
-     - 点云与图像在 TF 树下对齐（需 `camera_init` → `aft_mapped` 链路存在）
-     - 时间戳单调性（`rostopic echo -n 10 /slam_2dgs/render | grep stamp` 检查相邻时间戳递增）
-- **T-S6-4**：用户将 T-S6-3 四项原始数据（FPS 日志片段、`rostopic hz` 输出、`nvidia-smi` 截图、rviz 截图或 `rostopic echo` 片段）保存至 `docs/stage6/s6_run001_raw_results/`，由 agent 分析判定
+- **T-S6-3**：**按交付运行手册 `docs/stage6/s6_runbook_t_s6_3.md` 执行，不再使用本计划早期草稿的三终端流程**（该流程有两处错误：`rosbag play dynamic01_2026.bag` 文件名不存在；`train_slam.py` 命令缺少动态门控参数，会使 `voxel_cells` 恒为 0、门槛②必为 0）。运行手册要点：
+  1. **五终端**（不是三终端）。终端 A `roscore`；终端 B `roslaunch fast_livo mapping_m3dgr_mid360.launch rviz:=false`（须先 `source /home/zcyf/Project/FAST_LIVO2_ws/devel/setup.bash`）；终端 C `rosbag play -d 3 .../Dynamic01.bag`；终端 D `train_slam.py`（含 `--dynamic_mask_from_residual --dynamic_mask_from_depth --dynamic_mask_fuse and --dynamic_voxel_frame_id camera_init --publish_dynamic_voxels --fps_log_interval_sec 5 --fps_window_sec 5`，并 `tee` 到 `train_stdout.log`）；终端 E 监测循环
+  2. **时钟变体必须显式记录**：运行手册 §1 给两个变体（sim-time / wall-clock）。S0.1 实测为 wall-clock 且 `--clock` 输出被忽略，但本阶段仍须在 `run_notes.md` 中写明用的是哪个变体及各自 `/use_sim_time` 取值，否则门槛③的时钟结论不可归因
+  3. **测量窗口 ≥90 s，分析取 ≥60 s 连续稳态窗口**。窗口**不得**事后挑选以使门槛②落入区间（§12.1 裁定 4）
+  4. **九项产物**（运行手册 §2）：`train_stdout.log`、`fps_log.csv`、`loss_log.csv`、`slam_cfg.json`、`rostopic_hz.txt`（四个发布者各 ≥30 s）、`stamp_check.txt`（`rostopic echo -n 10 <topic>/header`）、`gpu_mem.csv`（`nvidia-smi` 按秒采样）、`rviz_screenshot.png`、`run_notes.md`
+  5. **run001 与 run002 各跑一次**（docs/metrics_protocol.md §6 可重复性），产物分别放 `docs/stage6/s6_run001_raw_results/` 与 `s6_run002_raw_results/`，两 run 的窗口设置与时钟变体必须一致
+  6. 同时记录 FAST-LIVO2 的 HEAD commit 与 dirty 状态（见「输入数据及排除理由」）
+- **T-S6-4**：用户把 T-S6-3 两个 run 的全部九项原始产物回传至对应 `_raw_results/` 目录，由 agent 分析判定；agent 产出 `docs/stage6/s6_analysis.md`。**agent 不得在原始产物缺失任何一项时出具门槛判定**，缺失项只能记「无结论」
 
 **产物路径**：
-- `output/s6/run001/`：T-S6-3 训练输出（模型检查点、TensorBoard 日志）
-- `docs/stage6/s6_run001_raw_results/`：用户回传的原始实验数据
-- `docs/stage6/s6_analysis.md`：agent 分析报告（四项指标是否达标、TF/时间戳完整性检查、已知问题汇总）
-- `docs/stage6/s6_full_protocol_history.md`：完整协议历史（参照 docs/stage0/s0_full_protocol_history.md 格式）
+- `output/s6/run001/`、`output/s6/run002/`：T-S6-3 训练输出（模型检查点、TensorBoard 日志、`fps_log.csv`、`loss_log.csv`、`slam_cfg.json`）
+- `docs/stage6/s6_run001_raw_results/`、`docs/stage6/s6_run002_raw_results/`：用户回传的原始实验数据（当前**仅有 README 模板**，见「实际结果」）
+- `docs/stage6/s6_analysis.md`：agent 分析报告（四项指标是否达标、TF/时间戳完整性检查、已知问题汇总）。**当前不存在**
+- `docs/stage6/s6_runbook_t_s6_3.md`：用户执行的五终端运行手册（`a58beec` 已交付）
+- `docs/stage6/s6_full_protocol_history.md`：完整协议历史（`a58beec` 已交付）
 
 **通过/失败/无结论门槛**：
 依据 **docs/metrics_protocol.md §4** 和 §6：
 - **通过**：四项指标同时满足
   1. 主循环 FPS ≥30（持续 ≥60 秒稳定窗口，RTX 3060 6 GB 实测）— 依据：docs/metrics_protocol.md §4 "RGB/GS主循环至少30 FPS"
-  2. 动态更新频率 8–12 Hz（持续 ≥60 秒，中位数在此区间）— 依据：docs/metrics_protocol.md §4 "动态体素更新与地图删除的更新频率约 10 Hz"，容差 ±20%
-  3. 四个发布者均可被外部节点消费，`rostopic hz` 实测频率 >0 Hz，时间戳单调递增，`dynamic_voxels` 的 `header.frame_id` 为 `camera_init`（train_slam.py:1695 发布逻辑检查点），rviz 可视化无明显异常
-  4. 显存峰值 <5.8 GB（RTX 3060 6 GB 基准，保留 0.2 GB 系统开销）— 依据：docs/metrics_protocol.md §4 "所有显存与吞吐门槛以 RTX 3060 6 GB 为准"
-  且 docs/metrics_protocol.md §6 可重复性要求：同一 bag 文件重复实验 2 次，四项指标波动 <10%
+  2. 动态更新频率：以 **`voxel_source_hz`**（口径见 §12.1）在 ≥60 秒连续稳态窗口内的中位数为准。**目标区间 8–12 Hz 标为「待定依据」**——docs/metrics_protocol.md §4 给出「约 10 Hz」但未给出推导依据与计数定义，按 §0 不得作为可追溯阈值使用。本次实验的用途是判定该区间能否被本平台达成；若实验后仍无可追溯依据，门槛②只能记「无结论」，不得写入 docs/paper_evidence.md
+  3. 四个发布者均可被外部节点消费，`rostopic hz` 实测频率 >0 Hz，时间戳单调递增，`dynamic_voxels` 的 `header.frame_id` 为 `camera_init`，rviz 可视化无明显异常
+  4. **显存：RTX 3060 6 GB 上全程不触发 OOM，并回传 `gpu_mem.csv` 的实测峰值** — 依据：docs/metrics_protocol.md §4 "所有显存与吞吐门槛以 RTX 3060 6 GB 为准，不能用更高显存卡的数据外推通过"
+     **更正（2026-09-16）**：本计划原写「显存峰值 <5.8 GB，依据 docs/metrics_protocol.md §4」——**该 5.8 GB 数值在项目任何文档中都没有依据**，metrics_protocol.md §4 只规定硬件基准为 6 GB，未给出任何余量数值，属 §0 禁止的无依据阈值。原文作废。替代口径为「不 OOM + 报告实测峰值」，并给出可追溯的参照基线：
+       - `docs/stage1/s1_1_r2_summary_20260831.md:48`：8/8 训练完成，无 OOM/NaN/中断，峰值显存 **1159–1373 MiB**（6 GB 卡）
+       - `docs/stage1/t5_baseline_report.md` §4：W-C/W-D 各 seed 峰值显存 **1159–1315 MiB**
+     这两处是本项目**仅有**的显存实测记录（离线训练，非在线 ROS 闭环）。阶段 6 的实测峰值若显著高于 1.37 GB，须在 `s6_analysis.md` 中归因（LiDAR depth 绑定、动态体素、ROS 发布缓冲等），但**不设硬性上限**——任何上限都需先有可追溯依据才能写入
+  且 docs/metrics_protocol.md §6 可重复性要求：同一 bag 文件重复实验 2 次，四项指标波动 <10%（`voxel_source_hz` 的波动按两次 run 同窗口长度的中位数比较）
 - **失败**：任一指标未达标且可归因于代码缺陷（如发布者未正确初始化、TF 链路缺失、显存泄漏）
 - **无结论**：数据质量问题（如 bag 文件损坏、TF 链路在 S0.1 单次观测外不稳定、rosbag play 时钟漂移）或实验不可重复（两次 run 波动 ≥10%）
 
 **边界条件与预期失败模式**：
-- **适用范围**：D-01 dataset + rosbag play 模拟时钟 + 三终端手动启动流程，RTX 3060 6 GB
+- **适用范围**：D-01 dataset + FAST-LIVO2 实时派生话题 + 五终端手动启动流程，RTX 3060 6 GB，**单次 174 s bag、≥90 s 测量窗口**
 - **不适用**：真实传感器实时流（未测试传感器延迟/丢帧）、其他数据集（S0.1 仅测 D-01 频率）、多 GPU 或更高显存卡（外推违反 docs/metrics_protocol.md §4）
 - **预期失败模式**：
   1. **主循环 FPS 不达标**：若 S0.1 测得的 cloud 40 Hz 双 schema 交替（5914 pts vs 599 pts）在点云采样/去重路径引入额外开销，或 LiDAR depth 绑定（`CameraProvider` 可选功能）成为瓶颈
   2. **TF 链路缺失**：若 FAST-LIVO2 在不同 run 下发布不同 TF 树（S0.1 仅单次观测 `camera_init` → `aft_mapped`），`dynamic_voxels` 点云无法在 rviz 中正确变换
-  3. **时间戳非单调**：若 rosbag play `--clock` 与 `train_slam.py` ROS 时间获取存在竞态，或发布者使用 `rospy.Time.now()` 而非消息原始时间戳
-  4. **显存超预算**：若 Gaussian 地图在长时间运行后无界增长（当前无显式地图大小上限），或动态体素 TTL 过期清理不及时（`--dynamic_voxel_max_age_sec` 默认 0.5 秒，但清理频率未知）
+  3. **时间戳非单调**：若 rosbag play `--clock` 与 `train_slam.py` ROS 时间获取存在竞态，或发布者使用 `rospy.Time.now()` 而非消息原始时间戳。**已知具体风险点**：`train_slam.py:2668` 与 `2677` 分别使用 `rospy.Time.now()` 与源时钟（见 §12.1 第 6 项），两者 epoch 不一致时会产生跳变
+  4. **门槛②恒为 0 或不可归因**：若用户未加 `--dynamic_mask_from_residual --dynamic_mask_from_depth`（运行手册 §0 修订 1），动态门控关闭会使 `voxel_cells` 与两个体素速率**恒为 0**，门槛②必失败且不能归因于性能。运行手册已把该修订写入命令，但**须经 Planner 确认**——本节即确认：**同意修订 1 与修订 2**（缺 FAST-LIVO2 节点必须补，bag 名必须改正）
+  5. **`voxel_source_hz` 表征能力不足**：在线路径 `lidar_cloud_ts` 未赋值（`scene/__init__.py:335-355` 只写 `cam.lidar_depth`/`lidar_depth_dt`；全仓唯一赋值点是离线 `replay_bridge.py:249`），`observation_ts` 回落到 RGB `header_ts`（~20 Hz），故 `voxel_source_hz` 的在线上界约 20 Hz，而非 `/cloud_registered` 的 40 Hz。若实测卡在此上界，须判为「口径或数据链路的未决问题」而非直接判门槛②失败
+  6. **显存超预算**：若 Gaussian 地图在长时间运行后无界增长（当前无显式地图大小上限），或动态体素 TTL 过期清理不及时（`--dynamic_voxel_max_age_sec` 默认 0.5 秒，但清理频率未知——清理内联在 `update()` 中，每个迭代都执行）
 
 **实际结果**：
-（待 T-S6-0/T-S6-1 代码完成 + T-S6-3 用户实验回传 + T-S6-4 分析后填写）
+**（2026-09-16 更新；此前为"待 T-S6-0/T-S6-1 代码完成"的占位，已作废）**
+
+- **T-S6-0 / T-S6-1 代码与单元测试：已交付并审查通过**（提交 `a58beec`，审查见 review.md §AV，2026-09-16）。`scripts/test_s6_metrics.py` 全通过（主循环合成速率、体素更新/源时间计数、过期删除、乱序/非法时间戳、CLI 参数均有断言），`py_compile` 通过。审查复核时受限环境首次运行因 `network_gui.py` 创建 socket 被拒而失败，放行同一只读测试后 `ALL PASS`——属执行环境限制，非断言失败
+- **离线 smoke（仅供"链路可运行"，不入账）**：`/tmp/opencode/s6_smoke`、`/tmp/opencode/s6_smoke2`。带动态门控时 `voxel_update_hz` ≈44.8–49.9 Hz、`voxel_source_hz` ≈0–4.8 Hz、`voxel_cells` 增至 10358；不带门控时 `voxel_cells` 与两个体素速率均为 0。**这些不是真实 ROS 负载、没有 60 秒稳定窗口、没有 RTX 3060 显存采样，且位于 `/tmp`（非持久）**，不构成任何门槛证据
+- **T-S6-3 / T-S6-4：未执行**。`docs/stage6/s6_run001_raw_results/` 与 `s6_run002_raw_results/` **当前只有 README 模板**，缺少运行手册 §2 全部九项产物（`train_stdout.log`、`fps_log.csv`、`loss_log.csv`、`slam_cfg.json`、`rostopic_hz.txt`、`stamp_check.txt`、`gpu_mem.csv`、`rviz_screenshot.png`、`run_notes.md`）；`docs/stage6/s6_analysis.md` **不存在**
+- **因此四项门槛全部未验收**：无法核对主循环是否在 RTX 3060 上持续 ≥30 FPS、动态更新是否在 §12.1 冻结口径下落入目标区间、四个发布者是否被外部节点消费、`camera_init` TF/时间戳是否完整、显存峰值，或两次 run 波动是否 <10%
 
 **阶段性结论（含反证和残余疑点）**：
-（待实际结果后填写）
+**阶段 6 未通过；H6 保持"进行中 / 无结论"。**（2026-09-16）
+
+- **已确立**：指标观测链路（T-S6-0/T-S6-1）可用且有最小单元测试覆盖。这是"可观测性"通过，不是系统验收通过
+- **反证（对本计划原先的自我修正）**：
+  1. 本计划 §12 原文的 T-S6-1 任务描述写了不存在的 `remove_expired_observations()` 方法；实际过期清理内联在 `update()` 的 ordered 分支（`train_slam.py:591-595`）。已更正
+  2. 本计划 §12 原文的门槛④「<5.8 GB」在项目文档中无依据（metrics_protocol.md §4 只有硬件基准 6 GB），违反 §0 溯源规则。已改为「不 OOM + 报告实测峰值」并附实测基线。**`docs/paper_evidence.md` 未写入过该 5.8 GB 数值，账本无需撤回**
+  3. 本计划 §12 原文的 T-S6-3 命令缺少动态门控参数，照原样执行会使门槛②必为 0；且 bag 文件名 `dynamic01_2026.bag` 不存在。已改为交付的五终端运行手册
+- **残余疑点（未决，不得由 agent 自行裁定）**：
+  1. **门槛②的目标区间 8–12 Hz 无追溯依据**（§12.1 裁定 4）。口径已冻结为 `voxel_source_hz`，但区间本身标「待定依据」
+  2. **在线 `observation_ts` 来源与注释不符**：`lidar_cloud_ts` 仅离线赋值，在线静默回落到 RGB `header_ts`（~20 Hz），与 `train_slam.py:2332` 处的注释「Dynamic voxels use the LiDAR sensor clock」矛盾。属实现与注释的不一致，需实测后再定性
+  3. **发布路径时钟混用**：`frontend_now_ts`（`rospy.Time.now()`）与 `stamp`（源时钟）在 `train_slam.py:2668`/`2677` 并存，仅在共享 epoch 时自洽
+  4. **TF 链路仅单次观测**：`camera_init` → `aft_mapped` 的跨 run 稳定性未验证，run001/run002 是唯一现有多 run 采样
+  5. **`calib_yaml` 路径疑不一致**：运行手册 `config/pinhole_m3dgr.yaml` vs S0.1 `config/camera_pinhole_m3dgr.yaml`，未核实是否同一文件
+  6. **FAST-LIVO2 运行时为 dirty 树**（`fast_livo2_dirty = True`，`LIVMapper.cpp` +139/−22 及未跟踪文件），HEAD commit 不足以复现运行时状态
 
 **下一步决策**：
-- 若通过 → 激活阶段 7（独立动态证据 + 误删保护，plan.md §5 表格 line 88）
-- 若失败且可修复（如 TF 发布缺失、计数器实现错误）→ 修复后重新注册 E-S6-R2
-- 若无结论（如 TF 链路不稳定、频率波动 >10%）→ 先执行 Stage 0 补充实验验证 TF 多 run 稳定性和频率方差，再重新评估 Stage 6 可行性
+- **当前动作（唯一允许的动作）**：请求用户按 `docs/stage6/s6_runbook_t_s6_3.md` 在真实 FAST-LIVO2、真实 ROS 时钟、RTX 3060 环境执行 **run001 与 run002**，按 §2 的九项清单回传原始产物。**在此之前不得推进任何阶段判定**
+- 若通过（四项指标 + 两次 run 波动 <10%）→ 激活阶段 7（独立动态证据 + 误删保护，plan.md §5 表格）。注意：门槛②须先由 Planner 补齐 8–12 Hz 的可追溯依据，否则即使实测值落入区间也只能记「待定依据」而非通过
+- 若失败且可归因于代码缺陷（如发布者未正确初始化、TF 发布缺失、计数器实现错误）→ 修复后重新注册 E-S6-R2
+- 若无结论（TF 链路跨 run 不稳定、两次 run 波动 ≥10%、门槛②口径被证明无法表征目标语义）→ 先执行 Stage 0 补充实验（TF 多 run 稳定性、源时间戳链路），或由 Planner 另立 E-S6-R2 显式变更门槛②口径，再重新评估阶段 6

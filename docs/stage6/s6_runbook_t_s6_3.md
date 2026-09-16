@@ -1,22 +1,34 @@
 # T-S6-3 在线 ROS 闭环实验运行手册（用户执行）
 
-**来源**：plan.md §12（E-S6，`8a9df88` 冻结）；**执行者：用户**（需真实 FAST-LIVO2/ROS 环境）
+**来源**：plan.md §12（E-S6，`8a9df88` 冻结；**2026-09-16 按 review.md §AV 修订**，门槛②口径冻结见 plan.md §12.1）；**执行者：用户**（需真实 FAST-LIVO2/ROS 环境）
 **目的**：产出 H6 四项独立验收的原始数据（主循环 FPS / 动态更新频率 / 四发布者可消费性 / 显存峰值），
 供 agent 在 `docs/stage6/s6_analysis.md` 判定。
 **前置**：T-S6-0/T-S6-1 代码已交付（`docs/stage6/s6_full_protocol_history.md`）；ROS Noetic + 已编译的
 FAST-LIVO2 工作区；`gs_env`；RTX 3060 6 GB。
 
-## 0. 协议修订待确认（Planner 注意）
+## 0. 协议修订已由 Planner 确认（2026-09-16）
 
 plan §12 的 T-S6-3 三终端命令有两处执行缺口（详见 `s6_full_protocol_history.md` §5）：
 
 1. **缺动态门控开关**：不传 `--dynamic_mask_from_residual --dynamic_mask_from_depth` 时
    `dynamic_voxel_map.update()` 从不被调用（离线 smoke 实测 `voxel_cells=0`），门槛②必为 0。
-   本手册的命令**已补上**这两个开关，标注为"待 Planner 确认的修订"。
+   本手册的命令**已补上**这两个开关。**Planner 已同意该修订**（`s6_full_protocol_history.md` §6A.2 第 1 项）。
 2. **缺 FAST-LIVO2 节点**：`train_slam.py` 订阅的是 FAST-LIVO2 派生话题，必须同时运行 FAST-LIVO2。
-   本手册用 5 终端流程。
+   本手册用 5 终端流程。**Planner 已同意该修订**（§6A.2 第 3 项）。
 
-若 Planner 不同意修订 1，请按 plan 原命令执行并在记录中注明"动态体素路径未启用"。
+**请按本手册执行，不要再使用 plan §12 早期草稿的三终端命令**（其 bag 文件名 `dynamic01_2026.bag` 不存在）。
+
+**门槛②的计数口径已冻结为 `voxel_source_hz`**（`voxel_update_hz` 不得用于门槛②判定，只作主循环吞吐的
+交叉检查）。目标区间 8–12 Hz 本身标为**「待定依据」**——`docs/metrics_protocol.md §4` 未给出 10 Hz 的
+推导依据，因此本轮数据的用途是判定该区间能否被本平台达成。**请勿事后挑选窗口使中位数落进区间**：
+窗口必须在稳态段连续取 ≥60 秒。
+
+**其他须知**：
+- 显存不再有硬性上限，但**必须回传 `gpu_mem.csv` 实测峰值**（原 plan 的 5.8 GB 阈值无依据，已作废）。
+- 请同时记录 FAST-LIVO2 的 HEAD commit 与 `git status` dirty 摘要（S0.1 记录其为 dirty 树，
+  `LIVMapper.cpp` 净增约 139 行；仅有 HEAD commit 不足以复现运行时状态）。
+- `calib_yaml` 路径存疑：本手册用 `config/pinhole_m3dgr.yaml`，S0.1 记录为
+  `config/camera_pinhole_m3dgr.yaml`。请以实际启动为准，并把落盘的 `slam_cfg.json` 一并回传。
 
 ## 1. 终端与启动顺序
 
@@ -131,13 +143,16 @@ rviz
 
 | 门槛 | 判定数据源 |
 |------|------------|
-| ① 主循环 FPS ≥30（≥60 s） | `fps_log.csv` 的 `fps` 列（≥60 s 窗口内中位数） |
-| ② 动态更新频率 8--12 Hz | `fps_log.csv`/`loss_log.csv` 的 `voxel_source_hz`（语义对应 LiDAR 源时间驱动；`voxel_update_hz` 为逐迭代调用率，需 Planner 确认口径，见 protocol history §3） |
+| ① 主循环 FPS ≥30（≥60 s） | `fps_log.csv` 的 `fps` 列（≥60 s 稳态窗口内中位数） |
+| ② 动态更新频率 | **口径已冻结 = `loss_log.csv` 的 `voxel_source_hz`**（plan §12.1）。目标区间 8–12 Hz 标「待定依据」，本轮数据用于判定该区间能否被本平台达成。`voxel_update_hz` 只作主循环吞吐的交叉检查，**不用于门槛②** |
 | ③ 四发布者可消费 | `rostopic_hz.txt`（>0）、`stamp_check.txt`（stamp 单调、`dynamic_voxels.frame_id=camera_init`）、rviz 截图 |
-| ④ 显存峰值 <5.8 GB | `gpu_mem.csv` 的 `memory.used` 峰值 |
-| 可重复性 | run001 vs run002 四项波动 <10% |
+| ④ 显存 | `gpu_mem.csv` 的 `memory.used` 峰值 —— **只要不 OOM 即不判失败**；峰值须与离线基线（1159–1373 MiB）比较并在 `s6_analysis.md` 中归因 |
+| 删除频率 | `loss_log.csv` 的 `voxel_expired_total` 相邻差分 —— **本阶段只报告，不设阈值** |
+| 可重复性 | run001 vs run002 四项波动 <10%（`voxel_source_hz` 按两次 run 同窗口长度的中位数比较） |
 
 **不要**在测量期间运行训练/评估等其他 GPU 任务，避免污染 FPS 与显存。
+
+**窗口纪律**：分析窗口必须在稳态段连续取值 ≥60 秒，**不得**为了凑进 8–12 Hz 而回看挑选片段。
 
 ## 5. 异常记录要求
 
@@ -145,3 +160,7 @@ rviz
 - 若 TF 链路在本次运行缺失或与 S0.1（`camera_init`→`aft_mapped`）不同，记录
   `rostopic list | grep tf`、`rosrun tf view_frames`（若可用）与 `rostopic echo /tf` 片段。
 - 若 `--clock`/`use_sim_time` 引发时间跳变或节点异常，立即记录并切到变体 2 重跑。
+- 若 `voxel_source_hz` 长时间贴近 ~20 Hz 上界而非落入目标区间，**照常记录，不要调参或改窗口**。
+  该上界与在线 `lidar_cloud_ts` 未赋值有关（见 `s6_full_protocol_history.md` §6A.3），
+  需实测数据来判断是口径问题还是性能问题，事后调参会破坏判定。
+- 请同时记录 FAST-LIVO2 的 `git rev-parse HEAD` 与 `git status --short` 输出前 30 行。
