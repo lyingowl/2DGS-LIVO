@@ -278,6 +278,8 @@ def main():
     ap.add_argument('--clock-mode', choices=['sim', 'wall'], default='sim',
                     help='sim = /use_sim_time + rosbag --clock (plan §12); wall = S0.1 fallback')
     ap.add_argument('--no-rviz', dest='with_rviz', action='store_false', default=True)
+    ap.add_argument('--verbose-logs', action='store_true', default=False,
+                    help='T-S6-5 diagnostic: add --verbose_slam_logs for per-stage [TIMING] lines')
     args = ap.parse_args()
 
     smoke = args.mode == 'smoke'
@@ -338,7 +340,8 @@ def main():
                   f'-s dummy -m {model_dir} --calib_yaml {CALIB} '
                   f'--dynamic_mask_from_residual --dynamic_mask_from_depth --dynamic_mask_fuse and '
                   f'--dynamic_voxel_frame_id camera_init --publish_dynamic_voxels '
-                  f'--fps_log_interval_sec 5 --fps_window_sec 5')
+                  f'--fps_log_interval_sec 5 --fps_window_sec 5'
+                  + (' --verbose_slam_logs' if args.verbose_logs else ''))
         train_log = model_dir / 'train_stdout.log'
         procs['train'] = start(ts_cmd, train_log)
         if not wait_for_log(train_log, 'Waiting for first point cloud', 60):
