@@ -121,12 +121,12 @@ rosdistro: 'noetic
   '
 roslaunch:
   uris:
-    host_127_0_0_1__35573: http://127.0.0.1:35573/
-    host_127_0_0_1__41839: http://127.0.0.1:41839/
+    host_127_0_0_1__36597: http://127.0.0.1:36597/
+    host_127_0_0_1__42849: http://127.0.0.1:42849/
 rosversion: '1.17.4
 
   '
-run_id: 64b23fda-b1d4-11f1-8e70-9f71a877368d
+run_id: 914b69b0-b24f-11f1-8e70-9f71a877368d
 time_offset:
   exposure_time_init: 0.0
   img_time_offset: 0.1
@@ -134,6 +134,7 @@ time_offset:
 uav:
   gravity_align_en: false
   imu_rate_odom: false
+use_sim_time: true
 vio:
   exposure_estimate_en: true
   img_point_cov: 100

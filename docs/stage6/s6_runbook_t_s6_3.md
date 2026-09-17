@@ -103,49 +103,61 @@ python -u train_slam.py -s dummy -m output/s6/run001 \
   2>&1 | tee output/s6/run001/train_stdout.log
 ```
 
-等待日志出现 `Waiting for first point cloud...` → `Data flowing. Starting training loop.`。
+等待日志出现 `Waiting for first point cloud...`（**只等这一步**，随后立即启动终端 C；若照字面等到
+`Data flowing` 再播 bag 会互相等待）。
 （`--dynamic_mask_from_residual/from_depth` 为 §0 修订项；`--fps_*` 为 T-S6-0 参数。）
 
-### 终端 C：回放 D-01 bag（在 D 启动后再开始）
+### 终端 C：回放 D-01 bag（在 D 出现 "Waiting for first point cloud" 后立即开始）
 
 ```bash
 source /opt/ros/noetic/setup.bash
-# 变体 1：rosbag play --clock -d 3 <bag>
-rosbag play -d 3 /home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/datasets/Dynamic01.bag
+# 变体 1（sim，plan §12 要求；需先 rosparam set /use_sim_time true）：
+rosbag play --clock -d 3 /home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/datasets/Dynamic01.bag
+# 变体 2（wall-clock，S0.1 模式）：去掉 --clock，且不设置 /use_sim_time
 ```
 
 > plan §12 写的是 `dynamic01_2026.bag`；磁盘实际文件为
 > `datasets/Dynamic01.bag`（S0.1 provenance 一致），本手册按实际路径执行并登记该差异。
+> 2026-09-17 起 sim 变体可用（CameraProvider stale 门控已随 `/use_sim_time` 切换时钟，见
+> `s6_full_protocol_history.md` §6D）；两种变体不得在同一轮混用。
 
-### 终端 E：监控与记录（与 C/D 并行）
+### 终端 E：监控与记录（T1 起**同窗并行**，review §AW P1）
 
 ```bash
 source /opt/ros/noetic/setup.bash
-mkdir -p docs/stage6/s6_run001_raw_results
-cd docs/stage6/s6_run001_raw_results
+RAW=docs/stage6/s6_run001_raw_results   # run002 改目录名
+mkdir -p "$RAW" && cd "$RAW"
+T1=$(date +%s); echo "T1=$T1" | tee monitor_status.txt
 
-# 1) 四发布者实测频率（每话题至少 30 s，可用 timeout）
+# 四话题 hz：并行启动（每话题 ≥30 s，超时返回码 124 属预期）
 for t in render render_gt lidar_overlay dynamic_voxels; do
-  echo "=== /slam_2dgs/$t ===" >> rostopic_hz.txt
-  timeout 35 rostopic hz /slam_2dgs/$t >> rostopic_hz.txt 2>&1
+  ( echo "=== /slam_2dgs/$t ===" > _hz_$t.log; \
+    timeout 45 rostopic hz /slam_2dgs/$t >> _hz_$t.log 2>&1; \
+    echo "rc=$? end=$(date +%s)" >> _hz_$t.log ) &
 done
 
-# 2) 时间戳单调性与 frame_id（每话题 10 条）
+# 四话题 header（每话题 10 条，≥3 条才有判定效力；图像话题约 3 s/条）
 for t in render render_gt lidar_overlay dynamic_voxels; do
-  echo "=== /slam_2dgs/$t ===" >> stamp_check.txt
-  timeout 20 rostopic echo -n 10 /slam_2dgs/$t/header >> stamp_check.txt 2>&1
+  ( echo "=== /slam_2dgs/$t ===" > _stamp_$t.log; \
+    timeout 45 rostopic echo -n 10 /slam_2dgs/$t/header >> _stamp_$t.log 2>&1; \
+    echo "rc=$? end=$(date +%s)" >> _stamp_$t.log ) &
 done
 
-# 3) 显存 1 Hz 采样（跑完整测量窗口）
-nvidia-smi --query-gpu=timestamp,memory.used --format=csv -l 1 > gpu_mem.csv
+# TF 片段
+( timeout 15 rostopic echo -n 40 /tf | grep -E "frame_id|child_frame_id" > _tf.log 2>&1 ) &
 
-# 4) rviz（另开窗口）：订阅四个话题 + TF，确认无花屏/黑屏、点云与图像对齐
+# 显存 1 Hz 采样（限时覆盖整个窗口，避免阻塞后续命令）
+timeout 150 nvidia-smi --query-gpu=timestamp,memory.used --format=csv -l 1 > gpu_mem.csv &
+
+# rviz（另开窗口）：订阅四个话题 + TF
 rviz
-
-# 5) TF 链路（记录 camera_init -> aft_mapped 是否存在）
-{ echo "== /tf frames =="; timeout 10 rostopic echo -n 20 /tf | grep -E "frame_id|child_frame_id" | head -40; \
-  echo "== view_frames =="; rosrun tf view_frames 2>&1 | tail -5; } > tf_check.txt 2>&1
+wait          # 等并行监控全部结束（约 45 s）
+cat _hz_*.log > rostopic_hz.txt; cat _stamp_*.log > stamp_check.txt
+cp _tf.log tf_check.txt; rosrun tf view_frames >> tf_check.txt 2>&1
 ```
+
+> 所有监控从 T1 起在同一固定窗口内并行，`monitor_status.json` 记录每项命令/起止/返回码；
+> **不要**串行跑四次 hz（约 140 s）后再采显存，否则显存覆盖不到早先窗口。
 
 **测量窗口（预注册，不得事后挑选）**：
 

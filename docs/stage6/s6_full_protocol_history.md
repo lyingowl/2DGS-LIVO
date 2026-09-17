@@ -226,6 +226,30 @@ FPS 解耦，能真实反映输入速率受限。用逐迭代的 `voxel_update_h
 **禁止**：不得事后挑选窗口使门槛②落入区间；不得用 `voxel_update_hz` 替代门槛②；不得用离线
 smoke 作为门槛证据。
 
+## 6D. review §AW/§AX 返工修复与重跑（2026-09-17）
+
+按 review §AW（P1 采集流程/计量/源时间链路、P2 判定封闭性/可复现性）与 §AX（gate③ 宽松判定、
+停顿遗漏、系统行为限制、在线链路未修复）逐项返工：
+
+| 项 | 修复 | 位置 |
+|----|------|------|
+| 计量空闲高估 | 速率改为 `events / elapsed`，`elapsed = now - max(start, now-window)`；突发后空闲、长停顿、窗口边界断言 | `train_slam.py` `MainLoopRateTracker.snapshot`、`DynamicVoxelMap._window_rate`；`scripts/test_s6_metrics.py` |
+| 长停顿无记录 | 新增后台 `PeriodicMetricsLogger` 线程，按 `--fps_log_interval_sec` 周期落 `fps_log.csv`/日志/TB（含 0 速率行） | `train_slam.py` |
+| 独立重算所需字段 | `fps_log.csv`/`loss_log.csv` 增加累计计数、窗口事件数、窗口起止/实际时长、`sample_source` | `train_slam.py` |
+| 在线源时间链路 | `_keyframe_to_camera` 设置 `cam.header_ts`；LiDAR 绑定改用 `get_lidar_depth_with_metadata` 并写 `cam.lidar_cloud_ts`（含真实 `lidar_depth_dt`） | `scene/__init__.py` |
+| sim-time 不兼容 | CameraProvider stale 门控在 `/use_sim_time=true` 时用 `rospy.Time.now()`（与消息 stamp 同钟） | `scene/__init__.py` |
+| 发布 stamp 倒退风险 | 发布 stamp 单调保护 `max(candidate, last+1e-6)`（valid=源时间 / clear=当前 ROS 时间） | `train_slam.py` |
+| gate③ 宽松判定 | 图像/体素 stamp 需 ≥3 样本且严格递增才记 pass，否则 `partial_stamp_evidence_insufficient`；新增窗口覆盖率/停顿与系统行为计数 | `scripts/s6_analyze_runs.py` |
+| 采集流程冲突 | 全部监控 T1 同窗并行，逐项记录命令/起止/返回码（`monitor_status.json`）；gpu 采样 `timeout` 限时；bag 在训练节点等待数据后立即启动 | `scripts/s6_run_online.py`、`s6_runbook_t_s6_3.md` |
+| provenance 不足 | FAST-LIVO2 完整 diff + 未跟踪配置内容/sha256；GS git 状态；bag sha256；训练节点启动后的 rosparam 快照 | `scripts/s6_run_online.py` |
+
+**重跑**：2026-09-17，run001/run002，**sim 时钟**（`/use_sim_time=true` + `rosbag --clock`，与
+plan §12 一致），120 s 窗口、同窗并行监控。结果见 `docs/stage6/s6_analysis.md`：门槛① 14.1/14.4 Hz
+（fail）、门槛② `voxel_source_hz` 1.1/1.0 Hz（out_of_band，正式判定 no_conclusion——区间依据待补）、
+门槛③ 通过（10/10 stamp 严格递增）、门槛④ 不 OOM（2197/2145 MiB）；在线链路修复生效
+（`dropped_invalid_ts=0`、`voxel_cells` 576/643），但发布前门限 0.1 s 仍使 `dynamic_voxels` 为空
+（latency 中位 ~1.5 s）。**H6 未通过，阶段 6 由 Planner 裁定。**
+
 ## 7. §0 执行反馈（固定模板）
 
 ```text

@@ -1,15 +1,18 @@
 == /use_sim_time ==
+true
 == rosnode list ==
 /image_transport_1
 /laserMapping
 /republish
 /rosout
+/slam_2dgs_train
 == rostopic list ==
 /LIVO2/imu_propagate
 /Laser_map
 /aft_mapped_to_init
 /camera/color/image_raw
 /camera/color/image_raw/compressed
+/clock
 /cloud_effected
 /cloud_registered
 /cloud_visual_sub_map_before
@@ -40,6 +43,9 @@
 /rgb_img/theora/parameter_updates
 /rosout
 /rosout_agg
+/slam_2dgs/dynamic_voxels
+/slam_2dgs/lidar_overlay
+/slam_2dgs/render
+/slam_2dgs/render_gt
 /visualization_marker
 /voxels
-ERROR: Parameter [/use_sim_time] is not set

@@ -148,6 +148,11 @@ def _keyframe_to_camera(kf: Dict[str, Any], cam_id: int,
 
     # 保存时间戳，供 get_lidar_depth_at 做时间对齐
     cam.ts = kf.get('ts', 0.0)
+    # T-S6 fix (review §AW/§AX): the online camera must expose the message
+    # header timestamp and the matched LiDAR cloud timestamp so the downstream
+    # dynamic-voxel observation clock is real instead of silently NaN.
+    cam.header_ts = float(kf.get('header_ts', cam.ts))
+    cam.lidar_cloud_ts = float('nan')
     # 记录生效内参与原始图像分辨率，便于日志诊断
     cam.fx = fx_eff
     cam.fy = fy_eff
@@ -305,7 +310,11 @@ class CameraProvider:
                     dropped, float(kf.get('ts', 0))
                 )
 
-            now_ts = time.time()
+            # T-S6 fix (review §AW): use the same clock the message stamps come
+            # from. Under ROS sim time `time.time()` (wall) is epochs away from
+            # bag/ROS stamps, which previously dropped every keyframe as stale.
+            now_ts = (rospy.Time.now().to_sec()
+                      if rospy.get_param('/use_sim_time', False) else time.time())
             kf_ts = float(kf.get('ts', now_ts))
             recv_ts = float(kf.get('recv_ts', kf_ts))
             keyframe_age = now_ts - kf_ts
@@ -340,7 +349,7 @@ class CameraProvider:
                         [0, cam.fy, cam.cy],
                         [0, 0, 1]
                     ], dtype=np.float32)
-                    lidar_depth = self._bridge.get_lidar_depth_at(
+                    lidar_depth, lidar_dt, cloud_ts = self._bridge.get_lidar_depth_with_metadata(
                         query_ts=float(kf.get('ts', 0.0)),
                         pose=kf['pose'],          # w2c，与 get_lidar_depth_at 约定一致
                         K=K_np,
@@ -349,7 +358,12 @@ class CameraProvider:
                         max_dt=self._lidar_depth_max_dt,
                     )
                     cam.lidar_depth = lidar_depth
-                    cam.lidar_depth_dt = 0.0     # get_lidar_depth_at 内部已做过滤
+                    cam.lidar_depth_dt = float(lidar_dt) if lidar_dt is not None else 0.0
+                    # T-S6 fix (review §AW/§AX): expose the matched LiDAR cloud
+                    # source time so the dynamic-voxel observation clock uses the
+                    # LiDAR sensor clock instead of silently falling back to NaN.
+                    if lidar_depth is not None and cloud_ts is not None:
+                        cam.lidar_cloud_ts = float(cloud_ts)
                 except Exception as e:
                     rospy.logwarn_throttle(5.0, '[CameraProvider] lidar_depth bind failed: %s', e)
                     cam.lidar_depth = None

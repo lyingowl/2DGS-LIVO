@@ -1,136 +1,134 @@
 # T-S6-4 在线 ROS 闭环实验分析（阶段 6 E-S6）
 
-**来源**：plan.md §12 / §12.1（`f2709a5` 冻结）；review.md §AV；运行手册 `docs/stage6/s6_runbook_t_s6_3.md`
-**执行说明**：T-S6-3 原定用户执行；本次按用户 2026-09-16 明确指令，由 agent 用
-`scripts/s6_run_online.py` 执行五终端等价流程（run001/run002，`docs/stage6/s6_run00{1,2}_raw_results/`）。
-时钟变体 = **wall-clock**（sim-time 变体经实测不可用，见 §5）。rviz 截图已保存，供人工复核视觉部分。
-**分析结论（四门槛）**：① 主循环 FPS **失败**（中位数 16.10/15.83 Hz <30）；② 动态更新频率
-`voxel_source_hz` **out_of_band**（0.0/0.0，根因见 §4）；③ 发布者可消费性 **通过（附证据限制，§6）**；
-④ 显存 **不 OOM**（峰值 2079/1979 MiB）。**H6 未通过；阶段 6 最终判定由 Planner 给出，本报告不关闭阶段。**
+**来源**：plan.md §12/§12.1；review.md §AV/§AW/§AX；运行手册 `docs/stage6/s6_runbook_t_s6_3.md`
+**执行说明**：按用户指令由 agent 用 `scripts/s6_run_online.py` 执行五终端等价流程（run001/run002，
+`docs/stage6/s6_run00{1,2}_raw_results/`）。本轮为 **review §AW/§AX 返工后的重跑**：
+计量口径修正、在线 `header_ts/lidar_cloud_ts` 链路修复、发布 stamp 单调契约、gate③ 严格样本判定、
+同窗并行采集与 provenance 补全（见 `s6_full_protocol_history.md` §6D）。时钟模式 = **sim**
+（`/use_sim_time=true` + `rosbag play --clock`，与 plan §12 一致；wall-clock 不再使用）。
+**四门槛结论**：① 主循环 FPS **失败**（中位 14.1/14.4 Hz，p10 11.0/10.2，覆盖率 0.92，无长停顿）；
+② `voxel_source_hz` 中位 **1.1/1.0 Hz**，落 8--12 Hz 区间之外（区间本身仍标「待定依据」→ 正式判定
+**无结论**）；③ 发布者可消费性 **通过**（四话题 hz>0、每话题 10 条 stamp 严格递增、
+`dynamic_voxels.frame_id=camera_init`）；④ **不 OOM**（峰值 2197/2145 MiB）。**H6 未通过；阶段 6 最终
+判定由 Planner 给出。**
 
-## 1. 执行 provenance
+## 1. 执行 provenance（重跑）
 
 | 项 | run001 | run002 |
 |----|--------|--------|
-| 日期/窗口 | 2026-09-16 21:39--21:41 | 2026-09-16 21:42--21:44 |
-| 时钟模式 | wall-clock（`/use_sim_time` 未设置，`rosbag play` 不加 `--clock`） | 同 |
-| T0（Data flowing） | 1789565962 | 1789566135 |
-| T1（稳态起点，epoch） | 1789565972 | 1789566146 |
-| 采集窗口 | ≥120 s（分析取 T1 起 60 s） | 同 |
-| bag | `/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/datasets/Dynamic01.bag`（2 296 577 132 B，mtime 2026-01-15） | 同 |
-| FAST-LIVO2 | HEAD `b145cbdd…`，dirty（`CMakeLists.txt`/`include/LIVMapper.h`/`src/LIVMapper.cpp` + 未跟踪 config，见 `fastlivo2_git.txt`） | 同 |
-| train_slam 命令 | `-s dummy -m output/s6/run00X --calib_yaml config/pinhole_m3dgr.yaml --dynamic_mask_from_residual --dynamic_mask_from_depth --dynamic_mask_fuse and --dynamic_voxel_frame_id camera_init --publish_dynamic_voxels --fps_log_interval_sec 5 --fps_window_sec 5` | 同 |
-| 分析脚本 | `scripts/s6_analyze_runs.py` → `output/s6/s6_analysis.json` | 同 |
+| 日期/窗口 | 2026-09-17 12:21--12:23 | 2026-09-17 12:24--12:26 |
+| 时钟模式 | **sim**（`/use_sim_time=true` + `rosbag --clock`；`ros_params.yaml` 记录 `use_sim_time: true`） | 同 |
+| T0 / T1（epoch） | 1789618856 / 1789618870 | 1789619036 / 1789619050 |
+| 采集窗口 | 120 s（分析取 T1 起 60 s，12 行，覆盖率 0.92） | 同 |
+| bag | `…/datasets/Dynamic01.bag`，2 296 577 132 B，sha256 `a32001be…d7f0` | 同 |
+| FAST-LIVO2 | HEAD `b145cbdd…`，dirty（完整 diff + 未跟踪配置内容/sha256 见 `fastlivo2_git.txt` / `fastlivo2_untracked.txt`） | 同 |
+| GS 代码 | 本轮含 §6D 修复（metering / 在线时间戳链路 / 发布 stamp 契约 / sim-time stale 门控），dirty 状态见 `gs_git.txt` | 同 |
+| train_slam 命令 | 同冻结模板（含动态门控 + `--dynamic_voxel_frame_id camera_init --publish_dynamic_voxels` + `--fps_*`） | 同 |
+| 监控 | 四 hz / 四 stamp / TF / gpu 全部 **T1 同窗并行**，逐项记录命令/起止/返回码（`monitor_status.json`） | 同 |
 
 ## 2. 四门槛结果（冻结口径）
 
 | 门槛 | 冻结口径 | run001 | run002 | 判定 |
 |------|----------|--------|--------|------|
-| ① 主循环吞吐 | `fps_log.csv` 的 `fps`，T1 起 60 s 中位数 ≥30 | **16.10 Hz**（mean 16.76，min 12.85，max 20.97，n=9） | **15.83 Hz**（mean 16.67，min 12.41，max 20.68，n=9） | **失败** |
-| ② 动态更新频率 | `fps_log.csv` 的 `voxel_source_hz`，同窗口中位数；8--12 Hz 标「待定依据」 | **0.0 Hz** | **0.0 Hz** | **out_of_band（且未达标）** |
-| ③ 发布者可消费性 | 四发布者 `rostopic hz`>0；stamp 单调；`dynamic_voxels.frame_id=camera_init`；rviz 无异常 | hz：render/render_gt/lidar_overlay **0.347 Hz**、dynamic_voxels **17.29 Hz**；stamp 单调（见 §6 限制）；frame_id=camera_init；rviz 截图 | 同（0.350 / 17.14 Hz） | **通过（附 §6 限制）** |
-| ④ 显存 | 不 OOM + 报告峰值（无硬上限） | 峰值 **2079 MiB**（n=120，1 Hz 采样），无 OOM | 峰值 **1979 MiB**，无 OOM | **不 OOM** |
-| 可重复性 | 四项波动 <10%（同窗口长度中位数） | — | — | FPS 相对差 **1.68%**、`voxel_source_hz` 0/0、hz 与显存同量级 → **可重复** |
+| ① 主循环吞吐 | `fps_log.csv` `fps`，T1 起 60 s 中位数 ≥30 | **14.1 Hz**（mean 13.98，p10 11.0，min 0.0，max 23.4） | **14.4 Hz**（mean 13.95，p10 10.2，min 0.0，max 21.8） | **失败** |
+| ② 动态更新频率 | `voxel_source_hz` 同窗中位数；8--12 Hz 标「待定依据」 | **1.1 Hz**（max 1.4） | **1.0 Hz**（max 1.4） | **out_of_band；正式判定 no_conclusion（依据待补）** |
+| ③ 发布者可消费性 | 四话题 hz>0；stamp 严格递增（≥3 样本）；frame_id=camera_init | hz 0.32/0.33/0.33/**15.97**；stamp 10/10 递增；frame_id ✓ | hz 0.32/0.32/0.32/**16.04**；stamp 10/10 递增；frame_id ✓ | **通过** |
+| ④ 显存 | 不 OOM + 报告峰值（无硬上限） | 峰值 **2197 MiB**（n=122） | 峰值 **2145 MiB**（n=123） | **不 OOM** |
+| 可重复性 | 四项波动 <10% | — | — | FPS **2.08%**、`voxel_source_hz` **9.09%**（均 <10%）→ 可重复 |
 
-## 3. 门槛①细节与归因（失败）
+**窗口覆盖/停顿（review §AX P1）**：60 s 窗口内 12 行、行间隔中位 ~5.00 s、最大 5.04 s、**无 >2.5×
+间隔的停顿**、1 行为 0 速率（iter1000 的 SSIM/LPIPS 评估段被背景 logger 如实记录）；累计口径
+`841/839` 次迭代 / 58.3 s ≈ **14.42/14.39 Hz**，与中位数一致（中位数未被停顿掩盖）。
 
-- `iter_ms_mean` 中位数 **61.0/61.6 ms**，`data_wait_ms_mean` 中位数 **0.0** → 主循环是**计算受限**
-  （不是等数据），单迭代 ~61 ms；对照离线 replay（T-B2-2）约 15--20 ms/iter。
-- 在线新增开销的候选来源：FAST-LIVO2 与本训练同机运行（CPU 竞争）、CameraProvider 的 LiDAR depth
-  绑定（`get_lidar_depth_at`）、PointCloudProvider 在线 extend/采样、动态 mask 计算与 ROS 发布。
-- 结论：在「单 RTX 3060 Laptop + FAST-LIVO2 同机实时运行」的 H6 设定下，主循环吞吐约 16 Hz，
-  **未达 30 FPS**。该失败是平台/负载层面的实测结果，不是计数器错误（`voxel_update_hz` 与 `fps`
-  互证一致：run001 中位数分别 0 与 16.1——`voxel_update_hz` 为 0 是因为 update 被拒，见 §4）。
+## 3. 在线时间戳链路与门槛②语义（§6D 修复后）
 
-## 4. 门槛②根因（关键发现，登记不修）
+- **修复生效**：在线 `_keyframe_to_camera` 现设置 `cam.header_ts`，LiDAR 绑定时经
+  `get_lidar_depth_with_metadata` 写入 `cam.lidar_cloud_ts`（匹配点云源时间）。
+  两 run 的 `dynamic_voxel_dropped_invalid_ts` 全程 **0**（修复前累计 1289/1278），
+  `voxel_cells` 达 **576/643**，`voxel_update_total` **128/125**、`voxel_source_total` **112/106**。
+- **门槛②实测 1.1/1.0 Hz 的解释**：`voxel_source_hz` 的定义是"被接受且刷新历史最大源时间戳的
+  前进速率"。在线训练循环从 32 帧窗口内**随机采样历史相机**，`ordered=True` 会拒绝源时间倒退的
+  更新；因此该指标受"随机采样 + 源时间单调前进"共同限制，约为 `主循环 FPS × 前进采样占比`，
+  **不直接等于 LiDAR 输入速率（10--40 Hz）**。本结果说明：按冻结口径，本平台实测为 ~1 Hz，
+  与 8--12 Hz 区间不符；但区间依据仍缺失（plan §12.1），故只记观测、正式判定无结论。
+- **发布路径仍为空**：`dynamic_voxel_frontend_safe` 两 run 均为 0，`dynamic_voxels` 话题 16 Hz
+  但内容为空。量化：`source_to_publish_latency_sec` 中位数 **1.59/1.52 s**（min 0.10/0.17，
+  max 55.3/54.0），远超默认 `--dynamic_voxel_frontend_max_latency_sec 0.1` → 按契约发布清空云。
+  这是**系统行为限制**（源时间前进慢 + 前门限 0.1 s 过紧），不是消息未发布；是否调整前门限属
+  验收口径问题，需 Planner 决定。
+- **发布 stamp 契约**：valid 云用源时间、clear 云用当前 ROS 时间，现由单调保护
+  （`max(candidate, last+1e-6)`）保证严格递增；sim 模式下两者同 epoch。两 run 的
+  `dynamic_voxels` 10/10 stamp 严格递增即为该契约的直接证据。
 
-**实测**：`loss_log.csv` 的 `dynamic_voxel_dropped_invalid_ts` 随迭代单调增长（run001 末值
-**1289**、run002 **1278**），`voxel_cells` 全程 **0**，`voxel_source_hz` 与 `voxel_update_hz` 均为 0；
-`dynamic_voxels` 话题仍在发布（17 Hz）但内容为空（`dynamic_voxel_frontend_safe=0`）。
+## 4. 门槛①细节与系统行为限制
 
-**代码链路**（`train_slam.py`）：
-`observation_ts = getattr(viewpoint_cam, 'lidar_cloud_ts', nan)` → 在线未赋值 → 回退
-`getattr(viewpoint_cam, 'header_ts', nan)` → **在线 `_keyframe_to_camera` 只设置 `cam.ts`
-（`scene/__init__.py:149-159`），不设置 `cam.header_ts`/`cam.lidar_cloud_ts`** → `observation_ts=NaN`
-→ `DynamicVoxelMap.update()` 在 `not np.isfinite(observation_ts)` 分支全部拒绝。
+- 主循环 `iter_ms_mean` ~61--70 ms，`data_wait_ms` ~0 → 计算受限；FAST-LIVO2 同机实时运行是主要
+  竞争来源。60 s 窗口的 p10 仅 10--11 Hz，说明窗口内存在周期性慢迭代而非单点抖动。
+- **系统行为计数（`train_stdout.log`，两 run 量级一致）**：
+  `pointcloud_queue_full` 24/24、`low_motion_drop` 132/131、`empty_clear_cloud` 85/86、
+  `frame_flush` 26/27、`pointcloud_extend` 1432/1469、`eval_pass` 2/2、`lidar_bind_failed` 0/0、
+  `stale_keyframe_drop` 0/0。点云队列满、低运动丢帧与空清云是持续存在的负载/契约现象，
+  **不作为通过证据，也不隐藏于"通过（附限制）"之后**；门槛①的失败与这些现象同源（在线处理负载重）。
 
-**与 plan §12.1 第 5 项的差异**：plan 预期"回退到 RGB `header_ts`（~20 Hz），故在线
-`voxel_source_hz` 上界约 20 Hz"；**实测回退值同样未赋值，在线上界是 0 而非 20 Hz**。这是已登记
-观测缺口的更强版本。按 plan §12.1「不得由 agent 自行判为代码缺陷或自行修复」，本报告**只登记**，
-不修代码；是否修复并重跑（E-S6-R2）由 Planner 裁定。
+## 5. 门槛③证据（本轮已满足样本要求）
 
-## 5. 新登记观测：ROS 模拟时钟变体不可用（不修代码）
+- 四话题 `rostopic hz` >0（图像 0.32--0.33 Hz 由 `iteration % 50` 节流；体素 15.97/16.04 Hz）。
+- 四话题各 **10 条** `header` 样本，`(secs,nsecs)` 解析后**严格递增**（run001/run002 均通过）；
+  `dynamic_voxels.frame_id = camera_init`。
+- rviz 截图：`rviz_screenshot.png`（两 run）；图像面板正常、TF `camera_init→aft_mapped` 存在、
+  体素点云为空（与 §3 的发布路径一致）。按项目规则，视觉"无明显异常"的最终确认请用户/Planner
+  复核截图；agent 不替代人工视觉结论。
 
-首次以 `--clock-mode sim`（`/use_sim_time=true` + `rosbag play --clock`）执行时，CameraProvider
-对每个关键帧报 `Drop stale keyframe: age=57128360 s`（bag 时间 2024-11 vs wall-clock 2026-09），
-**全部帧被丢弃**，train_slam 无法进入训练循环。根因：`scene/__init__.py:308` 的 stale 门控用
-`time.time()`（wall），而 sim-time 下消息时间戳随 ROS 时钟（bag 时间），两者 epoch 不同。
-改用 wall-clock（S0.1 已验证模式）后全链路正常。**该不兼容属新观测，未修改代码**；plan §12
-"使用 ROS 模拟时钟"的要求在当前代码下无法满足。
+## 6. 门槛④与可重复性
 
-## 6. 门槛③证据与限制
+- 显存峰值 **2197/2145 MiB**，全程无 OOM；高于离线基线 1159--1373 MiB（+0.8 GB 量级），
+  方向与 FAST-LIVO2 同机、ROS 发布、在线 extend（~1450 次）一致（未逐项归因）。
+- 可重复性：FPS 中位相对差 2.08%、`voxel_source_hz` 9.09%，均 <10%；hz、stamp、显存同量级。
 
-- **hz>0（通过）**：`rostopic hz` 实测 render 0.347/0.350、render_gt 0.347/0.350、
-  lidar_overlay 0.347/0.350、dynamic_voxels 17.29/17.14 Hz（图像话题按 `iteration % 50` 节流，
-  约 3 s 一条；体素话题每迭代发布）。
-- **stamp 单调（部分证据）**：`dynamic_voxels` 10/10 样本严格递增且 `frame_id=camera_init`
-  （两 run 一致）；图像话题因 ~3 s 发布周期 + 25 s echo 超时只采到 1--2 个样本（run002 两个样本
-  单调），**图像话题的单调性证据不足**，需在 E-S6-R2 延长 echo 时间或由发布代码路径佐证
-  （`_numpy_rgb_to_ros_image` 使用 `rospy.Time.now()`）。
-- **rviz（截图供人工复核）**：`rviz_screenshot.png` 显示三个 Image 面板正常渲染、TF
-  `camera_init → aft_mapped` 存在、Grid 正常；`dynamic_voxels` 点云为空——与 §4 的
-  `voxel_cells=0` 一致。按项目规则，视觉"无明显异常"的最终确认请用户/Planner 查看截图。
+## 7. 已知问题与建议（供 Planner 决策，不代判）
 
-## 7. 门槛④细节
+| # | 问题 | 影响 | 建议 |
+|---|------|------|------|
+| P1 | 主循环 ~14 Hz，未达 30 FPS；p10 10--11 Hz，队列满/丢帧/低运动丢弃持续出现 | ① | Planner 决定：接受平台现实并修改吞吐口径（需依据）/ 隔离 FAST-LIVO2 后重测 / E-S6-R2 |
+| P2 | `voxel_source_hz`=~1 Hz 受"随机历史采样 + ordered 单调前进"限制，非 LiDAR 输入速率 | ② | Planner 明确"动态更新频率"目标语义（源时间前进率 vs 输入/发布 cadence），并补齐 8--12 Hz 依据 |
+| P3 | 发布前门限 0.1 s 导致 `dynamic_voxels` 恒为空（latency 中位 ~1.5 s） | ③（内容）/② | 决定前门限是否按源时钟语义调整；调整需重新预注册 |
+| P4 | 点云队列满、低运动丢帧、空清云等系统行为 | ①②③ | 作为范围限制登记；如需消除，另立性能优化任务 |
+| P5 | 门槛② 8--12 Hz 区间无追溯依据（plan §12.1） | ② | 补齐依据前不得写入 `paper_evidence.md` |
 
-- 峰值显存 **2079 MiB（run001）/ 1979 MiB（run002）**，全程无 OOM/崩溃。
-- 对照离线基线 1159--1373 MiB（`docs/stage1/s1_1_r2_summary_20260831.md:48`、
-  `docs/stage1/t5_baseline_report.md` §4）：在线闭环高约 **+0.6--0.9 GB**，与同时运行
-  FAST-LIVO2、ROS 发布缓冲、在线 LiDAR 深度绑定与点云 extend 的额外占用方向一致（未做逐项归因）。
-- plan 未设硬性上限（原 5.8 GB 阈值已作废），本报告只给实测峰值。
-
-## 8. 已知问题汇总（供 Planner 决策，不代判）
-
-| # | 问题 | 影响门槛 | 建议 |
-|---|------|----------|------|
-| P1 | 在线 `observation_ts` 链路断裂（`header_ts`/`lidar_cloud_ts` 均未赋值） | ② | Planner 决定是否授权修复并重跑 E-S6-R2；修复后需重新冻结口径再采集 |
-| P2 | 同机运行 FAST-LIVO2 时主循环 ~16 Hz，未达 30 FPS | ① | Planner 决定：接受平台现实/修改吞吐口径（需新依据）/隔离进程后重测（E-S6-R2） |
-| P3 | sim-time 变体与 CameraProvider wall-clock stale 门控不兼容 | 实验模式 | 已登记；若后续要求 sim-time，需另立任务修复 |
-| P4 | 图像话题 stamp 单调性证据样本不足（1--2/10） | ③（限制） | E-S6-R2 延长 echo 时间至 ≥45 s |
-| P5 | 门槛② 8--12 Hz 区间仍无可追溯依据（plan §12.1 标「待定依据」） | ② | Planner 补齐依据前，即使实测落区间也只能记「待定依据」 |
-
-## 9. §0 执行反馈（固定模板）
+## 8. §0 执行反馈（固定模板）
 
 ```text
-步骤/阶段：plan §12 T-S6-3（在线实验，agent 按用户指令执行）+ T-S6-4（分析）
-代码修改：新增 scripts/s6_run_online.py（五终端等价编排：roscore/FAST-LIVO2/rosbag/train_slam/
-  rviz + 监控 + provenance + 产物收集）；新增 scripts/s6_analyze_runs.py（只读门槛计算）；
-  未修改 train_slam.py/scene 等被测代码
-实验命令与输入：scripts/s6_run_online.py --run-id run001/run002 --mode full（wall-clock，120 s 窗口，
-  hz 40 s）；输入 Dynamic01.bag + FAST-LIVO2 实时派生话题
-产物路径：docs/stage6/s6_run001_raw_results/、s6_run002_raw_results/（九项必交 + provenance 四项 +
-  s6_run_meta.json + s6.rviz + rviz_screenshot.png + _logs/）；output/s6/s6_analysis.json；本文件
+步骤/阶段：plan §12 T-S6-3 重跑（review §AW/§AX 返工）+ T-S6-4 分析
+代码修改：train_slam.py（MainLoopRateTracker 速率含空闲 + 累计计数 + 后台周期 logger；
+  DynamicVoxelMap 速率含空闲 + 累计/窗口计数；loss_log/fps_log 字段扩展；发布 stamp 单调保护）；
+  scene/__init__.py（在线 header_ts/lidar_cloud_ts 链路、stale 门控时钟随 sim-time）；
+  scripts/test_s6_metrics.py（突发后空闲/长停顿/窗口边界断言）；scripts/s6_analyze_runs.py
+  （gate③ 严格样本、窗口覆盖/停顿、系统行为计数）；scripts/s6_run_online.py（同窗并行监控+状态、
+  provenance 补全、sim 模式）
+实验命令与输入：scripts/s6_run_online.py --run-id run001/run002 --mode full --clock-mode sim
+产物路径：docs/stage6/s6_run00{1,2}_raw_results/（九项必交 + provenance + monitor_status.json +
+  bag_sha256 + gs_git + fastlivo2_untracked）；output/s6/s6_analysis.json；本文件
 实际结果（含失败样本）：
-  ① FPS 中位数 16.10/15.83 Hz（fail）；② voxel_source_hz 0/0（out_of_band；dropped_invalid_ts
-  1289/1278、voxel_cells=0，根因=在线 observation_ts 链路断裂）；③ 四话题 hz>0（0.35/0.35/0.35/17.2 Hz）、
-  dynamic_voxels frame_id=camera_init、stamp 单调（图像话题样本不足）；④ 无 OOM，峰值 2079/1979 MiB；
-  可重复性 FPS 1.68% <10%；sim-time 变体实测不可用（已登记）
-验收门槛：H6 未通过（①失败、②未达标）；③通过（附限制）；④不 OOM。阶段 6 状态与下一步由 Planner 裁定
-边界条件与剩余风险：§8 P1--P5；单次 174 s bag；wall-clock 偏离 plan 的 sim-time 要求；rviz 视觉
-  部分请人工复核截图
-阶段性结论：在线闭环链路可运行且发布者可消费、显存安全、结果可重复；但主循环吞吐与动态体素更新
-  频率两项未达标，其中②的根因是已登记观测缺口的更强版本，按纪律未修代码
-建议下一步：Planner 裁定 P1/P2（修复+E-S6-R2 或修订口径），并补齐门槛② 8--12 Hz 依据
-论文证据更新：无（H6 未通过，不写入通过结论）
+  ① FPS 中位 14.1/14.4 Hz（fail；p10 11.0/10.2，覆盖率 0.92，无长停顿，累计 14.42/14.39 Hz）；
+  ② voxel_source_hz 中位 1.1/1.0（out_of_band；正式判定 no_conclusion——区间依据待补）；
+  ③ 通过（四话题 hz>0、10/10 stamp 严格递增、frame_id=camera_init、rviz 截图待人工复核）；
+  ④ 不 OOM，峰值 2197/2145 MiB；可重复性 FPS 2.08%、voxel_source 9.09%；
+  在线链路修复生效：dropped_invalid_ts 0/0、voxel_cells 576/643；
+  发布路径 latency 中位 1.59/1.52 s > 0.1 s → dynamic_voxels 仍为空清云
+验收门槛：H6 未通过（①失败、②未达标）；③通过；④不 OOM；阶段 6 由 Planner 裁定
+边界条件与剩余风险：§7 P1--P5；sim 时钟与 wall-clock 结论未做跨模式比较
+阶段性结论：返工关闭了 §AW/§AX 指出的计量、样本判定、采集流程与在线时间戳链路问题；重跑结果
+  显示平台吞吐 ~14 Hz、按冻结口径的动态源时间前进 ~1 Hz，均未达计划目标
+建议下一步：Planner 裁定 P1/P2/P3（口径修订/性能隔离/E-S6-R2），补齐门槛②依据后再定阶段状态
+论文证据更新：无（H6 未通过）
 ```
 
-## 10. 可溯源
+## 9. 可溯源
 
 | 项 | 值 |
 |----|----|
-| 要求来源 | plan.md §12/§12.1（`f2709a5`）；review.md §AV；runbook `docs/stage6/s6_runbook_t_s6_3.md` |
-| 执行脚本 | `scripts/s6_run_online.py`（本提交） |
-| 分析脚本 | `scripts/s6_analyze_runs.py` → `output/s6/s6_analysis.json` |
-| 原始数据 | `docs/stage6/s6_run001_raw_results/`、`docs/stage6/s6_run002_raw_results/`（九项必交 + provenance） |
-| 训练输出 | `output/s6/run001/`、`output/s6/run002/`（PLY/checkpoint 未保存，online 无 save_iterations） |
-| 环境 | gs_env（rospy Noetic）+ ROS Noetic + FAST-LIVO2 dirty `b145cbdd`；RTX 3060 Laptop 6 GB |
+| 要求来源 | plan.md §12/§12.1；review.md §AW/§AX；runbook |
+| 代码修复 | `train_slam.py`、`scene/__init__.py`、`scripts/test_s6_metrics.py`（本提交，见 protocol history §6D） |
+| 执行脚本 | `scripts/s6_run_online.py`；分析 `scripts/s6_analyze_runs.py` → `output/s6/s6_analysis.json` |
+| 原始数据 | `docs/stage6/s6_run001_raw_results/`、`s6_run002_raw_results/`（含 `monitor_status.json`、`bag_sha256.txt`、`gs_git.txt`、`fastlivo2_untracked.txt`） |
+| 环境 | gs_env（rospy Noetic）+ ROS Noetic sim time + FAST-LIVO2 dirty `b145cbdd`；RTX 3060 Laptop 6 GB |

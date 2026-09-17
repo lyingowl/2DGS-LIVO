@@ -1,6 +1,6 @@
-== git rev-parse HEAD ==
+== HEAD ==
 b145cbdd5816176f2962036ce081d6c6cf2fcf9a
-== git status --short (head -30) ==
+== status --short ==
  M CMakeLists.txt
  M include/LIVMapper.h
  M src/LIVMapper.cpp
@@ -17,3 +17,302 @@ b145cbdd5816176f2962036ce081d6c6cf2fcf9a
 ?? launch/mapping_realsense_mid360.launch
 ?? scripts/oak_ros1_driver.py
 ?? "src/LIVMapper\357\274\210\345\244\215\344\273\266\357\274\211.cpp"
+== tracked diff ==
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 0652aab..b411344 100755
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,4 +1,4 @@
+-cmake_minimum_required(VERSION 2.8.3)
++cmake_minimum_required(VERSION 3.10)
+ project(fast_livo)
+ 
+ set(CMAKE_BUILD_TYPE "Release")
+@@ -144,4 +144,4 @@ target_link_libraries(fastlivo_mapping
+ # Link mimalloc if found
+ if(mimalloc_FOUND)
+   target_link_libraries(fastlivo_mapping mimalloc)
+-endif()
+\ No newline at end of file
++endif()
+diff --git a/include/LIVMapper.h b/include/LIVMapper.h
+index 46664d2..0cb4c2a 100644
+--- a/include/LIVMapper.h
++++ b/include/LIVMapper.h
+@@ -21,6 +21,22 @@ which is included as part of this source code package.
+ #include <nav_msgs/Path.h>
+ #include <vikit/camera_loader.h>
+ 
++struct PointXYZRGBWithNormal {
++    PCL_ADD_POINT4D;
++    PCL_ADD_RGB;
++    PCL_ADD_NORMAL4D;   // ← 替换原来的三个 float，自动提供 getNormalVector4fMap()
++    EIGEN_MAKE_ALIGNED_OPERATOR_NEW
++} EIGEN_ALIGN16;
++
++POINT_CLOUD_REGISTER_POINT_STRUCT(PointXYZRGBWithNormal,
++    (float, x, x)(float, y, y)(float, z, z)
++    (float, rgb, rgb)
++    (float, normal_x, normal_x)(float, normal_y, normal_y)(float, normal_z, normal_z)
++)
++
++using PointTypeRGBNormal = PointXYZRGBWithNormal;
++using PointCloudXYZRGBNormal = pcl::PointCloud<PointXYZRGBWithNormal>;
++
+ class LIVMapper
+ {
+ public:
+@@ -136,7 +152,7 @@ public:
+   PointCloudXYZI::Ptr feats_down_world;
+   PointCloudXYZI::Ptr pcl_w_wait_pub;
+   PointCloudXYZI::Ptr pcl_wait_pub;
+-  PointCloudXYZRGB::Ptr pcl_wait_save;
++  PointCloudXYZRGBNormal::Ptr pcl_wait_save;
+   PointCloudXYZI::Ptr pcl_wait_save_intensity;
+ 
+   ofstream fout_pre, fout_out, fout_visual_pos, fout_lidar_pos, fout_points;
+@@ -168,6 +184,7 @@ public:
+   ros::Publisher pubNormal;
+   ros::Publisher pubSubVisualMap;
+   ros::Publisher pubLaserCloudEffect;
++  ros::Publisher pubLaserCloudWithNormals;
+   ros::Publisher pubLaserCloudMap;
+   ros::Publisher pubOdomAftMapped;
+   ros::Publisher pubPath;
+diff --git a/src/LIVMapper.cpp b/src/LIVMapper.cpp
+index 15af354..4dcb605 100755
+--- a/src/LIVMapper.cpp
++++ b/src/LIVMapper.cpp
+@@ -11,6 +11,11 @@ which is included as part of this source code package.
+ */
+ 
+ #include "LIVMapper.h"
++#include <pcl/filters/impl/voxel_grid.hpp>
++#include <pcl/impl/pcl_base.hpp>
++
++template class pcl::PCLBase<PointXYZRGBWithNormal>;
++template class pcl::VoxelGrid<PointXYZRGBWithNormal>;
+ 
+ LIVMapper::LIVMapper(ros::NodeHandle &nh)
+     : extT(0, 0, 0),
+@@ -34,7 +39,7 @@ LIVMapper::LIVMapper(ros::NodeHandle &nh)
+   feats_down_world.reset(new PointCloudXYZI());
+   pcl_w_wait_pub.reset(new PointCloudXYZI());
+   pcl_wait_pub.reset(new PointCloudXYZI());
+-  pcl_wait_save.reset(new PointCloudXYZRGB());
++  pcl_wait_save.reset(new PointCloudXYZRGBNormal());
+   pcl_wait_save_intensity.reset(new PointCloudXYZI());
+   voxelmap_manager.reset(new VoxelMapManager(voxel_config, voxel_map));
+   vio_manager.reset(new VIOManager());
+@@ -432,13 +437,55 @@ void LIVMapper::handleLIO()
+     voxelmap_manager->mapSliding();
+   }
+   
++  // PointCloudXYZI::Ptr laserCloudFullRes(dense_map_en ? feats_undistort : feats_down_body);
++  // int size = laserCloudFullRes->points.size();
++  // PointCloudXYZI::Ptr laserCloudWorld(new PointCloudXYZI(size, 1));
++
++  // for (int i = 0; i < size; i++) 
++  // {
++  //   RGBpointBodyToWorld(&laserCloudFullRes->points[i], &laserCloudWorld->points[i]);
++  // }
++  // *pcl_w_wait_pub = *laserCloudWorld;
++
++  // handleLIO() 中
+   PointCloudXYZI::Ptr laserCloudFullRes(dense_map_en ? feats_undistort : feats_down_body);
+   int size = laserCloudFullRes->points.size();
+   PointCloudXYZI::Ptr laserCloudWorld(new PointCloudXYZI(size, 1));
+ 
+   for (int i = 0; i < size; i++) 
+   {
+-    RGBpointBodyToWorld(&laserCloudFullRes->points[i], &laserCloudWorld->points[i]);
++      RGBpointBodyToWorld(&laserCloudFullRes->points[i], &laserCloudWorld->points[i]);
++
++      // dense_map_en=false 时，feats_down_body 与 pv_list_ 一一对应，直接按索引取法线
++      // if (!dense_map_en && i < (int)_pv_list.size() && _pv_list[i].normal != V3D(0, 0, 0))
++      // {
++      //     laserCloudWorld->points[i].normal_x = _pv_list[i].normal(0);
++      //     laserCloudWorld->points[i].normal_y = _pv_list[i].normal(1);
++      //     laserCloudWorld->points[i].normal_z = _pv_list[i].normal(2);
++      // }
++      // else if (dense_map_en)
++      // {
++      //   // 直接查该点所在的 voxel
++      //   V3D pw(laserCloudWorld->points[i].x,
++      //          laserCloudWorld->points[i].y,
++      //          laserCloudWorld->points[i].z);
++      //   float voxel_size = voxelmap_manager->config_setting_.max_voxel_size_;
++      //   float loc_xyz[3];
++      //   for (int j = 0; j < 3; j++) {
++      //       loc_xyz[j] = pw[j] / voxel_size;
++      //       if (loc_xyz[j] < 0) loc_xyz[j] -= 1.0;
++      //   }
++      //   VOXEL_LOCATION pos((int64_t)loc_xyz[0], (int64_t)loc_xyz[1], (int64_t)loc_xyz[2]);
++      //   auto iter = voxelmap_manager->voxel_map_.find(pos);
++      //   if (iter != voxelmap_manager->voxel_map_.end()
++      //       && iter->second->plane_ptr_->is_plane_)
++      //   {
++      //       V3D n = iter->second->plane_ptr_->normal_;
++      //       laserCloudWorld->points[i].normal_x = n(0);
++      //       laserCloudWorld->points[i].normal_y = n(1);
++      //       laserCloudWorld->points[i].normal_z = n(2);
++      //   }
++      //}
+   }
+   *pcl_w_wait_pub = *laserCloudWorld;
+ 
+@@ -491,8 +538,8 @@ void LIVMapper::savePCD()
+ 
+     if (img_en)
+     {
+-      pcl::PointCloud<pcl::PointXYZRGB>::Ptr downsampled_cloud(new pcl::PointCloud<pcl::PointXYZRGB>);
+-      pcl::VoxelGrid<pcl::PointXYZRGB> voxel_filter;
++      pcl::PointCloud<PointXYZRGBWithNormal>::Ptr downsampled_cloud(new pcl::PointCloud<PointXYZRGBWithNormal>);
++      pcl::VoxelGrid<PointXYZRGBWithNormal> voxel_filter;
+       voxel_filter.setInputCloud(pcl_wait_save);
+       voxel_filter.setLeafSize(filter_size_pcd, filter_size_pcd, filter_size_pcd);
+       voxel_filter.filter(*downsampled_cloud);
+@@ -1118,12 +1165,23 @@ bool LIVMapper::sync_packages(LidarMeasureGroup &meas)
+   ROS_ERROR("out sync");
+ }
+ 
++// void LIVMapper::publish_img_rgb(const image_transport::Publisher &pubImage, VIOManagerPtr vio_manager)
++// {
++//   cv::Mat img_rgb = vio_manager->img_cp;
++//   cv_bridge::CvImage out_msg;
++//   out_msg.header.stamp = ros::Time::now();
++//   // out_msg.header.frame_id = "camera_init";
++//   out_msg.encoding = sensor_msgs::image_encodings::BGR8;
++//   out_msg.image = img_rgb;
++//   pubImage.publish(out_msg.toImageMsg());
++// }
++
+ void LIVMapper::publish_img_rgb(const image_transport::Publisher &pubImage, VIOManagerPtr vio_manager)
+ {
+-  cv::Mat img_rgb = vio_manager->img_cp;
++  cv::Mat img_rgb = vio_manager->img_rgb;  
++  
+   cv_bridge::CvImage out_msg;
+   out_msg.header.stamp = ros::Time::now();
+-  // out_msg.header.frame_id = "camera_init";
+   out_msg.encoding = sensor_msgs::image_encodings::BGR8;
+   out_msg.image = img_rgb;
+   pubImage.publish(out_msg.toImageMsg());
+@@ -1133,7 +1191,7 @@ void LIVMapper::publish_img_rgb(const image_transport::Publisher &pubImage, VIOM
+ void LIVMapper::publish_frame_world(const ros::Publisher &pubLaserCloudFullRes, VIOManagerPtr vio_manager)
+ {
+   if (pcl_w_wait_pub->empty()) return;
+-  PointCloudXYZRGB::Ptr laserCloudWorldRGB(new PointCloudXYZRGB());
++  PointCloudXYZRGBNormal::Ptr laserCloudWorldRGB(new PointCloudXYZRGBNormal());
+   static int pub_num = 1;
+   pub_num++;
+ 
+@@ -1149,7 +1207,7 @@ void LIVMapper::publish_frame_world(const ros::Publisher &pubLaserCloudFullRes,
+       cv::Mat img_rgb = vio_manager->img_rgb;
+       for (size_t i = 0; i < size; i++)
+       {
+-        PointTypeRGB pointRGB;
++        PointTypeRGBNormal pointRGB;
+         pointRGB.x = pcl_wait_pub->points[i].x;
+         pointRGB.y = pcl_wait_pub->points[i].y;
+         pointRGB.z = pcl_wait_pub->points[i].z;
+@@ -1168,7 +1226,28 @@ void LIVMapper::publish_frame_world(const ros::Publisher &pubLaserCloudFullRes,
+           // if (pointRGB.r > 255) pointRGB.r = 255; else if (pointRGB.r < 0) pointRGB.r = 0;
+           // if (pointRGB.g > 255) pointRGB.g = 255; else if (pointRGB.g < 0) pointRGB.g = 0;
+           // if (pointRGB.b > 255) pointRGB.b = 255; else if (pointRGB.b < 0) pointRGB.b = 0;
+-          if (pf.norm() > blind_rgb_points) laserCloudWorldRGB->push_back(pointRGB);
++          
++          float voxel_size = voxelmap_manager->config_setting_.max_voxel_size_;
++          float loc_xyz[3];
++          loc_xyz[0] = pointRGB.x / voxel_size; if (loc_xyz[0] < 0) loc_xyz[0] -= 1.0f;
++          loc_xyz[1] = pointRGB.y / voxel_size; if (loc_xyz[1] < 0) loc_xyz[1] -= 1.0f;
++          loc_xyz[2] = pointRGB.z / voxel_size; if (loc_xyz[2] < 0) loc_xyz[2] -= 1.0f;
++          VOXEL_LOCATION pos((int64_t)loc_xyz[0], (int64_t)loc_xyz[1], (int64_t)loc_xyz[2]);
++          auto iter = voxelmap_manager->voxel_map_.find(pos);
++          if (iter != voxelmap_manager->voxel_map_.end() && iter->second->plane_ptr_->is_plane_)
++          {
++              const V3D &n = iter->second->plane_ptr_->normal_;
++              pointRGB.normal_x = n(0);
++              pointRGB.normal_y = n(1);
++              pointRGB.normal_z = n(2);
++          }
++          
++          bool has_valid_normal = (pointRGB.normal_x != 0.0f || 
++                                  pointRGB.normal_y != 0.0f || 
++                                  pointRGB.normal_z != 0.0f);
++          if (pf.norm() > blind_rgb_points && has_valid_normal) 
++              laserCloudWorldRGB->push_back(pointRGB);
++
+         }
+       }
+     }
+@@ -1176,15 +1255,37 @@ void LIVMapper::publish_frame_world(const ros::Publisher &pubLaserCloudFullRes,
+ 
+   /*** Publish Frame ***/
+   sensor_msgs::PointCloud2 laserCloudmsg;
+-  if (slam_mode_ == LIVO && LidarMeasures.lio_vio_flg == VIO)
+-  {
+-    pcl::toROSMsg(*laserCloudWorldRGB, laserCloudmsg);
++  bool should_publish = false;
++
++  if (slam_mode_ == LIVO && LidarMeasures.lio_vio_flg == VIO) {
++      pcl::toROSMsg(*laserCloudWorldRGB, laserCloudmsg);
++      should_publish = true;
+   }
+-  if (slam_mode_ == ONLY_LIO || slam_mode_ == ONLY_LO)
+-  { 
+-    pcl::toROSMsg(*pcl_w_wait_pub, laserCloudmsg); 
++
++  bool use_pcl_w = (slam_mode_ == ONLY_LIO || slam_mode_ == ONLY_LO) ||
++                   (slam_mode_ == LIVO && (LidarMeasures.lio_vio_flg == LIO || LidarMeasures.lio_vio_flg == LO));
++  if (use_pcl_w) {
++      float voxel_size = voxelmap_manager->config_setting_.max_voxel_size_;
++      for (auto &pt : pcl_w_wait_pub->points) {
++          float loc_xyz[3];
++          loc_xyz[0] = pt.x / voxel_size; if (loc_xyz[0] < 0) loc_xyz[0] -= 1.0f;
++          loc_xyz[1] = pt.y / voxel_size; if (loc_xyz[1] < 0) loc_xyz[1] -= 1.0f;
++          loc_xyz[2] = pt.z / voxel_size; if (loc_xyz[2] < 0) loc_xyz[2] -= 1.0f;
++          VOXEL_LOCATION pos((int64_t)loc_xyz[0], (int64_t)loc_xyz[1], (int64_t)loc_xyz[2]);
++          auto iter = voxelmap_manager->voxel_map_.find(pos);
++          if (iter != voxelmap_manager->voxel_map_.end() && iter->second->plane_ptr_->is_plane_)
++          {
++              const V3D &n = iter->second->plane_ptr_->normal_;
++              pt.normal_x = n(0); pt.normal_y = n(1); pt.normal_z = n(2);
++          }
++      }
++      pcl::toROSMsg(*pcl_w_wait_pub, laserCloudmsg);
++      should_publish = true;
+   }
+-  laserCloudmsg.header.stamp = ros::Time::now(); //.fromSec(last_timestamp_lidar);
++
++  if (!should_publish || laserCloudmsg.point_step == 0) return;
++
++  laserCloudmsg.header.stamp = ros::Time::now();
+   laserCloudmsg.header.frame_id = "camera_init";
+   pubLaserCloudFullRes.publish(laserCloudmsg);
+ 
+@@ -1250,7 +1351,7 @@ void LIVMapper::publish_frame_world(const ros::Publisher &pubLaserCloudFullRes,
+       if (pcl_wait_save->points.size() > 0)
+       {
+         pcd_writer.writeBinary(all_points_dir, *pcl_wait_save); // pcl::io::savePCDFileASCII(all_points_dir, *pcl_wait_save);
+-        PointCloudXYZRGB().swap(*pcl_wait_save);
++        PointCloudXYZRGBNormal().swap(*pcl_wait_save);
+       }
+       if(pcl_wait_save_intensity->points.size() > 0)
+       {
+@@ -1337,7 +1438,7 @@ void LIVMapper::publish_odometry(const ros::Publisher &pubOdomAftMapped)
+ {
+   odomAftMapped.header.frame_id = "camera_init";
+   odomAftMapped.child_frame_id = "aft_mapped";
+-  odomAftMapped.header.stamp = ros::Time::now(); //.ros::Time()fromSec(last_timestamp_lidar);
++  odomAftMapped.header.stamp = ros::Time::now(); //ros::Time()fromSec(last_timestamp_lidar);
+   set_posestamp(odomAftMapped.pose.pose);
+ 
+   static tf::TransformBroadcaster br;
+@@ -1368,4 +1469,4 @@ void LIVMapper::publish_path(const ros::Publisher pubPath)
+   msg_body_pose.header.frame_id = "camera_init";
+   path.poses.push_back(msg_body_pose);
+   pubPath.publish(path);
+-}
+\ No newline at end of file
++}
