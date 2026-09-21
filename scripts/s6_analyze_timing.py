@@ -112,10 +112,14 @@ def align_events(events, timing, t1, t2, slow):
 
     Slow windows are +-0.5 s around each slow iteration; overlapping windows are
     merged so the coverage is the true union length (not n_slow * 1 s).
+    All intervals are clipped to [t1, t2] boundaries.
     """
     slow_ts = sorted(t['wall_time'] for t in timing if t['total'] >= slow)
     span = max(1e-9, t2 - t1)
-    intervals = sorted((s - 0.5, s + 0.5) for s in slow_ts)
+    # Clip intervals to [t1, t2] boundaries
+    intervals = sorted((max(t1, s - 0.5), min(t2, s + 0.5)) for s in slow_ts)
+    # Remove degenerate intervals (can occur if slow_ts outside [t1, t2])
+    intervals = [(a, b) for a, b in intervals if a < b]
     merged = []
     for a, b in intervals:
         if merged and a <= merged[-1][1]:
@@ -129,7 +133,8 @@ def align_events(events, timing, t1, t2, slow):
         if not sel:
             out[name] = {'n_events': 0}
             continue
-        near = sum(1 for t in sel if any(abs(t - s) <= 0.5 for s in slow_ts))
+        # Count events within clipped slow windows
+        near = sum(1 for t in sel if any(a <= t <= b for a, b in merged))
         rate_near = near / coverage if coverage > 0 else None
         rate_overall = len(sel) / span
         out[name] = {
@@ -145,6 +150,15 @@ def align_events(events, timing, t1, t2, slow):
 
 
 def bin_correlation(events, timing, t1, t2, bin_sec=5.0):
+    """Per-bin mean ``total`` vs per-bin event counts (T-S6-5).
+
+    Boundary semantics (T-S6-5-R1): both timing samples and events are filtered
+    to the closed window ``t1 <= t <= t2``; the bin index is
+    ``min(nbins-1, int((t-t1)/bin_sec))`` with ``nbins = floor((t2-t1)/bin_sec)``,
+    so the **last bin is a closed interval** and any tail shorter than one bin
+    (``[t1+nbins*bin_sec, t2]``) folds into it. No sample outside ``[t1, t2]``
+    contributes to either series.
+    """
     nbins = int((t2 - t1) / bin_sec)
     means = [None] * nbins
     counts = {k: [0] * nbins for k in events}
