@@ -1,0 +1,11 @@
+rosdistro: 'noetic
+
+  '
+roslaunch:
+  uris:
+    host_127_0_0_1__45141: http://127.0.0.1:45141/
+rosversion: '1.17.4
+
+  '
+run_id: c0f404f8-b55e-11f1-bd9a-9d8fa3841dcf
+use_sim_time: true

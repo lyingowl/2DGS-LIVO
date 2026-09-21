@@ -1,0 +1,16 @@
+== /use_sim_time ==
+true
+== rosnode list ==
+/rosout
+/slam_2dgs_train
+== rostopic list ==
+/aft_mapped_to_init
+/clock
+/cloud_registered
+/rgb_img
+/rosout
+/rosout_agg
+/slam_2dgs/dynamic_voxels
+/slam_2dgs/lidar_overlay
+/slam_2dgs/render
+/slam_2dgs/render_gt

@@ -1,0 +1,21 @@
+{
+  "run_id": "iso_w1",
+  "mode": "full",
+  "clock_mode": "sim",
+  "bag": "/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/datasets/Dynamic01.bag",
+  "source_bag": "/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/datasets/Dynamic01.bag",
+  "with_livo": true,
+  "derived_bag": "",
+  "record_derived": "output/s6_iso/derived_w1.bag",
+  "measure_sec": 120,
+  "stabilize_sec": 10,
+  "hz_sec": 45,
+  "stamp_sec": 45.0,
+  "started_at": "2026-09-18 17:12:30",
+  "T0_epoch": 1789722768.0266826,
+  "T1_epoch": 1789722778.0379984,
+  "end_epoch": 1789722911.7402585,
+  "bag_size": 2296577132,
+  "bag_mtime": "2026-01-15 17:09:55",
+  "bag_sha256": "a32001be0f59e04b1822a3b57b2a082141525d45ce0653e2c091badf4363d7f0"
+}

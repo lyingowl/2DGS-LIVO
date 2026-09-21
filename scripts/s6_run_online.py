@@ -18,16 +18,38 @@ Clock mode:
              works after the CameraProvider stale-gate clock fix)
   - `wall` : S0.1-proven fallback
 
+T-S6-6 isolation arms (plan §12.2 gap: no "no FAST-LIVO2 co-tenant" baseline, no
+GPU utilization sampling). Three arms, each a single-factor contrast:
+  w1  livo on,  Dynamic01 live        -- reproduces run001/002/diag001 conditions
+  w2  livo OFF, derived bag replayed  -- the no-co-tenant baseline
+  w3  livo on,  derived bag replayed  -- co-tenant present, input held fixed
+w3-w2 = net co-tenant effect (input fixed); w1-w3 = live-vs-replay input path
+(co-tenant fixed). The derived bag is recorded during w1's own window so w2/w3
+consume the identical message stream. Not using `--offline_replay_dir`: that
+path flips DynamicVoxelMap to ordered=False (train_slam.py:2120) and disables the
+online publish chain, so it is not a single-factor control.
+
 Usage:
   conda run --no-capture-output -n gs_env python -B scripts/s6_run_online.py \
       --run-id run001 --mode full --clock-mode sim
   conda run --no-capture-output -n gs_env python -B scripts/s6_run_online.py \
       --run-id s6_smoke --mode smoke --clock-mode sim --no-rviz
+  # T-S6-6: w1 records the derived bag; w2/w3 replay it (w2 with --no-livo)
+  conda run --no-capture-output -n gs_env python -B scripts/s6_run_online.py \
+      --run-id iso_w1 --mode full --verbose-logs \
+      --record-derived output/s6_iso/derived_w1.bag
+  conda run --no-capture-output -n gs_env python -B scripts/s6_run_online.py \
+      --run-id iso_w2 --mode full --verbose-logs --no-livo \
+      --derived-bag output/s6_iso/derived_w1.bag
+  conda run --no-capture-output -n gs_env python -B scripts/s6_run_online.py \
+      --run-id iso_w3 --mode full --verbose-logs \
+      --derived-bag output/s6_iso/derived_w1.bag
 """
 import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -42,6 +64,7 @@ LIVO_SRC = '/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2'
 BAG = f'{LIVO_SRC}/datasets/Dynamic01.bag'
 CALIB = 'config/pinhole_m3dgr.yaml'
 TOPICS = ['render', 'render_gt', 'lidar_overlay', 'dynamic_voxels']
+DERIVED_TOPICS = ['/rgb_img', '/aft_mapped_to_init', '/cloud_registered']
 BASE_ENV = dict(os.environ, ROS_HOSTNAME='127.0.0.1',
                 ROS_MASTER_URI='http://127.0.0.1:11311')
 
@@ -280,7 +303,24 @@ def main():
     ap.add_argument('--no-rviz', dest='with_rviz', action='store_false', default=True)
     ap.add_argument('--verbose-logs', action='store_true', default=False,
                     help='T-S6-5 diagnostic: add --verbose_slam_logs for per-stage [TIMING] lines')
+    ap.add_argument('--no-livo', dest='with_livo', action='store_false', default=True,
+                    help='T-S6-6 w2: do not launch FAST-LIVO2 (no co-tenant control). '
+                         'Requires --derived-bag, since without FAST-LIVO2 the only source '
+                         'of /rgb_img, /aft_mapped_to_init and /cloud_registered is the bag.')
+    ap.add_argument('--derived-bag', default='',
+                    help='T-S6-6: replay these derived topics instead of Dynamic01; '
+                         'implies the FAST-LIVO2 co-tenant is absent unless also --with-livo')
+    ap.add_argument('--record-derived', default='',
+                    help='T-S6-6 w1: also record /rgb_img, /aft_mapped_to_init and '
+                         '/cloud_registered to this path during the measurement window')
     args = ap.parse_args()
+
+    if args.derived_bag and not Path(args.derived_bag).exists():
+        raise SystemExit(f'--derived-bag not found: {args.derived_bag}')
+    if not args.with_livo and not args.derived_bag:
+        raise SystemExit('--no-livo needs --derived-bag; nothing else would produce '
+                         'the three input topics')
+    play_bag = args.derived_bag or BAG
 
     smoke = args.mode == 'smoke'
     measure_sec = args.measure_sec or (25 if smoke else 120)
@@ -298,14 +338,17 @@ def main():
     monitors = {}
     ts_cmd = ''
     run_notes = {'run_id': args.run_id, 'mode': args.mode, 'clock_mode': args.clock_mode,
-                 'bag': BAG, 'measure_sec': measure_sec, 'stabilize_sec': stabilize_sec,
+                 'bag': play_bag, 'source_bag': BAG,
+                 'with_livo': args.with_livo, 'derived_bag': args.derived_bag,
+                 'record_derived': args.record_derived,
+                 'measure_sec': measure_sec, 'stabilize_sec': stabilize_sec,
                  'hz_sec': hz_sec, 'stamp_sec': args.stamp_sec,
                  'started_at': time.strftime('%Y-%m-%d %H:%M:%S'),
                  'T0_epoch': None, 'T1_epoch': None, 'end_epoch': None}
     try:
         bag_ok = False
         for attempt in range(1, 4):
-            info = ros(f'timeout 30 rosbag info {BAG} 2>&1 | head -5', timeout=45)
+            info = ros(f'timeout 30 rosbag info {play_bag} 2>&1 | head -5', timeout=45)
             if 'duration' in info.stdout:
                 bag_ok = True
                 log('bag pre-check: ' + info.stdout.replace('\n', ' | ')[:170])
@@ -314,12 +357,30 @@ def main():
             time.sleep(10)
         if not bag_ok:
             raise SystemExit('bag pre-check failed after retries; aborting')
-        st = os.stat(BAG)
+        st = os.stat(play_bag)
         run_notes['bag_size'] = st.st_size
         run_notes['bag_mtime'] = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(st.st_mtime))
-        run_notes['bag_sha256'] = sha256_file(BAG)
+        run_notes['bag_sha256'] = sha256_file(play_bag)
         (raw_dir / 'bag_sha256.txt').write_text(
-            f'{run_notes["bag_sha256"]}  {BAG}\nsize={st.st_size}\n')
+            f'{run_notes["bag_sha256"]}  {play_bag}\nsize={st.st_size}\n'
+            + ('' if play_bag == BAG else f'source_bag={BAG}\n'))
+
+        # T-S6-6: a derived bag must outlast stabilize+measure, or the arm silently
+        # starves mid-window and the FPS median describes a dead input.
+        if args.derived_bag:
+            # rosbag info prints "duration: 2:26s (146s)"; take the parenthesised seconds
+            m = re.search(r'duration:\s*[\d:.]+s\s*\((\d+(?:\.\d+)?)s\)', info.stdout)
+            if m is None:
+                m = re.search(r'duration:\s*(\d+(?:\.\d+)?)s', info.stdout)
+            dur = float(m.group(1)) if m else None
+            run_notes['derived_bag_duration_sec'] = dur
+            need = stabilize_sec + measure_sec + 10.0
+            if dur is None or dur < need:
+                raise SystemExit(
+                    f'derived bag too short: duration={dur}s < needed {need:.0f}s '
+                    f'(stabilize {stabilize_sec:.0f} + measure {measure_sec:.0f} + 10 margin). '
+                    f'Re-record it with --record-derived over a full-length w1 run.')
+            log(f'derived bag duration {dur:.1f}s covers the {need:.0f}s window')
 
         procs['roscore'] = start('source %s && exec roscore' % ROS_SETUP,
                                  log_dir / 'roscore.log')
@@ -329,12 +390,15 @@ def main():
             r = ros('rosparam set /use_sim_time true', timeout=10)
             log(f'/use_sim_time=true set (rc={r.returncode})')
 
-        procs['livo'] = start(
-            f'source {ROS_SETUP} && source {LIVO_SETUP} && '
-            f'exec roslaunch fast_livo mapping_m3dgr_mid360.launch rviz:=false',
-            log_dir / 'fastlivo.log')
-        if not wait_for(lambda: rosnode_present('/laserMapping'), 60, 'FAST-LIVO2 /laserMapping'):
-            raise SystemExit('FAST-LIVO2 launch failed')
+        if args.with_livo:
+            procs['livo'] = start(
+                f'source {ROS_SETUP} && source {LIVO_SETUP} && '
+                f'exec roslaunch fast_livo mapping_m3dgr_mid360.launch rviz:=false',
+                log_dir / 'fastlivo.log')
+            if not wait_for(lambda: rosnode_present('/laserMapping'), 60, 'FAST-LIVO2 /laserMapping'):
+                raise SystemExit('FAST-LIVO2 launch failed')
+        else:
+            log('T-S6-6 w2: FAST-LIVO2 intentionally NOT launched (no-co-tenant control)')
 
         ts_cmd = (f'cd {REPO} && conda run --no-capture-output -n gs_env python -u train_slam.py '
                   f'-s dummy -m {model_dir} --calib_yaml {CALIB} '
@@ -349,10 +413,17 @@ def main():
         capture_provenance(raw_dir, model_dir)
         log(f'provenance captured -> {raw_dir}')
 
+        if args.record_derived:
+            Path(args.record_derived).parent.mkdir(parents=True, exist_ok=True)
+            procs['rec'] = start(
+                f'source {ROS_SETUP} && exec rosbag record -O {args.record_derived} '
+                + ' '.join(DERIVED_TOPICS), log_dir / 'record.log')
+            log(f'recording derived topics -> {args.record_derived}')
+
         procs['bag'] = start(
             f'source {ROS_SETUP} && exec rosbag play '
             + ('' if args.clock_mode == 'wall' else '--clock ')
-            + f'-d 3 {BAG}', log_dir / 'bag.log')
+            + f'-d 3 {play_bag}', log_dir / 'bag.log')
         time.sleep(6)
         if procs['bag']['proc'].poll() is not None:
             tail = (log_dir / 'bag.log').read_text(errors='ignore')[-400:]
@@ -388,6 +459,14 @@ def main():
         monitors['gpu'] = start(
             f'timeout {int(measure_sec + 30)} nvidia-smi --query-gpu=timestamp,memory.used '
             f'--format=csv -l 1', raw_dir / 'gpu_mem.csv')
+        # T-S6-6: plan §12.2 names "缺 GPU 利用率采样" as a gap. Kept in a separate
+        # file because s6_analyze_runs.gpu_peak() parses gpu_mem.csv positionally
+        # and run001/002/diag001 share that format. Note this cannot retroactively
+        # attribute run001/002 -- it only characterizes newly captured arms.
+        monitors['gpu_util'] = start(
+            f'timeout {int(measure_sec + 30)} nvidia-smi --query-gpu='
+            f'timestamp,utilization.gpu,utilization.memory,memory.used '
+            f'--format=csv -l 1', raw_dir / 'gpu_util.csv')
 
         if args.with_rviz:
             time.sleep(15)
@@ -408,9 +487,9 @@ def main():
 
     finally:
         run_notes['end_epoch'] = time.time()
-        for name in ['train', 'bag', 'rviz', 'livo', 'roscore']:
+        for name in ['train', 'bag', 'rec', 'rviz', 'livo', 'roscore']:
             stop(procs.get(name), name)
-        for name in ['gpu']:
+        for name in ['gpu', 'gpu_util']:
             if procs.get(name) and procs[name]['proc'].poll() is None:
                 stop(procs[name], name)
         for name, m in monitors.items():
@@ -428,8 +507,17 @@ def main():
                  '  原始可视化（rviz 截图）仍建议人工复核。',
                  f'- 日期：{run_notes["started_at"]}',
                  f'- 时钟模式：{"sim（/use_sim_time=true + rosbag --clock）" if args.clock_mode == "sim" else "wall-clock"}',
-                 f'- bag 路径：{BAG}',
-                 f'- bag sha256：{run_notes.get("bag_sha256")}',
+                 f'- FAST-LIVO2 同机：{"是（已启动 /laserMapping）" if args.with_livo else "否（T-S6-6 w2 无同机租户对照，未启动）"}',
+                 f'- 回放 bag：{play_bag}',
+                 f'- bag sha256：{run_notes.get("bag_sha256")}']
+        if play_bag != BAG:
+            notes.append(
+                f'- 派生 bag（录制自 w1 同窗）：时长 '
+                f'{run_notes.get("derived_bag_duration_sec")}s，'
+                f'与 w3 的唯一差别是 FAST-LIVO2 是否在跑')
+        if args.record_derived:
+            notes.append(f'- 本臂同时录制派生话题 -> {args.record_derived}')
+        notes += [
                  f'- T0（Data flowing，epoch）：{run_notes["T0_epoch"]}',
                  f'- T1（稳态起点，epoch）：{run_notes["T1_epoch"]}',
                  f'- 结束（epoch）：{run_notes["end_epoch"]}',

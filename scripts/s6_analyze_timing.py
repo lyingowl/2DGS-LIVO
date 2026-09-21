@@ -27,6 +27,15 @@ TIMING = re.compile(
     r'\[TIMING\] wait=([\d.]+)ms render=([\d.]+)ms backward=([\d.]+)ms '
     r'densify=([\d.]+)ms optstep=([\d.]+)ms dynprune=([\d.]+)ms total=([\d.]+)ms')
 SEGMENTS = ['wait', 'render', 'backward', 'densify', 'optstep', 'dynprune', 'total']
+# T-S6-6 sub-timers: a separate line type, emitted right after [TIMING] by the
+# same iteration, so it is paired positionally rather than matched by timestamp.
+SUB_SEGMENTS = ['raster', 'unpack', 'lidarprep', 'mask', 'rgbloss', 'psnr', 'ssim', 'reg',
+                'depthloss', 'other']
+TIMING_SUB = re.compile(r'\[TIMING_SUB\]\s*(.*)')
+# The lookbehind is load-bearing: without it the trailing ``of_render=97ms``
+# would be read as a sub-segment named ``render``.
+_SUB_FIELD = re.compile(r'(?<![a-z_])([a-z]+)=(-?[\d.]+)ms')
+_SUB_PARENT = re.compile(r'(?<![a-z_])of_render=(-?[\d.]+)ms')
 EVENTS = {
     'pointcloud_queue_full': 'queue full',
     'low_motion_drop': 'Drop low-motion pose',
@@ -39,6 +48,7 @@ EVENTS = {
 
 def parse_log(path):
     timing = []
+    subs = []
     events = {k: [] for k in EVENTS}
     for line in path.read_text(errors='ignore').splitlines():
         m = LOG_LINE.search(line)
@@ -51,10 +61,30 @@ def parse_log(path):
             timing.append({'wall_time': ts,
                            **{s: float(mt.group(i + 1)) for i, s in enumerate(SEGMENTS)}})
             continue
+        ms = TIMING_SUB.search(body)
+        if ms:
+            vals = {k: float(v) for k, v in _SUB_FIELD.findall(ms.group(1))}
+            # ``of_render`` is the parent segment length, not a sub-segment.
+            parent = _SUB_PARENT.search(ms.group(1))
+            vals = {k: v for k, v in vals.items() if k in SUB_SEGMENTS}
+            if vals:
+                rec = {'wall_time': ts, 'of_render': float(parent.group(1)) if parent else None,
+                       **vals}
+                # Residual of the closure identity sum(sub) == of_render. The
+                # emitter computes ``other`` to force this to 0; a non-zero
+                # residual means the line was truncated or the two sides raced.
+                if rec['of_render'] is not None:
+                    rec['closure_err_ms'] = sum(vals.values()) - rec['of_render']
+                # The sub-line always follows its parent, so the last [TIMING]
+                # entry is the one it belongs to.
+                if timing:
+                    timing[-1]['sub'] = rec
+                subs.append(rec)
+            continue
         for name, pat in EVENTS.items():
             if pat in body:
                 events[name].append(ts)
-    return timing, events
+    return timing, events, subs
 
 
 def pct(values, q):
@@ -152,22 +182,110 @@ def bin_correlation(events, timing, t1, t2, bin_sec=5.0):
             'bin_event_counts': counts, 'pearson_r_total_vs_count': corr}
 
 
+def sub_segment_stats(timing, slow):
+    """Aggregate [TIMING_SUB] and attribute the render segment to sub-timers.
+
+    Two views are produced, because a single median-of-medians does not answer
+    the question the T-S6-5 report left open: the p90 iterations are where the
+    frame-rate gate is actually lost, and a sub-segment can dominate there while
+    being invisible in the overall median. ``share_of_render`` is a ratio of two
+    medians, not a cumulative share of total time.
+
+    Caveat on reading ``slow_only``: the slow group is defined by the frozen
+    T-S6-5 rule ``total >= p90``, so it is ~10% of iterations by construction. If
+    the pathological iterations are a much smaller fraction than 10% (a rare
+    stall rather than a heavy tail), the slow group is mostly ordinary
+    top-decile variation and its *median* shows nothing -- the signal is in its
+    p90/max, contrasted against the p90/max of ``all``. When the slow fraction is
+    large (>10%), the contrast inverts: p90 lands on a slow iteration and the
+    fast group collapses to the note below. diag001 sits close to the boundary
+    (98/822 = 11.9% slow), so both readings are worth checking there.
+    """
+    paired = [t for t in timing if 'sub' in t]
+    if not paired:
+        return None
+
+    def agg(records):
+        out = {}
+        for seg in SUB_SEGMENTS:
+            vals = [r[seg] for r in records if seg in r]
+            if not vals:
+                continue
+            out[seg] = {
+                'median': st.median(vals), 'p10': pct(vals, 0.10), 'p90': pct(vals, 0.90),
+                'mean': sum(vals) / len(vals), 'max': max(vals),
+                'share_of_render_median': (st.median(vals) / render_med) if render_med else None,
+            }
+        return out
+
+    # Parent render length: prefer the [TIMING] line's own render field, which is
+    # the same interval the emitter summed. ``of_render`` is that value after
+    # %.0f formatting, so it is the fallback rather than the source of truth.
+    parents = [t['render'] for t in paired]
+    render_med = st.median(parents)
+    slow_recs = [t['sub'] for t in paired if t['total'] >= slow]
+    fast_recs = [t['sub'] for t in paired if t['total'] < slow]
+    closure = [abs(t['sub']['closure_err_ms']) for t in paired
+               if 'closure_err_ms' in t['sub']]
+    # Each of the ten sub-terms is printed with %.0f, so an exact closure can
+    # still show up to half a millisecond of residual per term. A residual
+    # beyond this tolerance means a truncated or interleaved line, not rounding.
+    tol = 0.5 * (len(SUB_SEGMENTS) + 1)
+
+    result = {
+        'n_sub_samples': len(paired),
+        'n_timing_without_sub': len(timing) - len(paired),
+        'all': agg([t['sub'] for t in paired]),
+        'neg_other_fraction': (sum(1 for t in paired if t['sub'].get('other', 0.0) < 0)
+                              / len(paired)),
+        'closure_check': {
+            'n': len(closure),
+            'max_abs_err_ms': max(closure) if closure else None,
+            'rounding_tolerance_ms': tol,
+            'n_beyond_tolerance': sum(1 for c in closure if c > tol),
+        },
+        'parents': {s: {'median': st.median([t[s] for t in paired])} for s in SEGMENTS},
+    }
+    if slow_recs:
+        result['slow_only'] = {'n': len(slow_recs), 'threshold_total_ms': slow, **agg(slow_recs)}
+    if fast_recs:
+        result['fast_only'] = {'n': len(fast_recs), **agg(fast_recs)}
+    else:
+        # p90 of a distribution where >10% of iterations are slow sits on a slow
+        # iteration, so ``slow`` and ``fast`` are the same set and the contrast
+        # carries no information. Say so instead of emitting a silent zero.
+        result['fast_only'] = {'n': 0, 'note': 'p90 falls on a slow iteration; '
+                                'slow/fast contrast is degenerate for this window'}
+    if slow_recs and fast_recs:
+        result['slow_minus_fast_median_ms'] = {
+            seg: (st.median([r[seg] for r in slow_recs if seg in r]) -
+                  st.median([r[seg] for r in fast_recs if seg in r]))
+            for seg in SUB_SEGMENTS
+            if any(seg in r for r in slow_recs) and any(seg in r for r in fast_recs)
+        }
+    return result
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--run', default='run_diag001')
     ap.add_argument('--window-sec', type=float, default=60.0)
     ap.add_argument('--out', default='output/s6/s6_timing_diagnosis.json')
+    ap.add_argument('--log', default=None,
+                    help='override the stdin log path (default: docs/stage6/s6_<run>_raw_results/train_stdout.log)')
+    ap.add_argument('--t1', type=float, default=None,
+                    help='override the window start (Unix epoch); needed with --log for non-E-S6 runs')
     args = ap.parse_args()
 
     raw = REPO / 'docs/stage6' / f's6_{args.run}_raw_results'
-    log = raw / 'train_stdout.log'
+    log = Path(args.log) if args.log else raw / 'train_stdout.log'
     meta = json.load(open(raw / 's6_run_meta.json')) if (raw / 's6_run_meta.json').exists() else {}
-    t1 = meta.get('T1_epoch')
+    t1 = args.t1 if args.t1 is not None else meta.get('T1_epoch')
     if not log.exists() or not t1:
         raise SystemExit(f'missing {log} or T1 in {raw}')
     t2 = t1 + args.window_sec
 
-    timing_all, events = parse_log(log)
+    timing_all, events, subs_all = parse_log(log)
     timing = [t for t in timing_all if t1 <= t['wall_time'] <= t2]
     if not timing:
         raise SystemExit('no [TIMING] lines inside the window; was --verbose_slam_logs set?')
@@ -175,6 +293,7 @@ def main():
     slow_threshold = stats['total']['p90']
     alignment = align_events(events, timing, t1, t2, slow_threshold)
     bins = bin_correlation(events, timing, t1, t2)
+    sub_stats = sub_segment_stats(timing, slow_threshold)
 
     fps_rows = [r for r in csv.DictReader(open(raw / 'fps_log.csv'))] if (raw / 'fps_log.csv').exists() else []
     fps_win = [float(r['fps']) for r in fps_rows if t1 <= float(r['wall_time']) <= t2]
@@ -196,7 +315,9 @@ def main():
     report = {
         'run': args.run, 'window': {'T1': t1, 'T2': t2, 'sec': args.window_sec},
         'n_timing_samples': len(timing), 'n_timing_total': len(timing_all),
+        'n_timing_sub_total': len(subs_all),
         'segment_stats_ms': stats,
+        'sub_segment_stats_ms': sub_stats,
         'slow_definition': {'total_p90_ms': slow_threshold, 'n_slow': sum(
             1 for t in timing if t['total'] >= slow_threshold)},
         'event_alignment': alignment,
@@ -214,6 +335,12 @@ def main():
             'and shows up as iter_ms - timing_total.',
             '--verbose_slam_logs adds one rospy.logwarn per iteration; overhead is '
             'assessed by comparing diag FPS with the frozen run001/run002 baseline.',
+            'TIMING_SUB sub-timers are host-side time.time() intervals that include any '
+            'CUDA synchronization forced by a .item()/quantile inside them, so they do '
+            'not sum to render; "other" is a closure term and may be negative, which '
+            'indicates a sync inside a sub-segment pulled GPU work forward out of a '
+            'neighbouring one. Run-to-run attribution should use the slow-vs-fast '
+            'delta, not the absolute sub-medians.',
         ],
     }
     out = REPO / args.out

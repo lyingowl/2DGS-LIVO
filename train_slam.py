@@ -407,6 +407,55 @@ def _convergence_decision(iterations_observed, max_iterations, loss_value, psnr_
     return 'pending'
 
 
+_SUB_SEGMENTS = ('raster', 'unpack', 'lidarprep', 'mask', 'rgbloss', 'psnr', 'ssim', 'reg', 'depthloss')
+
+
+class IterSubProfile:
+    """T-S6-6: sub-timers inside the coarse ``[TIMING] render=`` segment.
+
+    The T-S6-5 diagnostic could not resolve the render+loss segment below a
+    ~39.5ms median / ~70% share, because ``_t1 - _t0`` is a single host-side
+    wall-clock interval spanning render, mask construction, the RGB/PSNR/SSIM
+    terms and the LiDAR depth loss. This class subdivides exactly that span.
+
+    Accounting invariant: the sub-timers include the CUDA synchronization that
+    each ``.item()`` forces, so they do not sum to ``_t1 - _t0``. ``other_ms``
+    is a closure term and must be allowed to go negative -- a negative value is
+    itself the evidence that a sync inside a sub-segment pulled GPU work
+    forward out of a neighbouring segment.
+    """
+
+    def __init__(self):
+        self.t = {}
+        self.reset()
+
+    def reset(self):
+        self.t = {k: 0.0 for k in _SUB_SEGMENTS}
+        self.other_ms = 0.0
+
+    def add(self, name, t0):
+        self.t[name] += (time.time() - t0) * 1000.0
+
+    def close(self, segment_ms):
+        """Fold unaccounted time into ``other_ms`` for a segment of ``segment_ms``."""
+        self.other_ms = float(segment_ms) - sum(self.t.values())
+
+    def csv_fields(self):
+        fields = {'sub_%s_sec' % k: float(v) / 1000.0 for k, v in self.t.items()}
+        fields['sub_other_sec'] = float(self.other_ms) / 1000.0
+        return fields
+
+    @staticmethod
+    def empty_csv_fields():
+        fields = {'sub_%s_sec' % k: 0.0 for k in _SUB_SEGMENTS}
+        fields['sub_other_sec'] = 0.0
+        return fields
+
+    def log_line(self, segment_ms):
+        parts = ' '.join('%s=%.0fms' % (k, v) for k, v in self.t.items())
+        return '[TIMING_SUB] %s other=%.0fms of_render=%.0fms' % (parts, self.other_ms, segment_ms)
+
+
 class MainLoopRateTracker:
     """T-S6-0: rolling-window main-loop FPS/iteration-time tracker.
 
@@ -2012,6 +2061,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             'points', 'visible_points', 'visible_ratio', 'skipped', 'skip_reason',
             'data_wait_sec', 'render_loss_sec', 'backward_sec', 'densify_merge_sec',
             'optimizer_step_sec', 'dynamic_prune_sec', 'iter_total_sec',
+            'sub_raster_sec', 'sub_unpack_sec', 'sub_lidarprep_sec', 'sub_mask_sec',
+            'sub_rgbloss_sec', 'sub_psnr_sec', 'sub_ssim_sec', 'sub_reg_sec',
+            'sub_depthloss_sec', 'sub_other_sec',
             'voxel_update_hz', 'voxel_source_hz', 'voxel_expired_total', 'voxel_cells',
             'voxel_update_total', 'voxel_source_total', 'voxel_update_n_window',
             'voxel_source_n_window', 'voxel_rate_window_start', 'voxel_rate_elapsed_sec',
@@ -2169,6 +2221,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         data_wait_this_iter = data_wait_accum_sec
         data_wait_accum_sec = 0.0
         _t0 = time.time()
+        _sub = IterSubProfile() if verbose_slam_logs else None
 
 
         # ── 学习率调度（不变）────────────────────────────────────────────────
@@ -2236,7 +2289,10 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         with gaussians_lock:
 
             # ── forward ──────────────────────────────────────────────────────
+            _ts = time.time()
             render_pkg = render(viewpoint_cam, gaussians, pipe, background)
+            if _sub is not None:
+                _sub.add('raster', _ts)
             image                  = render_pkg["render"]
             surf_depth             = render_pkg["surf_depth"]   # (1, H, W)
             viewspace_point_tensor = render_pkg["viewspace_points"]
@@ -2246,6 +2302,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
 
             total_points = gaussians.get_xyz.shape[0]
             visible_points = int(render_pkg["visibility_filter"].sum().item())
+            if _sub is not None:
+                _sub.add('unpack', _ts)
             if verbose_slam_logs:
                 rospy.logwarn('[POINTS] total=%d visible=%d ratio=%.2f',
                     total_points, visible_points, visible_points/max(total_points,1))
@@ -2288,6 +2346,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             # 用时间最近的点云投影深度图，对被遮挡像素降权
             # 时间差超过 max_dt=0.1s 时自动退化为普通 L1 loss
             # 使用当前相机的实际分辨率与生效内参（若有）来构建投影参数
+            _ts = time.time()
             cam_w = int(viewpoint_cam.image_width)
             cam_h = int(viewpoint_cam.image_height)
             fx_cam = float(getattr(viewpoint_cam, 'fx', fx))
@@ -2386,6 +2445,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             # dist_loss    = lambda_dist   * rend_dist.mean()
 
             # total_loss = loss + dist_loss + normal_loss
+            if _sub is not None:
+                _sub.add('lidarprep', _ts)
+            _ts = time.time()
             residual_map = torch.mean(torch.abs(image - gt_image), dim=0)
             residual_mean = residual_map.mean()
             residual_p90 = torch.quantile(residual_map.detach().flatten(), 0.9)
@@ -2465,6 +2527,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 voxel_now_ts = dynamic_voxel_map.latest_observation_ts
 
             robust_mask_ratio = torch.tensor(1.0, device=image.device)
+            if _sub is not None:
+                _sub.add('mask', _ts)
+            _ts = time.time()
             static_pixel_mask = torch.ones_like(residual_map, dtype=torch.bool)
             if bool(getattr(slam_args, 'exclude_dynamic_from_rgb_loss', False)) and dynamic_mask is not None:
                 static_pixel_mask &= ~dynamic_mask
@@ -2493,6 +2558,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 Ll1 = (torch.abs(image - gt_image) * static_mask).sum() / static_mask.sum().clamp_min(1.0) / image.shape[0]
             else:
                 Ll1 = l1_loss(image, gt_image)
+            if _sub is not None:
+                _sub.add('rgbloss', _ts)
+            _ts = time.time()
 
             # PSNR is measured on exactly the static pixels that can train the
             # map, so dynamic-mask exclusion cannot inflate a pass result.
@@ -2501,6 +2569,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             train_mse = (((image - gt_image) ** 2) * psnr_mask).sum()
             train_mse = train_mse / psnr_mask.sum().clamp_min(1.0) / image.shape[0]
             train_psnr = 20.0 * torch.log10(1.0 / torch.sqrt(train_mse.clamp_min(1e-12)))
+            if _sub is not None:
+                _sub.add('psnr', _ts)
+            _ts = time.time()
 
             # SSIM has no pixel mask API. Disable its whole-frame term when
             # static-map protection is enabled rather than leaking dynamic
@@ -2508,6 +2579,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             lambda_dssim = 0.0 if (bool(getattr(slam_args, 'exclude_dynamic_from_rgb_loss', False)) and dynamic_mask is not None) else opt.lambda_dssim
             loss = ((1.0 - lambda_dssim) * Ll1
                     + lambda_dssim * (1.0 - ssim(image, gt_image)))
+            if _sub is not None:
+                _sub.add('ssim', _ts)
+            _ts = time.time()
 
             lambda_normal_from_iter = int(getattr(slam_args, 'lambda_normal_from_iter', 7000))
             lambda_dist_from_iter = int(getattr(slam_args, 'lambda_dist_from_iter', 3000))
@@ -2525,6 +2599,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 # them avoids reintroducing gradients in excluded regions.
                 normal_loss = torch.zeros_like(normal_loss)
                 dist_loss = torch.zeros_like(dist_loss)
+            if _sub is not None:
+                _sub.add('reg', _ts)
+            _ts = time.time()
 
             # ── LiDAR 深度监督损失 ───────────────────────────────────────────
             # 两个作用：
@@ -2559,6 +2636,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                             gd[valid].min().item(), gd[valid].max().item(),
                             lidar_depth[valid].min().item(), lidar_depth[valid].max().item(),
                         )
+
+            if _sub is not None:
+                _sub.add('depthloss', _ts)
 
             # lambda_depth：前3000步用0.1让深度损失主导几何，之后降到0.05
             # 避免后期深度噪声干扰精细纹理优化
@@ -2767,6 +2847,12 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                     rospy.logwarn(
                         '[TIMING] wait=%.0fms render=%.0fms backward=%.0fms densify=%.0fms optstep=%.0fms dynprune=%.0fms total=%.0fms',
                         data_wait_this_iter*1000, (_t1-_t0)*1000, (_t2-_t1)*1000, _densify_ms, _optstep_ms, _dynprune_ms, (_t3-_t0)*1000)
+                    if _sub is not None:
+                        # Separate line type on purpose: scripts/s6_analyze_timing.py
+                        # matches '[TIMING] ...' positionally, so extending that line
+                        # would silently change what the frozen parser reads.
+                        _sub.close((_t1-_t0)*1000.0)
+                        rospy.logwarn(_sub.log_line((_t1-_t0)*1000.0))
             else:
                 # ── [改动 19] skip_train_step 分支中，初始化计时变量为默认值 ─
                 _t2 = _t3 = None
@@ -2872,6 +2958,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                     'optimizer_step_sec': float(_optstep_ms / 1000.0) if not skip_train_step else 0.0,
                     'dynamic_prune_sec': float(_dynprune_ms / 1000.0) if not skip_train_step else 0.0,
                     'iter_total_sec': float(_t3 - _t0) if _t3 is not None else float(_t1 - _t0),
+                    **(_sub.csv_fields() if _sub is not None
+                       else IterSubProfile.empty_csv_fields()),
                     **dynamic_voxel_map.rate_stats(fps_window_sec),
                 }
                 loss_log_rows.append(loss_row)
