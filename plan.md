@@ -84,7 +84,7 @@
 | 3. 动态候选漏斗 | **已完成（E-A1）** | 2D 宽召回 + depth 门控能否提供有效 3D 种子？ | **已通过（2026-09-06，§9.17）**：选项(a)语义路径 E-A1 combined P=0.654/R=0.814/voxelP=0.161（vs baseline 0.132/0.819/0.092），静态FP−96%；选项(b)dense depth已关闭（§9.13）；范围限定：同窗评估/离线unordered voxel/单seed零样本/静止人语义边界 |
 | 4. 时序动态体素 | **已关闭（限定否定证据，2026-09-09，§9.6）** | 多次命中和 5 s TTL 时序门控能否滤除静态误报、覆盖 ghost？ | **E-T4-R3 判"按冻结条款应为无结论，不予通过"（§9.6）**：B 臂末帧 high_hit=546<1000 字面触发无结论条款；`bdebb8d` 用 15 帧均值替代单臂门槛属未预注册的判定口径变更，不采纳。即使搁置该条款，A/B 评估口径不对称（A 全窗末帧投影 vs B 逐帧快照）与 ordered/max_age/span 三变量同时改变，也使因果结论不可用。阶段 4 关闭，登记为"当前两轮预注册协议下，复合 5 s TTL 时序体素策略未能提供可用于论文的独立因果证据"，不做进一步网格重测 |
 | 5. GS 静态地图保护 | **已通过（有条件，2026-09-15，§11.8）** | loss 屏蔽、软衰减、硬删哪个收益大且可恢复？ | **已通过**：loss-mask（Arm-1）静态背景改善（+0.149/+0.336/+0.059 dB）且 ghost 减少占优（14 improved vs 4 worsened，78% vs 22%）；软衰减/硬删（Arm-2/3）静态质量大幅失败（−2.50/−4.39 dB）。证据范围严格限定：D-01 kf150-299 同窗、离线固定 2D 掩膜（E-A1 combined_d5）、loss-mask 策略；不外推到在线 ROS、3D 体素可信度、FAST-LIVO2 地图清理（需阶段 6/7/8 验证）|
-| 6. ROS 发布闭环 | **已关闭（未通过），2026-09-17** | 消息在真实时钟、坐标系和负载下是否可消费？ | RTX 3060 6 GB 上 GS/渲染目标 >=30 FPS；输入、派生消息、独立动态证据和删除速率分别验收，具体门槛见 §12。**T-S6-0/1/3/4 均已执行（commit `aa2557b`），run001/run002 真实在线数据：门槛① 14.1/14.4 Hz 未通过（<30 FPS），门槛② 1.1/1.0 Hz 无结论（区间待定依据），门槛③ 通过附限制（dynamic_voxels 空清云），门槛④ 通过（不 OOM）；H6 未通过（门槛①充分构成失败），阶段 7 不得激活**；详见 §12.2 最终裁定 |
+| 6. ROS 发布闭环 | **已关闭（未通过），2026-09-17** | 消息在真实时钟、坐标系和负载下是否可消费？ | RTX 3060 6 GB 上 GS/渲染目标 >=30 FPS；输入、派生消息、独立动态证据和删除速率分别验收，具体门槛见 §12。**T-S6-0/1/3/4 均已执行（commit `aa2557b`），run001/run002 真实在线数据：门槛① 14.1/14.4 Hz 未通过（<30 FPS），门槛② 1.1/1.0 Hz 未通过（依据已补齐，§12.6 T-S6-7a），门槛③ 通过附限制（dynamic_voxels 空清云），门槛④ 通过（不 OOM）；H6 未通过（门槛①充分构成失败），阶段 7 不得激活**；详见 §12.2 最终裁定。T-S6-7a/b/c 诊断已完成（§12.6），路径 1 判定"不值得继续"，转路径 2/3 待用户裁定 |
 | 7. FAST-LIVO2 前端过滤 | 待开始 | 过滤是否改善定位且不破坏静态约束？ | 同 rosbag 重复 A/B，ATE、拒点率和运行时间完整报告 |
 | 8. 历史地图清理与系统优化 | 待开始 | 如何安全同步删除 LIO voxel-octree 与 VIO feature map 中的动态点？ | 仅在阶段 7 证明动态体素精度足够后执行；引用一致、可回滚且有退化保护 |
 
@@ -1046,7 +1046,7 @@ Coder 按协议执行，结果交付后由 Planner 裁决。
 1. **门槛②的正式计数口径 = `voxel_source_hz`**，与交付运行手册 `docs/stage6/s6_runbook_t_s6_3.md` §4 的映射一致。理由：它对应 S0.1 已实测的**源时间驱动**事件（每个被接受的 LiDAR 源时间戳前进一次），与"更新"的语义最接近，且与主循环 FPS 解耦，能真实反映输入速率受限。
 2. **`voxel_update_hz` 不得用于门槛②判定**，只作为主循环吞吐的辅助交叉检查（与 `fps_log.csv` 的 FPS 互证）。逐迭代调用的速率必然接近主循环 FPS，用它去对 8–12 Hz 判据在物理上无意义。
 3. **删除频率单列，不并入门槛②**。以 `voxel_expired_total` 对相邻记录差分得到每次删除事件数，只在 `docs/stage6/s6_analysis.md` 中报告实际值与环境负载，**本阶段不设通过/失败阈值**（§4 未给出依据，不得臆造）。
-4. **8–12 Hz 区间标记为「待定依据」（§0）**。T-S6-3 采集到的 `voxel_source_hz` 实测序列，其用途是**判定该区间是否可以由本平台实际达成**，据此再决定门槛是保持 8–12 Hz、按实测重新推导，还是判定为无结论。**不得反向在实测值中截取 60 秒窗口使中位数落入区间**——窗口必须按运行手册 §1 在稳态段连续取值。若本次实验后 Planner 仍未能为 8–12 Hz 给出可追溯依据，则不得写入 `docs/paper_evidence.md`，门槛②只能记「无结论」。
+4. **门槛②（8–12 Hz）未通过**（T-S6-5/T-S6-6 实测约 1.0–1.1 Hz，远低于该区间；依据已补齐，事后工程判断，§12.6 T-S6-7a，`docs/stage6/s6_threshold_rationale.md`）。推导基于源频 40 Hz 的 1/5–3/10 分频与 5.0 s TTL 地图时效性要求。补齐依据**不改变**阶段 6 已关闭（未通过）状态；补齐的唯一作用是让门槛②从「无结论」变为「明确未达标」。
 5. **在线口径的已知削弱（历史记录，已由 aa2557b 修复）**：~~`voxel_source_hz` 的输入速率上界受 `observation_ts` 来源限制。已核实 `lidar_cloud_ts` **仅在离线 replay 路径被赋值**（`replay_bridge.py:249`，全仓唯一赋值点）；在线路径 `scene/__init__.py:335-355` 通过 `get_lidar_depth_at()` 绑定深度，该函数丢弃 `cloud_ts` 且只写 `cam.lidar_depth` / `cam.lidar_depth_dt`，**从不设置 `cam.lidar_cloud_ts`**。因此 `train_slam.py:2332` 的 `observation_ts` 在线时会静默回落到 RGB `header_ts`（`ros_bridge.py:134/174`，来源为 `/rgb_img` 消息头，S0.1 实测 ~20.0 Hz），与该行注释「Dynamic voxels use the LiDAR sensor clock」不符。**后果**：在线 `voxel_source_hz` 的理论上界约为 20 Hz（`/cloud_registered` 虽有 40 Hz，其 `header_ts` 走 `pc_callback` 263，但当前未被用作 `observation_ts`）；8–12 Hz 的门槛将要求丢弃约 40–60% 的帧。此疑问不得由 agent 自行判为代码缺陷或自行修复，只能作为观测登记，由 T-S6-3 实测结果与 §12.2 的分析一并裁定。~~ **修复状态（aa2557b，2026-09-17）**：在线路径已在 `scene/__init__.py:366` 补设 `cam.lidar_cloud_ts = float(cloud_ts)`（经 `get_lidar_depth_with_metadata` 返回），`observation_ts` 现可正确使用 LiDAR 源时钟；run001/run002 的 `dropped_invalid_ts` 从前序运行的 1289/1278 降至 0，`voxel_cells` 从 0 升至 576/643，证明链路已修复。本条保留为历史债务记录，实际疑点已消除。
 6. **发布/确认路径的时钟混用（必须登记）**：`train_slam.py:2668` 的 `frontend_now_ts` 在线时取 `rospy.Time.now().to_sec()`，而 2677 的 `stamp` 在 `dynamic_voxel_frontend_safe` 为真时取 `voxel_now_ts`（源时钟）。两者只有在共享同一 epoch 时才自洽。T-S6-3 必须记录 `rosbag play` 是否使用 `--clock`、以及 FAST-LIVO2 与本节点各自的 `/use_sim_time` 实际取值，否则门槛③的时间戳单调性与 TF 一致性无法归因。
 
@@ -1105,7 +1105,7 @@ Coder 按协议执行，结果交付后由 Planner 裁决。
 依据 **docs/metrics_protocol.md §4** 和 §6：
 - **通过**：四项指标同时满足
   1. 主循环 FPS ≥30（持续 ≥60 秒稳定窗口，RTX 3060 6 GB 实测）— 依据：docs/metrics_protocol.md §4 "RGB/GS主循环至少30 FPS"
-  2. 动态更新频率：以 **`voxel_source_hz`**（口径见 §12.1）在 ≥60 秒连续稳态窗口内的中位数为准。**目标区间 8–12 Hz 标为「待定依据」**——docs/metrics_protocol.md §4 给出「约 10 Hz」但未给出推导依据与计数定义，按 §0 不得作为可追溯阈值使用。本次实验的用途是判定该区间能否被本平台达成；若实验后仍无可追溯依据，门槛②只能记「无结论」，不得写入 docs/paper_evidence.md
+  2. 动态更新频率：以 **`voxel_source_hz`**（口径见 §12.1）在 ≥60 秒连续稳态窗口内的中位数为准。**目标区间 8–12 Hz 的依据已于 2026-09-22 补齐**（T-S6-7a，§12.6，`docs/stage6/s6_threshold_rationale.md`；事后工程判断，非预注册阈值）。补齐前该区间标为「待定依据」，本次实验的用途是判定该区间能否被本平台达成；补齐后门槛②可按 8–12 Hz 判定（实测 1.0–1.1 Hz，判"未达标"）。
   3. 四个发布者均可被外部节点消费，`rostopic hz` 实测频率 >0 Hz，时间戳单调递增，`dynamic_voxels` 的 `header.frame_id` 为 `camera_init`，rviz 可视化无明显异常
   4. **显存：RTX 3060 6 GB 上全程不触发 OOM，并回传 `gpu_mem.csv` 的实测峰值** — 依据：docs/metrics_protocol.md §4 "所有显存与吞吐门槛以 RTX 3060 6 GB 为准，不能用更高显存卡的数据外推通过"
      **更正（2026-09-16）**：本计划原写「显存峰值 <5.8 GB，依据 docs/metrics_protocol.md §4」——**该 5.8 GB 数值在项目任何文档中都没有依据**，metrics_protocol.md §4 只规定硬件基准为 6 GB，未给出任何余量数值，属 §0 禁止的无依据阈值。原文作废。替代口径为「不 OOM + 报告实测峰值」，并给出可追溯的参照基线：
@@ -1134,10 +1134,10 @@ Coder 按协议执行，结果交付后由 Planner 裁决。
 - **T-S6-3（用户指令下由 agent 执行）第一轮**（commit `3f6ed7d`，wall-clock，120 s 窗）：主循环 FPS 中位 16.10/15.83 Hz（**失败**，<30）；`voxel_source_hz` 0/0（在线 `_keyframe_to_camera` 未设 `header_ts`/`lidar_cloud_ts` 致 `observation_ts=NaN`，`dropped_invalid_ts` 1289/1278，`voxel_cells=0`）；四发布者 hz>0 但图像话题 stamp 样本不足（1–2 条）；不 OOM（峰值 2079/1979 MiB）。review.md **§AW/§AX 拒收**：运行手册采集顺序不能保证同窗证据、速率计算忽略空闲时段导致高估、`s6_analyze_runs.py` 的 gate③ 把"样本不足"误判为通过
 - **T-S6-3 返工重跑**（commit `aa2557b`，**sim-clock**，与 plan §12 时钟要求一致）：修复速率计算（含空闲时段）、在线 `header_ts`/`lidar_cloud_ts` 链路（`dropped_invalid_ts` 降为 0/0，`voxel_cells` 576/643）、发布 stamp 单调保护、gate③ 样本量判定。**实测结果**（`docs/stage6/s6_analysis.md`，`output/s6/s6_analysis.json`）：
   1. **门槛①主循环 FPS：失败**——60 s 固定窗口中位 **14.1/14.4 Hz**（p10 11.0/10.2，覆盖率 0.92，累计口径 14.42/14.39 Hz 一致，无长停顿掩盖），远低于 ≥30 FPS（依据 `docs/metrics_protocol.md §4`）
-  2. **门槛②动态更新频率：观测值 1.1/1.0 Hz**，落在 8–12 Hz 区间之外；因该区间本身仍无追溯依据（§12.1 裁定 4），**正式判定为无结论**，不判"失败"。归因：`voxel_source_hz` 受"32 帧窗口内随机历史采样 + `ordered=True` 源时间单调前进拒绝"共同限制，并非直接反映 LiDAR 输入速率
+  2. **门槛②动态更新频率：观测值 1.1/1.0 Hz**，落在 8–12 Hz 区间之外；该区间依据已于 2026-09-22 补齐（§12.6 T-S6-7a），**现判定为未通过**（原始 2026-09-17 登记为"无结论"，见 §12.2 状态更新）。归因：`voxel_source_hz` 受"32 帧窗口内随机历史采样 + `ordered=True` 源时间单调前进拒绝"共同限制，并非直接反映 LiDAR 输入速率
   3. **门槛③发布者可消费性：通过**——四话题 hz>0（图像 0.32–0.33 Hz 系 `iteration%50` 节流，体素 15.97/16.04 Hz），各 10 条 header 样本严格递增，`dynamic_voxels.frame_id=camera_init`。**但登记限制**：`dynamic_voxels` 消息内容始终为空清云——`source_to_publish_latency_sec` 中位 1.59/1.52 s，远超默认前门限 `--dynamic_voxel_frontend_max_latency_sec 0.1`，按发布契约触发清空。这是系统行为限制（源时间前进慢 + 前门限过紧），不是发布未初始化
   4. **门槛④显存：不 OOM**，峰值 **2197/2145 MiB**（高于离线基线 1159–1373 MiB 约 0.8 GB，量级与 FAST-LIVO2 同机运行、ROS 发布缓冲、在线 extend 一致，未逐项归因；无硬性上限，本身即达标）
-  5. **可重复性**：FPS 相对差 2.08%、`voxel_source_hz` 相对差 9.09%，均 <10%——**两次 run 的失败/无结论结果本身可复现**
+  5. **可重复性**：FPS 相对差 2.08%、`voxel_source_hz` 相对差 9.09%，均 <10%——**两次 run 的失败结果本身可复现**
   系统行为日志（两 run 量级一致）：`pointcloud_queue_full` 24/24、`low_motion_drop` 132/131、`empty_clear_cloud` 85/86、`pointcloud_extend` 1432/1469——在线处理负载重是门槛①失败的同源现象
 - review.md **§AY**：确认计量/在线时间戳/gate③判定缺陷已修复（"可以接受"），但**系统实测本身未达标，仍拒收阶段 6 完成交付**
 
@@ -1167,7 +1167,7 @@ Coder 按协议执行，结果交付后由 Planner 裁决。
 | 门槛 | 冻结口径 | run001 | run002 | 依据可追溯性 | 裁定 |
 |---|---|---|---|---|---|
 | ① 主循环 FPS ≥30，≥60 s 中位 | `fps_log.csv` | 14.1 Hz | 14.4 Hz | `metrics_protocol.md §4` 明文 ≥30 FPS，有据 | **未通过**，两次独立可复现（相对差 2.08%） |
-| ② 动态更新 8–12 Hz | `voxel_source_hz` | 1.1 Hz | 1.0 Hz | 8–12 Hz 区间本身无推导依据，标"待定依据"（§12.1 裁定 4） | **无结论**（观测值远低于任何已提出区间，但区间本身不可写入账本，不判"失败"） |
+| ② 动态更新 8–12 Hz | `voxel_source_hz` | 1.1 Hz | 1.0 Hz | ~~8–12 Hz 区间本身无推导依据，标"待定依据"（§12.1 裁定 4）~~ **已补齐（2026-09-22，T-S6-7a，§12.6，`docs/stage6/s6_threshold_rationale.md`；事后工程判断）** | ~~**无结论**~~ **未通过**（依据补齐后重述：观测 1.0–1.1 Hz 远低于 8–12 Hz，判"明确未达标"） |
 | ③ 四发布者可消费 | hz/stamp/frame_id | 通过 | 通过 | 有据 | **通过，附登记限制**（`dynamic_voxels` 内容因发布前门限 0.1 s 而恒为空清云，latency 中位 1.59/1.52 s） |
 | ④ 显存 | 不 OOM + 报告峰值 | 2197 MiB | 2145 MiB | 有据（无硬上限） | **通过** |
 | 可重复性 | 两次波动 <10% | FPS 2.08%、`voxel_source_hz` 9.09% | — | — | **满足**（失败/无结论结果本身可复现） |
@@ -1176,6 +1176,8 @@ Coder 按协议执行，结果交付后由 Planner 裁决。
 
 - 判定的充分条件仅需门槛①：其阈值（≥30 FPS）在 `metrics_protocol.md §4` 有明文、可追溯依据；两次独立 sim-clock 完整 run（非离线 smoke、非单次抽样）均明确未达标，且失败与观测到的系统行为（主循环 `iter_ms` 60–70 ms 计算受限、FAST-LIVO2 同机、`pointcloud_queue_full`/`low_motion_drop`/`pointcloud_extend` 等负载现象）共现，但**未通过隔离对照确定各因素占比**（缺"无 FAST-LIVO2 同机"基线、缺 GPU 利用率采样），不是口径歧义、数据质量问题或"待定依据"式的不可判定。按 §0"四项独立门槛，全部通过才算 H6 成立"的验收结构，门槛①单独失败即足以裁定 H6 未通过，门槛③④的通过或门槛②的无结论都不能抵消。
 - 门槛②不判"失败"而判"无结论"，是因为 8–12 Hz 区间从未获得可追溯推导依据（§12.1 裁定 4 已预先标注），故按 §0 溯源规则不能作为失败判据写入账本；但这不影响 H6 整体判定，因为门槛①已独立构成充分的未通过依据。
+
+> **状态更新（Planner，2026-09-22，T-S6-7a 完成后）**：上表与上述两段的门槛②表述为 2026-09-17 的历史裁定（当时 8–12 Hz 无追溯依据）。T-S6-7a 已补齐依据（§12.6，事后工程判断），门槛②现记为**未通过**——观测 1.0–1.1 Hz 远低于 8–12 Hz，判"明确未达标"而非"无结论"。**H6 未通过的整体判定与阶段 6 关闭状态不因该重述改变**（门槛①仍是充分条件）；§12.2 其余结论、门槛③④裁定一并维持有效。
 - 门槛③的"通过"附带登记限制：`dynamic_voxels` 话题活跃、时间戳与 frame_id 正确，但实际发布内容为空清云（系统行为限制，非未初始化）。这不构成"发布者可消费性"的失败，但也不能被引用为"动态几何已可用"的证据。
 
 **阶段 6 关闭**：**已关闭（未通过），2026-09-17。** 本次关闭是一次**有证据支撑的清晰负结果**（干净的、可复现的门槛①失败），不同于阶段 4 那种"协议前提缺陷导致的封闭式关闭"——阶段 6 的实验协议、计量口径、在线时间戳链路经过 §AW/§AX 两轮拒收后已修复并通过 review.md §AY 认可（"可以接受"），本轮结果是在协议 premise 通过审查的情况下测得的真实系统性能。**本轮未通过隔离对照确定各因素占比**（缺"无 FAST-LIVO2 同机"基线、缺 GPU 利用率采样），因此失败与观测到的系统行为共现，但尚未确定各因素的独立因果贡献。
@@ -1186,9 +1188,9 @@ Coder 按协议执行，结果交付后由 Planner 裁决。
 
 三条前进路径（均来自 `s6_analysis.md` §7 P1/P5 与 review.md §AY 的收尾段落，供选择而非由 agent 代为裁定）：
 
-1. **隔离/优化在线路径后按原目标重跑**——排查主循环计算瓶颈（FAST-LIVO2 同机竞争、点云队列/低运动丢帧/在线 extend 负载）是否可优化以逼近 30 FPS；同时需先补齐 8–12 Hz 区间的推导依据，才能让门槛②具备可判定性。
+1. **隔离/优化在线路径后按原目标重跑**——排查主循环计算瓶颈（FAST-LIVO2 同机竞争、点云队列/低运动丢帧/在线 extend 负载）是否可优化以逼近 30 FPS；8–12 Hz 区间的推导依据已于 2026-09-22 补齐（§12.6 T-S6-7a），门槛②现具备可判定性（实测 1.0–1.1 Hz，未通过）。
 2. **基于可追溯依据修改阶段 6 目标并重新注册验收**——若判定 14 Hz 级吞吐、~1 Hz 级动态更新是本平台（RTX 3060 6 GB + FAST-LIVO2 同机 + 当前架构）的现实上限，需先给出新阈值的推导依据（不能用实测值反推"目标"），再重新注册一轮验收（新 E-S6-R2），不能把本轮结果直接追认为通过。
-3. **接受本轮为已登记的负结果/局限性，停止在阶段 6 上继续投入**——将"在线闭环未达实时目标"作为项目边界条件写入 `docs/paper_evidence.md`（如实记录门槛①失败、门槛②无结论、门槛③附限制、门槛④通过），转向其他阶段或收尾。
+3. **接受本轮为已登记的负结果/局限性，停止在阶段 6 上继续投入**——将"在线闭环未达实时目标"作为项目边界条件写入 `docs/paper_evidence.md`（如实记录门槛①失败、门槛②未通过（依据已补齐，§12.6 T-S6-7a）、门槛③附限制、门槛④通过），转向其他阶段或收尾。
 
 请用户选择上述路径之一（或提出其他方向），Planner 将据此更新 plan.md 后续内容。
 
@@ -1294,7 +1296,7 @@ Coder 按协议执行，结果交付后由 Planner 裁决。
     2. §12.4 末尾"状态更新"段保留本节已写入的表述；确认 §12.4 与 §12.5 均**不含**任何暗示阶段 6 重开或 H6 改判的句子。
     3. §12.1 裁定 5（`:1050`）**加历史标注**（不改原文数值与结论）：`**历史适用范围**：本条描述的是 `a58beec`/`aa2557b` 之前的在线时间戳链路缺陷；`aa2557b` 已通过在 scene 在线路径经 get_lidar_depth_with_metadata 设置 cam.lidar_cloud_ts（scene/__init__.py:366，读取点 train_slam.py:2519）修复该缺口，run001/run002 实测 dropped_invalid_ts=0 可佐证。本条保留为变更前历史记录，不代表当前代码状态。` 同时说明：§12.1 其余五条裁定（口径冻结、不得用 `voxel_update_hz`、删除频率单列、8–12 Hz 待定依据、发布时钟混用登记）**仍然有效**，未因修复而失效。
   - **输出**：更新后的 `plan.md`。
-  - **验收标准**：§12.1 裁定 5 含"历史适用范围"标注且指向修复 commit 与代码位置；§5 与 §12.2/§12.4/§12.5 的阶段 6 状态表述一致（均为"已关闭（未通过）"）；§5、§12.1、§12.2、§12.4 的有效状态/结果段不再含有"进行中"、"T-S6-3/T-S6-4 未执行"等旧状态陈述（§12.5 任务说明中对旧措辞的引用不在检查范围内）。
+  - **验收标准**：§12.1 裁定 5 含"历史适用范围"标注且指向修复 commit 与代码位置；§5 与 §12.2/§12.4/§12.5 的阶段 6 状态表述一致（均为"已关闭（未通过）"）；§5、§12.1、§12.2、§12.4 的**有效状态/结果段**不再含有"进行中"、"T-S6-3/T-S6-4 未执行"等旧状态陈述。「有效状态/结果段」指结论性陈述（阶段行状态栏、判定结论、实际结果条目），**不含**任务说明、验收条款、历史变更说明中对旧措辞的引用文本（例如本节与 §12.6 中对旧状态的引述）。检查方式：`grep -n "T-S6-3/T-S6-4 未执行" plan.md` 的命中若全部位于任务说明/历史标注段（带"此前…已被…取代"等限定语），视为通过；若命中出现在阶段行状态栏或判定结论中，视为未通过。
 
 **Planner 明确不作的一项决定（需用户裁定，见本节末）**：§BA 指出"若用户/Planner 要得到严格的满负载竞争对照，需先补齐预注册、三臂对称录制和 w3 的真实 FAST-LIVO2 输入，再另立实验"。Planner **不**在本节自动预注册该实验，理由：(a) 三臂对称录制会让每臂额外承担 ~9.8 MB/s 的 `rosbag record` I/O，本身是新增负载，需先评估其是否污染 FPS 读数；(b) w3 的真实 FAST-LIVO2 输入要求同时向 FAST-LIVO2 与 GS 节点喂同一份 bag 数据，涉及 FAST-LIVO2 侧的启动参数（其自身订阅的原始话题），当前运行手册 `s6_run_online.py` 无该能力，属**需要调研 + 代码改动**；(c) 在路径 1/2/3 尚未由用户裁定前，追加一轮隔离实验的资源投入是否合理，是范围决策而非技术判定（同 §12.2 精神）。
 
@@ -1339,6 +1341,7 @@ Coder 按协议执行，结果交付后由 Planner 裁决。
     2. **采集 GPU 利用率的更高频采样**（T-S6-6 只有全局 `nvidia-smi` 的 1 s 周期采样，无法捕捉 ms 级波动）：考虑用 `nvprof` / `nsys` / `torch.profiler` 的 trace 模式，或 `nvidia-smi dmon` 的 100 ms 周期采样，覆盖 `[T1, T1+60s]` 窗口。
     3. **对比 rasterizer CUDA call 的 Python 侧 wall-clock 与 GPU 侧实际执行时间**，判断是否存在 CPU-GPU 传输瓶颈或同步等待开销。
     4. **如实登记方法局限**：PyTorch Profiler 本身有 overhead，可能改变主循环 FPS；`nvprof` / `nsys` 在 RTX 3060 上的支持情况需先验证；若工具不可用或 overhead 过大，须如实登记为"无法采集"，不得臆造数据。
+    5. **详细技术规格见 §12.6.1（Planner 已补齐，2026-09-22，本节末尾），交给 Coder 按项目 1-8 顺序实施。**
   - **输出**：(a) 修改后的 `train_slam.py`（新增子计时器，**仅用于本轮诊断，采集完毕后需 revert 或条件编译**）；(b) 新增分析脚本 `scripts/s6_analyze_render_breakdown.py`；(c) 诊断报告 `docs/stage6/s6_render_breakdown.md`，内容至少包含：① render 段各子项（loss 各项/掩膜/门控/同步）的中位数/p90 与占 render 的比例；② `other` 余项的可能来源（Python GIL/ROS 回调/队列锁/未计时的 torch 内部开销）；③ GPU 利用率与 rasterizer call 的时间对比；④ 是否存在可向量化/精简的热点；⑤ 按 §8 固定模板的执行反馈。
   - **验收标准**：(a) 至少有一种细分方法成功采集到数据（PyTorch Profiler / 手动子计时器 / GPU 采样工具之一）；(b) 报告明确回答"render 段的 39.5 ms 中，哪些子项占比最大"与"`other` 的 25 ms 可能是什么"；(c) 如实登记方法局限与 overhead 影响；(d) 若某工具不可用，须在报告中明确说明原因（例如"nsys 在本机无 CUDA 11.x 支持"），不得默认跳过。
 
@@ -1361,3 +1364,322 @@ Coder 按协议执行，结果交付后由 Planner 裁决。
 - 若 T-S6-7c 判定"值得继续"，按其建议启动路径 1 的优化实现轮（需另立 E-S6-R2 或新阶段）。
 - 若 T-S6-7c 判定"不值得继续"，按其建议转路径 2（改目标重新注册）或路径 3（接受负结果收尾），阶段 6 维持"已关闭（未通过）"。
 - **无论哪种结果，阶段 6 的当前状态（已关闭，未通过，H6 未通过）均不因本轮诊断改变**；路径 1 的优化实现（若启动）将是一个**新的验收轮次**，需独立注册、独立判定。
+
+
+#### 12.6.1 T-S6-7b `train_slam.py` 插桩详细技术规格（Planner 补齐，2026-09-22）
+
+**本节为 Coder 实施清单，按项目 1-8 顺序执行。**
+
+> **实施后更正（Planner，2026-09-22，依据 review.md §BC）**：本节项目 4/5 引用的代码片段在本 checkout 中不存在（`grep "rgb L1\|valid_pixels=" train_slam.py` 零命中）。实际修改的是语义对应的三处热路径 throttle 日志：`[gt]`（`train_slam.py:2412`）、`[depth]`（`2465`）、`[depth_source=multiframe]`（`2495`），均按缺陷 B 的**同一根因**（f-string 调用前求值 → `%` 惰性求值）修复。此外项目的实现与本节文字说明存在四处差异，已在 `docs/stage6/s6_render_breakdown.md` §3.1–§3.5 逐条登记（项目 6 的 `mask` 重复 add 未采用、项目 7 的 `inc_sync()` 计数点按真实分支精确化、新增 `_SUB_NON_ADDITIVE` 符号、CSV 列序缺陷修正）。下列项目 1-8 原文保留为**当时的技术规格记录**，不作为验收依据；验收以 §12.6.1 第三节验证清单 + `s6_render_breakdown.md` §4 的实际结果为准。
+
+---
+
+##### 一、已完成的修改（本会话，无需重做）
+
+1. **`IterSubProfile` 类扩展**（~413-483 行）：支持 `breakdown` 参数、`inc_sync()` 方法、相应 CSV 字段，docstring 记录缺陷 A 修正
+2. **门控读���**（1775 行）：`enable_render_breakdown = bool(getattr(slam_args, 'enable_render_breakdown', False))`
+3. **loss_log CSV 表头扩展**（2096-2100 行）：门控内追加 `_SUB_SEGMENTS_BREAKDOWN` 字段 + `sub_sync_count`
+4. **`_sub` 初始化**（2260-2261 行）：`IterSubProfile(breakdown=enable_render_breakdown)` + `_ts_bd` 时间锚
+5. **`sched` 子计时器**（2315-2317 行）：位于视角采样后、`with gaussians_lock:` 之前
+6. **`raster` / `unpack` / `gtprep` 块重写**（2329-2369 行）：修正缺陷 A（`unpack` 独立锚点 2350 行）、添加 `raster_gpu`（门控内，`torch.cuda.synchronize()` 包夹）、添加 `gtprep` 子计时器（2371-2373 行）、添加 `inc_sync()` 调用（2370 行）
+
+---
+
+##### 二、待完成项（按执行顺序）
+
+**项目 1：添加 `--enable-render-breakdown` argparse 参数（阻塞项）**
+
+**位置**：第 3329 行之后（紧跟 `--verbose_slam_logs` 参数）
+
+**修改前**（3327-3330 行）：
+```python
+    parser.add_argument('--verbose_slam_logs', action='store_true', default=False,
+                        help='Enable high-frequency SLAM diagnostics for points, depth, and timing.')
+    parser.add_argument('--disable_lidar_depth_loss', dest='use_lidar_depth_loss', action='store_false', default=True,
+```
+
+**修改后**：
+```python
+    parser.add_argument('--verbose_slam_logs', action='store_true', default=False,
+                        help='Enable high-frequency SLAM diagnostics for points, depth, and timing.')
+    parser.add_argument('--enable_render_breakdown', action='store_true', default=False,
+                        help='T-S6-7b: enable fine-grained render/other breakdown timing (plan.md §12.6, diagnostic only).')
+    parser.add_argument('--disable_lidar_depth_loss', dest='use_lidar_depth_loss', action='store_false', default=True,
+```
+
+**原因**：没有这个参数，`getattr(slam_args, 'enable_render_breakdown', False)` 永远返回 `False`，所有新插桩不生效。
+
+---
+
+**项目 2：删除死代码 `_breakdown_enabled()`**
+
+**位置**：第 414-416 行
+
+**操作**：删除整个函数（3 行）
+
+**原因**：该辅助函数从未被调用，是早期设计残留。
+
+---
+
+**项目 3：对齐 `_SUB_SEGMENTS_BREAKDOWN`**
+
+**位置**：第 411 行
+
+**修改前**：
+```python
+_SUB_SEGMENTS_BREAKDOWN = ('sched', 'gtprep', 'kcam', 'voxupdate', 'convjson', 'raster_gpu')
+```
+
+**修改后**：
+```python
+_SUB_SEGMENTS_BREAKDOWN = ('sched', 'gtprep', 'voxupdate', 'convjson', 'raster_gpu')
+```
+
+**原因**：`kcam` 不是独立子计时器——K_cam 构造位于 `lidarprep` 起点之后，是其不可分割的子区间。最终实现只有 5 个字段。
+
+---
+
+**项目 4：修复缺陷 B — `[gt]` 行 f-string → `%` 延迟求值**
+
+**位置**：第 2337-2343 行
+
+**修改前**：
+```python
+            if verbose_slam_logs:
+                rospy.loginfo_throttle(3.0,
+                    f'[gt] rgb L1={Ll1_rgb.item():.6f} '
+                    f'dssim={Lssim.item():.6f} '
+                    f'static_ratio={static_pixel_ratio.item():.3f} '
+                    f'total_visible={total_points} '
+                    f'masked_visible={visible_points_after_mask}')
+```
+
+**修改后**：
+```python
+            if verbose_slam_logs:
+                rospy.loginfo_throttle(3.0,
+                    '[gt] rgb L1=%.6f dssim=%.6f static_ratio=%.3f total_visible=%d masked_visible=%d',
+                    Ll1_rgb.item(), Lssim.item(), static_pixel_ratio.item(),
+                    total_points, visible_points_after_mask)
+```
+
+**原因**：f-string 在调用前求值，导致**每次迭代都触发三个 `.item()` GPU 同步**，throttle 失效。
+
+---
+
+**项目 5：修复缺陷 B — `[depth]` 行 f-string → `%` 延迟求值**
+
+**位置**：第 2389-2396 行
+
+**修改前**：
+```python
+            if verbose_slam_logs:
+                rospy.loginfo_throttle(2.0,
+                    f'[depth] valid_pixels={depth_detection_valid.sum().item():.0f} / {hw_product} '
+                    f'residual_min={depth_residual_abs.min().item():.4f} '
+                    f'residual_p50={depth_residual_abs.median().item():.4f} '
+                    f'residual_p95={torch.quantile(depth_residual_abs, 0.95).item():.4f} '
+                    f'residual_max={depth_residual_abs.max().item():.4f}')
+```
+
+**修改后**：
+```python
+            if verbose_slam_logs:
+                rospy.loginfo_throttle(2.0,
+                    '[depth] valid_pixels=%.0f / %d residual_min=%.4f residual_p50=%.4f residual_p95=%.4f residual_max=%.4f',
+                    depth_detection_valid.sum().item(), hw_product,
+                    depth_residual_abs.min().item(),
+                    depth_residual_abs.median().item(),
+                    torch.quantile(depth_residual_abs, 0.95).item(),
+                    depth_residual_abs.max().item())
+```
+
+**原因**：同项目 4。
+
+---
+
+**项目 6：添加 `voxupdate` 子计时器**
+
+**位置**：第 2522-2531 行（`dynamic_voxel_map.update` 调用周围）
+
+**修改前**（2522-2531 行）：
+```python
+                with dynamic_voxel_lock:
+                    num_added = dynamic_voxel_map.update(
+                        xyz=depth_xyz_world[update_mask_flat],
+                        observation_ts=float(viewpoint_cam.source_timestamp)
+                    )
+                    if num_added > 0:
+                        voxel_add_count += num_added
+                        voxel_source_hz.append(float(viewpoint_cam.source_timestamp))
+            if _sub is not None:
+                _sub.add('mask', _ts)
+```
+
+**修改后**：
+```python
+                if _ts_bd is not None:
+                    _sub.add('mask', _ts)
+                    _ts_bd = time.time()
+                with dynamic_voxel_lock:
+                    num_added = dynamic_voxel_map.update(
+                        xyz=depth_xyz_world[update_mask_flat],
+                        observation_ts=float(viewpoint_cam.source_timestamp)
+                    )
+                    if num_added > 0:
+                        voxel_add_count += num_added
+                        voxel_source_hz.append(float(viewpoint_cam.source_timestamp))
+                if _ts_bd is not None:
+                    _sub.add('voxupdate', _ts_bd)
+                    _ts_bd = time.time()
+            if _sub is not None:
+                _sub.add('mask', _ts)
+```
+
+**注意**：原 `mask` 的 `_sub.add()` 保留原位（2531 行，_ts 锚点），负责记录整个 mask 构建段；新增的 `voxupdate` 使用 `_ts_bd` 链（门控内）。
+
+---
+
+**项目 7：添加 `convjson` 子计时器 + `inc_sync()` 调用**
+
+**位置 A**：第 2654-2659 行（收敛判定，三次 `.item()`）
+
+**修改前**：
+```python
+            converge_result = _convergence_decision(
+                decision_policy, slam_converge_patience_iters,
+                loss_log, iteration, opt_cfg.iterations,
+                float(loss.item()), float(train_psnr.item()), float(static_pixel_ratio.item()),
+                dynamic_from_depth=dynamic_from_depth, dynamic_from_residual=dynamic_from_residual
+            )
+```
+
+**修改后**（插入 `inc_sync()` + 开启 `convjson` 计时器）：
+```python
+            if _sub is not None:
+                _sub.inc_sync()  # loss.item()
+                _sub.inc_sync()  # train_psnr.item()
+                _sub.inc_sync()  # static_pixel_ratio.item()
+            if _ts_bd is not None:
+                _ts_bd = time.time()
+            converge_result = _convergence_decision(
+                decision_policy, slam_converge_patience_iters,
+                loss_log, iteration, opt_cfg.iterations,
+                float(loss.item()), float(train_psnr.item()), float(static_pixel_ratio.item()),
+                dynamic_from_depth=dynamic_from_depth, dynamic_from_residual=dynamic_from_residual
+            )
+```
+
+**位置 B**：第 2662-2674 行（JSON 写入，另外三个 `.item()`）
+
+**修改前**（2674 行末尾）：
+```python
+                    slam_cfg_writer.write(json.dumps(row) + '\n')
+                    slam_cfg_writer.flush()
+            _t1 = time.time()
+```
+
+**修改后**（在 `_t1` 之前关闭 `convjson` 计时器，并记录额外三次同步）：
+```python
+                    slam_cfg_writer.write(json.dumps(row) + '\n')
+                    slam_cfg_writer.flush()
+            if _sub is not None:
+                _sub.inc_sync()  # loss.item() in JSON
+                _sub.inc_sync()  # train_psnr.item() in JSON
+                _sub.inc_sync()  # static_pixel_ratio.item() in JSON
+            if _ts_bd is not None:
+                _sub.add('convjson', _ts_bd)
+            _t1 = time.time()
+```
+
+**原因**：收敛判定 + JSON 写入共含**六次 `.item()` 同步**，需要显式计时和计数。
+
+---
+
+**项目 8：补充 `mask` 段内已有的一次同步计数**
+
+**位置**：第 2469 行
+
+**修改前**：
+```python
+            dynamic_mask_abs_threshold = torch.quantile(depth_residual_abs, float(dynamic_mask_quantile))
+            depth_detection_valid_count = int(depth_detection_valid.sum().item())
+```
+
+**修改后**：
+```python
+            dynamic_mask_abs_threshold = torch.quantile(depth_residual_abs, float(dynamic_mask_quantile))
+            depth_detection_valid_count = int(depth_detection_valid.sum().item())
+            if _sub is not None:
+                _sub.inc_sync()  # depth_detection_valid.sum().item()
+```
+
+**原因**：`depth_detection_valid.sum().item()` 在 mask 段内触发同步，需要计数。
+
+---
+
+##### 三、验证清单（Coder 完成后执行）
+
+1. **门控隔离**：`grep -n "enable_render_breakdown" train_slam.py | wc -l` 应该约 8-10 处，全部在门控内。
+2. **argparse 参数存在**：`grep -A1 "enable_render_breakdown.*action.*store_true" train_slam.py` 应该返回非空。
+3. **死代码已删除**：`grep -n "_breakdown_enabled" train_slam.py` 应该返回空。
+4. **元组对齐**：`grep "_SUB_SEGMENTS_BREAKDOWN" train_slam.py | head -1` 应该只包含 5 个字段。
+5. **f-string 修复**：`grep -n "loginfo_throttle.*f'" train_slam.py` 应该返回空。
+6. **`inc_sync()` 调用数**：`grep -n "inc_sync()" train_slam.py | wc -l` 应该返回 8。
+7. **运行测试（门控关闭）**：`conda run -n gs_env python train_slam.py --help | grep "enable_render_breakdown"` 应该显示帮助文本。
+
+---
+
+##### 四、约束与限制
+
+- **所有新代码必须受 `enable_render_breakdown` 门控**，默认路径行为不变
+- **不得修改** `_SUB_SEGMENTS`（9 个字段保持不变）
+- **不得删除或移动** 已有 `_sub.add()` 调用的锚点（如 `mask` 的 `_ts`）
+- **缺陷 B 修复**必须登记在后续报告中（`s6_render_breakdown.md`），因为它改变了诊断期行为
+
+---
+
+#### 12.6.2 T-S6-7 交付状态与残留项（Planner 收口，2026-09-22）
+
+**T-S6-7a/b/c 交付状态**：
+
+| 子任务 | 产物 | 状态 |
+| --- | --- | --- |
+| T-S6-7a（门槛②依据补齐） | `docs/stage6/s6_threshold_rationale.md` | 已交付；§12.1 裁定 4 与 §5 阶段表已同步为「未通过（依据已补齐）」 |
+| T-S6-7b（render/other 细分计时） | `train_slam.py` 插桩 + `scripts/s6_analyze_render_breakdown.py` + `docs/stage6/s6_render_breakdown.md` + `docs/stage6/s6_rb_diag001_raw_results/` | 数据采集与报告已交付（§BC 可接受为**有限诊断证据**）；因果措辞已按 §BC 降级 |
+| T-S6-7c（路径 1 可行性判断） | `docs/stage6/s6_path1_assessment.md` | 已交付；判定「**不值得继续路径 1**」，建议转路径 2/3 |
+
+**Stage 6 状态不变**：阶段 6 维持「已关闭（未通过）」，H6 未通过，阶段 7 不得激活。本轮为诊断性任务，不写入 `docs/paper_evidence.md`。
+
+**路径 1/2/3 选择**：T-S6-7c 判定路径 1 的算法级优化空间已排除（render/loss 子项合计 <9%），瓶颈在未归因 host 侧 `other`（32 ms）；继续路径 1 需转 host 侧架构改造，成本与风险高。**转路径 2（改目标重新注册）或路径 3（接受负结果收尾）的选择权归用户/Planner**，本计划不代为裁定。
+
+---
+
+##### 遗留 Coder 项（来自 review.md §BC，T-S6-7 收口后的独立返工）
+
+以下三项**不属于 T-S6-7a/b/c 的交付内容**，是 §BC 复审指出的代码/文档修正，需 Coder 在下一轮处理。均为**小改动、不改数值路径、不重跑实验**。
+
+**R-1：登记默认路径上的日志求值语义修复（非门控改动）**
+
+- **依据**：§BC 指出 `train_slam.py` 的三处日志（`[gt]` 2412、`[depth]` 2465、`[depth_source=multiframe]` 2495）由 f-string 改为 `%` 惰性求值，该改动**在 `enable_render_breakdown` 门控之外**，会在默认训练路径生效（消除逐迭代 eager `.item()` 同步），并非纯诊断插桩。
+- **问题**：`docs/stage6/s6_render_breakdown.md` §2 首句仍写"所有新代码均受 `--enable_render_breakdown` 门控，默认路径行为不变"，与 §3.1 的事实登记自相矛盾。
+- **输出**：修正报告 §2 首句表述，明确区分「breakdown 计时插桩（门控内）」与「三处日志求值语义修复（默认路径生效的独立非诊断改动）」两类改动；并补充默认路径回归证据（见 R-1a）。
+- **验收标准**：报告不再声称"所有新代码均受门控"；两类改动在报告中有明确的分类登记。
+- **R-1a（回归证据）**：三处日志改动影响默认路径，须补充默认路径（不传 `--enable-render-breakdown`）的运行证据，证明：默认路径仍可正常输出日志、未引入异常、`_SUB_SEGMENTS` 9 字段 CSV 列不变。可复用现有离线 smoke 或最小运行，**不要求全量重跑**。若无法采集，须如实登记为"未验证"，不得默认通过。
+
+**R-2：明确 CLI 语义边界（`--enable-render-breakdown` 不能独立启用）**
+
+- **依据**：§BC 指出 `train_slam.py:2267` 的 `_sub` 仅在 `verbose_slam_logs` 为真时创建，因此单独传 `--enable-render-breakdown` 不产出 breakdown 输出。
+- **输出**（两处）：
+  1. `train_slam.py:3361` 的 `help` 文本补一句依赖说明（例如"requires `--verbose_slam_logs`; no effect alone"）；
+  2. `docs/stage6/s6_render_breakdown.md` 在 CLI 说明处（§2 或附录）明确登记该依赖。
+- **验收标准**：`python train_slam.py --help | grep -A1 enable_render_breakdown` 显示依赖说明；报告中有对应登记。
+- **备选（若用户/Planner 认为更合适）**：改为 `_sub` 由 `enable_render_breakdown or verbose_slam_logs` 创建，使 breakdown 可独立启用。**但该方案改变 `_sub` 在纯 verbose 路径下的存在性语义，需评估对既有 verbose 运行 CSV 的影响**，故默认采纳"文档登记 + help 补说明"的最小改动方案。
+
+**R-3：补充 `other` 的 host 侧归因计时器（仅在决定继续路径 1 时）**
+
+- **依据**：§BC 结论——`other` 是余项，无 `lock_wait`、post-raster 区间或逐进程 profiler 证据，无法归因于锁/GIL，也不能判断是否存在可优化的 Python/ROS 热点。
+- **前提**：T-S6-7c 判定路径 1「不值得继续」；因此本项**仅在用户/Planner 决定继续路径 1 时启动**，不是当前必做项。
+- **输出**（若启动）：新增 `lock_wait`（`with gaussians_lock:` 前后的等待时长）与 `postraster`（raster 结束到收敛判定起点的未计时区间）两个子计时器，受同一门控；报告补 `other` 的构成分解。
+- **验收标准**：`other` 可被拆分为「锁等待 / 未计时区间 / 残余」三类，且三类之和与 `other` 闭合（残差在整数 ms 舍入量级）。
+- **登记理由**：§BC 明确要求"在需要继续优化时预注册 `lock_wait`、post-raster/日志区间的独立计时"，故在此预留规格，避免后续重新推导。
