@@ -1,0 +1,120 @@
+Optimizing /home/zcyf/Project/2d-gaussian-splatting/output/s6/rb_smoke
+[INFO] [1790040443.356040, 0.000000]: [camera] fx, fy, cx, cy loaded from yaml:
+{'fx': 607.79772949218, 'fy': 607.83526613281, 'cx': 328.79772949218, 'cy': 245.53321838378, 'width': 640, 'height': 480, 'T_lidar_camera': array([[ 0.0722207, -0.997387 , -0.0020542, -0.0442358],
+       [ 0.521005 ,  0.039482 , -0.85264  , -0.411712 ],
+       [ 0.850493 ,  0.060508 ,  0.522494 ,  0.168568 ],
+       [ 0.       ,  0.       ,  0.       ,  1.       ]])}
+[INFO] [1790040443.356756, 0.000000]: [train_slam] Intrinsics loaded from yaml: fx=607.8 fy=607.8 cx=328.8 cy=245.5 w=640 h=480
+[WARN] [1790040443.357430, 0.000000]: [train_slam] Principal point offset detected: cx=328.80 cy=245.53 vs center=(320.00, 240.00). The calibrated offset will be encoded in the renderer and depth K.
+Output folder: /home/zcyf/Project/2d-gaussian-splatting/output/s6/rb_smoke
+[INFO] [1790040443.376631, 0.000000]: [camera] fx, fy, cx, cy loaded from yaml:
+{'fx': 607.79772949218, 'fy': 607.83526613281, 'cx': 328.79772949218, 'cy': 245.53321838378, 'width': 640, 'height': 480, 'T_lidar_camera': array([[ 0.0722207, -0.997387 , -0.0020542, -0.0442358],
+       [ 0.521005 ,  0.039482 , -0.85264  , -0.411712 ],
+       [ 0.850493 ,  0.060508 ,  0.522494 ,  0.168568 ],
+       [ 0.       ,  0.       ,  0.       ,  1.       ]])}
+[INFO] [1790040443.379421, 0.000000]: [train_slam] T_lidar_camera loaded from yaml:
+[[ 0.0722207 -0.997387  -0.0020542 -0.0442358]
+ [ 0.521005   0.039482  -0.85264   -0.411712 ]
+ [ 0.850493   0.060508   0.522494   0.168568 ]
+ [ 0.         0.         0.         1.       ]]
+[INFO] [1790040443.381294, 0.000000]: [calib] T_lidar_camera=
+[[ 0.0722207 -0.997387  -0.0020542 -0.0442358]
+ [ 0.521005   0.039482  -0.85264   -0.411712 ]
+ [ 0.850493   0.060508   0.522494   0.168568 ]
+ [ 0.         0.         0.         1.       ]]
+[INFO] [1790040443.387999, 0.000000]: GS-SLAM Bridge Initialized. image_topic=/rgb_img odom_topic=/aft_mapped_to_init cloud_topic=/cloud_registered
+[INFO] [1790040443.389060, 0.000000]: [SLAMDataBridge] time_alignment_mode=header time_offset_sec=0.000000
+[INFO] [1790040443.391211, 0.000000]: [CameraProvider] Started. window_size=32
+[INFO] [1790040443.391892, 0.000000]: [CameraProvider] max_keyframe_age_sec=4.000
+[INFO] [1790040443.392562, 0.000000]: [PointCloudProvider] Started. sampling=True voxel=0.050 near=1.00 mid=0.60 far=0.30 gray=0.50 gray_std=0.010
+[INFO] [1790040443.394287, 0.000000]: [train_slam] Waiting for first point cloud to bootstrap gaussians...
+[INFO] [1790040449.104021, 1732437229.753894]: Parsed 1462 points (RGB: False, Normals: True)
+[INFO] [1790040449.104359, 1732437229.753894]: [PointCloudProvider][PC_STATS] dq=1 saved=0 rec_err=0 tiny=0 samp_empty=0 ext_off=0 loss_skip=0 proc=0 qsize=0
+[INFO] [1790040449.105427, 1732437229.753894]: [SLAMDataBridge] pointcloud ts: header=1732437229.743780 recv_now=1732437229.753894 count=1462
+[WARN] [1790040449.106769, 1732437229.753894]: [PC_DEBUG] xyz: min=[-3.56 -1.43 1.00] max=[8.80 4.44 8.60] mean=[1.50 1.56 4.27] std=[3.84 2.32 2.02]
+[INFO] [1790040449.108916, 1732437229.753894]: [PointCloudProvider] Sampled cloud: raw=1445 voxel=1445 final=570 gray=1445 extent=5.000 voxel_size=0.050
+[WARN] [1790040449.109923, 1732437229.753894]: [PointCloudProvider] Bootstrap normals: total=570 valid=509 zero=61 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[ERROR] [1790040449.142639, 1732437229.784075]: [PointCloudProvider] cloud processing raised (thread kept alive): RuntimeError: CUDA unknown error - this may be due to an incorrectly set up environment, e.g. changing env variable CUDA_VISIBLE_DEVICES after program start. Setting the available devices to be zero.
+[WARN] [1790040449.195681, 1732437229.844391]: [RGB_RAW] bytes=[162, 163, 165, 64] uint32=1084597154 float=5.176225 r=165 g=163 b=162
+[INFO] [1790040449.197772, 1732437229.844391]: Parsed 379 points (RGB: True, Normals: True)
+[WARN] [1790040449.199785, 1732437229.844391]: [PointCloudProvider] Bootstrap normals: total=274 valid=274 zero=0 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1790040449.216019, 1732437229.864509]: [SLAMDataBridge] First image received: topic=/rgb_img width=320 height=240 encoding=bgr8 step=960 frame_id=
+[INFO] [1790040449.217697, 1732437229.864509]: [SLAMDataBridge] sync ts: img_header=1732437229.844391 odom_header=1732437229.864509 recv_now=1732437229.864509 delta=-0.020118 s
+[WARN] [1790040449.219884, 1732437229.864509]: [ODOM_RAW] position xyz=[0.012 -0.003 0.012]
+[WARN] [1790040449.221692, 1732437229.864509]: [POSE_DEBUG] pose[0]: [[ 0.07162091 -0.99743176  0.00109377 -0.04840509]
+ [ 0.52558259  0.03680759 -0.84994597 -0.40793193]
+ [ 0.8477227   0.06144876  0.52686793  0.15217468]
+ [ 0.          0.          0.          1.        ]]
+[WARN] [1790040449.223108, 1732437229.864509]: [POSE_DEBUG] translation norm: 0.4381
+[WARN] [1790040449.223916, 1732437229.864509]: [POSE_DEBUG] det(R): 1.000000
+[INFO] [1790040449.224216, 1732437229.864509]: Parsed 8492 points (RGB: False, Normals: True)
+[INFO] [1790040449.225007, 1732437229.874573]: [pose] translation: -0.048 -0.408 0.152
+[WARN] [1790040449.226747, 1732437229.874573]: [COORD_CHECK] cloud_mean=[0.04 1.70 2.13] cam_pos=[0.09 -0.04 -0.43] dist=3.09 -> dist 应接近场景深度(1~5m)
+[INFO] [1790040449.227038, 1732437229.874573]: [SLAMDataBridge] keyframe enqueue: qsize=1 mode=header ts=1732437229.844391 header=1732437229.844391 recv=1732437229.864509
+[INFO] [1790040449.228080, 1732437229.874573]: [CameraProvider] keyframe queue=0 age=0.030 s recv_age=0.010 s mode=header
+[INFO] [1790040449.229082, 1732437229.874573]: Parsed 1657 points (RGB: True, Normals: True)
+[INFO] [1790040449.231551, 1732437229.874573]: Parsed 1510 points (RGB: False, Normals: True)
+Exception in thread cam_provider_ingest:
+Traceback (most recent call last):
+  File "/home/zcyf/anaconda3/envs/gs_env/lib/python3.9/threading.py", line 980, in _bootstrap_inner
+    self.run()
+  File "/home/zcyf/anaconda3/envs/gs_env/lib/python3.9/threading.py", line 917, in run
+    self._target(*self._args, **self._kwargs)
+  File "/home/zcyf/Project/2d-gaussian-splatting/scene/__init__.py", line 337, in _ingest_loop
+    cam = _keyframe_to_camera([WARN] [1790040449.233387, 1732437229.874573]: [PointCloudProvider] Bootstrap normals: total=3203 valid=2538 zero=665 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+
+  File "/home/zcyf/Project/2d-gaussian-splatting/scene/__init__.py", line 137, in _keyframe_to_camera
+    cam = Camera(
+  File "/home/zcyf/Project/2d-gaussian-splatting/scene/cameras.py", line 56, in __init__
+    self.world_view_transform = torch.tensor(getWorld2View2(R, T, trans, scale)).transpose(0, 1).cuda()
+  File "/home/zcyf/anaconda3/envs/gs_env/lib/python3.9/site-packages/torch/cuda/__init__.py", line 372, in _lazy_init
+    torch._C._cuda_init()
+RuntimeError: CUDA unknown error - this may be due to an incorrectly set up environment, e.g. changing env variable CUDA_VISIBLE_DEVICES after program start. Setting the available devices to be zero.
+[WARN] [1790040449.235460, 1732437229.884634]: [PointCloudProvider] Bootstrap normals: total=1174 valid=1174 zero=0 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[WARN] [1790040449.236908, 1732437229.884634]: [PointCloudProvider] Bootstrap normals: total=581 valid=519 zero=62 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1790040449.297173, 1732437229.945090]: Parsed 407 points (RGB: True, Normals: True)
+[WARN] [1790040449.299825, 1732437229.945090]: [PointCloudProvider] Bootstrap normals: total=303 valid=303 zero=0 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1790040449.322755, 1732437229.965214]: Parsed 8494 points (RGB: False, Normals: True)
+[INFO] [1790040449.326581, 1732437229.975272]: Parsed 1732 points (RGB: True, Normals: True)
+[INFO] [1790040449.328696, 1732437229.975272]: Parsed 1586 points (RGB: False, Normals: True)
+[WARN] [1790040449.329470, 1732437229.975272]: [PointCloudProvider] Bootstrap normals: total=3153 valid=2546 zero=607 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[WARN] [1790040449.331254, 1732437229.975272]: [PointCloudProvider] Bootstrap normals: total=1220 valid=1220 zero=0 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[WARN] [1790040449.332723, 1732437229.975272]: [PointCloudProvider] Bootstrap normals: total=582 valid=542 zero=40 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1790040449.400964, 1732437230.045711]: Parsed 448 points (RGB: True, Normals: True)
+[WARN] [1790040449.403661, 1732437230.045711]: [PointCloudProvider] Bootstrap normals: total=339 valid=339 zero=0 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1790040449.422706, 1732437230.065834]: Parsed 8347 points (RGB: False, Normals: True)
+[INFO] [1790040449.425608, 1732437230.065834]: Parsed 1707 points (RGB: True, Normals: True)
+[INFO] [1790040449.428810, 1732437230.075891]: Parsed 1600 points (RGB: False, Normals: True)
+[WARN] [1790040449.430284, 1732437230.075891]: [PointCloudProvider] Bootstrap normals: total=3140 valid=2523 zero=617 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[WARN] [1790040449.432047, 1732437230.075891]: [PointCloudProvider] Bootstrap normals: total=1198 valid=1198 zero=0 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[WARN] [1790040449.434404, 1732437230.075891]: [PointCloudProvider] Bootstrap normals: total=592 valid=555 zero=37 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1790040449.500684, 1732437230.146220]: Parsed 445 points (RGB: True, Normals: True)
+[WARN] [1790040449.503697, 1732437230.146220]: [PointCloudProvider] Bootstrap normals: total=327 valid=327 zero=0 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1790040449.520587, 1732437230.166332]: Parsed 8391 points (RGB: False, Normals: True)
+[WARN] [1790040449.526781, 1732437230.176386]: [PointCloudProvider] Bootstrap normals: total=3100 valid=2512 zero=588 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1790040449.529178, 1732437230.176386]: Parsed 1696 points (RGB: True, Normals: True)
+[WARN] [1790040449.531265, 1732437230.176386]: [PointCloudProvider] Bootstrap normals: total=1185 valid=1185 zero=0 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1790040449.531941, 1732437230.176386]: Parsed 1533 points (RGB: False, Normals: True)
+[WARN] [1790040449.534167, 1732437230.176386]: [PointCloudProvider] Bootstrap normals: total=608 valid=565 zero=43 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1790040449.602027, 1732437230.246810]: Parsed 408 points (RGB: True, Normals: True)
+[WARN] [1790040449.604342, 1732437230.246810]: [PointCloudProvider] Bootstrap normals: total=279 valid=279 zero=0 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1790040449.623702, 1732437230.266922]: Parsed 8259 points (RGB: False, Normals: True)
+[INFO] [1790040449.626461, 1732437230.266922]: Parsed 1696 points (RGB: True, Normals: True)
+[WARN] [1790040449.628656, 1732437230.276978]: [PointCloudProvider] Bootstrap normals: total=3146 valid=2572 zero=574 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1790040449.630337, 1732437230.276978]: Parsed 1499 points (RGB: False, Normals: True)
+[WARN] [1790040449.631759, 1732437230.276978]: [PointCloudProvider] Bootstrap normals: total=1220 valid=1220 zero=0 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[WARN] [1790040449.633225, 1732437230.276978]: [PointCloudProvider] Bootstrap normals: total=558 valid=507 zero=51 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1790040449.703349, 1732437230.347413]: Parsed 384 points (RGB: True, Normals: True)
+[WARN] [1790040449.705610, 1732437230.347413]: [PointCloudProvider] Bootstrap normals: total=269 valid=269 zero=0 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1790040449.725210, 1732437230.367533]: Parsed 8156 points (RGB: False, Normals: True)
+[INFO] [1790040449.727812, 1732437230.377594]: Parsed 1703 points (RGB: True, Normals: True)
+[INFO] [1790040449.729964, 1732437230.377594]: Parsed 1473 points (RGB: False, Normals: True)
+[WARN] [1790040449.732661, 1732437230.377594]: [PointCloudProvider] Bootstrap normals: total=2997 valid=2463 zero=534 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[WARN] [1790040449.735938, 1732437230.377594]: [PointCloudProvider] Bootstrap normals: total=1227 valid=1227 zero=0 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[WARN] [1790040449.737978, 1732437230.387652]: [PointCloudProvider] Bootstrap normals: total=543 valid=487 zero=56 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1790040449.804170, 1732437230.448041]: Parsed 367 points (RGB: True, Normals: True)
+[WARN] [1790040449.807039, 1732437230.448041]: [PointCloudProvider] Bootstrap normals: total=262 valid=262 zero=0 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1790040449.825750, 1732437230.468172]: Parsed 8109 points (RGB: False, Normals: True)
+[INFO] [1790040449.830402, 1732437230.478230]: Parsed 1727 points (RGB: True, Normals: True)
+[INFO] [1790040449.833107, 1732437230.478230]: Parsed 1475 points (RGB: False, Normals: True)
+[WARN] [1790040449.834254, 1732437230.478230]: [PointCloudProvider] Bootstrap normals: total=2982 valid=2476 zero=506 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)

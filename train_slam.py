@@ -408,6 +408,11 @@ def _convergence_decision(iterations_observed, max_iterations, loss_value, psnr_
 
 
 _SUB_SEGMENTS = ('raster', 'unpack', 'lidarprep', 'mask', 'rgbloss', 'psnr', 'ssim', 'reg', 'depthloss')
+_SUB_SEGMENTS_BREAKDOWN = ('sched', 'gtprep', 'voxupdate', 'convjson', 'raster_gpu')
+# T-S6-7b: nested breakdown timers that overlap a coarser _SUB_SEGMENTS timer
+# (raster_gpu inside raster, voxupdate inside mask) must not be subtracted
+# again by IterSubProfile.close(), otherwise ``other_ms`` is biased negative.
+_SUB_NON_ADDITIVE = ('raster_gpu', 'voxupdate')
 
 
 class IterSubProfile:
@@ -418,42 +423,71 @@ class IterSubProfile:
     wall-clock interval spanning render, mask construction, the RGB/PSNR/SSIM
     terms and the LiDAR depth loss. This class subdivides exactly that span.
 
+    T-S6-7b (plan.md §12.6): further breakdown of ``other`` and GPU sync
+    instrumentation is gate-controlled by ``--enable_render_breakdown``.
+
     Accounting invariant: the sub-timers include the CUDA synchronization that
     each ``.item()`` forces, so they do not sum to ``_t1 - _t0``. ``other_ms``
     is a closure term and must be allowed to go negative -- a negative value is
     itself the evidence that a sync inside a sub-segment pulled GPU work
-    forward out of a neighbouring segment.
+    forward out of a neighbouring segment. With the T-S6-7b correction, the
+    anchor-sharing bug (2292/2306 both consuming _ts without reset) is fixed,
+    eliminating the systematic double-count and restoring non-negative ``other``.
     """
 
-    def __init__(self):
+    def __init__(self, breakdown=False):
         self.t = {}
+        self.breakdown = breakdown
+        self.sync_count = 0
         self.reset()
 
     def reset(self):
         self.t = {k: 0.0 for k in _SUB_SEGMENTS}
+        if self.breakdown:
+            self.t.update({k: 0.0 for k in _SUB_SEGMENTS_BREAKDOWN})
         self.other_ms = 0.0
+        self.sync_count = 0
 
     def add(self, name, t0):
         self.t[name] += (time.time() - t0) * 1000.0
 
+    def inc_sync(self):
+        """T-S6-7b: count .item()/.cpu() calls to quantify sync overhead."""
+        self.sync_count += 1
+
     def close(self, segment_ms):
-        """Fold unaccounted time into ``other_ms`` for a segment of ``segment_ms``."""
-        self.other_ms = float(segment_ms) - sum(self.t.values())
+        """Fold unaccounted time into ``other_ms`` for a segment of ``segment_ms``.
+
+        Nested breakdown timers (``_SUB_NON_ADDITIVE``) are excluded from the
+        sum because their span is already owned by a coarser sub-timer.
+        """
+        additive = sum(v for k, v in self.t.items() if k not in _SUB_NON_ADDITIVE)
+        self.other_ms = float(segment_ms) - additive
 
     def csv_fields(self):
-        fields = {'sub_%s_sec' % k: float(v) / 1000.0 for k, v in self.t.items()}
+        # Column order must match the header built in ``training()``:
+        # _SUB_SEGMENTS, sub_other_sec, then _SUB_SEGMENTS_BREAKDOWN + sync count.
+        fields = {'sub_%s_sec' % k: float(self.t[k]) / 1000.0 for k in _SUB_SEGMENTS}
         fields['sub_other_sec'] = float(self.other_ms) / 1000.0
+        if self.breakdown:
+            fields.update({'sub_%s_sec' % k: float(self.t[k]) / 1000.0
+                           for k in _SUB_SEGMENTS_BREAKDOWN})
+            fields['sub_sync_count'] = int(self.sync_count)
         return fields
 
     @staticmethod
-    def empty_csv_fields():
+    def empty_csv_fields(breakdown=False):
         fields = {'sub_%s_sec' % k: 0.0 for k in _SUB_SEGMENTS}
         fields['sub_other_sec'] = 0.0
+        if breakdown:
+            fields.update({'sub_%s_sec' % k: 0.0 for k in _SUB_SEGMENTS_BREAKDOWN})
+            fields['sub_sync_count'] = 0
         return fields
 
     def log_line(self, segment_ms):
         parts = ' '.join('%s=%.0fms' % (k, v) for k, v in self.t.items())
-        return '[TIMING_SUB] %s other=%.0fms of_render=%.0fms' % (parts, self.other_ms, segment_ms)
+        extra = (' sync=%d' % self.sync_count) if self.breakdown else ''
+        return '[TIMING_SUB] %s other=%.0fms of_render=%.0fms%s' % (parts, self.other_ms, segment_ms, extra)
 
 
 class MainLoopRateTracker:
@@ -1745,6 +1779,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     tb_writer = prepare_output_and_logger(dataset, slam_args=slam_args, opt=opt,
                                           calibration=calibration)
     verbose_slam_logs = bool(getattr(slam_args, 'verbose_slam_logs', False))
+    enable_render_breakdown = bool(getattr(slam_args, 'enable_render_breakdown', False))
     lidar_depth_diagnostic_dir = getattr(slam_args, 'lidar_depth_diagnostic_dir', '')
     if offline_replay_dir and lidar_depth_diagnostic_dir:
         if not os.path.isabs(lidar_depth_diagnostic_dir):
@@ -2046,7 +2081,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     convergence_start_iteration = first_iter + 1
     convergence_status = 'pending'
     with open(loss_log_path, 'w', newline='') as f:
-        writer = csv.DictWriter(f, fieldnames=[
+        base_fields = [
             'iteration', 'loss', 'total_loss', 'l1_loss', 'dist_loss', 'normal_loss',
             'train_psnr', 'static_pixel_ratio', 'convergence_status',
             'lidar_depth_loss', 'lambda_depth', 'ema_loss', 'ema_dist', 'ema_normal',
@@ -2064,11 +2099,19 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             'sub_raster_sec', 'sub_unpack_sec', 'sub_lidarprep_sec', 'sub_mask_sec',
             'sub_rgbloss_sec', 'sub_psnr_sec', 'sub_ssim_sec', 'sub_reg_sec',
             'sub_depthloss_sec', 'sub_other_sec',
+        ]
+        if enable_render_breakdown:
+            breakdown_fields = ['sub_%s_sec' % k for k in _SUB_SEGMENTS_BREAKDOWN]
+            breakdown_fields.append('sub_sync_count')
+            # Insert breakdown fields after sub_depthloss_sec, before voxel fields
+            base_fields = base_fields[:] + breakdown_fields
+        base_fields += [
             'voxel_update_hz', 'voxel_source_hz', 'voxel_expired_total', 'voxel_cells',
             'voxel_update_total', 'voxel_source_total', 'voxel_update_n_window',
             'voxel_source_n_window', 'voxel_rate_window_start', 'voxel_rate_elapsed_sec',
             'voxel_rate_now'
-        ])
+        ]
+        writer = csv.DictWriter(f, fieldnames=base_fields)
         writer.writeheader()
 
     # ── T-S6-0/T-S6-1: main-loop FPS + dynamic-voxel update-rate instrumentation ──
@@ -2221,7 +2264,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         data_wait_this_iter = data_wait_accum_sec
         data_wait_accum_sec = 0.0
         _t0 = time.time()
-        _sub = IterSubProfile() if verbose_slam_logs else None
+        _sub = IterSubProfile(breakdown=enable_render_breakdown) if verbose_slam_logs else None
+        _ts_bd = time.time() if (enable_render_breakdown and _sub is not None) else None
 
 
         # ── 学习率调度（不变）────────────────────────────────────────────────
@@ -2274,6 +2318,11 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         else:
             viewpoint_cam = viewpoint_stack.pop(randint(0, len(viewpoint_stack) - 1))
 
+        # ── [T-S6-7b] sched: lr/SH-degree update + view sampling, ending at the lock ──
+        if _ts_bd is not None:
+            _sub.add('sched', _ts_bd)
+            _ts_bd = time.time()
+
         # ── [改动 14] 单一大锁：覆盖 render → backward → densify → optimizer
         # ─────────────────────────────────────────────────────────────────────
         # 根本原因：visibility_filter / radii / viewspace_point_tensor 都是在
@@ -2290,20 +2339,45 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
 
             # ── forward ──────────────────────────────────────────────────────
             _ts = time.time()
-            render_pkg = render(viewpoint_cam, gaussians, pipe, background)
+            if enable_render_breakdown and _sub is not None:
+                # T-S6-7b: bracket the rasterizer CUDA call with device syncs so
+                # ``raster_gpu`` measures GPU execution, not host enqueue time.
+                # It is nested inside ``raster`` and therefore non-additive: see
+                # _SUB_NON_ADDITIVE and IterSubProfile.close().
+                torch.cuda.synchronize()
+                _t_gpu0 = time.time()
+                render_pkg = render(viewpoint_cam, gaussians, pipe, background)
+                torch.cuda.synchronize()
+                _sub.t['raster_gpu'] += (time.time() - _t_gpu0) * 1000.0
+            else:
+                render_pkg = render(viewpoint_cam, gaussians, pipe, background)
             if _sub is not None:
                 _sub.add('raster', _ts)
+                # T-S6-7b (defect A fix): ``unpack`` originally reused the
+                # ``raster`` anchor, so raster's whole interval was counted
+                # twice and ``other`` was understated by one raster median
+                # (~7 ms on iso_w1). Re-anchor here so ``unpack`` owns the
+                # tensor-unpack + visible-point reduction span alone.
+                _ts = time.time()
+
             image                  = render_pkg["render"]
             surf_depth             = render_pkg["surf_depth"]   # (1, H, W)
             viewspace_point_tensor = render_pkg["viewspace_points"]
             visibility_filter      = render_pkg["visibility_filter"]
             radii                  = render_pkg["radii"]
-            gt_image = viewpoint_cam.original_image.cuda()
+            if _sub is not None:
+                _sub.add('unpack', _ts)
+                _ts = time.time()
 
+            # ── [T-S6-7b] gtprep: GT upload + visible-point reduction ─────────
+            gt_image = viewpoint_cam.original_image.cuda()
             total_points = gaussians.get_xyz.shape[0]
             visible_points = int(render_pkg["visibility_filter"].sum().item())
             if _sub is not None:
-                _sub.add('unpack', _ts)
+                _sub.inc_sync()  # visibility_filter.sum().item()
+                if _ts_bd is not None:
+                    _sub.add('gtprep', _ts)
+                    _ts_bd = time.time()
             if verbose_slam_logs:
                 rospy.logwarn('[POINTS] total=%d visible=%d ratio=%.2f',
                     total_points, visible_points, visible_points/max(total_points,1))
@@ -2336,11 +2410,12 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
 
             if verbose_slam_logs:
                 rospy.loginfo_throttle(3.0,
-                    f'[gt] shape={viewpoint_cam.original_image.shape} '
-                    f'min={viewpoint_cam.original_image.min():.3f} '
-                    f'max={viewpoint_cam.original_image.max():.3f} '
-                    f'mean={viewpoint_cam.original_image.mean():.3f} '
-                    f'dtype={viewpoint_cam.original_image.dtype}')
+                    '[gt] shape=%s min=%.3f max=%.3f mean=%.3f dtype=%s',
+                    viewpoint_cam.original_image.shape,
+                    viewpoint_cam.original_image.min(),
+                    viewpoint_cam.original_image.max(),
+                    viewpoint_cam.original_image.mean(),
+                    viewpoint_cam.original_image.dtype)
 
             # ── LiDAR 可见性权重（软遮挡过滤）────────────────────────────────
             # 用时间最近的点云投影深度图，对被遮挡像素降权
@@ -2388,12 +2463,14 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 else:
                     if verbose_slam_logs:
                         rospy.loginfo_throttle(2.0,
-                            f'[depth] surf_depth: min={gd.min():.3f} max={gd.max():.3f} '
-                            f'lidar_depth: min={lidar_depth[valid_mask].min():.3f} '
-                            f'max={lidar_depth[valid_mask].max():.3f} '
-                            f'valid_ratio={valid_mask.float().mean():.3f} '
-                            f'occluded_ratio={(gd > lidar_depth+0.1).float().mean():.3f}'
-                        )
+                            '[depth] surf_depth: min=%.3f max=%.3f '
+                            'lidar_depth: min=%.3f max=%.3f '
+                            'valid_ratio=%.3f occluded_ratio=%.3f',
+                            gd.min(), gd.max(),
+                            lidar_depth[valid_mask].min(),
+                            lidar_depth[valid_mask].max(),
+                            valid_mask.float().mean(),
+                            (gd > lidar_depth + 0.1).float().mean())
 
             lidar_depth_dt = float(getattr(viewpoint_cam, 'lidar_depth_dt', float('inf')))
 
@@ -2416,9 +2493,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                         lidar_depth_dt = 0.0   # integration window already aligned
                         if verbose_slam_logs:
                             rospy.loginfo_throttle(
-                                2.0, f'[depth_source=multiframe] coverage='
-                                f'{(torch.isfinite(_mf_depth).float().mean().item()):.3f} '
-                                f'clouds={_mf_nc} pts={_mf_np}')
+                                2.0, '[depth_source=multiframe] coverage=%.3f clouds=%d pts=%d',
+                                torch.isfinite(_mf_depth).float().mean(),
+                                _mf_nc, _mf_np)
 
             # if lidar_depth is not None:
             #     gd = surf_depth.squeeze(0)
@@ -2485,6 +2562,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 )
                 depth_dynamic_mask_ratio = depth_dynamic_mask.float().mean()
                 depth_detection_valid_pixels = int(depth_detection_valid.sum().item())
+                if _sub is not None:
+                    _sub.inc_sync()  # depth_detection_valid.sum().item()
                 if bool(depth_detection_valid.any()):
                     depth_dynamic_error_p90 = torch.quantile(depth_error[depth_detection_valid], 0.9)
                 if dynamic_mask is None:
@@ -2519,12 +2598,18 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             observation_ts = float(getattr(viewpoint_cam, 'lidar_cloud_ts', float('nan')))
             if not np.isfinite(observation_ts) or observation_ts <= 0.0:
                 observation_ts = float(getattr(viewpoint_cam, 'header_ts', float('nan')))
+            # ── [T-S6-7b] voxupdate: nested inside the ``mask`` sub-timer ────
+            if _ts_bd is not None:
+                _ts_bd = time.time()
             with dynamic_voxel_lock:
                 # Do not advance the voxel source clock on a frame with no
                 # 3D evidence; otherwise an old cell would get a newer header.
                 if len(dynamic_candidate_points):
                     dynamic_voxel_map.update(dynamic_candidate_points, observation_ts)
                 voxel_now_ts = dynamic_voxel_map.latest_observation_ts
+            if _ts_bd is not None:
+                _sub.add('voxupdate', _ts_bd)
+                _ts_bd = time.time()
 
             robust_mask_ratio = torch.tensor(1.0, device=image.device)
             if _sub is not None:
@@ -2650,7 +2735,14 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
 
             total_loss = loss + dist_loss + normal_loss + lambda_depth * lidar_depth_loss
             convergence_iterations_observed = iteration - convergence_start_iteration + 1
+            # ── [T-S6-7b] convjson: convergence decision + JSON report write ──
+            if _ts_bd is not None:
+                _ts_bd = time.time()
             if convergence_status == 'pending':
+                if _sub is not None:
+                    _sub.inc_sync()  # loss.item()
+                    _sub.inc_sync()  # train_psnr.item()
+                    _sub.inc_sync()  # static_pixel_ratio.item()
                 convergence_status = _convergence_decision(
                     convergence_iterations_observed, convergence_max_iterations,
                     float(loss.item()), float(train_psnr.item()), float(static_pixel_ratio.item()),
@@ -2672,6 +2764,12 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                         'min_static_pixel_ratio': convergence_min_static_pixel_ratio,
                         'iteration': int(iteration),
                     }, handle, indent=2, sort_keys=True)
+                if _sub is not None:
+                    _sub.inc_sync()  # loss.item() in JSON
+                    _sub.inc_sync()  # train_psnr.item() in JSON
+                    _sub.inc_sync()  # static_pixel_ratio.item() in JSON
+            if _ts_bd is not None:
+                _sub.add('convjson', _ts_bd)
             _t1 = time.time()
 
             if not skip_train_step:
@@ -2959,7 +3057,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                     'dynamic_prune_sec': float(_dynprune_ms / 1000.0) if not skip_train_step else 0.0,
                     'iter_total_sec': float(_t3 - _t0) if _t3 is not None else float(_t1 - _t0),
                     **(_sub.csv_fields() if _sub is not None
-                       else IterSubProfile.empty_csv_fields()),
+                       else IterSubProfile.empty_csv_fields(breakdown=enable_render_breakdown)),
                     **dynamic_voxel_map.rate_stats(fps_window_sec),
                 }
                 loss_log_rows.append(loss_row)
@@ -3259,6 +3357,8 @@ if __name__ == "__main__":
                         help='Deprecated alias kept for old commands; use --min_visible_points with --skip_low_visibility_frames.')
     parser.add_argument('--verbose_slam_logs', action='store_true', default=False,
                         help='Enable high-frequency SLAM diagnostics for points, depth, and timing.')
+    parser.add_argument('--enable_render_breakdown', action='store_true', default=False,
+                        help='T-S6-7b: enable fine-grained render/other breakdown timing (plan.md §12.6, diagnostic only).')
     parser.add_argument('--disable_lidar_depth_loss', dest='use_lidar_depth_loss', action='store_false', default=True,
                         help='Disable LiDAR depth supervision while keeping LiDAR depth binding/overlay available.')
     parser.add_argument('--lidar_depth_weight_early', type=float, default=0.1,

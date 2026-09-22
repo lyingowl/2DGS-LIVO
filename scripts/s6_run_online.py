@@ -303,6 +303,10 @@ def main():
     ap.add_argument('--no-rviz', dest='with_rviz', action='store_false', default=True)
     ap.add_argument('--verbose-logs', action='store_true', default=False,
                     help='T-S6-5 diagnostic: add --verbose_slam_logs for per-stage [TIMING] lines')
+    ap.add_argument('--render-breakdown', action='store_true', default=False,
+                    help='T-S6-7b diagnostic: add --enable_render_breakdown for render/other '
+                         'sub-timers, nested GPU sync timing and sub_sync_count (implies '
+                         '--verbose-logs because IterSubProfile is verbose-gated)')
     ap.add_argument('--no-livo', dest='with_livo', action='store_false', default=True,
                     help='T-S6-6 w2: do not launch FAST-LIVO2 (no co-tenant control). '
                          'Requires --derived-bag, since without FAST-LIVO2 the only source '
@@ -341,6 +345,7 @@ def main():
                  'bag': play_bag, 'source_bag': BAG,
                  'with_livo': args.with_livo, 'derived_bag': args.derived_bag,
                  'record_derived': args.record_derived,
+                 'verbose_logs': args.verbose_logs, 'render_breakdown': args.render_breakdown,
                  'measure_sec': measure_sec, 'stabilize_sec': stabilize_sec,
                  'hz_sec': hz_sec, 'stamp_sec': args.stamp_sec,
                  'started_at': time.strftime('%Y-%m-%d %H:%M:%S'),
@@ -405,7 +410,8 @@ def main():
                   f'--dynamic_mask_from_residual --dynamic_mask_from_depth --dynamic_mask_fuse and '
                   f'--dynamic_voxel_frame_id camera_init --publish_dynamic_voxels '
                   f'--fps_log_interval_sec 5 --fps_window_sec 5'
-                  + (' --verbose_slam_logs' if args.verbose_logs else ''))
+                  + (' --verbose_slam_logs' if (args.verbose_logs or args.render_breakdown) else '')
+                  + (' --enable_render_breakdown' if args.render_breakdown else ''))
         train_log = model_dir / 'train_stdout.log'
         procs['train'] = start(ts_cmd, train_log)
         if not wait_for_log(train_log, 'Waiting for first point cloud', 60):

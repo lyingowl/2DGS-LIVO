@@ -1,0 +1,23 @@
+{
+  "run_id": "rb_smoke",
+  "mode": "smoke",
+  "clock_mode": "sim",
+  "bag": "/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/datasets/Dynamic01.bag",
+  "source_bag": "/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/datasets/Dynamic01.bag",
+  "with_livo": true,
+  "derived_bag": "",
+  "record_derived": "",
+  "verbose_logs": true,
+  "render_breakdown": true,
+  "measure_sec": 25,
+  "stabilize_sec": 6,
+  "hz_sec": 15,
+  "stamp_sec": 45.0,
+  "started_at": "2026-09-22 09:27:13",
+  "T0_epoch": null,
+  "T1_epoch": null,
+  "end_epoch": 1790040601.550598,
+  "bag_size": 2296577132,
+  "bag_mtime": "2026-01-15 17:09:55",
+  "bag_sha256": "a32001be0f59e04b1822a3b57b2a082141525d45ce0653e2c091badf4363d7f0"
+}
