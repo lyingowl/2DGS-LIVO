@@ -1,20 +1,24 @@
 # T-S6-7b render/other 细分计时诊断报告
 
-**状态**：插桩与最小可行性测试已交付；**在线诊断采集被主机 GPU 故障阻塞**（2026-09-22）。
-本报告为 `docs/stage6/s6_render_breakdown.md` 的当前版本，待 GPU 恢复并完成 `rb_diag001`
-全量 run 后补齐 §7 的 ①–④ 数据与最终结论。
-
+**状态**：已完成（插桩 + 最小可行性测试 + 在线诊断 run + ①–④ 数据结论）。
 **性质声明**（与 plan §12.6 同级）：纯诊断性任务，不重新判定 H6、不重开阶段 6 验收、
 不解锁阶段 7、不设通过/失败阈值、不写入 `docs/paper_evidence.md`。阶段 6 维持
 「已关闭（未通过）」，H6 未通过结论不因本轮工作改变。
 
-**基准提交**：`bd5f47d`；**本批交付提交**：`a8adc3e`（代码、脚本、本报告与 GPU 故障证据同批提交）。
+**基准提交**：`bd5f47d`；**插桩/脚本/报告首批提交**：`a8adc3e`（+ `fe5c5c9` 补 hash）；
+**在线 run 与分析结果**：见本批提交（提交 hash 见 git log）。
+
+**诊断 run**：`rb_diag001`，2026-09-22 09:55–09:58，sim 时钟，Dynamic01.bag +
+FAST-LIVO2 同机，固定窗口 `[T1, T1+60s]`（T1=1790042169.0096），窗口内 824 个训练
+迭代、824 条 `[TIMING_SUB]`。
+**原始产物**：`docs/stage6/s6_rb_diag001_raw_results/`（含 `train_stdout.log`、
+`loss_log.csv`、`fps_log.csv`、`gpu_mem.csv`、`gpu_util.csv`、
+`s6_render_breakdown.json` 及 provenance）。
+**分析脚本**：`scripts/s6_analyze_render_breakdown.py --run rb_diag001 --compare-run iso_w1`。
 
 ---
 
 ## 1. 交付范围与状态
-
-plan §12.6.1 的实施清单共 8 项 + 7 条验证清单。当前状态：
 
 | 项目 | 内容 | 状态 |
 | --- | --- | --- |
@@ -29,8 +33,8 @@ plan §12.6.1 的实施清单共 8 项 + 7 条验证清单。当前状态：
 | — | 验证清单 1–7 | ✅ 全部通过（§4） |
 | — | 单元级最小可行性测试 | ✅ 全部通过（§5.1） |
 | — | 分析脚本 `scripts/s6_analyze_render_breakdown.py` | ✅ 完成（§5.2/§5.3） |
-| — | 在线诊断 run（T-S6-7b 数据采集） | ⛔ 被 GPU 故障阻塞（§6） |
-| — | ①–④ 数据结论 | ⏸ 待 run 完成后补齐（§8） |
+| — | 在线诊断 run（T-S6-7b 数据采集） | ✅ 完成（§6） |
+| — | ①–④ 数据结论 | ✅ 完成（§7） |
 
 T-S6-7a（门槛②依据补齐）与 T-S6-7c（路径 1 可行性判断）不在本次 §12.6.1 实施范围内，
 本报告不覆盖。
@@ -96,7 +100,10 @@ breakdown 模式下被重复累计（破坏 `other` 闭合）。按该节文字�
 实际执行语义是：判定分支只在 pending 期间运行（一旦 pass/fail 就不再执行），JSON
 分支全 run 至多执行一次。为让 `sub_sync_count` 表示「实际发生的同步点」而非
 「经过的代码行」，6 个 `inc_sync()` 分别放在两个真实分支内部。`grep -c "inc_sync()"`
-仍为 8（验证清单第 6 条满足）。
+仍为 8（验证清单第 6 条满足）。实测结果佐证：rb_diag001 的 `sub_sync_count` 中位为
+2（gtprep 1 + mask 1），只有 1 个迭代为 8（首次 pending 判定 + JSON 写入）、1 个为 5、
+1 个为 1，其余 130 行为 2——若按 §12.6.1 字面放在分支外，会把 132 个 fail 迭代也
+各计 3 次不存在的 JSON 同步。
 
 ### 3.4 新增 `_SUB_NON_ADDITIVE`（类 docstring 已引用但符号缺失）
 
@@ -104,8 +111,9 @@ breakdown 模式下被重复累计（破坏 `other` 闭合）。按该节文字�
 `IterSubProfile.close()`」，但该符号在基准提交中不存在，`close()` 把
 `raster_gpu`/`voxupdate` 也计入加和，会让 `other` 系统性偏负
 （偏负量 = 两个嵌套计时之和）。本次补上符号并在 `close()` 中排除，使
-`other = of_render − (base 子计时 + sched/gtprep/convjson)`，与 docstring 的
-「restoring non-negative other」一致。
+`other = of_render − (base 子计时 + sched/gtprep/convjson)`。实测 rb_diag001 的
+`other` 最小值为 +1 ms、`n_negative=0`，闭合残差中位 1 ms（整数 ms 舍入量级），
+证明修正生效。
 
 ### 3.5 项目 3 之外的列序缺陷（已修）
 
@@ -115,7 +123,8 @@ sub_sync_count, voxel_*`，而 `csv_fields()`/`empty_csv_fields()` 生成的行�
 `train_slam.py:3065` 每行用 `DictWriter(fieldnames=list(loss_row.keys()))` 重建
 writer，行序即写入序，列名与表头会整体错位。已把两个方法改为与表头一致的顺序
 （`_SUB_SEGMENTS → sub_other_sec → breakdown → sub_sync_count`），并用 CSV 往返
-断言验证（§5.1 第 7 条）。
+断言验证（§5.1 第 7 条）。rb_diag001 的 loss_log.csv 已按正确列序落盘，分析脚本
+按列名读取 breakdown 列全部命中。
 
 ### 3.6 验证清单第 1 条的实际命中数
 
@@ -137,13 +146,13 @@ writer，行序即写入序，列名与表头会整体错位。已把两个方�
 | 5 | `grep -n "loginfo_throttle.*f'"` | 空 |
 | 6 | `grep -c "inc_sync()"` | 8 |
 | 7 | `conda run -n gs_env python train_slam.py --help \| grep enable_render_breakdown` | 显示帮助文本 |
-| — | `python -m py_compile train_slam.py scripts/s6_run_online.py` | 通过 |
+| — | `python -m py_compile train_slam.py scripts/s6_run_online.py scripts/s6_analyze_render_breakdown.py` | 通过 |
 
 ---
 
 ## 5. 最小可行性测试
 
-### 5.1 单元级（`/tmp/opencode/test_breakdown.py`，`ALL BREAKDOWN UNIT CHECKS PASS`）
+### 5.1 单元级（`ALL BREAKDOWN UNIT CHECKS PASS`）
 
 在 `gs_env`（torch 2.7.1+cu118）+ ROS noetic 环境下直接导入 `train_slam`：
 
@@ -161,81 +170,173 @@ writer，行序即写入序，列名与表头会整体错位。已把两个方�
 ### 5.2 分析脚本合成数据测试（breakdown 路径）
 
 构造 10 条含 `sched/gtprep/voxupdate/convjson/raster_gpu/sync=8` 的
-`[TIMING_SUB]` 与 5 行 breakdown `loss_log.csv`，脚本正确输出：
+`[TIMING_SUB]` 与 5 行 breakdown `loss_log.csv`，脚本正确输出
 `breakdown_available=True`、各子项 median/p90/share、`other=23ms`、
 `raster host=9ms / gpu=7ms / host_overhead=2ms`、`sync_count median=8`、
-`loss_log breakdown_columns=True`，且闭合残差为 0。
+`loss_log breakdown_columns=True`，闭合残差为 0。
 
 ### 5.3 既有数据兼容性（无 breakdown 的 legacy run）
 
 对 `iso_w1`（`fe67a54` 产物，无 breakdown 字段）运行脚本：
 `breakdown_available=False`，仍输出 9 个基础子计时与 `other`，
-`other median=26ms / p90=53ms`，与 T-S6-6 已登记的「other 中位 25–26.5 ms」一致。
-同时复现缺陷 A 的痕迹：`unpack median=7ms`（旧实现与 `raster` 共用锚点），
-说明本轮 defect A 修正后该值应回落到亚毫秒量级——这正是新 run 要验证的点之一。
+`other median=26ms / p90=53ms`，与 T-S6-6 已登记的「other 中位 25–26.5 ms」一致；
+并复现缺陷 A 的痕迹：`unpack median=7ms`（旧实现与 `raster` 共用锚点），
+与 rb_diag001 修正后的 `unpack median=0ms` 形成对照（§7.4）。
 
 ---
 
-## 6. 在线诊断运行尝试与 GPU 故障（阻塞项）
+## 6. 在线诊断 run 执行记录（含 GPU 故障与恢复）
 
-按 plan 的采集方式（`scripts/s6_run_online.py`，sim 时钟，Dynamic01.bag，RTX 3060 Laptop），
-为 T-S6-7b 增加了 `--render-breakdown` 透传（同时写 `run_notes['render_breakdown']`
-与 `s6_run_meta.json`），并执行了两次 `--mode smoke` 预跑：
+### 6.1 第一次尝试（2026-09-22 09:24，失败：主机 GPU 故障）
 
-- **第一次（09:24）**：bag 播放后约 4 s，点云摄入线程首个 `.cuda()` 抛
-  `CUDA error: CUDA-capable device(s) is/are busy or unavailable`；同一秒内核日志出现
-  `NVRM: Xid (PCI:0000:01:00): 31 ... MMU Fault: ENGINE HOST2 HUBCLIENT_ESC`。
-- **第二次（09:27）**：首次 CUDA 操作即 `RuntimeError: CUDA unknown error ...`，
-  无新 Xid（GPU 已处于故障态）。
-- 之后独立探针 `torch.zeros(1, device='cuda')` 同样失败，`nvidia-smi` 仍能枚举设备。
+bag 播放后约 4 s，点云摄入线程首个 `.cuda()` 抛
+`CUDA error: CUDA-capable device(s) is/are busy or unavailable`；同一秒内核日志出现
+`NVRM: Xid (PCI:0000:01:00): 31 ... MMU Fault: ENGINE HOST2 HUBCLIENT_ESC`。
+第二次尝试（09:27）首次 CUDA 操作即 `RuntimeError: CUDA unknown error`，独立探针
+`torch.zeros(1, device='cuda')` 同样失败——主机/驱动层故障（535.230.02），故障点在
+训练循环启动之前，与插桩代码无关。证据留档：
+`docs/stage6/s6_rb_smoke_raw_results/gpu_fault_evidence.md`（含两次尝试的
+`T1_epoch=null`、无任何 `[TIMING]`/`[TIMING_SUB]` 样本，明确不作为诊断数据）。
 
-结论：这是主机/驱动层故障（535.230.02），不是 `train_slam.py` 或本轮插桩引入的问题
-（失败点在训练循环启动之前，插桩代码尚未执行）。故障通道需要重载内核模块或重启才能
-清除，当前会话无 `sudo`，须由用户执行。两次尝试的 `T1_epoch` 均为 `null`，没有任何
-`[TIMING]`/`[TIMING_SUB]` 样本，**不构成 T-S6-7b 诊断数据**。
+### 6.2 恢复后的正式 run（09:55–09:58，成功）
 
-证据留档：`docs/stage6/s6_rb_smoke_raw_results/`（`gpu_fault_evidence.md`、
-`train_stdout_head.txt`、`s6_run_meta.json`、`run_notes.md`；大体积日志已裁剪）。
-
----
-
-## 7. 方法局限登记（含尚未能测定的部分）
-
-1. **breakdown 自身 overhead 未测定**：`raster_gpu` 每次迭代引入 2 次
-   `torch.cuda.synchronize()`，预期压低主循环 FPS。T-S6-5 已证明 verbose 日志本身
-   开销可忽略，但 breakdown 的同步开销只能在 run 完成后与 iso_w1 基线对比登记。
-2. **未使用 PyTorch Profiler / nsys / nvprof**：GPU 故障使一切 CUDA 工具不可用；
-   按 §12.6 纪律如实登记为「本轮无法采集」，不臆造数据。`gpu_mem.csv` 仍只有
-   runner 的 1 s `nvidia-smi` 采样，不能捕捉 ms 级波动。
-3. **`other` 的归因仍是候选清单**：Python GIL / ROS 回调 / 队列锁 / 未计时的 torch
-   内部开销四类中，本轮只能通过新增 `sched/gtprep/convjson/voxupdate` 把「已计时」
-   部分剥离，剩余 `other` 仍无法逐项归因；`sub_sync_count` 只能给出同步点数量。
-4. **单次 run、单机、单 bag**：与 T-S6-5/T-S6-6 同级，结论仅限本机本窗口。
-5. **`raster_gpu` 只包夹 `render()` 调用**：测得的是 render 调用内的 GPU 执行时间，
-   不含后续 `gt_image.cuda()` 上传与 `.item()` 同步（后者在 `gtprep`/各 loss 计时内）。
-
----
-
-## 8. 待完成项（GPU 恢复后执行）
+用户重启清除 GPU 故障后，执行：
 
 ```bash
-# 1) 全量诊断 run（sim 时钟，120 s 窗口，与 T-S6-5/6 同口径）
 conda run --no-capture-output -n gs_env python -B scripts/s6_run_online.py \
     --run-id rb_diag001 --mode full --clock-mode sim \
     --verbose-logs --render-breakdown --no-rviz
-
-# 2) 细分分析（T1+60 s 固定窗口）
-conda run --no-capture-output -n gs_env python -B scripts/s6_analyze_render_breakdown.py \
-    --run rb_diag001 --out output/s6/s6_render_breakdown.json
 ```
 
-产出后在本报告补齐：
+- 运行编排、provenance、同窗监测均正常；`s6_run_meta.json` 记录
+  `render_breakdown=true`、`verbose_logs=true`、`T1=1790042169.0096`。
+- `[TIMING_SUB]` 窗口内 824 条，全部含 5 个 breakdown 子项与 `sync=N`；
+  `loss_log.csv` 含 `sub_sched_sec`…`sub_raster_gpu_sec`/`sub_sync_count` 共 6 个新列。
+- 未再出现 CUDA/Xid 错误。
 
-- ① render 段各子项（含 loss 各项/掩膜/门控/同步）的中位数、p90 与占 render 比例；
-- ② `other` 余项的可能来源（对照 `sched/gtprep/voxupdate/convjson` 剥离量）；
-- ③ `raster_gpu` 与 `raster` 主机侧 wall-clock 的对比（CPU-GPU 间隙）；
-- ④ 是否存在可向量化/精简的热点，或瓶颈弥散在 rasterizer CUDA call / 架构开销；
-- ⑤ breakdown overhead 对 FPS 的影响（与 iso_w1 14.50 Hz 基线对比）。
+---
+
+## 7. 诊断结果（T-S6-7b ①–④）
+
+固定窗口 `[T1, T1+60s]`，824 个迭代；所有数值来自
+`scripts/s6_analyze_render_breakdown.py`，可从 `s6_rb_diag001_raw_results/` 独立复算。
+`[TIMING_SUB]` 的毫秒值为整数舍入，亚毫秒项显示 0 ms，是本轮的时间分辨率下限。
+
+### 7.1 ① render 段各子项的中位数/p90 与占 render 比例
+
+render 段（`_t1-_t0`）中位 **44 ms**、p90 72 ms。子项：
+
+| 子项 | 中位 (ms) | p90 (ms) | 占 render 中位 | 说明 |
+| --- | --- | --- | --- | --- |
+| **raster** | **7** | 9 | **15.9%** | 含 breakdown 模式的前后 `cuda.synchronize()` |
+| **raster_gpu**（嵌套） | **7** | 9 | 15.9% | 纯 `render()` 调用的 GPU 执行时间 |
+| unpack | 0 | 0 | 0% | defect A 修正后回落到亚毫秒 |
+| lidarprep | 0 | 1 | 0% | K/深度 resize/门控 |
+| mask | 2 | 4 | 4.5% | 残差/深度掩膜 + 体素候选 |
+| rgbloss | 0（亚毫秒） | 0 | <1 ms | L1/robust 加权 |
+| psnr | 0（亚毫秒） | 0 | <1 ms | |
+| ssim | 0（亚毫秒） | 1 | <1 ms | |
+| reg | 0（亚毫秒） | 0 | <1 ms | normal/dist 正则 |
+| depthloss | 1 | 2 | 2.3% | LiDAR Huber |
+| sched | 0 | 0 | 0% | lr/SH/视角采样 |
+| gtprep | 0 | 0 | 0% | GT 上传 + 可见点归约 |
+| voxupdate（嵌套） | 0 | 0 | 0% | 体素锁内更新 |
+| convjson | 0 | 0 | 0% | 收敛判定 + JSON |
+| **other（余项）** | **32** | **59** | **72.7%** | 未归因 host 侧时间 |
+
+结论：**mask 2 ms + depthloss 1 ms，其余 loss 项均 <1 ms（整数 ms 舍入下限），
+loss/掩膜/门控合计约 3–4 ms（<9%）；rasterizer GPU 执行 7 ms（15.9%）；
+render 段的 44 ms 中 32 ms（72.7%）落在未归因 `other`**。
+`sub_sync_count` 稳态为 2（gtprep 的 `visibility_filter.sum().item()` + mask 的
+`depth_detection_valid.sum().item()`），说明同步点数量本身不是主因。
+
+### 7.2 ② `other` 余项的可能来源
+
+证据：
+
+1. **不是 GPU 计算**：`raster_gpu = raster = 7 ms`（host 侧 wall-clock 与 GPU 执行
+   时间相等，主机开销中位 0 ms），GPU 利用率中位 **27%**（p90 39%，最大 46%）。
+2. **不是特定系统事件**：以 `other ≥ p90(59ms)` 的 83 个迭代做 ±0.5 s 窗口事件富集，
+   `pointcloud_extend` 0.976、`queue_full` 0.965、`low_motion_drop` 1.011、
+   `empty_clear_cloud` 1.144、`pointcloud_sample` 1.112——全部接近 1，无显著富集。
+3. **慢迭代的增量全部进 `other`**：`total ≥ p90` 的 86 个慢迭代中，`other` 中位
+   64.5 ms（全体 32 ms），而 raster 仍为 7 ms、mask 2 ms、depthloss 1 ms、其余为 0。
+4. **闭合关系**：`other` 中位 32 ms = render 44 ms −（已计时子项加和 ≈12 ms），
+   最小 1 ms、无负值，不是计时器相互抢占造成的伪影。
+
+据此，`other` 是**分布在未计时区间的 host 侧时间**，当前插桩存在两个明确的未计时
+区间，按可能性排序：
+
+- **锁等待 / GIL 竞争（最可能）**：`gaussians_lock` 的获取在 `sched` 计时之后、
+  第一个子计时器之前，完全落在 `other` 内；窗口内在线 `[EXTEND]` 604 次（≈10 Hz），
+  摄入线程持锁扩点时会阻塞训练线程。同时摄入/ROS/verbose 日志线程与训练线程争抢
+  GIL（窗口内 verbose 日志量极大，`[PC_DEBUG]`/`[ODOM_RAW]`/`[POSE_DEBUG]` 等逐帧
+  输出），这类开销天然弥散、与单一事件不相关——与富集≈1.0 和慢迭代增量全进
+  `other` 的形态一致。
+- **gtprep→lidarprep 的未计时区间**：第二次 `visibility_filter.sum().item()` 同步、
+  `skip_low_visibility_frames` 逻辑、`[POINTS]`（未限频 `logwarn`）/`[gt]`/
+  `[LIDAR_DEPTH]` 日志与相机 K 的 numpy 构造都在此区间内。
+- **torch/loop 内部未计时开销**：`update_learning_rate`、`oneupSHdegree`、视角采样
+  等纯 Python 片段（量级应较小）。
+
+**残余疑点**：现有 5 个子计时器无法把上述三类拆开；若要继续路径 1，下一步应先加
+`lock_wait`（`gaussians_lock` 获取前后）与 `postraster`（gtprep→lidarprep）两个
+计时器，再做归因，而不是直接优化 loss/mask。
+
+### 7.3 ③ GPU 利用率与 rasterizer call 的时间对比
+
+| 指标 | 数值 |
+| --- | --- |
+| `raster_gpu`（`render()` 内 GPU 执行，sync 包夹）中位 | 7 ms |
+| `raster`（host 侧 wall-clock）中位 | 7 ms |
+| host 开销（`raster − raster_gpu`）中位 / p90 / max | 0 / 0 / 1 ms |
+| GPU 利用率中位 / p90 / max（1 s 采样，127 样本） | 27% / 39% / 46% |
+| 显存中位 / 峰值（249 样本） | 1089 / 1321 MiB |
+
+即：**rasterizer call 没有 CPU-GPU 传输或入队间隙（host≈gpu），GPU 整体利用率仅约
+1/4**。这与 T-S6-6 的「三臂 FPS 13.9–14.5 Hz、GPU 利用率 28–31%、未见明显租户差异」
+一致：当前 14 Hz 主循环不是 GPU 计算打满，也不是 rasterizer 入队等待。
+
+### 7.4 ④ 是否存在可向量化/精简的热点
+
+- 已计时的 loss/掩膜/门控子项合计约 3–4 ms（<9%），**没有**任何一项满足
+  T-S6-7c 预设的「占 render 段 >30% 且有已知向量化方案」条件；
+- `raster` 的 7 ms 是核心 rasterizer 的 GPU 执行时间（占 15.9%），即使完全消除，
+  render 段也只能从 44 ms 降到 37 ms，不足以把 14 Hz 推近 30 FPS；
+- 唯一 >30% 的项是未归因 host 侧 `other`（32 ms），它不是可向量化的计算热点，
+  而是锁/GIL/未计时区间的架构性开销（见 §7.2）。
+
+因此就本轮证据而言：**render/loss 的算法级向量化/精简没有可操作热点**；若继续
+路径 1，应转向 host 侧（锁粒度、verbose 日志量、GIL 竞争）的测量与改造。
+
+### 7.5 交叉校验：defect A 修正与 breakdown overhead
+
+- **defect A**：同一固定窗口下，`iso_w1`（修正前）`unpack=7 ms`、`other=26 ms`；
+  `rb_diag001`（修正后）`unpack=0 ms`、`other=32 ms`。`unpack` 少掉的 ~7 ms 正好
+  回到 `other`，render 段中位 46→44 ms 基本守恒，说明旧 `unpack` 确实重复计量了
+  raster 区间，修正后 `other` 才是真实的余项（T-S6-6 报告的 25–26.5 ms 应理解为
+  被 defect A 低估后的值）。
+- **breakdown overhead**：`rb_diag001`（breakdown 开）窗口 FPS 中位 **14.0**
+  （p10 10.8，n=12）；`iso_w1`（breakdown 关）同窗中位 **13.9**（p10 11.0）。
+  每迭代新增的 2 次 `torch.cuda.synchronize()` 未造成可测的吞吐损失（差异在
+  窗口采样噪声内）。
+
+---
+
+## 8. 方法局限登记
+
+1. **时间分辨率**：`[TIMING_SUB]` 以整数 ms 输出，亚毫秒子项显示为 0 ms；loss 各项
+   只能给出「<1 ms」的上界，不能比较相对大小。
+2. **未使用 PyTorch Profiler / nsys / nvprof**：主机 GPU 在本次采集前发生过
+   Xid 31 故障，采集窗口内不再冒险引入 profiler；`gpu_util.csv` 仍是 1 s
+   `nvidia-smi` 采样，不能捕捉 ms 级波动，也不能逐进程归因。
+3. **`other` 未能拆分**：见 §7.2 残余疑点；`sub_sync_count` 只计数同步点，不含
+   每次同步的等待时长。
+4. **`raster_gpu` 语义**：只包夹 `render()` 调用，不含 `gt_image.cuda()` 上传与
+   `.item()` 同步（后者计入 gtprep/各 loss 子项）。
+5. **单次 run、单机、单 bag**：与 T-S6-5/T-S6-6 同级，结论仅限本机本窗口。
+6. **breakdown 代码为条件编译**：全部新计时受 `--enable_render_breakdown` 门控
+   （默认关），满足 plan §12.6「不得作为常驻代码合入」的要求。
 
 ---
 
@@ -243,47 +344,56 @@ conda run --no-capture-output -n gs_env python -B scripts/s6_analyze_render_brea
 
 ```text
 步骤编号与状态：
-  T-S6-7b（plan §12.6.1 插桩实施）：代码与最小可行性测试完成；在线诊断采集被主机 GPU
-  故障阻塞（无结论，非失败）。
+  T-S6-7b（plan §12.6.1 插桩实施 + §12.6 数据采集）：已完成。插桩验收 7/7 通过，
+  在线诊断 run rb_diag001 成功采集 824 条 breakdown 样本，①–④ 均有数据结论。
 假设（可证伪）：
   H1：render 段 39.5 ms 与 other 25–26.5 ms 可被 sched/gtprep/voxupdate/convjson/
   raster_gpu 与 sub_sync_count 进一步分解，并回答「是否有单一可优化热点」。
   可证伪点：若新子计时中无任一项达到可操作占比（如 >30%），则「存在明确热点」被证伪。
+  实测：已计时子项最大为 raster 7 ms（15.9%），loss/掩膜合计 <9% → 「render/loss
+  存在可向量化热点」被证伪；唯一 >30% 的是未归因 host 侧 other（32 ms，72.7%）。
 唯一变量与对照组：
   变量：--enable_render_breakdown（门控，默认关）。对照组：iso_w1（无 breakdown、
-  无额外 sync 的 verbose run）与 run_diag001（无 breakdown 的 T-S6-5 run）。
+  无额外 sync 的 verbose run，同窗口）与 T-S6-5 run_diag001（无 breakdown）。
 输入数据及排除理由：
-  计划输入：Dynamic01.bag + FAST-LIVO2 实时输入（与 T-S6-5/6 同源）。
-  已排除：两次 smoke 尝试的日志（GPU 故障，T1=null，无 TIMING 样本）；合成数据仅用于
-  脚本自测，不作为实验证据。
+  计划输入：Dynamic01.bag + FAST-LIVO2 实时输入（与 T-S6-5/6 同源），sim 时钟，
+  T1+60 s 固定窗口，824 迭代。
+  已排除：两次 rb_smoke 尝试（GPU Xid 31 故障，T1=null，无 TIMING 样本）；
+  合成数据仅用于脚本自测，不作为实验证据。
 实施任务：
   代码：train_slam.py 8 项插桩 + 3 项缺陷修正；scripts/s6_run_online.py 增加
   --render-breakdown 透传；scripts/s6_analyze_render_breakdown.py 新增。
-  实验：rb_diag001 全量 run（待 GPU 恢复）。
+  实验：rb_diag001 全量 run（2026-09-22 09:55–09:58）。
 产物路径：
   train_slam.py；scripts/s6_run_online.py；scripts/s6_analyze_render_breakdown.py；
-  docs/stage6/s6_render_breakdown.md；docs/stage6/s6_rb_smoke_raw_results/（故障证据）；
-  （待）output/s6/rb_diag001/、docs/stage6/s6_rb_diag001_raw_results/、
-  output/s6/s6_render_breakdown.json。
+  docs/stage6/s6_render_breakdown.md；docs/stage6/s6_rb_diag001_raw_results/
+  （train_stdout.log/loss_log.csv/fps_log.csv/gpu_mem.csv/gpu_util.csv/
+  s6_render_breakdown.json/provenance）；docs/stage6/s6_rb_smoke_raw_results/
+  （GPU 故障证据）。
 通过/失败/无结论门槛：
-  本任务不设通过/失败门槛（诊断性）。当前状态：插桩验收（§4）通过；
-  数据采集项「无结论/被阻塞」。
+  本任务不设通过/失败门槛（诊断性）。插桩验收（§4）通过；数据采集完成，结论为
+  描述性（§7）。
 边界条件与预期失败模式：
-  预期失败模式：breakdown 的 2 次同步使 FPS 明显下降（<10 Hz 时须登记为方法局限）；
+  预期失败模式：breakdown 的 2 次同步使 FPS 明显下降（<10 Hz 须登记为方法局限）；
   other 仍无单一热点；GPU 采样 1 s 粒度不足以解释 ms 级抖动。
+  实测：FPS 中位 14.0（对照 13.9），无同步开销；other 无事件富集；GPU 采样粒度
+  局限已登记（§8.2）。
 实际结果：
-  §4 验证清单 7/7 通过；§5 单元与脚本自测全部通过；§6 在线 run 两次尝试均因
-  主机 Xid 31 GPU 故障中止，无诊断数据。
+  ① render 44 ms 中：raster/raster_gpu 7 ms（15.9%）、mask 2 ms（4.5%）、
+  depthloss 1 ms、loss 各项 <1 ms、其余 breakdown 子项 0 ms、other 32 ms（72.7%）；
+  ② other 与 extend/queue_full/low_motion/clear_cloud/sample 事件富集 0.97–1.14，
+  慢迭代增量全部进 other；来源指向 gaussians_lock 等待/GIL 竞争与两个未计时区间；
+  ③ raster host=gpu=7 ms（无入队间隙），GPU 利用率中位 27%；
+  ④ 无 >30% 的可向量化热点；唯一 >30% 的 other 属架构性 host 开销。
 阶段性结论（含反证和残余疑点）：
-  可确证：插桩实现正确（门控隔离、CSV 列序、闭合会计、同步计数），且修复了基准提交中
-  的三处缺陷（嵌套计时污染 other、CSV 列错位、空行门控不一致）与缺陷 A/B。
-  不能确证：render 段热点分布、other 的构成、breakdown overhead。
-  残余疑点：Xid 31 是否与 FAST-LIVO2+2DGS 同机 CUDA 初始化竞争有关（本次两次尝试
-  均在 bag 播放后数秒触发/复现），待 GPU 恢复后需先做一次不含 breakdown 的基线复跑
-  以区分「环境故障」与「本轮插桩引入」。
+  可确证：render/loss 的算法级热点假设被证伪；瓶颈在未归因 host 侧 other；
+  defect A 与 breakdown overhead 均已量化。
+  残余疑点：other 无法用现有 5 个子计时器拆分为锁等待/GIL/未计时区间三类，需补
+  lock_wait 与 postraster 计时器才能归因；单 run 单机。
 下一步决策：
-  用户重启/重载驱动后，按 §8 命令执行 rb_diag001；若基线复跑仍触发 Xid，则先排查
-  驱动/硬件，再重试。完成后补齐 ①–④ 并交 review.md 复审。
+  本轮诊断数据交还用户/Planner，供 T-S6-7c（路径 1 可行性判断）引用；若继续路径 1，
+  建议先加 lock_wait/postraster 两个计时器做 host 侧归因，而非优化 loss/mask。
+  阶段 6 状态与 H6 判定不因本轮改变。
 论文证据更新：无（诊断性任务，按 §12.6 纪律不写入 docs/paper_evidence.md）。
 ```
 
@@ -307,4 +417,6 @@ conda run --no-capture-output -n gs_env python -B scripts/s6_analyze_render_brea
 | CSV 空行门控 | `train_slam.py:3060` |
 | 分析脚本 | `scripts/s6_analyze_render_breakdown.py` |
 | runner 透传 | `scripts/s6_run_online.py:306-311, 413-414` |
+| 诊断原始产物 | `docs/stage6/s6_rb_diag001_raw_results/` |
+| 分析 JSON（与 output/s6/ 同内容） | `docs/stage6/s6_rb_diag001_raw_results/s6_render_breakdown.json` |
 | GPU 故障证据 | `docs/stage6/s6_rb_smoke_raw_results/gpu_fault_evidence.md` |

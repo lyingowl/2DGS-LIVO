@@ -28,7 +28,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / 'scripts'))
-from s6_analyze_timing import LOG_LINE, TIMING, pct  # noqa: E402
+from s6_analyze_timing import LOG_LINE, TIMING, pct, parse_log, align_events  # noqa: E402
 
 BASE_SUB = ['raster', 'unpack', 'lidarprep', 'mask', 'rgbloss', 'psnr', 'ssim', 'reg',
             'depthloss']
@@ -177,24 +177,65 @@ def _num(value):
     return float(m.group(0)) if m else None
 
 
-def gpu_util_stats(path):
-    if not path.exists():
+def gpu_util_stats(*paths):
+    """Merge the runner's gpu_mem.csv / gpu_util.csv 1 Hz samples."""
+    util_vals, mem_vals, n = [], [], 0
+    for path in paths:
+        if not path.exists():
+            continue
+        with open(path, newline='') as f:
+            rows = list(csv.DictReader(f))
+        n += len(rows)
+        for r in rows:
+            for col, val in r.items():
+                cl = col.strip().lower()
+                if 'utilization.gpu' in cl:
+                    x = _num(val)
+                    if x is not None:
+                        util_vals.append(x)
+                elif 'memory.used' in cl:
+                    x = _num(val)
+                    if x is not None:
+                        mem_vals.append(x)
+    if not n:
+        return None
+    out = {'n_samples': n}
+    if util_vals:
+        out['utilization_pct'] = stats(util_vals)
+    if mem_vals:
+        out['memory_used_mib'] = stats(mem_vals)
+    return out
+
+
+def fps_window_stats(path, t1, t2):
+    if not path.exists() or t1 is None:
         return None
     with open(path, newline='') as f:
         rows = list(csv.DictReader(f))
-    if not rows:
+    vals = [float(r['fps']) for r in rows
+            if r.get('wall_time') not in (None, '') and t1 <= float(r['wall_time']) <= t2]
+    if not vals:
         return None
-    util_col = next((c for c in rows[0] if 'util' in c.lower()), None)
-    mem_col = next((c for c in rows[0] if 'memory.used' in c.lower() or 'mem_used' in c.lower()),
-                   None)
-    out = {'n_samples': len(rows)}
-    if util_col:
-        vals = [v for v in (_num(r.get(util_col)) for r in rows) if v is not None]
-        out['utilization_pct'] = stats(vals)
-    if mem_col:
-        vals = [v for v in (_num(r.get(mem_col)) for r in rows) if v is not None]
-        out['memory_used_mib'] = stats(vals)
-    return out
+    rec = stats(vals)
+    rec['samples'] = vals
+    return rec
+
+
+def other_event_enrichment(log_path, subs, t1, t2, quantile=0.90):
+    """Rate of system events near ``other``-heavy iterations vs the window rate."""
+    others = [s['sub']['other'] for s in subs if 'other' in s['sub']]
+    if not others:
+        return None
+    _, events, _ = parse_log(log_path)
+    if t1 is None:
+        t1 = min(s['wall_time'] for s in subs)
+        t2 = max(s['wall_time'] for s in subs)
+    threshold = pct(others, quantile)
+    synthetic = [{'wall_time': s['wall_time'], 'total': s['sub']['other']}
+                 for s in subs if 'other' in s['sub']]
+    enrich = align_events(events, synthetic, t1, t2, threshold)
+    return {'quantile': quantile, 'threshold_other_ms': threshold,
+            'n_heavy': sum(1 for v in others if v >= threshold), 'events': enrich}
 
 
 def main():
@@ -204,6 +245,9 @@ def main():
     ap.add_argument('--window-sec', type=float, default=60.0,
                     help='analysis window length after T1 from s6_run_meta.json (<=0: all lines)')
     ap.add_argument('--out', default='output/s6/s6_render_breakdown.json')
+    ap.add_argument('--compare-run', default='',
+                    help='optional reference run id (e.g. iso_w1, no breakdown) analysed over '
+                         'the same fixed window for FPS/other comparison')
     args = ap.parse_args()
 
     raw, model, log_path = locate(args.run)
@@ -237,8 +281,13 @@ def main():
         'other_ms': closure_stats(subs),
         'slow_group': slow_group(subs, timing),
         'loss_log': loss_log_stats(model / 'loss_log.csv'),
-        'gpu': gpu_util_stats(raw / 'gpu_mem.csv'),
+        'gpu': gpu_util_stats(raw / 'gpu_mem.csv', raw / 'gpu_util.csv'),
     }
+    if window:
+        result['fps'] = fps_window_stats(raw / 'fps_log.csv', window['t1_epoch'],
+                                         window['t2_epoch'])
+        result['other_event_enrichment'] = other_event_enrichment(
+            log_path, subs, window['t1_epoch'], window['t2_epoch'])
 
     if 'raster' in result['sub_segments'] and 'raster_gpu' in result['sub_segments']:
         r = [s['sub']['raster'] for s in subs if 'raster' in s['sub']]
@@ -256,6 +305,28 @@ def main():
     if subs and subs[0].get('sync_count') is not None:
         result['sync_count'] = stats([s['sync_count'] for s in subs
                                       if s.get('sync_count') is not None])
+
+    if args.compare_run:
+        craw, _, clog = locate(args.compare_run)
+        ctiming, csubs = parse_paired(clog)
+        cmeta_path = craw / 's6_run_meta.json'
+        cmeta = json.load(open(cmeta_path)) if cmeta_path.exists() else {}
+        ct1 = cmeta.get('T1_epoch')
+        ct2 = None
+        if ct1 is not None and args.window_sec > 0:
+            ct2 = ct1 + args.window_sec
+            ctiming = [t for t in ctiming if ct1 <= t['wall_time'] <= ct2]
+            csubs = [s for s in csubs if ct1 <= s['wall_time'] <= ct2]
+        crender = st.median([t['render'] for t in ctiming]) if ctiming else None
+        result['comparison'] = {
+            'run_id': args.compare_run,
+            'breakdown_available': any(k in s['sub'] for s in csubs for k in BREAKDOWN_SUB),
+            'n_timing_sub_lines': len(csubs),
+            'render_segment_ms': stats([t['render'] for t in ctiming]),
+            'sub_segments': sub_stats(csubs, crender),
+            'other_ms': closure_stats(csubs),
+            'fps': fps_window_stats(craw / 'fps_log.csv', ct1, ct2) if ct1 else None,
+        }
 
     out_path = REPO / args.out if not Path(args.out).is_absolute() else Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -286,6 +357,25 @@ def main():
     if result['loss_log']:
         ll = result['loss_log']
         print(f'  loss_log rows={ll["n_rows"]} breakdown_columns={ll["breakdown_columns_present"]}')
+    if result.get('fps'):
+        f = result['fps']
+        print(f'  fps median={f["median"]:.2f} p10={f["p10"]:.2f} p90={f["p90"]:.2f} n={f["n"]}')
+    if result.get('other_event_enrichment'):
+        e = result['other_event_enrichment']
+        print(f'  other-heavy (>= {e["threshold_other_ms"]:.0f}ms, n={e["n_heavy"]}) '
+              f'event enrichment:')
+        for name, v in e['events'].items():
+            if v.get('n_events'):
+                print(f'    {name:<24} n={v["n_events"]:>4} '
+                      f'enrichment={v.get("enrichment")}')
+    if result.get('comparison'):
+        c = result['comparison']
+        co = c.get('other_ms') or {}
+        cf = c.get('fps') or {}
+        cr = c.get('render_segment_ms') or {}
+        print(f'  compare {c["run_id"]}: render_median={cr.get("median")} '
+              f'other_median={co.get("median")} fps_median={cf.get("median")} '
+              f'breakdown={c["breakdown_available"]}')
     print(f'wrote {out_path}')
 
 
