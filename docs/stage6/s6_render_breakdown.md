@@ -36,14 +36,28 @@ FAST-LIVO2 同机，固定窗口 `[T1, T1+60s]`（T1=1790042169.0096），窗口
 | — | 在线诊断 run（T-S6-7b 数据采集） | ✅ 完成（§6） |
 | — | ①–④ 数据结论 | ✅ 完成（§7） |
 
-T-S6-7a（门槛②依据补齐）与 T-S6-7c（路径 1 可行性判断）不在本次 §12.6.1 实施范围内，
-本报告不覆盖。
+T-S6-7a（门槛②依据补齐）与 T-S6-7c（路径 1 可行性判断）为独立交付，见
+`docs/stage6/s6_threshold_rationale.md` 与 `docs/stage6/s6_path1_assessment.md`；
+本报告不重复其结论。§12.6.2 的遗留 Coder 项 R-1/R-1a/R-2 已在本版完成登记
+（§2.1/§2.2），R-3 为条件项未启动（§2.3）。
 
 ---
 
 ## 2. 代码实施明细
 
-所有新代码均受 `--enable_render_breakdown` 门控，默认路径行为不变；
+本轮改动分**两类**，不得混同（plan §12.6.2 R-1）：
+
+- **类别 A：breakdown 计时插桩（门控内，默认路径不产出）**——5 个子计时器
+  （sched/gtprep/voxupdate/convjson/raster_gpu）、8 处同步计数、CSV breakdown 列、
+  `_SUB_NON_ADDITIVE` 闭合修正、CSV 列序修正；全部受 `--enable_render_breakdown`
+  门控，且该门控依赖 `--verbose_slam_logs`（R-2，见下）。默认路径下这些字段与计时
+  均不存在。
+- **类别 B：三处热路径 throttle 日志的求值语义修复（默认路径生效的独立非诊断改动）**
+  ——`[gt]`（`train_slam.py:2412`）、`[depth]`（`train_slam.py:2465`）、
+  `[depth_source=multiframe]`（`train_slam.py:2495`）由 f-string 改为 `%` 惰性求值。
+  该修复**不在门控内**，会在默认训练路径生效（消除逐迭代 eager `.item()`/CUDA 归约
+  同步），但不改变任何数值路径；默认路径回归证据见 §2.1。
+
 `_SUB_SEGMENTS`（9 字段）未改动，已有 `_sub.add()` 锚点未移动。
 
 1. **argparse**（`train_slam.py:3360`）：紧跟 `--verbose_slam_logs` 新增
@@ -64,6 +78,42 @@ T-S6-7a（门槛②依据补齐）与 T-S6-7c（路径 1 可行性判断）不�
 8. **CSV 门控一致性**：`empty_csv_fields(breakdown=enable_render_breakdown)`
    （`train_slam.py:3060`），修复「启用 breakdown 但未开 verbose」时行字段缺失
    导致的列错位。
+
+### 2.1 R-1a 默认路径回归证据（不传 `--enable_render_breakdown`）
+
+离线 replay 最小运行（2026-09-22 21:46，`output/record_run_v3/recordings/run_003`，
+300 迭代，`--verbose_slam_logs` 但不传 breakdown 门控）：
+
+| 检查项 | 结果 |
+| --- | --- |
+| 退出码 / 异常 | 0（`Training complete.`）；0 处 Traceback/CUDA error |
+| 类别 B 日志 | `[gt]` 2 条、`[depth]` 3 条正常输出（例见原始日志） |
+| `[TIMING_SUB]` 字段 | 仅 9 基础子项 + `other` + `of_render`，无 breakdown 字段 |
+| `loss_log.csv` 表头 | 9 个 `sub_*_sec` + `sub_other_sec`，无 `sub_sched_sec`…`sub_sync_count` |
+| 训练迭代 | 300（`[TIMING_SUB]` 300 条），`loss_log.csv` 31 行 |
+
+产物：`docs/stage6/s6_rb_default_smoke_raw_results/`（`README.md` 含完整命令与
+逐项证据）。**未验证项**：`[depth_source=multiframe]` 单条日志因
+`--depth_source multiframe_integrated` 在 `train_slam.py:2700` 触发预存在的
+CPU/CUDA 设备不匹配（该行不在本轮 diff 内）而无法在默认路径触发，已如实登记为
+「未验证」，不默认通过。
+
+### 2.2 R-2 CLI 语义边界（`--enable_render_breakdown` 不能独立启用）
+
+`train_slam.py:2267` 的 `_sub = IterSubProfile(...) if verbose_slam_logs else None`
+决定了 breakdown 插桩只有在 `--verbose_slam_logs` 为真时才有输出；单独传
+`--enable_render_breakdown` 不产出任何 breakdown 计时/CSV 列。按 §12.6.2 R-2 的
+最小改动方案（不改 `_sub` 在纯 verbose 路径下的存在性语义）：
+
+1. `train_slam.py:3361` 的 help 文本已补依赖说明；
+2. 本节登记该依赖。`scripts/s6_run_online.py --render-breakdown` 会同时透传
+   `--verbose_slam_logs`，因此 runner 路径不受影响。
+
+### 2.3 R-3 状态（条件项，未启动）
+
+§12.6.2 R-3（新增 `lock_wait`/`postraster` 计时器）仅在用户/Planner 决定继续路径 1
+时启动。T-S6-7c 已判定「不值得继续路径 1」（`docs/stage6/s6_path1_assessment.md`），
+故 R-3 未启动，本轮不新增计时器；其规格保留在 plan §12.6.2 备查。
 
 ---
 
@@ -128,10 +178,10 @@ writer，行序即写入序，列名与表头会整体错位。已把两个方�
 
 ### 3.6 验证清单第 1 条的实际命中数
 
-`grep -c "enable_render_breakdown"` 为 **7**，低于 §12.6.1 预估的 8–10。差异来源：
-删除死代码 `_breakdown_enabled()` 时，其注释里的第 8 处 `getattr(...)` 一并删除；
-其余 7 处（门控读取、CSV 表头、`_sub` 初始化、`_ts_bd` 初始化、`raster_gpu` 门控、
-`empty_csv_fields` 门控、argparse）全部在门控内。
+`grep -c "enable_render_breakdown"` 为 **8**，在 §12.6.1 预估的 8–10 内：
+类 docstring 1、门控读取 1、CSV 表头 1、`_sub`/`_ts_bd` 初始化 2、`raster_gpu` 门控 1、
+`empty_csv_fields` 门控 1、argparse 1。全部在门控内（docstring 为说明文本）。
+删除死代码 `_breakdown_enabled()` 时其注释中的一处引用已一并删除，否则为 9。
 
 ---
 
@@ -139,7 +189,7 @@ writer，行序即写入序，列名与表头会整体错位。已把两个方�
 
 | # | 命令 | 结果 |
 | --- | --- | --- |
-| 1 | `grep -n "enable_render_breakdown" train_slam.py \| wc -l` | 7（全部在门控内；见 §3.6） |
+| 1 | `grep -n "enable_render_breakdown" train_slam.py \| wc -l` | 8（在 8–10 内，全部在门控内；见 §3.6） |
 | 2 | `grep -A1 "enable_render_breakdown.*action.*store_true"` | 非空（argparse 存在） |
 | 3 | `grep -n "_breakdown_enabled"` | 空 |
 | 4 | `grep "_SUB_SEGMENTS_BREAKDOWN" \| head -1` | 恰好 5 字段 |
@@ -254,8 +304,12 @@ render 段的 44 ms 中 32 ms（72.7%）落在未归因 `other`**。
 
 证据：
 
-1. **不是 GPU 计算**：`raster_gpu = raster = 7 ms`（host 侧 wall-clock 与 GPU 执行
-   时间相等，主机开销中位 0 ms），GPU 利用率中位 **27%**（p90 39%，最大 46%）。
+1. **在本次插桩定义与采样粒度下未观察到可分离的 host-raster 差值**：
+   `raster_gpu = raster = 7 ms`，host 开销中位 0 ms；GPU 全局利用率中位 **27%**
+   （p90 39%，最大 46%）。注意该结论的边界（§BC）：两次 `torch.cuda.synchronize()`
+   包夹的 host 区间同时包含同步等待，不能区分 kernel 执行、此前队列排空、隐式数据
+   准备与同步开销；1 s 粒度的全局 `nvidia-smi` 利用率也不能证明当前进程或该 kernel
+   没有局部饱和。故不能写成「传输/入队瓶颈已排除」。
 2. **不是特定系统事件**：以 `other ≥ p90(59ms)` 的 83 个迭代做 ±0.5 s 窗口事件富集，
    `pointcloud_extend` 0.976、`queue_full` 0.965、`low_motion_drop` 1.011、
    `empty_clear_cloud` 1.144、`pointcloud_sample` 1.112——全部接近 1，无显著富集。
@@ -264,24 +318,27 @@ render 段的 44 ms 中 32 ms（72.7%）落在未归因 `other`**。
 4. **闭合关系**：`other` 中位 32 ms = render 44 ms −（已计时子项加和 ≈12 ms），
    最小 1 ms、无负值，不是计时器相互抢占造成的伪影。
 
-据此，`other` 是**分布在未计时区间的 host 侧时间**，当前插桩存在两个明确的未计时
-区间，按可能性排序：
+据此，`other` 是**分布在未计时区间的 host 侧时间**。以下为候选来源，本轮证据**无法
+区分优先级或证实其中任一项**（§BC 边界）：
 
-- **锁等待 / GIL 竞争（最可能）**：`gaussians_lock` 的获取在 `sched` 计时之后、
+- **锁等待 / GIL 竞争（候选，未证实）**：`gaussians_lock` 的获取在 `sched` 计时之后、
   第一个子计时器之前，完全落在 `other` 内；窗口内在线 `[EXTEND]` 604 次（≈10 Hz），
   摄入线程持锁扩点时会阻塞训练线程。同时摄入/ROS/verbose 日志线程与训练线程争抢
   GIL（窗口内 verbose 日志量极大，`[PC_DEBUG]`/`[ODOM_RAW]`/`[POSE_DEBUG]` 等逐帧
   输出），这类开销天然弥散、与单一事件不相关——与富集≈1.0 和慢迭代增量全进
-  `other` 的形态一致。
+  `other` 的形态一致。但富集≈1.0 只能说明「在当前日志、限频事件计数与 ±0.5 s 窗口
+  下未观察到明显相关」，不能排除锁等待/GIL/事件日志遗漏。
 - **gtprep→lidarprep 的未计时区间**：第二次 `visibility_filter.sum().item()` 同步、
   `skip_low_visibility_frames` 逻辑、`[POINTS]`（未限频 `logwarn`）/`[gt]`/
   `[LIDAR_DEPTH]` 日志与相机 K 的 numpy 构造都在此区间内。
 - **torch/loop 内部未计时开销**：`update_learning_rate`、`oneupSHdegree`、视角采样
   等纯 Python 片段（量级应较小）。
 
-**残余疑点**：现有 5 个子计时器无法把上述三类拆开；若要继续路径 1，下一步应先加
-`lock_wait`（`gaussians_lock` 获取前后）与 `postraster`（gtprep→lidarprep）两个
-计时器，再做归因，而不是直接优化 loss/mask。
+**残余疑点**：现有 5 个子计时器无法把上述三类拆开，也没有 `lock_wait`、post-raster
+区间或逐进程 profiler 证据；因此**不能把 `other` 归因于锁/GIL，也不能判断是否存在
+可优化的 Python/ROS 热点**。若要继续路径 1，下一步应先加 `lock_wait`
+（`gaussians_lock` 获取前后）与 `postraster`（gtprep→lidarprep）两个计时器，再做
+归因，而不是直接优化 loss/mask（即 plan §12.6.2 R-3）。
 
 ### 7.3 ③ GPU 利用率与 rasterizer call 的时间对比
 
@@ -293,9 +350,11 @@ render 段的 44 ms 中 32 ms（72.7%）落在未归因 `other`**。
 | GPU 利用率中位 / p90 / max（1 s 采样，127 样本） | 27% / 39% / 46% |
 | 显存中位 / 峰值（249 样本） | 1089 / 1321 MiB |
 
-即：**rasterizer call 没有 CPU-GPU 传输或入队间隙（host≈gpu），GPU 整体利用率仅约
-1/4**。这与 T-S6-6 的「三臂 FPS 13.9–14.5 Hz、GPU 利用率 28–31%、未见明显租户差异」
-一致：当前 14 Hz 主循环不是 GPU 计算打满，也不是 rasterizer 入队等待。
+在本次插桩定义与 1 s 采样粒度下，`raster` host 计时与 `raster_gpu` 相等（host 开销
+中位 0 ms），未观察到可分离的 host-raster 差值；GPU 全局利用率中位约 27%。
+按 §BC 边界，这**不能**证明传输/入队瓶颈已排除，也不能证明该 kernel 没有局部饱和；
+与 T-S6-6 的「三臂 FPS 13.9–14.5 Hz、GPU 利用率 28–31%、未见明显租户差异」一致，
+只支持「未见 GPU 计算打满的明显证据」。
 
 ### 7.4 ④ 是否存在可向量化/精简的热点
 
@@ -304,7 +363,7 @@ render 段的 44 ms 中 32 ms（72.7%）落在未归因 `other`**。
 - `raster` 的 7 ms 是核心 rasterizer 的 GPU 执行时间（占 15.9%），即使完全消除，
   render 段也只能从 44 ms 降到 37 ms，不足以把 14 Hz 推近 30 FPS；
 - 唯一 >30% 的项是未归因 host 侧 `other`（32 ms），它不是可向量化的计算热点，
-  而是锁/GIL/未计时区间的架构性开销（见 §7.2）。
+  当前证据指向锁/GIL/未计时区间（见 §7.2 残余疑点：现有 5 个子计时器无法拆分）。
 
 因此就本轮证据而言：**render/loss 的算法级向量化/精简没有可操作热点**；若继续
 路径 1，应转向 host 侧（锁粒度、verbose 日志量、GIL 竞争）的测量与改造。
@@ -318,8 +377,9 @@ render 段的 44 ms 中 32 ms（72.7%）落在未归因 `other`**。
   被 defect A 低估后的值）。
 - **breakdown overhead**：`rb_diag001`（breakdown 开）窗口 FPS 中位 **14.0**
   （p10 10.8，n=12）；`iso_w1`（breakdown 关）同窗中位 **13.9**（p10 11.0）。
-  每迭代新增的 2 次 `torch.cuda.synchronize()` 未造成可测的吞吐损失（差异在
-  窗口采样噪声内）。
+  每迭代新增的 2 次 `torch.cuda.synchronize()` 未见明显额外开销。**边界**：该对照
+  跨运行、跨初始状态，只能说明「未观察到明显额外开销」，不构成严格的 overhead 或
+  性能因果证明（§BC）。
 
 ---
 
@@ -358,7 +418,7 @@ render 段的 44 ms 中 32 ms（72.7%）落在未归因 `other`**。
 输入数据及排除理由：
   计划输入：Dynamic01.bag + FAST-LIVO2 实时输入（与 T-S6-5/6 同源），sim 时钟，
   T1+60 s 固定窗口，824 迭代。
-  已排除：两次 rb_smoke 尝试（GPU Xid 31 故障，T1=null，无 TIMING 样本）；
+  本次未使用：两次 rb_smoke 尝试（GPU Xid 31 故障，T1=null，无 TIMING 样本）；
   合成数据仅用于脚本自测，不作为实验证据。
 实施任务：
   代码：train_slam.py 8 项插桩 + 3 项缺陷修正；scripts/s6_run_online.py 增加
@@ -382,9 +442,11 @@ render 段的 44 ms 中 32 ms（72.7%）落在未归因 `other`**。
   ① render 44 ms 中：raster/raster_gpu 7 ms（15.9%）、mask 2 ms（4.5%）、
   depthloss 1 ms、loss 各项 <1 ms、其余 breakdown 子项 0 ms、other 32 ms（72.7%）；
   ② other 与 extend/queue_full/low_motion/clear_cloud/sample 事件富集 0.97–1.14，
-  慢迭代增量全部进 other；来源指向 gaussians_lock 等待/GIL 竞争与两个未计时区间；
-  ③ raster host=gpu=7 ms（无入队间隙），GPU 利用率中位 27%；
-  ④ 无 >30% 的可向量化热点；唯一 >30% 的 other 属架构性 host 开销。
+  慢迭代增量全部进 other；候选来源包括 gaussians_lock 等待/GIL 竞争与未计时区间，
+  但本轮无 lock_wait/post-raster/profiler 证据，无法归因（见 §7.2 残余疑点）；
+  ③ raster host 与 gpu 计时相等（未观察到可分离差值，不能据此排除传输/入队），
+  GPU 全局利用率中位 27%；
+  ④ 无 >30% 的可向量化热点；唯一 >30% 的 other 当前无法归因（见 §7.2 残余疑点）。
 阶段性结论（含反证和残余疑点）：
   可确证：render/loss 的算法级热点假设被证伪；瓶颈在未归因 host 侧 other；
   defect A 与 breakdown overhead 均已量化。
@@ -420,3 +482,6 @@ render 段的 44 ms 中 32 ms（72.7%）落在未归因 `other`**。
 | 诊断原始产物 | `docs/stage6/s6_rb_diag001_raw_results/` |
 | 分析 JSON（与 output/s6/ 同内容） | `docs/stage6/s6_rb_diag001_raw_results/s6_render_breakdown.json` |
 | GPU 故障证据 | `docs/stage6/s6_rb_smoke_raw_results/gpu_fault_evidence.md` |
+| R-1a 默认路径回归产物 | `docs/stage6/s6_rb_default_smoke_raw_results/`（README + 日志 + CSV） |
+| R-2 help 依赖说明 | `train_slam.py:3360-3362` |
+| T-S6-7a / T-S6-7c 独立交付 | `docs/stage6/s6_threshold_rationale.md` / `docs/stage6/s6_path1_assessment.md` |

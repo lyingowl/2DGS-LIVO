@@ -1,0 +1,955 @@
+Optimizing output/s6/rb_default_smoke
+[INFO] [camera] fx, fy, cx, cy loaded from yaml:
+{'fx': 607.79772949218, 'fy': 607.83526613281, 'cx': 328.79772949218, 'cy': 245.53321838378, 'width': 640, 'height': 480, 'T_lidar_camera': array([[ 0.0722207, -0.997387 , -0.0020542, -0.0442358],
+       [ 0.521005 ,  0.039482 , -0.85264  , -0.411712 ],
+       [ 0.850493 ,  0.060508 ,  0.522494 ,  0.168568 ],
+       [ 0.       ,  0.       ,  0.       ,  1.       ]])}
+[INFO] [train_slam] Intrinsics loaded from yaml: fx=607.8 fy=607.8 cx=328.8 cy=245.5 w=640 h=480
+[INFO] [train_slam] Effective calibration: input=320x240 scale=(0.5000, 0.5000) renderer fx=303.8989 fy=303.9176 cx=164.3989 cy=122.7666
+[WARN] [train_slam] Principal point offset detected: cx=328.80 cy=245.53 vs center=(320.00, 240.00). The calibrated offset will be encoded in the renderer and depth K.
+Output folder: output/s6/rb_default_smoke
+[INFO] [camera] fx, fy, cx, cy loaded from yaml:
+{'fx': 607.79772949218, 'fy': 607.83526613281, 'cx': 328.79772949218, 'cy': 245.53321838378, 'width': 640, 'height': 480, 'T_lidar_camera': array([[ 0.0722207, -0.997387 , -0.0020542, -0.0442358],
+       [ 0.521005 ,  0.039482 , -0.85264  , -0.411712 ],
+       [ 0.850493 ,  0.060508 ,  0.522494 ,  0.168568 ],
+       [ 0.       ,  0.       ,  0.       ,  1.       ]])}
+[INFO] [train_slam] T_lidar_camera loaded from yaml:
+[[ 0.0722207 -0.997387  -0.0020542 -0.0442358]
+ [ 0.521005   0.039482  -0.85264   -0.411712 ]
+ [ 0.850493   0.060508   0.522494   0.168568 ]
+ [ 0.         0.         0.         1.       ]]
+[INFO] [calib] T_lidar_camera=
+[[ 0.0722207 -0.997387  -0.0020542 -0.0442358]
+ [ 0.521005   0.039482  -0.85264   -0.411712 ]
+ [ 0.850493   0.060508   0.522494   0.168568 ]
+ [ 0.         0.         0.         1.       ]]
+[INFO] [Replay] selected keyframe source-time range=(1787748932.4538853, 1787748941.8741777)
+[ReplayCameraProvider] loaded_keyframes=32 train_slots=28 test=4 extent=1.0000
+[ReplayCameraProvider] camera_center min=[ 0.08886652 -0.0426167  -0.4268434 ] max=[3.1250665  0.10404454 1.2162324 ] first=[ 0.08886652 -0.0426167  -0.4268434 ] last=[3.1250665  0.10404454 1.2162324 ]
+[ReplayPointCloudProvider] loaded_pointclouds=387 raw_points=1108637 sampled_points=58857 extent=1.0000 time_range=(1787748932.4538853, 1787748941.8741777) margin=0.200
+[ReplayPointCloudProvider] holdout_isolation mode=none clouds_before=387 excluded=0/0pts neutralised=0/0pts clouds_after=387
+[ReplayPointCloudProvider] xyz raw_min=[ -6.195323   -20.9441      -0.70954144] raw_max=[16.974968   4.5622087 16.836756 ]
+[ReplayPointCloudProvider] xyz sampled_min=[ -6.1837006 -13.521332   -0.7092259] sampled_max=[16.974968   4.5622087 16.564962 ]
+Number of points at initialisation :  58857
+[INFO] [train_slam] Waiting for first point cloud to bootstrap gaussians...
+[INFO] [train_slam] Gaussians bootstrapped. Waiting for first camera frame...
+[INFO] [train_slam] Data flowing. Starting training loop.
+[INFO] [train_slam] 使用标准 Adam（use_masked_adam=False）。
+[INFO] [FPS] tracker enabled: interval=5.0s window=5.0s csv=output/s6/rb_default_smoke/fps_log.csv (background periodic logger)
+SLAM-2DGS Training: 0iter [00:00, ?iter/s][WARN] [POINTS] total=58857 visible=10790 ratio=0.18
+[INFO] [gt] shape=torch.Size([3, 240, 320]) min=0.000 max=1.000 mean=0.447 dtype=torch.float32
+[WARN] [LIDAR_DEPTH] bound=ok shape=(240, 320)
+[INFO] [depth] surf_depth: min=0.871 max=5.826 lidar_depth: min=1.003 max=8.221 valid_ratio=0.015 occluded_ratio=0.002
+[INFO] [depth_loss] huber=0.5115 valid_px=913 surf_d=[0.90~4.46] lidar_d=[1.00~8.22]
+[WARN] [TIMING] wait=0ms render=109ms backward=45ms densify=0ms optstep=49ms dynprune=0ms total=203ms
+[WARN] [TIMING_SUB] raster=5ms unpack=0ms lidarprep=12ms mask=61ms rgbloss=0ms psnr=17ms ssim=2ms reg=0ms depthloss=11ms other=1ms of_render=109ms
+[WARN] [POINTS] total=58857 visible=23207 ratio=0.39
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=11290 ratio=0.19
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=6ms dynprune=0ms total=15ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13747 ratio=0.23
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=6ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=17071 ratio=0.29
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=14734 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14354 ratio=0.24
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=6ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=17602 ratio=0.30
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=15185 ratio=0.26
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=10049 ratio=0.17
+[WARN] [TIMING] wait=0ms render=7ms backward=3ms densify=0ms optstep=7ms dynprune=0ms total=16ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=2ms other=1ms of_render=7ms
+SLAM-2DGS Training: 0iter [00:00, ?iter/s, Loss=0.30687, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 10iter [00:00, 29.39iter/s, Loss=0.30687, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=20787 ratio=0.35
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=9554 ratio=0.16
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=6ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=11682 ratio=0.20
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=13395 ratio=0.23
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18212 ratio=0.31
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=12065 ratio=0.20
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=16403 ratio=0.28
+[WARN] [TIMING] wait=0ms render=6ms backward=5ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=15523 ratio=0.26
+[WARN] [TIMING] wait=0ms render=5ms backward=5ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13069 ratio=0.22
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=22682 ratio=0.39
+[WARN] [TIMING] wait=0ms render=6ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+SLAM-2DGS Training: 10iter [00:00, 29.39iter/s, Loss=0.27351, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 20iter [00:00, 44.79iter/s, Loss=0.27351, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=18523 ratio=0.31
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10386 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=6ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=23646 ratio=0.40
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=20285 ratio=0.34
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=2ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=19473 ratio=0.33
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=21934 ratio=0.37
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=3ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=21442 ratio=0.36
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=19063 ratio=0.32
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=15548 ratio=0.26
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=12095 ratio=0.21
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 20iter [00:00, 44.79iter/s, Loss=0.24130, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 30iter [00:00, 54.81iter/s, Loss=0.24130, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=14803 ratio=0.25
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=6ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=10853 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=16431 ratio=0.28
+[WARN] [TIMING] wait=0ms render=5ms backward=5ms densify=0ms optstep=4ms dynprune=0ms total=15ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=11368 ratio=0.19
+[WARN] [TIMING] wait=0ms render=5ms backward=5ms densify=0ms optstep=5ms dynprune=0ms total=15ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10428 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=15234 ratio=0.26
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=11731 ratio=0.20
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=17119 ratio=0.29
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18272 ratio=0.31
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=19499 ratio=0.33
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 30iter [00:00, 54.81iter/s, Loss=0.20783, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 40iter [00:00, 60.14iter/s, Loss=0.20783, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=10125 ratio=0.17
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=1ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=21446 ratio=0.36
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=20838 ratio=0.35
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=15ms
+[WARN] [TIMING_SUB] raster=3ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=23646 ratio=0.40
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=9616 ratio=0.16
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13875 ratio=0.24
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=13492 ratio=0.23
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=20321 ratio=0.35
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14450 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=19115 ratio=0.32
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 40iter [00:00, 60.14iter/s, Loss=0.17933, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 50iter [00:00, 63.94iter/s, Loss=0.17933, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=13117 ratio=0.22
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=21969 ratio=0.37
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=23230 ratio=0.39
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=1ms mask=1ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=17689 ratio=0.30
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=22718 ratio=0.39
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18610 ratio=0.32
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13509 ratio=0.23
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14454 ratio=0.25
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=3ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=15604 ratio=0.27
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=6ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14842 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 50iter [00:01, 63.94iter/s, Loss=0.16157, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 60iter [00:01, 66.40iter/s, Loss=0.16157, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=19544 ratio=0.33
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10446 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=11406 ratio=0.19
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=6ms dynprune=0ms total=15ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=17705 ratio=0.30
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=10152 ratio=0.17
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=11730 ratio=0.20
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=15ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=19143 ratio=0.33
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=20345 ratio=0.35
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=21490 ratio=0.37
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18618 ratio=0.32
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 60iter [00:01, 66.40iter/s, Loss=0.16089, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 70iter [00:01, 67.99iter/s, Loss=0.16089, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=13896 ratio=0.24
+[WARN] [TIMING] wait=0ms render=6ms backward=5ms densify=0ms optstep=4ms dynprune=0ms total=15ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=1ms mask=1ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=23236 ratio=0.39
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=1ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=23646 ratio=0.40
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=10856 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=17178 ratio=0.29
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=1ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=22026 ratio=0.37
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13134 ratio=0.22
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=22745 ratio=0.39
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=1ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=20868 ratio=0.35
+[WARN] [TIMING] wait=0ms render=6ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=12123 ratio=0.21
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=6ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 70iter [00:01, 67.99iter/s, Loss=0.18195, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 80iter [00:01, 68.76iter/s, Loss=0.18195, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=15249 ratio=0.26
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=16477 ratio=0.28
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18326 ratio=0.31
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=9616 ratio=0.16
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=23248 ratio=0.39
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13896 ratio=0.24
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=17710 ratio=0.30
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=6ms dynprune=0ms total=15ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14852 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=11393 ratio=0.19
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=16473 ratio=0.28
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=1ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 80iter [00:01, 68.76iter/s, Loss=0.16367, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 90iter [00:01, 70.07iter/s, Loss=0.16367, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=12121 ratio=0.21
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=11731 ratio=0.20
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=15629 ratio=0.27
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=10151 ratio=0.17
+[WARN] [TIMING] wait=0ms render=6ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=1ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=13137 ratio=0.22
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14464 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18335 ratio=0.31
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13531 ratio=0.23
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=20374 ratio=0.35
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=17180 ratio=0.29
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 90iter [00:01, 70.07iter/s, Loss=0.14474, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 100iter [00:01, 71.00iter/s, Loss=0.14474, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=20887 ratio=0.35
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=2ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=10437 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=9619 ratio=0.16
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=19568 ratio=0.33
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=15253 ratio=0.26
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=23646 ratio=0.40
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=22055 ratio=0.37
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=21520 ratio=0.37
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=10856 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=1ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18648 ratio=0.32
+[WARN] [TIMING] wait=0ms render=6ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=15ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+SLAM-2DGS Training: 100iter [00:01, 71.00iter/s, Loss=0.15440, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 110iter [00:01, 71.02iter/s, Loss=0.15440, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=19170 ratio=0.33
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=22764 ratio=0.39
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=9621 ratio=0.16
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=11738 ratio=0.20
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=15ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10148 ratio=0.17
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=12121 ratio=0.21
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14467 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=17718 ratio=0.30
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=3ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=14848 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13535 ratio=0.23
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 110iter [00:01, 71.02iter/s, Loss=0.14311, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 120iter [00:01, 71.74iter/s, Loss=0.14311, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=15259 ratio=0.26
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10853 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=21533 ratio=0.37
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=15630 ratio=0.27
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=13147 ratio=0.22
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=19574 ratio=0.33
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=22772 ratio=0.39
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13912 ratio=0.24
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=23258 ratio=0.40
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=11396 ratio=0.19
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 120iter [00:02, 71.74iter/s, Loss=0.15603, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 130iter [00:02, 72.46iter/s, Loss=0.15603, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=19183 ratio=0.33
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=20899 ratio=0.36
+[WARN] [LIDAR_DEPTH] bound=ok shape=(240, 320)
+[INFO] [depth] surf_depth: min=0.994 max=13.347 lidar_depth: min=1.254 max=10.752 valid_ratio=0.027 occluded_ratio=0.004
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=16489 ratio=0.28
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=23646 ratio=0.40
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18359 ratio=0.31
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=22061 ratio=0.37
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18656 ratio=0.32
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10444 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=20377 ratio=0.35
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=1ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=17194 ratio=0.29
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 130iter [00:02, 72.46iter/s, Loss=0.14017, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 140iter [00:02, 73.33iter/s, Loss=0.14017, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=23262 ratio=0.40
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=6ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10156 ratio=0.17
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13151 ratio=0.22
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13534 ratio=0.23
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=1ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=22781 ratio=0.39
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=9630 ratio=0.16
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=12131 ratio=0.21
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=6ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13911 ratio=0.24
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=6ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=15264 ratio=0.26
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=3ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=19577 ratio=0.33
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 140iter [00:02, 73.33iter/s, Loss=0.13534, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 150iter [00:02, 74.05iter/s, Loss=0.13534, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=11387 ratio=0.19
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18354 ratio=0.31
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=16497 ratio=0.28
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=17199 ratio=0.29
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=17713 ratio=0.30
+[WARN] [TIMING] wait=0ms render=6ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=22066 ratio=0.37
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=20907 ratio=0.36
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10859 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14852 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=20382 ratio=0.35
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 150iter [00:02, 74.05iter/s, Loss=0.12468, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 160iter [00:02, 74.44iter/s, Loss=0.12468, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=10446 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=23646 ratio=0.40
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14458 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18659 ratio=0.32
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=15640 ratio=0.27
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=21548 ratio=0.37
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=11751 ratio=0.20
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=19194 ratio=0.33
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14459 ratio=0.25
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=11750 ratio=0.20
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 160iter [00:02, 74.44iter/s, Loss=0.16362, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 170iter [00:02, 74.05iter/s, Loss=0.16362, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=13154 ratio=0.22
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=15270 ratio=0.26
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10863 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10158 ratio=0.17
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=17720 ratio=0.30
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=16500 ratio=0.28
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=19194 ratio=0.33
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=12131 ratio=0.21
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13905 ratio=0.24
+[WARN] [TIMING] wait=0ms render=6ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=20383 ratio=0.35
+[WARN] [TIMING] wait=0ms render=6ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=1ms mask=1ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+SLAM-2DGS Training: 170iter [00:02, 74.05iter/s, Loss=0.12941, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 180iter [00:02, 73.80iter/s, Loss=0.12941, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=17209 ratio=0.29
+[WARN] [TIMING] wait=0ms render=5ms backward=5ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18670 ratio=0.32
+[WARN] [TIMING] wait=0ms render=6ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=21550 ratio=0.37
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18363 ratio=0.31
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=9640 ratio=0.16
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13531 ratio=0.23
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=22062 ratio=0.37
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14846 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=6ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=23646 ratio=0.40
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=10449 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 180iter [00:02, 73.80iter/s, Loss=0.15330, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 190iter [00:02, 73.55iter/s, Loss=0.15330, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=22789 ratio=0.39
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=15641 ratio=0.27
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=1ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=20913 ratio=0.36
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=11396 ratio=0.19
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=23270 ratio=0.40
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=19587 ratio=0.33
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=1ms mask=1ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=15272 ratio=0.26
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=12129 ratio=0.21
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14843 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13900 ratio=0.24
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 190iter [00:02, 73.55iter/s, Loss=0.12289, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 200iter [00:02, 73.21iter/s, Loss=0.12289, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=14463 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=5ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=9644 ratio=0.16
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18358 ratio=0.31
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=1ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=23270 ratio=0.40
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=15638 ratio=0.27
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=17725 ratio=0.30
+[INFO] [gt] shape=torch.Size([3, 240, 320]) min=0.000 max=0.941 mean=0.527 dtype=torch.float32
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=17210 ratio=0.29
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=11753 ratio=0.20
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=20384 ratio=0.35
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=21560 ratio=0.37
+[WARN] [TIMING] wait=0ms render=5ms backward=5ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 200iter [00:03, 73.21iter/s, Loss=0.11650, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 210iter [00:03, 73.06iter/s, Loss=0.11650, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=19590 ratio=0.33
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=1ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=22798 ratio=0.39
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13154 ratio=0.22
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=20919 ratio=0.36
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=15ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10869 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10155 ratio=0.17
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=23646 ratio=0.40
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=11400 ratio=0.19
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13525 ratio=0.23
+[WARN] [TIMING] wait=0ms render=6ms backward=5ms densify=0ms optstep=5ms dynprune=0ms total=16ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=1ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=22076 ratio=0.38
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 210iter [00:03, 73.06iter/s, Loss=0.12593, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 220iter [00:03, 72.09iter/s, Loss=0.12593, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=18666 ratio=0.32
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=10456 ratio=0.18
+[WARN] [TIMING] wait=0ms render=6ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=16497 ratio=0.28
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=19209 ratio=0.33
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13518 ratio=0.23
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10160 ratio=0.17
+[WARN] [TIMING] wait=0ms render=6ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=3ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=15640 ratio=0.27
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=1ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=13896 ratio=0.24
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=2ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14462 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=11754 ratio=0.20
+[WARN] [TIMING] wait=0ms render=6ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+SLAM-2DGS Training: 220iter [00:03, 72.09iter/s, Loss=0.14757, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 230iter [00:03, 72.00iter/s, Loss=0.14757, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=18668 ratio=0.32
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=13151 ratio=0.22
+[WARN] [TIMING] wait=0ms render=5ms backward=5ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=23272 ratio=0.40
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=17737 ratio=0.30
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=9651 ratio=0.16
+[WARN] [TIMING] wait=0ms render=5ms backward=5ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=22793 ratio=0.39
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=1ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=10454 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=15277 ratio=0.26
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=16502 ratio=0.28
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=11396 ratio=0.19
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=1ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+SLAM-2DGS Training: 230iter [00:03, 72.00iter/s, Loss=0.14473, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 240iter [00:03, 72.50iter/s, Loss=0.14473, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=19585 ratio=0.33
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=12131 ratio=0.21
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=3ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=17207 ratio=0.29
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14845 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=23646 ratio=0.40
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=19205 ratio=0.33
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=20926 ratio=0.36
+[WARN] [TIMING] wait=0ms render=5ms backward=5ms densify=0ms optstep=5ms dynprune=0ms total=15ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10869 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=21561 ratio=0.37
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=20382 ratio=0.35
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 240iter [00:03, 72.50iter/s, Loss=0.10426, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 250iter [00:03, 73.04iter/s, Loss=0.10426, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=22076 ratio=0.38
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18349 ratio=0.31
+[WARN] [TIMING] wait=0ms render=6ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=12129 ratio=0.21
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10158 ratio=0.17
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13890 ratio=0.24
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=15275 ratio=0.26
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=17212 ratio=0.29
+[WARN] [TIMING] wait=0ms render=5ms backward=5ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=9651 ratio=0.16
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10451 ratio=0.18
+[WARN] [TIMING] wait=0ms render=6ms backward=5ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=22073 ratio=0.38
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 250iter [00:03, 73.04iter/s, Loss=0.13591, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 260iter [00:03, 73.71iter/s, Loss=0.13591, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=16503 ratio=0.28
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14447 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18360 ratio=0.31
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=11404 ratio=0.19
+[WARN] [TIMING] wait=0ms render=6ms backward=5ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=3ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=20919 ratio=0.36
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=23646 ratio=0.40
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=21556 ratio=0.37
+[WARN] [TIMING] wait=0ms render=6ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=13141 ratio=0.22
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=19587 ratio=0.33
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10863 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 260iter [00:03, 73.71iter/s, Loss=0.12766, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 270iter [00:03, 74.04iter/s, Loss=0.12766, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=13512 ratio=0.23
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18668 ratio=0.32
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=20389 ratio=0.35
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=15642 ratio=0.27
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=23269 ratio=0.40
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=14839 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=11ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=11750 ratio=0.20
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=5ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=17741 ratio=0.30
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=19204 ratio=0.33
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=22800 ratio=0.39
+[WARN] [LIDAR_DEPTH] bound=ok shape=(240, 320)
+[INFO] [depth] surf_depth: min=1.023 max=11.097 lidar_depth: min=1.275 max=11.132 valid_ratio=0.023 occluded_ratio=0.003
+[WARN] [TIMING] wait=0ms render=6ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+SLAM-2DGS Training: 270iter [00:04, 74.04iter/s, Loss=0.09934, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 280iter [00:04, 73.69iter/s, Loss=0.09934, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=12129 ratio=0.21
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14840 ratio=0.25
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=15266 ratio=0.26
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=16501 ratio=0.28
+[WARN] [TIMING] wait=0ms render=5ms backward=2ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=14451 ratio=0.25
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13886 ratio=0.24
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=22802 ratio=0.39
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=17209 ratio=0.29
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=1ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=15645 ratio=0.27
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=9653 ratio=0.16
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=5ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 280iter [00:04, 73.69iter/s, Loss=0.12826, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 290iter [00:04, 73.39iter/s, Loss=0.12826, distort=0.00000, normal=0.00000, Points=58857][WARN] [POINTS] total=58857 visible=21560 ratio=0.37
+[WARN] [TIMING] wait=0ms render=6ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=1ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=17733 ratio=0.30
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=3ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=20390 ratio=0.35
+[WARN] [TIMING] wait=0ms render=6ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=14ms
+[WARN] [TIMING_SUB] raster=3ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=20923 ratio=0.36
+[WARN] [TIMING] wait=0ms render=6ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=6ms
+[WARN] [POINTS] total=58857 visible=22083 ratio=0.38
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=11750 ratio=0.20
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=1ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=18667 ratio=0.32
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=19215 ratio=0.33
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=10861 ratio=0.18
+[WARN] [TIMING] wait=0ms render=5ms backward=3ms densify=0ms optstep=4ms dynprune=0ms total=13ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+[WARN] [POINTS] total=58857 visible=13517 ratio=0.23
+[WARN] [TIMING] wait=0ms render=5ms backward=4ms densify=0ms optstep=4ms dynprune=0ms total=12ms
+[WARN] [TIMING_SUB] raster=2ms unpack=0ms lidarprep=0ms mask=0ms rgbloss=0ms psnr=0ms ssim=0ms reg=0ms depthloss=1ms other=1ms of_render=5ms
+SLAM-2DGS Training: 290iter [00:04, 73.39iter/s, Loss=0.11906, distort=0.00000, normal=0.00000, Points=58857]SLAM-2DGS Training: 300iter [00:04, 73.33iter/s, Loss=0.11906, distort=0.00000, normal=0.00000, Points=58857]
+[ITER 300] Saving Gaussians
+SLAM-2DGS Training: 300iter [00:04, 65.26iter/s, Loss=0.11906, distort=0.00000, normal=0.00000, Points=58857]
+[INFO] [FPS] source=final window=5.0s fps=65.25 iters=300/300 elapsed=4.60s iter_ms=15.3 data_wait_ms=0.0 points=58857 | voxel_update_hz=0.00 voxel_source_hz=0.00 expired=0 cells=0
+[INFO] [FPS] final: window=5.0s fps=65.24 iters=300/300 elapsed=4.60s iter_ms=15.3 data_wait_ms=0.0 points=58857 | voxel_update_hz=0.00 voxel_source_hz=0.00 expired=0 cells=0
+[INFO] [train_slam] Training loop ended.
+
+Training complete.

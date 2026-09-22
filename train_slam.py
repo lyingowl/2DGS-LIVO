@@ -3358,7 +3358,9 @@ if __name__ == "__main__":
     parser.add_argument('--verbose_slam_logs', action='store_true', default=False,
                         help='Enable high-frequency SLAM diagnostics for points, depth, and timing.')
     parser.add_argument('--enable_render_breakdown', action='store_true', default=False,
-                        help='T-S6-7b: enable fine-grained render/other breakdown timing (plan.md §12.6, diagnostic only).')
+                        help='T-S6-7b: enable fine-grained render/other breakdown timing '
+                             '(plan.md §12.6, diagnostic only). Requires --verbose_slam_logs; '
+                             'no effect alone.')
     parser.add_argument('--disable_lidar_depth_loss', dest='use_lidar_depth_loss', action='store_false', default=True,
                         help='Disable LiDAR depth supervision while keeping LiDAR depth binding/overlay available.')
     parser.add_argument('--lidar_depth_weight_early', type=float, default=0.1,
