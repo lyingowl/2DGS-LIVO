@@ -408,11 +408,19 @@ def _convergence_decision(iterations_observed, max_iterations, loss_value, psnr_
 
 
 _SUB_SEGMENTS = ('raster', 'unpack', 'lidarprep', 'mask', 'rgbloss', 'psnr', 'ssim', 'reg', 'depthloss')
-_SUB_SEGMENTS_BREAKDOWN = ('sched', 'gtprep', 'voxupdate', 'convjson', 'raster_gpu')
+# T-S6-7b + E-S6-R2 O1 (docs/stage6/e_s6_r2_optimization_plan.md 阶段 1):
+# ``lock_wait`` (gaussians_lock acquire wait) and ``postgt`` (gtprep-end →
+# lidarprep-start, the second visibility sync + skip logic + logs) are additive;
+# ``dynlock_wait`` is nested inside ``mask``/``voxupdate`` and therefore
+# non-additive. All are gated by ``--enable_render_breakdown`` and are mutually
+# exclusive with (or explicitly nested inside) the existing timers (§BE).
+_SUB_SEGMENTS_BREAKDOWN = ('sched', 'gtprep', 'lock_wait', 'postgt', 'voxupdate',
+                           'convjson', 'raster_gpu', 'dynlock_wait')
 # T-S6-7b: nested breakdown timers that overlap a coarser _SUB_SEGMENTS timer
-# (raster_gpu inside raster, voxupdate inside mask) must not be subtracted
-# again by IterSubProfile.close(), otherwise ``other_ms`` is biased negative.
-_SUB_NON_ADDITIVE = ('raster_gpu', 'voxupdate')
+# (raster_gpu inside raster, voxupdate/dynlock_wait inside mask) must not be
+# subtracted again by IterSubProfile.close(), otherwise ``other_ms`` is biased
+# negative.
+_SUB_NON_ADDITIVE = ('raster_gpu', 'voxupdate', 'dynlock_wait')
 
 
 class IterSubProfile:
@@ -425,6 +433,14 @@ class IterSubProfile:
 
     T-S6-7b (plan.md §12.6): further breakdown of ``other`` and GPU sync
     instrumentation is gate-controlled by ``--enable_render_breakdown``.
+
+    E-S6-R2 O1 (docs/stage6/e_s6_r2_optimization_plan.md 阶段 1, supersedes
+    plan §12.6.2 R-3): ``lock_wait`` (gaussians_lock acquire wait),
+    ``postgt`` (gtprep-end → lidarprep-start) and ``dynlock_wait`` (dynamic
+    voxel lock acquire wait) close the previously untimed gaps stepwise; the
+    first two are additive, the last is nested inside mask/voxupdate
+    (``_SUB_NON_ADDITIVE``). No fixed attribution target is set: an unknown
+    residual mechanism is itself a valid diagnostic result (§BE).
 
     Accounting invariant: the sub-timers include the CUDA synchronization that
     each ``.item()`` forces, so they do not sum to ``_t1 - _t0``. ``other_ms``
@@ -2335,7 +2351,15 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         # densify + optimizer.step）放进同一个 gaussians_lock 块，
         # PointCloudProvider 的 extend 必须等这个块退出后才能执行。
         # 代价是摄入线程会被短暂阻塞，但单次迭代通常 < 50ms，可以接受。
+        # ── [E-S6-R2 O1] lock_wait: gaussians_lock acquire wait (additive).
+        # Previously untimed gap between the ``sched`` timer and the first
+        # sub-timer inside the lock; disjoint from ``sched`` and ``raster``.
+        if _ts_bd is not None:
+            _ts_lockw = time.time()
         with gaussians_lock:
+            if _ts_bd is not None:
+                _sub.add('lock_wait', _ts_lockw)
+                _ts_bd = time.time()
 
             # ── forward ──────────────────────────────────────────────────────
             _ts = time.time()
@@ -2383,6 +2407,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                     total_points, visible_points, visible_points/max(total_points,1))
 
             visible_count = int(visibility_filter.sum().item())
+            if _sub is not None:
+                _sub.inc_sync()  # E-S6-R2 O1: second visibility sync (inside postgt)
             visible_ratio = visible_count / max(total_points, 1)
             skip_reason = ''
             skip_train_step = False
@@ -2421,6 +2447,13 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             # 用时间最近的点云投影深度图，对被遮挡像素降权
             # 时间差超过 max_dt=0.1s 时自动退化为普通 L1 loss
             # 使用当前相机的实际分辨率与生效内参（若有）来构建投影参数
+            # ── [E-S6-R2 O1] postgt: previously untimed gap gtprep-end →
+            # lidarprep-start (second visibility_filter.sum().item() sync,
+            # skip-low-visibility logic, [POINTS]/[gt] logs). Additive and
+            # disjoint from ``gtprep`` and ``lidarprep``.
+            if _ts_bd is not None:
+                _sub.add('postgt', _ts_bd)
+                _ts_bd = time.time()
             _ts = time.time()
             cam_w = int(viewpoint_cam.image_width)
             cam_h = int(viewpoint_cam.image_height)
@@ -2601,7 +2634,12 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             # ── [T-S6-7b] voxupdate: nested inside the ``mask`` sub-timer ────
             if _ts_bd is not None:
                 _ts_bd = time.time()
+                _ts_dlw = time.time()
             with dynamic_voxel_lock:
+                # ── [E-S6-R2 O1] dynlock_wait: acquire wait, nested inside
+                # ``mask``/``voxupdate`` → non-additive (_SUB_NON_ADDITIVE).
+                if _ts_bd is not None:
+                    _sub.add('dynlock_wait', _ts_dlw)
                 # Do not advance the voxel source clock on a frame with no
                 # 3D evidence; otherwise an old cell would get a newer header.
                 if len(dynamic_candidate_points):

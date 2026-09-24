@@ -1,4 +1,5 @@
-"""[T-S6-7b, plan.md §12.6] Read-only render/other breakdown analysis.
+"""[T-S6-7b, plan.md §12.6; extended by E-S6-R2 O1] Read-only render/other
+breakdown analysis.
 
 Consumes the ``--enable-render-breakdown`` instrumentation in ``train_slam.py``:
 
@@ -7,6 +8,9 @@ Consumes the ``--enable-render-breakdown`` instrumentation in ``train_slam.py``:
   ``voxupdate`` is nested inside ``mask`` and ``raster_gpu`` inside ``raster``,
   so the emitter's closure term ``other`` excludes them
   (``_SUB_NON_ADDITIVE``).
+* E-S6-R2 O1 adds ``lock_wait`` (gaussians_lock acquire wait) and ``postgt``
+  (gtprep-end → lidarprep-start) as additive timers, and ``dynlock_wait``
+  (dynamic voxel lock acquire wait) as a nested timer.
 * ``loss_log.csv`` gains the matching ``sub_*_sec`` columns and
   ``sub_sync_count`` (verbose-gated; written every ``--loss_log_interval``).
 
@@ -32,10 +36,12 @@ from s6_analyze_timing import LOG_LINE, TIMING, pct, parse_log, align_events  # 
 
 BASE_SUB = ['raster', 'unpack', 'lidarprep', 'mask', 'rgbloss', 'psnr', 'ssim', 'reg',
             'depthloss']
-BREAKDOWN_SUB = ['sched', 'gtprep', 'voxupdate', 'convjson', 'raster_gpu']
+# E-S6-R2 O1 adds lock_wait / postgt (additive) and dynlock_wait (nested).
+BREAKDOWN_SUB = ['sched', 'gtprep', 'lock_wait', 'postgt', 'voxupdate', 'convjson',
+                 'raster_gpu', 'dynlock_wait']
 # Nested timers: their span is already owned by a coarser base sub-timer, so
 # they are excluded from the closure identity sum(sub) + other == of_render.
-NON_ADDITIVE = {'raster_gpu', 'voxupdate'}
+NON_ADDITIVE = {'raster_gpu', 'voxupdate', 'dynlock_wait'}
 SUB_FIELD = re.compile(r'(?<![a-z_])([a-z_]+)=(-?[\d.]+)ms')
 SUB_PARENT = re.compile(r'(?<![a-z_])of_render=(-?[\d.]+)ms')
 SUB_SYNC = re.compile(r'(?<![a-z_])sync=(\d+)')
@@ -221,21 +227,57 @@ def fps_window_stats(path, t1, t2):
     return rec
 
 
-def other_event_enrichment(log_path, subs, t1, t2, quantile=0.90):
-    """Rate of system events near ``other``-heavy iterations vs the window rate."""
-    others = [s['sub']['other'] for s in subs if 'other' in s['sub']]
-    if not others:
+def key_event_enrichment(log_path, subs, key, t1, t2, quantile=0.90):
+    """Rate of system events near iterations where sub-timer ``key`` is heavy.
+
+    Used for ``other`` (T-S6-7b) and ``lock_wait`` (E-S6-R2 O1).
+    """
+    vals = [s['sub'][key] for s in subs if key in s['sub']]
+    if not vals:
         return None
     _, events, _ = parse_log(log_path)
     if t1 is None:
         t1 = min(s['wall_time'] for s in subs)
         t2 = max(s['wall_time'] for s in subs)
-    threshold = pct(others, quantile)
-    synthetic = [{'wall_time': s['wall_time'], 'total': s['sub']['other']}
-                 for s in subs if 'other' in s['sub']]
+    threshold = pct(vals, quantile)
+    synthetic = [{'wall_time': s['wall_time'], 'total': s['sub'][key]}
+                 for s in subs if key in s['sub']]
     enrich = align_events(events, synthetic, t1, t2, threshold)
-    return {'quantile': quantile, 'threshold_other_ms': threshold,
-            'n_heavy': sum(1 for v in others if v >= threshold), 'events': enrich}
+    return {'key': key, 'quantile': quantile,
+            'threshold_ms': threshold,
+            'n_heavy': sum(1 for v in vals if v >= threshold), 'events': enrich}
+
+
+def pearson(xs, ys):
+    if len(xs) < 3:
+        return None
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    num = sum((xs[i] - mx) * (ys[i] - my) for i in range(len(xs)))
+    den = (sum((xs[i] - mx) ** 2 for i in range(len(xs))) *
+           sum((ys[i] - my) ** 2 for i in range(len(ys)))) ** 0.5
+    return round(num / den, 3) if den else None
+
+
+def loss_log_correlations(path, key_col, pair_cols):
+    """Pearson r between ``key_col`` and each of ``pair_cols`` (same-row pairing)."""
+    if not path.exists():
+        return None
+    with open(path, newline='') as f:
+        rows = list(csv.DictReader(f))
+    out = {}
+    for pair in pair_cols:
+        xs, ys = [], []
+        for r in rows:
+            a, b = r.get(key_col), r.get(pair)
+            if a in (None, '') or b in (None, ''):
+                continue
+            try:
+                xs.append(float(a))
+                ys.append(float(b))
+            except ValueError:
+                continue
+        out[pair] = {'n': len(xs), 'pearson_r': pearson(xs, ys)}
+    return out
 
 
 def main():
@@ -286,8 +328,19 @@ def main():
     if window:
         result['fps'] = fps_window_stats(raw / 'fps_log.csv', window['t1_epoch'],
                                          window['t2_epoch'])
-        result['other_event_enrichment'] = other_event_enrichment(
-            log_path, subs, window['t1_epoch'], window['t2_epoch'])
+        result['other_event_enrichment'] = key_event_enrichment(
+            log_path, subs, 'other', window['t1_epoch'], window['t2_epoch'])
+        if any('lock_wait' in s['sub'] for s in subs):
+            result['lock_wait_event_enrichment'] = key_event_enrichment(
+                log_path, subs, 'lock_wait', window['t1_epoch'], window['t2_epoch'])
+        if any('postgt' in s['sub'] for s in subs):
+            result['postgt_event_enrichment'] = key_event_enrichment(
+                log_path, subs, 'postgt', window['t1_epoch'], window['t2_epoch'])
+        corr = loss_log_correlations(
+            model / 'loss_log.csv', 'sub_lock_wait_sec',
+            ['points', 'visible_points', 'voxel_update_hz', 'iter_total_sec'])
+        if corr:
+            result['lock_wait_correlations'] = corr
 
     if 'raster' in result['sub_segments'] and 'raster_gpu' in result['sub_segments']:
         r = [s['sub']['raster'] for s in subs if 'raster' in s['sub']]
@@ -362,12 +415,26 @@ def main():
         print(f'  fps median={f["median"]:.2f} p10={f["p10"]:.2f} p90={f["p90"]:.2f} n={f["n"]}')
     if result.get('other_event_enrichment'):
         e = result['other_event_enrichment']
-        print(f'  other-heavy (>= {e["threshold_other_ms"]:.0f}ms, n={e["n_heavy"]}) '
-              f'event enrichment:')
-        for name, v in e['events'].items():
-            if v.get('n_events'):
-                print(f'    {name:<24} n={v["n_events"]:>4} '
-                      f'enrichment={v.get("enrichment")}')
+        if e and e.get('events'):
+            print(f'  other-heavy (>= {e["threshold_ms"]:.0f}ms, n={e["n_heavy"]}) '
+                  f'event enrichment:')
+            for name, v in e['events'].items():
+                if v.get('n_events'):
+                    print(f'    {name:<24} n={v["n_events"]:>4} '
+                          f'enrichment={v.get("enrichment")}')
+    for key in ('lock_wait_event_enrichment', 'postgt_event_enrichment'):
+        e = result.get(key)
+        if e and e.get('events'):
+            print(f'  {e["key"]}-heavy (>= {e["threshold_ms"]:.0f}ms, n={e["n_heavy"]}) '
+                  f'event enrichment:')
+            for name, v in e['events'].items():
+                if v.get('n_events'):
+                    print(f'    {name:<24} n={v["n_events"]:>4} '
+                          f'enrichment={v.get("enrichment")}')
+    if result.get('lock_wait_correlations'):
+        print('  lock_wait correlations (loss_log rows):')
+        for pair, v in result['lock_wait_correlations'].items():
+            print(f'    vs {pair:<18} n={v["n"]:>4} pearson_r={v["pearson_r"]}')
     if result.get('comparison'):
         c = result['comparison']
         co = c.get('other_ms') or {}
