@@ -1773,6 +1773,24 @@ T-S6-7 尚未交付。当前只有预注册框架，没有 `s6_threshold_rationa
 
 复核操作：独立重跑 breakdown 分析脚本并与 JSON/报告核对，运行 `py_compile`，检查 T-S6-6 三臂原始报告、T-S6-7a 推导、T-S6-7c 引用和 R-1/R-2 smoke 证据；仅更新 `review.md` 与本归档，未修改实现、实验产物、`plan.md` 或 `docs/paper_evidence.md`。
 
+## BF. E-S6-R2 阶段 1 归因交付复审（Reviewer，2026-09-25）
+
+本轮审查最新 `plan.md` §12.7、`docs/stage6/e_s6_r2_optimization_plan.md`、`e_s6_r2_attribution_report.md`、`rb_diag002` 原始产物、`train_slam.py` 和 `scene/__init__.py`。阶段 1 的交付范围是插桩、一次诊断 run 和决定 O2/O3/O4 的描述性归因，不改判 H6；该边界在报告中保持一致。
+
+数据和基础实现可接受。独立重跑 `scripts/s6_analyze_render_breakdown.py --run rb_diag002 --window-sec 60` 得到 827 条 `[TIMING_SUB]`，render 中位 42 ms、`lock_wait` 29 ms、`postgt` 2 ms、`other` 0 ms、raster/raster_gpu 7 ms、FPS 中位 14.2；与 `s6_rb_diag002_breakdown.json` 和报告一致。新增计时器的加和关系在整数毫秒精度下闭合，`dynlock_wait` 中位为 0；`py_compile`、既有指标测试和离线 smoke 结果有登记。阶段 1 因此可接受为“计时归因交付完成”，Task-O2 的启动条件（lock_wait 明显大于命名子段）满足；O3/O4 暂不启动有数据支持。
+
+**P1：锁持有者和机制仍非独立证据。** `lock_wait` 测量的是训练线程从 acquire 前到进入 `with` 的等待时间。代码走查显示 PointCloudProvider 的 `_process_cloud()` 在同一锁内执行 pending 缓冲、EMA gate，以及达到 500 点时调用 `_extend()`；`_extend()` 内含 GPU→CPU 拷贝、KD-tree 去重和 `extend_xyz`。这足以说明 extend 是合理候选，但不能证明每个 29 ms 等待都由 extend 持锁造成：没有逐线程 lock owner trace，`[EXTEND]` 统计受日志节流/时间窗口限制，且锁内还有非-extend工作。事件 enrichment 0.79–1.09 只能说没有观察到被记录事件富集，不能排除限频或队列排队。`lock_wait` 与 `iter_total` 的 r=0.386 还包含“迭代总时长包括 lock_wait”的定义性相关，不是独立因果检验。报告应把“瓶颈=extend临界区”降为“主要候选，需优化对照验证”。
+
+**P1：Task-O2 的移锁方案有数据一致性风险。** 训练线程把 render、backward、densify、optimizer.step 放在同一个 `gaussians_lock` 内，是为保证 `visibility_filter`、Gaussian tensor 长度和 optimizer state 一致。若把 `get_xyz.detach().cpu().numpy()` 和 KD-tree 去重完全移出锁，训练线程可能在快照期间修改 xyz，去重结果会基于过期地图，产生重复点；若持锁快照后锁外计算，则仍需处理训练期间新增/删除点导致的 stale dedup，以及唯一摄入线程与训练线程的提交顺序。只有 append、参数扩展和 optimizer state 更新在同一锁内并不能自动证明几何结果正确。O2 必须预注册快照版本/代际或重新检查机制，并用并发测试核对重复率、点数/opacity/质量轨迹、异常和每个 optimizer state 长度。
+
+**P2：启动阈值在清单与报告间不一致。** `e_s6_r2_optimization_plan.md` Task-O1 写的是 `lock_wait >=15 ms` 才启动 O2；`e_s6_r2_attribution_report.md` §3 却以 `29 ms >=10 ms` 作为 O2 启动门槛。当前观测同时满足两者，所以不改变本轮方向，但应在 O2 实施前统一数值、统计量（median/p90）和边界处理，避免后续按结果选择门槛。
+
+**P1：性能统计仍有暂停和跨运行混淆。** `rb_diag002` 的 5 秒 FPS 行在 iter999 后有约 50 秒 0 FPS/评估停顿，`[TIMING_SUB]` 只覆盖已执行训练迭代。归因结论可以描述训练步骤内的 lock_wait，但不能把 14.2 Hz 或未来优化后的窗口中位数称为完整在线端到端吞吐。O2 对照必须固定 test/save/eval 调度，报告完整墙钟时长、暂停次数、完成迭代数、尾延迟和丢队列；开发 run 与正式 E-S6-R2 多样本验收要分开，不能因某个 60 秒窗口达到 18 就通过。
+
+**代码/计划层结论**：阶段 1 归因报告的计时闭合和“先归因再选择 O2”的流程可以接受；O3 不启动（convjson 中位 0 ms）和 O4 暂缓（raster_gpu 约 7 ms、非主项）也只能作为当前窗口的排序决定。`plan.md` 应将锁机制结论写成候选而非已证实归因，并补齐 O2 的并发快照、重复点、optimizer-state 和质量守卫验收。任何优化结果都不能改判原阶段 6 H6 或解锁阶段 7；动态体素无结论和发布内容为空的问题仍然独立存在。
+
+复核操作：独立运行归因分析脚本和 `py_compile`，核对 rb_diag002 原始日志、FPS 停顿、锁代码路径、计时器嵌套关系及阶段 1 清单；未修改实现、实验产物、`plan.md` 或 `docs/paper_evidence.md`，仅更新审查入口与归档。
+
 ## BE. E-S6-R2 训练优化计划与清单审查（2026-09-24）
 
 范围：`plan.md` §12.7（尤其 §12.7.6）、`docs/stage6/e_s6_r2_optimization_plan.md`（待启动）、当前训练/点云提供者代码、rb_diag001 CSV，以及仓库文献口径整理。本轮为实施前计划审查，未执行训练或改动算法。先定位余项、再按证据选择优化的顺序合理；但清单当前不可直接作为正式实施及验收协议。
