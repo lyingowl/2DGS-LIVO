@@ -1778,3 +1778,11 @@ review §BD 已明确：`voxel_source_hz` 统计的是「窗口内有动态候�
 1. **快照一致性风险**：把 GPU→CPU 拷贝与 KD-tree 去重移出临界区后，训练线程仍可在锁外继续修改 Gaussian xyz，使用锁外快照可能产生过期去重、重复点或与当前 optimizer state 不一致；若保留锁内快照再锁外计算，必须测试训练更新与摄入并发期间的重复率、点数轨迹、optimizer state 长度和异常；最终追加/optimizer 扩展仍须原子地与训练大锁同步。**不能只以 lock_wait 降低或 FPS 提升作为通过条件**。
 2. **启动阈值已统一为 ≥10 ms**：优化清单（O2 前提）与归因报告 §3（29 ms ≥ 10 ms）一致（review §BF 要求统一，已确认）。
 3. **FPS 对照须固定评估计划**：归因 run 的 FPS 样本包含 iter1000 评估停顿，后续优化对照必须固定评估计划、报告完整墙钟时长、停顿/尾延迟与实际完成迭代数，不得只报稳态 FPS 中位。
+
+**Task-O2a 完成（2026-09-27，commit `d89bd19`；review §BG 裁定，2026-09-27）**：持锁方独立证据与 extend 构成已提交（rb_diag003，824 迭代，T1+60s 窗口）。**O2a 不得标为严格通过**——预注册 §1.5 要求守恒相对差 ≤ max(10 ms, 10%)，实测 `ingest_hold`（26.2 s）/ `Σlock_wait`（21.7 s）= 1.20，差额 4.4 s（20.4%），超过 10% 误差线；`ingest_wait / train_hold = 0.941` 与 `copy_dedup + commit ≈ extend` 不能抵消该失败。O2a 归因性质登记为**部分支持/守恒未达预注册误差**；当前最强结论：摄入线程持锁与训练等待高度共现（46.9% 占用率），extend 占摄入持锁 94.6%，其中 copy_dedup 78.6%（35 ms/次，代码证据指向纯 Python 去重循环为主因）、commit 21.3%（9.5 ms/次）。
+
+**Task-O2b 可以继续设计**，但 review §BG 施加以下约束，实施前必须满足：
+
+1. **4.4 s 差额须先解释**：`ingest_hold`（26.2 s）> `Σlock_wait`（21.7 s）的超额部分需给出合理机制——候选来源包括：训练线程在两次 acquire 之间存在迭代后处理/发布阶段（不在等待点），计数器采样边界，多个摄入事件与单次训练迭代的并发重叠，或 profile 覆盖范围差异。O2b 在实施前须登记解释，或说明该差额对 O2b 设计的影响。
+2. **优化前后须用同一守恒口径核对**：O2b 对照 run 必须用相同的守恒三角（`ingest_hold / Σlock_wait`、`ingest_wait / train_hold`、`extend / ingest_hold`、`copy_dedup + commit / extend`）验证优化效果，不能只依据 FPS 或 `lock_wait` 下降判定正确。
+3. **不能只以 FPS/lock_wait 下降判定正确**（§BG 明文，延续 §BF 约束）：O2b 通过条件须含并发一致性测试（预注册 §2.2）、守恒口径核对与质量守卫。
