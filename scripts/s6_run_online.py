@@ -307,6 +307,12 @@ def main():
                     help='T-S6-7b diagnostic: add --enable_render_breakdown for render/other '
                          'sub-timers, nested GPU sync timing and sub_sync_count (implies '
                          '--verbose-logs because IterSubProfile is verbose-gated)')
+    ap.add_argument('--vectorized-dedup', action='store_true', default=False,
+                    help='E-S6-R2 O2b Arm V: add --use_vectorized_dedup (numpy voxel-hash '
+                         'dedup; slightly different dedup-radius semantics)')
+    ap.add_argument('--lockfree-dedup', action='store_true', default=False,
+                    help='E-S6-R2 O2b Arm D: add --lockfree_dedup (dedup outside gaussians_lock '
+                         'with epoch recheck + atomic commit)')
     ap.add_argument('--no-livo', dest='with_livo', action='store_false', default=True,
                     help='T-S6-6 w2: do not launch FAST-LIVO2 (no co-tenant control). '
                          'Requires --derived-bag, since without FAST-LIVO2 the only source '
@@ -346,6 +352,8 @@ def main():
                  'with_livo': args.with_livo, 'derived_bag': args.derived_bag,
                  'record_derived': args.record_derived,
                  'verbose_logs': args.verbose_logs, 'render_breakdown': args.render_breakdown,
+                 'vectorized_dedup': args.vectorized_dedup,
+                 'lockfree_dedup': args.lockfree_dedup,
                  'measure_sec': measure_sec, 'stabilize_sec': stabilize_sec,
                  'hz_sec': hz_sec, 'stamp_sec': args.stamp_sec,
                  'started_at': time.strftime('%Y-%m-%d %H:%M:%S'),
@@ -411,7 +419,9 @@ def main():
                   f'--dynamic_voxel_frame_id camera_init --publish_dynamic_voxels '
                   f'--fps_log_interval_sec 5 --fps_window_sec 5'
                   + (' --verbose_slam_logs' if (args.verbose_logs or args.render_breakdown) else '')
-                  + (' --enable_render_breakdown' if args.render_breakdown else ''))
+                  + (' --enable_render_breakdown' if args.render_breakdown else '')
+                  + (' --use_vectorized_dedup' if args.vectorized_dedup else '')
+                  + (' --lockfree_dedup' if args.lockfree_dedup else ''))
         train_log = model_dir / 'train_stdout.log'
         procs['train'] = start(ts_cmd, train_log)
         if not wait_for_log(train_log, 'Waiting for first point cloud', 60):

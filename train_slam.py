@@ -516,6 +516,10 @@ class LockHoldProfile:
     ``extend_xyz`` commit). Conservation relations then attribute the training
     thread's ``lock_wait`` without relying on throttled ``[EXTEND]`` logs.
 
+    E-S6-R2 O2b adds the ``extend_copy_ms`` / ``extend_dedup_ms`` sub-split and
+    the lockfree-dedup recheck counter (``recheck_n``), appended at the end of
+    the line so that old ``[LOCK_PROFILE]`` logs still match the base regex.
+
     Created only when ``--enable_render_breakdown`` is set; ``None`` otherwise
     (default path has no object and no per-call overhead). Thread-safe.
     """
@@ -528,6 +532,7 @@ class LockHoldProfile:
             'ingest_hold_ms': 0.0, 'ingest_hold_n': 0,
             'extend_ms': 0.0, 'extend_n': 0, 'extend_noop_n': 0,
             'extend_copy_dedup_ms': 0.0, 'extend_commit_ms': 0.0,
+            'extend_copy_ms': 0.0, 'extend_dedup_ms': 0.0, 'recheck_n': 0,
         }
 
     def _add(self, **kv):
@@ -544,10 +549,15 @@ class LockHoldProfile:
     def record_ingest_hold(self, ms):
         self._add(ingest_hold_ms=float(ms), ingest_hold_n=1)
 
-    def record_extend(self, ms, copy_dedup_ms=0.0, commit_ms=0.0, committed=True):
+    def record_extend(self, ms, copy_dedup_ms=0.0, commit_ms=0.0, committed=True,
+                      copy_ms=None, dedup_ms=None, recheck_n=0):
+        copy_ms = copy_dedup_ms if copy_ms is None else copy_ms
+        dedup_ms = 0.0 if dedup_ms is None else dedup_ms
         self._add(extend_ms=float(ms), extend_n=1,
                   extend_copy_dedup_ms=float(copy_dedup_ms),
                   extend_commit_ms=float(commit_ms),
+                  extend_copy_ms=float(copy_ms), extend_dedup_ms=float(dedup_ms),
+                  recheck_n=int(recheck_n),
                   extend_noop_n=0 if committed else 1)
 
     def snapshot(self):
@@ -560,12 +570,14 @@ class LockHoldProfile:
                 'ingest_wait_ms=%.0f ingest_wait_n=%d '
                 'ingest_hold_ms=%.0f ingest_hold_n=%d '
                 'extend_ms=%.0f extend_n=%d extend_noop_n=%d '
-                'extend_copy_dedup_ms=%.0f extend_commit_ms=%.0f'
+                'extend_copy_dedup_ms=%.0f extend_commit_ms=%.0f '
+                'extend_copy_ms=%.0f extend_dedup_ms=%.0f recheck_n=%d'
                 % (c['train_hold_ms'], c['train_hold_n'],
                    c['ingest_wait_ms'], c['ingest_wait_n'],
                    c['ingest_hold_ms'], c['ingest_hold_n'],
                    c['extend_ms'], c['extend_n'], c['extend_noop_n'],
-                   c['extend_copy_dedup_ms'], c['extend_commit_ms']))
+                   c['extend_copy_dedup_ms'], c['extend_commit_ms'],
+                   c['extend_copy_ms'], c['extend_dedup_ms'], c['recheck_n']))
 
 
 class MainLoopRateTracker:
@@ -2033,6 +2045,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             slam_args=slam_args,
             recorder=recorder,
             lock_profile=_lock_profile,
+            lockfree_dedup=bool(getattr(slam_args, 'lockfree_dedup', False)),
         )
 
     # ── [改动 10] ROS publisher：实时渲染图预览 ──────────────────────────────
@@ -3690,6 +3703,9 @@ if __name__ == "__main__":
                         help='[新] 用向量化体素哈希替代三层 for 循环做点云去重，'
                              '速度提升 10~100x。去重半径语义略有差异（不含 3×3×3 邻域扩展）。'
                              '默认 False 保留原始循环行为，方便消融对比。')
+    parser.add_argument('--lockfree_dedup', action='store_true', default=False,
+                        help='E-S6-R2 O2b: run the KD-tree dedup outside gaussians_lock with an '
+                             'epoch recheck and atomic commit (default False = original in-lock path).')
     parser.add_argument('--use_fov_merge', action='store_true',
                         help='Use FOV-local merge instead of global merge.')
     parser.add_argument('--slam_densify_defaults', action='store_true', default=False,

@@ -522,6 +522,7 @@ class PointCloudProvider:
         slam_args=None,
         recorder=None,
         lock_profile=None,
+        lockfree_dedup: bool = False,
     ):
         self._pc_queue          = pointcloud_queue
         self.gaussians          = gaussians
@@ -541,6 +542,10 @@ class PointCloudProvider:
         # E-S6-R2 Task-O2a: optional per-thread lock hold/wait accounting
         # (None on the default path; duck-typed to avoid importing train_slam).
         self._lock_profile = lock_profile
+        # E-S6-R2 Task-O2b: run the KD-tree dedup outside gaussians_lock with an
+        # epoch recheck and an atomic commit (default False = original path).
+        self._lockfree_dedup = bool(lockfree_dedup)
+        self._lockfree_recheck_count = 0
         self._dynamic_voxel_filter = None
 
         # 合并后的 training_setup 参数：opt 提供学习率等，slam_args 提供
@@ -713,6 +718,10 @@ class PointCloudProvider:
             rospy.logdebug('[PointCloudProvider] All points dropped after sampling.')
             return
 
+        if self._lockfree_dedup:
+            self._process_cloud_lockfree(xyz, rgb, normals, extent)
+            return
+
         _lp = self._lock_profile
         _t_wait0 = time.time()
         with self._lock:
@@ -762,6 +771,138 @@ class PointCloudProvider:
             finally:
                 if _lp is not None:
                     _lp.record_ingest_hold((time.time() - _t_hold0) * 1000.0)
+
+    def _process_cloud_lockfree(self, xyz, rgb, normals, extent):
+        """E-S6-R2 O2b: lock-external dedup with epoch recheck + atomic commit.
+
+        Phase 1 (under lock): pending buffer, EMA loss gate, batch assembly and
+        the GPU→CPU xyz snapshot (the copy must stay under the lock: concurrent
+        CUDA use from the training thread is not thread-safe).
+        Phase 2 (no lock): KD-tree / voxel dedup over the snapshot.
+        Phase 3 (under lock): if ``map_epoch`` is unchanged the snapshot is
+        still the current point set (only in-place optimizer updates may have
+        moved xyz), so the dedup result is committed atomically via
+        ``extend_xyz``; if the epoch changed (densify/merge/prune/extend), the
+        dedup is redone against the current map (exact) before the commit.
+        """
+        _lp = self._lock_profile
+        batch = None
+        _t_wait0 = time.time()
+        with self._lock:
+            if _lp is not None:
+                _lp.record_ingest_wait((time.time() - _t_wait0) * 1000.0)
+                _t_hold0 = time.time()
+            try:
+                if not self._initialized:
+                    self._bootstrap(xyz, rgb, normals, extent)
+                    self._stats['processed'] += 1
+                    return
+                if not self._enable_online_extend:
+                    self._stats['extend_disabled'] += 1
+                    rospy.logdebug_throttle(
+                        2.0,
+                        '[PointCloudProvider] Online extend disabled; skipping incoming cloud.'
+                    )
+                    return
+                if self._ema_loss_fn is not None:
+                    current_loss = self._ema_loss_fn()
+                    if current_loss > self._loss_threshold:
+                        self._stats['loss_gate_skip'] += 1
+                        rospy.logwarn_throttle(
+                            2.0,
+                            '[PointCloudProvider] Skipping extend: '
+                            'EMA loss %.4f > threshold %.4f. Pending=%d',
+                            current_loss, self._loss_threshold, self._pending_total,
+                        )
+                        return
+                self._pending_pcd_list.append((xyz, rgb, normals))
+                self._pending_total += len(xyz)
+                if self._pending_total < 500:
+                    self._stats['processed'] += 1
+                    return
+                batch_xyz = np.concatenate([p[0] for p in self._pending_pcd_list])
+                batch_rgb = np.concatenate([p[1] for p in self._pending_pcd_list])
+                batch_nrm = np.concatenate([p[2] for p in self._pending_pcd_list])
+                self._pending_pcd_list = []
+                self._pending_total = 0
+                _t_copy0 = time.time()
+                snapshot_xyz = self.gaussians.get_xyz.detach().cpu().numpy()
+                _snapshot_copy_ms = (time.time() - _t_copy0) * 1000.0
+                epoch0 = int(getattr(self.gaussians, 'map_epoch', 0))
+                batch = (batch_xyz, batch_rgb, batch_nrm, snapshot_xyz, epoch0,
+                         _snapshot_copy_ms)
+                self._stats['processed'] += 1
+            finally:
+                if _lp is not None:
+                    _lp.record_ingest_hold((time.time() - _t_hold0) * 1000.0)
+        if batch is None:
+            return
+
+        batch_xyz, batch_rgb, batch_nrm, snapshot_xyz, epoch0, snapshot_copy_ms = batch
+
+        # Phase 2: dedup without holding the lock.
+        _t_dedup0 = time.time()
+        new_xyz, new_rgb, new_nrm = self._deduplicate(
+            snapshot_xyz, batch_xyz, batch_rgb, batch_nrm)
+        dedup_ms = (time.time() - _t_dedup0) * 1000.0
+        if len(new_xyz) == 0:
+            if _lp is not None:
+                _lp.record_extend(snapshot_copy_ms + dedup_ms,
+                                  copy_dedup_ms=snapshot_copy_ms + dedup_ms,
+                                  commit_ms=0.0, committed=False,
+                                  copy_ms=snapshot_copy_ms, dedup_ms=dedup_ms)
+            rospy.logdebug('[PointCloudProvider] No novel points after dedup.')
+            return
+
+        # Phase 3: epoch recheck + atomic commit (and re-dedup if stale).
+        _t_wait1 = time.time()
+        with self._lock:
+            if _lp is not None:
+                _lp.record_ingest_wait((time.time() - _t_wait1) * 1000.0)
+                _t_hold1 = time.time()
+            try:
+                recheck_ms = 0.0
+                if int(getattr(self.gaussians, 'map_epoch', 0)) != epoch0:
+                    self._lockfree_recheck_count += 1
+                    _rt0 = time.time()
+                    current_xyz = self.gaussians.get_xyz.detach().cpu().numpy()
+                    new_xyz, new_rgb, new_nrm = self._deduplicate(
+                        current_xyz, batch_xyz, batch_rgb, batch_nrm)
+                    recheck_ms = (time.time() - _rt0) * 1000.0
+                    if len(new_xyz) == 0:
+                        if _lp is not None:
+                            _lp.record_extend(snapshot_copy_ms + dedup_ms + recheck_ms,
+                                              copy_dedup_ms=snapshot_copy_ms + dedup_ms + recheck_ms,
+                                              commit_ms=0.0, committed=False,
+                                              copy_ms=snapshot_copy_ms,
+                                              dedup_ms=dedup_ms + recheck_ms,
+                                              recheck_n=1)
+                        rospy.logdebug('[PointCloudProvider] No novel points after recheck.')
+                        return
+                pcd_new = BasicPointCloud(
+                    points=new_xyz.astype(np.float32),
+                    colors=new_rgb.astype(np.float32),
+                    normals=new_nrm.astype(np.float32),
+                )
+                extent_now = self._cameras_extent_fn()
+                _t0 = time.time()
+                self.gaussians.extend_xyz(pcd_new, extent_now, self._training_setup_args)
+                _commit_ms = (time.time() - _t0) * 1000.0
+                if _lp is not None:
+                    _lp.record_extend(
+                        snapshot_copy_ms + dedup_ms + recheck_ms + _commit_ms,
+                        copy_dedup_ms=snapshot_copy_ms + dedup_ms + recheck_ms,
+                        commit_ms=_commit_ms, committed=True,
+                        copy_ms=snapshot_copy_ms,
+                        dedup_ms=dedup_ms + recheck_ms,
+                        recheck_n=1 if recheck_ms > 0.0 else 0)
+                rospy.logwarn('[EXTEND] %.0fms added=%d total=%d',
+                    _commit_ms,
+                    len(new_xyz),
+                    self.gaussians.get_xyz.shape[0])
+            finally:
+                if _lp is not None:
+                    _lp.record_ingest_hold((time.time() - _t_hold1) * 1000.0)
 
     def _heartbeat(self):
         """[T0] Periodic counter heartbeat: makes consumer stalls/death visible in logs."""
@@ -829,15 +970,19 @@ class PointCloudProvider:
         _lp = self._lock_profile
         _t_ext0 = time.time()
         existing_xyz = self.gaussians.get_xyz.detach().cpu().numpy()  # (M, 3)
+        _t_copy = time.time()
         new_xyz, new_rgb, new_nrm = self._deduplicate(
             existing_xyz, xyz, rgb, normals
         )
-        _copy_dedup_ms = (time.time() - _t_ext0) * 1000.0
+        _copy_ms = (_t_copy - _t_ext0) * 1000.0
+        _dedup_ms = (time.time() - _t_copy) * 1000.0
+        _copy_dedup_ms = _copy_ms + _dedup_ms
 
         if len(new_xyz) == 0:
             if _lp is not None:
                 _lp.record_extend(_copy_dedup_ms, copy_dedup_ms=_copy_dedup_ms,
-                                  commit_ms=0.0, committed=False)
+                                  commit_ms=0.0, committed=False,
+                                  copy_ms=_copy_ms, dedup_ms=_dedup_ms)
             rospy.logdebug('[PointCloudProvider] No novel points after dedup.')
             return
 
@@ -864,7 +1009,8 @@ class PointCloudProvider:
             if _lp is not None:
                 _lp.record_extend((time.time() - _t_ext0) * 1000.0,
                                   copy_dedup_ms=_copy_dedup_ms,
-                                  commit_ms=_commit_ms, committed=True)
+                                  commit_ms=_commit_ms, committed=True,
+                                  copy_ms=_copy_ms, dedup_ms=_dedup_ms)
             rospy.logwarn('[EXTEND] %.0fms added=%d total=%d',
                 _commit_ms,
                 len(new_xyz),
@@ -952,10 +1098,13 @@ class PointCloudProvider:
 
             exist_codes = encode_struct(exist_keys)
             incom_codes = encode_struct(incom_keys)
-            keep_mask = ~np.isin(incom_codes, exist_codes)
 
-            # np.isin 底层是排序+二分查找，O(N log M)，全在 C 层，无 GIL 争用
-            keep_mask = ~np.isin(incom_codes, exist_codes)
+            # np.isin 底层是排序+二分查找，O(N log M)，全在 C 层，无 GIL 争用。
+            # E-S6-R2 O2b fix: encode_struct returns shape (N, 1) void codes, so
+            # the mask must be raveled back to (N,) before boolean row indexing
+            # (the previous (N,1) mask raised IndexError, silently blocking all
+            # online extends whenever --use_vectorized_dedup was enabled).
+            keep_mask = (~np.isin(incom_codes, exist_codes)).ravel()
 
             if not keep_mask.any():
                 return (np.zeros((0, 3), dtype=np.float32),

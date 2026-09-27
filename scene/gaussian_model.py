@@ -56,6 +56,11 @@ class GaussianModel:
         self.optimizer = None
         self.percent_dense = 0
         self.spatial_lr_scale = 0
+        # E-S6-R2 O2b: monotonic counter of structural changes (point-set
+        # length/content mutations). Used by PointCloudProvider's lock-external
+        # dedup to detect a stale snapshot; in-place optimizer updates of xyz
+        # do not bump it (the point set is unchanged).
+        self.map_epoch = 0
         self.setup_functions()
 
     def capture(self):
@@ -211,6 +216,7 @@ class GaussianModel:
         self._rotation = nn.Parameter(rots.requires_grad_(True))
         self._opacity = nn.Parameter(opacities.requires_grad_(True))
         self.max_radii2D = torch.zeros((self.get_xyz.shape[0]), device="cuda")
+        self.map_epoch += 1   # E-S6-R2 O2b: structural change
 
     def extend_xyz(self, pcd : BasicPointCloud, spatial_lr_scale : float, training_args):
         new_xyz = torch.tensor(np.asarray(pcd.points)).float().cuda()
@@ -284,6 +290,7 @@ class GaussianModel:
             self._rotation = nn.Parameter(torch.cat((self._rotation, new_rots), dim=0).requires_grad_(True))
             self._opacity = nn.Parameter(torch.cat((self._opacity, new_opacities), dim=0).requires_grad_(True))
             self.max_radii2D = torch.zeros((self.get_xyz.shape[0]), device="cuda")
+        self.map_epoch += 1   # E-S6-R2 O2b: structural change
 
     def training_setup(self, training_args):
         self.percent_dense = training_args.percent_dense
@@ -465,6 +472,7 @@ class GaussianModel:
 
         self.denom = self.denom[valid_points_mask]
         self.max_radii2D = self.max_radii2D[valid_points_mask]
+        self.map_epoch += 1   # E-S6-R2 O2b: structural change
 
     def cat_tensors_to_optimizer(self, tensors_dict):
         optimizable_tensors = {}
