@@ -1770,3 +1770,11 @@ review §BD 已明确：`voxel_source_hz` 统计的是「窗口内有动态候�
 **E-S6-R2 的外部效度限制（必须保留）**：单机（RTX 3060 6 GB）、单 bag（`Dynamic01.bag`）、sim-time、FAST-LIVO2 同机租户（满载效应未严格隔离，见 T-S6-6 w3 臂 FAST-LIVO2 全程空转）、批量为 1 的窗口数。这些限制与本轮 run001/run002 一致（12.7.5），不得淡化。
 
 **Coder 侧**：E-S6-R2 的优化实现任务清单已交付（`docs/stage6/e_s6_r2_optimization_plan.md`，2026-09-24），按 T-S6-7b 的有限描述性证据（render 段 44 ms，其中 `other` 32 ms、raster_gpu 7 ms、mask 2 ms、depthloss 1 ms）归因并优化，分三阶段实施（归因 1–2 天 → 针对性优化 2–4 天 → E-S6-R2 正式验收 1 天）。R-1/R-1a/R-2 已在 `b12fed9` 交付并经 §BC/§BD 接受；R-3 因路径 2 裁定而**不启动**（§12.6.2 已更新前提）。
+
+**阶段 1 归因完成（2026-09-24，commit `dbe7079`；review §BF 接受，2026-09-25）**：`other` 32 ms 已闭合——`lock_wait` 29 ms（69.0%，持有方为 `PointCloudProvider` 摄入线程 extend 临界区，代码走查 + 计时闭合推断，非逐线程 profiling 直接证实）、`postgt` 2 ms（4.8%）、残差 ~0–1 ms（满足 <10 ms 完成条件）；O3 不启动（convjson 稳态 0 ms）；O4 暂缓。
+
+**阶段 2 Task-O2 预注册设计可以启动**，但 review §BF 施加以下约束，必须在设计方案中满足：
+
+1. **快照一致性风险**：把 GPU→CPU 拷贝与 KD-tree 去重移出临界区后，训练线程仍可在锁外继续修改 Gaussian xyz，使用锁外快照可能产生过期去重、重复点或与当前 optimizer state 不一致；若保留锁内快照再锁外计算，必须测试训练更新与摄入并发期间的重复率、点数轨迹、optimizer state 长度和异常；最终追加/optimizer 扩展仍须原子地与训练大锁同步。**不能只以 lock_wait 降低或 FPS 提升作为通过条件**。
+2. **启动阈值已统一为 ≥10 ms**：优化清单（O2 前提）与归因报告 §3（29 ms ≥ 10 ms）一致（review §BF 要求统一，已确认）。
+3. **FPS 对照须固定评估计划**：归因 run 的 FPS 样本包含 iter1000 评估停顿，后续优化对照必须固定评估计划、报告完整墙钟时长、停顿/尾延迟与实际完成迭代数，不得只报稳态 FPS 中位。
