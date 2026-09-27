@@ -34,6 +34,15 @@
     ]
   },
   "gap_closure": {
+    "aggregate_covered": true,
+    "aggregate_excess_ms": 4413.0,
+    "aggregate_nonlock_ms": 5416.591089248657,
+    "coverage_by_tolerance": {
+      "tol_0ms": 0.5683192261185006,
+      "tol_1ms": 0.6360338573155986,
+      "tol_2ms": 0.7097944377267231,
+      "tol_5ms": 0.8524788391777509
+    },
     "excess_ms": {
       "max": 206.0,
       "mean": 5.336154776299879,
@@ -44,13 +53,18 @@
       "p90": 27.0
     },
     "fraction_excess_le_nonlock_tol": 0.7097944377267231,
+    "fraction_intervals_multi_ingest": 0.014510278113663845,
+    "fraction_nonlock_negative": 0.35308343409915355,
     "mean_delta_ingest_hold_ms": 32.07617896009673,
     "mean_delta_train_hold_ms": 34.5441354292624,
     "mean_excess_ms": 5.336154776299879,
+    "mean_ingest_events_per_interval": 1.0193470374848852,
     "mean_lock_wait_ms": 26.740024183796855,
     "mean_period_ms": 67.83384654080854,
     "mean_train_nonlock_ms": 6.549686927749283,
     "n_pairs": 827,
+    "negative_part_ms": 2722.2422580718994,
+    "positive_part_ms": 1718.6511688232422,
     "tolerance_ms": 2.0,
     "train_nonlock_ms": {
       "max": 259.36593437194824,
@@ -60,7 +74,9 @@
       "n": 827,
       "p10": -5.648956298828125,
       "p90": 28.45582389831543
-    }
+    },
+    "uncovered_excess_in_valid_pairs_ms": 216.6921672821045,
+    "uncovered_over_total_excess": 0.04910314237074654
   },
   "gpu": {
     "memory_used_mib": {
@@ -96,6 +112,34 @@
     "raster_gpu_median_ms": 7.0,
     "raster_gpu_share_of_raster_median": 1.0,
     "raster_median_ms": 7.0
+  },
+  "intake": {
+    "accepted_per_extend": 51.326530612244895,
+    "events": {
+      "empty_clear_cloud": 54,
+      "extend_disabled": 0,
+      "loss_gate_skip": 6,
+      "low_motion_drop": 57,
+      "merge": 1,
+      "queue_full": 11,
+      "sampled_empty": 0
+    },
+    "max_total": 35291,
+    "n_densify_logs": 3,
+    "n_extends": 588,
+    "n_prune_calls": 0,
+    "pc_stats": {
+      "dq": 955,
+      "ext_off": 0,
+      "loss_skip": 72,
+      "proc": 839,
+      "rec_err": 0,
+      "samp_empty": 0,
+      "saved": 0,
+      "tiny": 44
+    },
+    "pruned_points": 0,
+    "sum_added": 30180
   },
   "lock_profile": {
     "baseline_wall_time": 1790511694.201341,

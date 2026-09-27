@@ -153,14 +153,28 @@ def gap_closure_per_iteration(lock_rows, t1, t2, tolerance_ms=2.0):
         period = (cur['wall_time'] - prev['wall_time']) * 1000.0
         d_ing = cur['ingest_hold_ms'] - prev['ingest_hold_ms']
         d_tr = cur['train_hold_ms'] - prev['train_hold_ms']
+        d_ev = cur['ingest_hold_n'] - prev['ingest_hold_n']
         lw = cur['paired_lock_wait_ms']
         pairs.append({'period_ms': period, 'd_ingest_hold_ms': d_ing,
                       'd_train_hold_ms': d_tr, 'lock_wait_ms': lw,
+                      'd_ingest_events': d_ev,
                       'train_nonlock_ms': period - d_tr - lw,
                       'excess_ms': d_ing - lw})
     excess = [p['excess_ms'] for p in pairs]
     nonlock = [p['train_nonlock_ms'] for p in pairs]
     ok = sum(1 for p in pairs if p['excess_ms'] <= p['train_nonlock_ms'] + tolerance_ms)
+    total_excess = sum(excess)
+    total_nonlock = sum(nonlock)
+    positive = [max(0.0, e - n) for e, n in zip(excess, nonlock)]
+    negative = [max(0.0, n - e) for e, n in zip(excess, nonlock)]
+    n_neg = sum(1 for n in nonlock if n < 0)
+    # Fairer uncovered mass: only count per-iteration budget overruns on pairs
+    # whose same-iteration non-lock budget is itself non-negative. Pairs with a
+    # negative budget are sampling-boundary artifacts (the cumulative deltas
+    # across a sample interval can exceed the wall period) and are reported
+    # separately instead of being folded into an unbounded "unexplained" term.
+    uncovered_valid = sum(p for p, n in zip(positive, nonlock) if n >= 0)
+    ev = [p['d_ingest_events'] for p in pairs]
     return {
         'n_pairs': len(pairs), 'tolerance_ms': tolerance_ms,
         'mean_period_ms': sum(p['period_ms'] for p in pairs) / len(pairs),
@@ -171,7 +185,96 @@ def gap_closure_per_iteration(lock_rows, t1, t2, tolerance_ms=2.0):
         'mean_delta_train_hold_ms': sum(p['d_train_hold_ms'] for p in pairs) / len(pairs),
         'excess_ms': stats(excess), 'train_nonlock_ms': stats(nonlock),
         'fraction_excess_le_nonlock_tol': ok / len(pairs),
+        # §BH: uncovered-mass metrics, not just the +2ms coverage fraction.
+        'coverage_by_tolerance': {
+            'tol_0ms': sum(1 for e, n in zip(excess, nonlock) if e <= n) / len(pairs),
+            'tol_1ms': sum(1 for e, n in zip(excess, nonlock) if e <= n + 1.0) / len(pairs),
+            'tol_2ms': sum(1 for e, n in zip(excess, nonlock) if e <= n + 2.0) / len(pairs),
+            'tol_5ms': sum(1 for e, n in zip(excess, nonlock) if e <= n + 5.0) / len(pairs),
+        },
+        'aggregate_excess_ms': total_excess,
+        'aggregate_nonlock_ms': total_nonlock,
+        'aggregate_covered': total_excess <= total_nonlock,
+        'fraction_nonlock_negative': n_neg / len(pairs),
+        'positive_part_ms': sum(positive),
+        'negative_part_ms': sum(negative),
+        'uncovered_excess_in_valid_pairs_ms': uncovered_valid,
+        'uncovered_over_total_excess': (uncovered_valid / total_excess
+                                        if total_excess > 0 else None),
+        'mean_ingest_events_per_interval': sum(ev) / len(ev),
+        'fraction_intervals_multi_ingest': sum(1 for v in ev if v > 1) / len(ev),
     }
+
+
+EXTEND_LINE = re.compile(r'\[EXTEND\]\s*([\d.]+)ms\s+added=(\d+)\s+total=(\d+)')
+PC_STATS_LINE = re.compile(
+    r'\[PC_STATS\]\s*dq=(\d+)\s+saved=(\d+)\s+rec_err=(\d+)\s+tiny=(\d+)\s+'
+    r'samp_empty=(\d+)\s+ext_off=(\d+)\s+loss_skip=(\d+)\s+proc=(\d+)')
+PC_STATS_FIELDS = ['dq', 'saved', 'rec_err', 'tiny', 'samp_empty', 'ext_off',
+                   'loss_skip', 'proc']
+DENSIFY_LINE = re.compile(r'\[densify\]')
+PRUNE_LINE = re.compile(r'\[dynamic_voxels\] pruned=(\d+)')
+_INTAKE_EVENTS = {
+    'queue_full': 'queue full',
+    'low_motion_drop': 'Drop low-motion pose',
+    'empty_clear_cloud': 'publishing empty clear cloud',
+    'extend_disabled': 'Online extend disabled',
+    'loss_gate_skip': 'Skipping extend',
+    'sampled_empty': 'All points dropped after sampling',
+    'merge': '[merge]',
+}
+
+
+def provider_intake_stats(log_path, t1, t2):
+    """§BH workload-equivalence counters for the same fixed window.
+
+    Reliable quantities: ``[EXTEND]`` count/added (unthrottled) and the
+    cumulative ``[PC_STATS]`` heartbeat deltas (dequeued/processed/dropped).
+    Log-throttled event strings (queue full, low-motion, loss gate) are counted
+    as logged and compared arm-to-arm only at the same throttle.
+    """
+    out = {'n_extends': 0, 'sum_added': 0, 'max_total': 0,
+           'n_densify_logs': 0, 'n_prune_calls': 0, 'pruned_points': 0,
+           'events': {k: 0 for k in _INTAKE_EVENTS}}
+    base_stats = None
+    end_stats = None
+    for line in log_path.read_text(errors='ignore').splitlines():
+        m = LOG_LINE.search(line)
+        if not m:
+            continue
+        ts = float(m.group(1))
+        body = m.group(2)
+        mp = PC_STATS_LINE.search(body)
+        if mp:
+            rec = {k: int(mp.group(i + 1)) for i, k in enumerate(PC_STATS_FIELDS)}
+            if ts <= t1:
+                base_stats = rec
+            elif ts <= t2:
+                end_stats = rec
+            continue
+        if not (t1 <= ts <= t2):
+            continue
+        me = EXTEND_LINE.search(body)
+        if me:
+            out['n_extends'] += 1
+            out['sum_added'] += int(me.group(2))
+            out['max_total'] = max(out['max_total'], int(me.group(3)))
+            continue
+        if DENSIFY_LINE.search(body):
+            out['n_densify_logs'] += 1
+        mpr = PRUNE_LINE.search(body)
+        if mpr:
+            out['n_prune_calls'] += 1
+            out['pruned_points'] += int(mpr.group(1))
+        for name, pat in _INTAKE_EVENTS.items():
+            if pat in body:
+                out['events'][name] += 1
+    out['pc_stats'] = None
+    if base_stats is not None and end_stats is not None:
+        out['pc_stats'] = {k: end_stats[k] - base_stats[k] for k in PC_STATS_FIELDS}
+    out['accepted_per_extend'] = (out['sum_added'] / out['n_extends']
+                                  if out['n_extends'] else None)
+    return out
 
 
 def lock_profile_window(rows, t1, t2, sum_lock_wait_ms=None, n_lock_wait=None):
@@ -490,6 +593,8 @@ def main():
                 n_lock_wait=len(lw_vals) if lw_vals else None)
             result['gap_closure'] = gap_closure_per_iteration(
                 lock_rows, window['t1_epoch'], window['t2_epoch'])
+            result['intake'] = provider_intake_stats(
+                log_path, window['t1_epoch'], window['t2_epoch'])
 
     if 'raster' in result['sub_segments'] and 'raster_gpu' in result['sub_segments']:
         r = [s['sub']['raster'] for s in subs if 'raster' in s['sub']]
@@ -592,6 +697,30 @@ def main():
               f'train_hold={gc["mean_delta_train_hold_ms"]:.1f}ms '
               f'nonlock={gc["mean_train_nonlock_ms"]:.1f}ms excess={gc["mean_excess_ms"]:.1f}ms '
               f'excess<=nonlock+tol: {gc["fraction_excess_le_nonlock_tol"]:.1%}')
+        cov = gc.get('coverage_by_tolerance', {})
+        print(f'    coverage tol0/1/2/5ms='
+              f'{cov.get("tol_0ms", 0):.1%}/{cov.get("tol_1ms", 0):.1%}/'
+              f'{cov.get("tol_2ms", 0):.1%}/{cov.get("tol_5ms", 0):.1%} '
+              f'agg_excess={gc.get("aggregate_excess_ms", 0):.0f}ms '
+              f'agg_nonlock={gc.get("aggregate_nonlock_ms", 0):.0f}ms '
+              f'covered={gc.get("aggregate_covered")} '
+              f'nonlock_neg={gc.get("fraction_nonlock_negative", 0):.1%} '
+              f'uncovered_valid={gc.get("uncovered_excess_in_valid_pairs_ms", 0):.0f}ms '
+              f'({(gc.get("uncovered_over_total_excess") or 0):.1%} of excess) '
+              f'multi-event={gc.get("fraction_intervals_multi_ingest", 0):.1%}')
+    intake = result.get('intake')
+    if intake:
+        ev = intake['events']
+        ps = intake.get('pc_stats') or {}
+        print(f'  intake: extends={intake["n_extends"]} added={intake["sum_added"]} '
+              f'acc/extend={(intake["accepted_per_extend"] or 0):.1f} '
+              f'pc_dq={ps.get("dq")} pc_proc={ps.get("proc")} '
+              f'pc_samp_empty={ps.get("samp_empty")} pc_loss_skip={ps.get("loss_skip")} '
+              f'pc_ext_off={ps.get("ext_off")}')
+        print(f'    events(logged): queue_full={ev["queue_full"]} low_motion={ev["low_motion_drop"]} '
+              f'empty_clear={ev["empty_clear_cloud"]} loss_skip={ev["loss_gate_skip"]} '
+              f'sampled_empty={ev["sampled_empty"]} merge={ev["merge"]} '
+              f'densify_logs={intake["n_densify_logs"]} pruned_flagged={intake["pruned_points"]}')
     lp = result.get('lock_profile')
     if lp:
         if not lp.get('n_window_samples'):

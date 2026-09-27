@@ -10,263 +10,6 @@
     "raster_gpu",
     "dynlock_wait"
   ],
-  "comparison": {
-    "breakdown_available": true,
-    "fps": {
-      "max": 20.8,
-      "mean": 14.166666666666666,
-      "median": 14.1,
-      "min": 8.2,
-      "n": 12,
-      "p10": 10.8,
-      "p90": 15.6,
-      "samples": [
-        14.0,
-        14.2,
-        13.6,
-        13.8,
-        14.4,
-        15.4,
-        20.8,
-        15.6,
-        15.4,
-        10.8,
-        13.8,
-        8.2
-      ]
-    },
-    "n_timing_sub_lines": 824,
-    "other_ms": {
-      "closure_residual_ms": {
-        "max": 3.0,
-        "mean": 0.8543689320388349,
-        "median": 1.0,
-        "min": -2.0,
-        "n": 824,
-        "p10": 0.0,
-        "p90": 2.0
-      },
-      "max": 1.0,
-      "mean": 0.0036407766990291263,
-      "median": 0.0,
-      "min": 0.0,
-      "n": 824,
-      "n_negative": 0,
-      "n_positive": 3,
-      "p10": 0.0,
-      "p90": 0.0
-    },
-    "render_segment_ms": {
-      "max": 182.0,
-      "mean": 41.09466019417476,
-      "median": 45.0,
-      "min": 9.0,
-      "n": 824,
-      "p10": 13.0,
-      "p90": 71.0
-    },
-    "run_id": "rb_diag003",
-    "sub_segments": {
-      "convjson": {
-        "max": 0.0,
-        "mean": 0.0,
-        "median": 0.0,
-        "min": 0.0,
-        "n": 824,
-        "nested_non_additive": false,
-        "p10": 0.0,
-        "p90": 0.0,
-        "share_of_render_median": 0.0
-      },
-      "depthloss": {
-        "max": 5.0,
-        "mean": 1.1953883495145632,
-        "median": 1.0,
-        "min": 1.0,
-        "n": 824,
-        "nested_non_additive": false,
-        "p10": 1.0,
-        "p90": 2.0,
-        "share_of_render_median": 0.022222222222222223
-      },
-      "dynlock_wait": {
-        "max": 0.0,
-        "mean": 0.0,
-        "median": 0.0,
-        "min": 0.0,
-        "n": 824,
-        "nested_non_additive": true,
-        "p10": 0.0,
-        "p90": 0.0,
-        "share_of_render_median": 0.0
-      },
-      "gtprep": {
-        "max": 2.0,
-        "mean": 0.02669902912621359,
-        "median": 0.0,
-        "min": 0.0,
-        "n": 824,
-        "nested_non_additive": false,
-        "p10": 0.0,
-        "p90": 0.0,
-        "share_of_render_median": 0.0
-      },
-      "lidarprep": {
-        "max": 7.0,
-        "mean": 0.6055825242718447,
-        "median": 1.0,
-        "min": 0.0,
-        "n": 824,
-        "nested_non_additive": false,
-        "p10": 0.0,
-        "p90": 1.0,
-        "share_of_render_median": 0.022222222222222223
-      },
-      "lock_wait": {
-        "max": 168.0,
-        "mean": 26.355582524271846,
-        "median": 29.0,
-        "min": 0.0,
-        "n": 824,
-        "nested_non_additive": false,
-        "p10": 0.0,
-        "p90": 57.0,
-        "share_of_render_median": 0.6444444444444445
-      },
-      "mask": {
-        "max": 10.0,
-        "mean": 2.4635922330097086,
-        "median": 2.0,
-        "min": 1.0,
-        "n": 824,
-        "nested_non_additive": false,
-        "p10": 2.0,
-        "p90": 4.0,
-        "share_of_render_median": 0.044444444444444446
-      },
-      "other": {
-        "max": 1.0,
-        "mean": 0.0036407766990291263,
-        "median": 0.0,
-        "min": 0.0,
-        "n": 824,
-        "nested_non_additive": false,
-        "p10": 0.0,
-        "p90": 0.0,
-        "share_of_render_median": 0.0
-      },
-      "postgt": {
-        "max": 8.0,
-        "mean": 2.1031553398058254,
-        "median": 2.0,
-        "min": 1.0,
-        "n": 824,
-        "nested_non_additive": false,
-        "p10": 2.0,
-        "p90": 3.0,
-        "share_of_render_median": 0.044444444444444446
-      },
-      "psnr": {
-        "max": 3.0,
-        "mean": 0.05218446601941747,
-        "median": 0.0,
-        "min": 0.0,
-        "n": 824,
-        "nested_non_additive": false,
-        "p10": 0.0,
-        "p90": 0.0,
-        "share_of_render_median": 0.0
-      },
-      "raster": {
-        "max": 19.0,
-        "mean": 6.956310679611651,
-        "median": 7.0,
-        "min": 3.0,
-        "n": 824,
-        "nested_non_additive": false,
-        "p10": 5.0,
-        "p90": 9.0,
-        "share_of_render_median": 0.15555555555555556
-      },
-      "raster_gpu": {
-        "max": 16.0,
-        "mean": 6.848300970873787,
-        "median": 7.0,
-        "min": 3.0,
-        "n": 824,
-        "nested_non_additive": true,
-        "p10": 5.0,
-        "p90": 9.0,
-        "share_of_render_median": 0.15555555555555556
-      },
-      "reg": {
-        "max": 1.0,
-        "mean": 0.01699029126213592,
-        "median": 0.0,
-        "min": 0.0,
-        "n": 824,
-        "nested_non_additive": false,
-        "p10": 0.0,
-        "p90": 0.0,
-        "share_of_render_median": 0.0
-      },
-      "rgbloss": {
-        "max": 1.0,
-        "mean": 0.00849514563106796,
-        "median": 0.0,
-        "min": 0.0,
-        "n": 824,
-        "nested_non_additive": false,
-        "p10": 0.0,
-        "p90": 0.0,
-        "share_of_render_median": 0.0
-      },
-      "sched": {
-        "max": 0.0,
-        "mean": 0.0,
-        "median": 0.0,
-        "min": 0.0,
-        "n": 824,
-        "nested_non_additive": false,
-        "p10": 0.0,
-        "p90": 0.0,
-        "share_of_render_median": 0.0
-      },
-      "ssim": {
-        "max": 3.0,
-        "mean": 0.4526699029126214,
-        "median": 0.0,
-        "min": 0.0,
-        "n": 824,
-        "nested_non_additive": false,
-        "p10": 0.0,
-        "p90": 1.0,
-        "share_of_render_median": 0.0
-      },
-      "unpack": {
-        "max": 0.0,
-        "mean": 0.0,
-        "median": 0.0,
-        "min": 0.0,
-        "n": 824,
-        "nested_non_additive": false,
-        "p10": 0.0,
-        "p90": 0.0,
-        "share_of_render_median": 0.0
-      },
-      "voxupdate": {
-        "max": 5.0,
-        "mean": 0.07402912621359223,
-        "median": 0.0,
-        "min": 0.0,
-        "n": 824,
-        "nested_non_additive": true,
-        "p10": 0.0,
-        "p90": 0.0,
-        "share_of_render_median": 0.0
-      }
-    }
-  },
   "fps": {
     "max": 41.2,
     "mean": 26.916666666666668,
@@ -291,6 +34,15 @@
     ]
   },
   "gap_closure": {
+    "aggregate_covered": true,
+    "aggregate_excess_ms": 2132.0,
+    "aggregate_nonlock_ms": 20753.074043273926,
+    "coverage_by_tolerance": {
+      "tol_0ms": 0.628052598622417,
+      "tol_1ms": 0.6881653099561679,
+      "tol_2ms": 0.7276142767689417,
+      "tol_5ms": 0.8015028177833438
+    },
     "excess_ms": {
       "max": 1178.0,
       "mean": 1.335003130870382,
@@ -301,13 +53,18 @@
       "p90": 1.0
     },
     "fraction_excess_le_nonlock_tol": 0.7276142767689417,
+    "fraction_intervals_multi_ingest": 0.01878522229179712,
+    "fraction_nonlock_negative": 0.3506574827802129,
     "mean_delta_ingest_hold_ms": 2.82592360676268,
     "mean_delta_train_hold_ms": 23.075140889167187,
     "mean_excess_ms": 1.335003130870382,
+    "mean_ingest_events_per_interval": 1.4082654978083908,
     "mean_lock_wait_ms": 1.490920475892298,
     "mean_period_ms": 37.561098336427,
     "mean_train_nonlock_ms": 12.995036971367517,
     "n_pairs": 1597,
+    "negative_part_ms": 22796.24875640869,
+    "positive_part_ms": 4175.174713134766,
     "tolerance_ms": 2.0,
     "train_nonlock_ms": {
       "max": 18003.470123291016,
@@ -317,7 +74,9 @@
       "n": 1597,
       "p10": -9.525068283081055,
       "p90": 10.529001235961914
-    }
+    },
+    "uncovered_excess_in_valid_pairs_ms": 21.18631362915039,
+    "uncovered_over_total_excess": 0.009937295323241271
   },
   "gpu": {
     "memory_used_mib": {
@@ -353,6 +112,34 @@
     "raster_gpu_median_ms": 3.0,
     "raster_gpu_share_of_raster_median": 1.0,
     "raster_median_ms": 3.0
+  },
+  "intake": {
+    "accepted_per_extend": null,
+    "events": {
+      "empty_clear_cloud": 41,
+      "extend_disabled": 0,
+      "loss_gate_skip": 9,
+      "low_motion_drop": 56,
+      "merge": 3,
+      "queue_full": 0,
+      "sampled_empty": 0
+    },
+    "max_total": 0,
+    "n_densify_logs": 4,
+    "n_extends": 0,
+    "n_prune_calls": 0,
+    "pc_stats": {
+      "dq": 2357,
+      "ext_off": 0,
+      "loss_skip": 634,
+      "proc": 461,
+      "rec_err": 0,
+      "samp_empty": 0,
+      "saved": 0,
+      "tiny": 89
+    },
+    "pruned_points": 0,
+    "sum_added": 0
   },
   "lock_profile": {
     "baseline_wall_time": 1790511066.865222,
