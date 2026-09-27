@@ -521,6 +521,7 @@ class PointCloudProvider:
         use_vectorized_dedup: bool = False,
         slam_args=None,
         recorder=None,
+        lock_profile=None,
     ):
         self._pc_queue          = pointcloud_queue
         self.gaussians          = gaussians
@@ -537,6 +538,9 @@ class PointCloudProvider:
         self._enable_pointcloud_sampling = bool(enable_pointcloud_sampling)
         self._use_vectorized_dedup = bool(use_vectorized_dedup)
         self._recorder = recorder
+        # E-S6-R2 Task-O2a: optional per-thread lock hold/wait accounting
+        # (None on the default path; duck-typed to avoid importing train_slam).
+        self._lock_profile = lock_profile
         self._dynamic_voxel_filter = None
 
         # 合并后的 training_setup 参数：opt 提供学习率等，slam_args 提供
@@ -709,45 +713,55 @@ class PointCloudProvider:
             rospy.logdebug('[PointCloudProvider] All points dropped after sampling.')
             return
 
+        _lp = self._lock_profile
+        _t_wait0 = time.time()
         with self._lock:
-            if not self._initialized:
-                self._bootstrap(xyz, rgb, normals, extent)
-            else:
-                if not self._enable_online_extend:
-                    self._stats['extend_disabled'] += 1
-                    rospy.logdebug_throttle(
-                        2.0,
-                        '[PointCloudProvider] Online extend disabled; skipping incoming cloud.'
-                    )
-                    return
-
-                # ── 收敛保护：先判断 loss，再决定是否追加 ──────────────────
-                # 原代码把 loss 检查放在 extend 之后，等于完全无效。
-                # 修复：loss 过高时只把点丢弃，不进 pending，保护训练稳定性。
-                if self._ema_loss_fn is not None:
-                    current_loss = self._ema_loss_fn()
-                    if current_loss > self._loss_threshold:
-                        self._stats['loss_gate_skip'] += 1
-                        rospy.logwarn_throttle(
+            # E-S6-R2 Task-O2a: ingest-thread acquire wait / critical-section hold.
+            if _lp is not None:
+                _lp.record_ingest_wait((time.time() - _t_wait0) * 1000.0)
+                _t_hold0 = time.time()
+            try:
+                if not self._initialized:
+                    self._bootstrap(xyz, rgb, normals, extent)
+                else:
+                    if not self._enable_online_extend:
+                        self._stats['extend_disabled'] += 1
+                        rospy.logdebug_throttle(
                             2.0,
-                            '[PointCloudProvider] Skipping extend: '
-                            'EMA loss %.4f > threshold %.4f. Pending=%d',
-                            current_loss, self._loss_threshold, self._pending_total,
+                            '[PointCloudProvider] Online extend disabled; skipping incoming cloud.'
                         )
                         return
 
-                # loss 正常，追加到 pending 缓冲
-                self._pending_pcd_list.append((xyz, rgb, normals))
-                self._pending_total += len(xyz)
+                    # ── 收敛保护：先判断 loss，再决定是否追加 ──────────────────
+                    # 原代码把 loss 检查放在 extend 之后，等于完全无效。
+                    # 修复：loss 过高时只把点丢弃，不进 pending，保护训练稳定性。
+                    if self._ema_loss_fn is not None:
+                        current_loss = self._ema_loss_fn()
+                        if current_loss > self._loss_threshold:
+                            self._stats['loss_gate_skip'] += 1
+                            rospy.logwarn_throttle(
+                                2.0,
+                                '[PointCloudProvider] Skipping extend: '
+                                'EMA loss %.4f > threshold %.4f. Pending=%d',
+                                current_loss, self._loss_threshold, self._pending_total,
+                            )
+                            return
 
-                if self._pending_total >= 500:
-                    all_xyz = np.concatenate([p[0] for p in self._pending_pcd_list])
-                    all_rgb = np.concatenate([p[1] for p in self._pending_pcd_list])
-                    all_nrm = np.concatenate([p[2] for p in self._pending_pcd_list])
-                    self._pending_pcd_list = []
-                    self._pending_total = 0
-                    self._extend(all_xyz, all_rgb, all_nrm)
-            self._stats['processed'] += 1
+                    # loss 正常，追加到 pending 缓冲
+                    self._pending_pcd_list.append((xyz, rgb, normals))
+                    self._pending_total += len(xyz)
+
+                    if self._pending_total >= 500:
+                        all_xyz = np.concatenate([p[0] for p in self._pending_pcd_list])
+                        all_rgb = np.concatenate([p[1] for p in self._pending_pcd_list])
+                        all_nrm = np.concatenate([p[2] for p in self._pending_pcd_list])
+                        self._pending_pcd_list = []
+                        self._pending_total = 0
+                        self._extend(all_xyz, all_rgb, all_nrm)
+                self._stats['processed'] += 1
+            finally:
+                if _lp is not None:
+                    _lp.record_ingest_hold((time.time() - _t_hold0) * 1000.0)
 
     def _heartbeat(self):
         """[T0] Periodic counter heartbeat: makes consumer stalls/death visible in logs."""
@@ -812,12 +826,18 @@ class PointCloudProvider:
         changed – we call training_setup() again which re-creates Adam states.
         This is the same pattern used by densify_and_prune() internally.
         """
+        _lp = self._lock_profile
+        _t_ext0 = time.time()
         existing_xyz = self.gaussians.get_xyz.detach().cpu().numpy()  # (M, 3)
         new_xyz, new_rgb, new_nrm = self._deduplicate(
             existing_xyz, xyz, rgb, normals
         )
+        _copy_dedup_ms = (time.time() - _t_ext0) * 1000.0
 
         if len(new_xyz) == 0:
+            if _lp is not None:
+                _lp.record_extend(_copy_dedup_ms, copy_dedup_ms=_copy_dedup_ms,
+                                  commit_ms=0.0, committed=False)
             rospy.logdebug('[PointCloudProvider] No novel points after dedup.')
             return
 
@@ -840,8 +860,13 @@ class PointCloudProvider:
             # appended in place anyway; this argument is kept for the defensive
             # no-optimizer branch.
             self.gaussians.extend_xyz(pcd_new, extent, self._training_setup_args)
+            _commit_ms = (time.time() - _t0) * 1000.0
+            if _lp is not None:
+                _lp.record_extend((time.time() - _t_ext0) * 1000.0,
+                                  copy_dedup_ms=_copy_dedup_ms,
+                                  commit_ms=_commit_ms, committed=True)
             rospy.logwarn('[EXTEND] %.0fms added=%d total=%d',
-                (time.time()-_t0)*1000,
+                _commit_ms,
                 len(new_xyz),
                 self.gaussians.get_xyz.shape[0])
         else:

@@ -506,6 +506,68 @@ class IterSubProfile:
         return '[TIMING_SUB] %s other=%.0fms of_render=%.0fms%s' % (parts, self.other_ms, segment_ms, extra)
 
 
+class LockHoldProfile:
+    """E-S6-R2 Task-O2a: per-thread gaussians_lock hold/wait accounting.
+
+    Independent holder evidence for the phase-1 ``lock_wait`` finding (review
+    §BF P1): the training thread's critical-section hold and the
+    ``PointCloudProvider`` ingest thread's wait/hold are accumulated separately,
+    together with the nested extend split (GPU→CPU copy + KD-tree dedup vs
+    ``extend_xyz`` commit). Conservation relations then attribute the training
+    thread's ``lock_wait`` without relying on throttled ``[EXTEND]`` logs.
+
+    Created only when ``--enable_render_breakdown`` is set; ``None`` otherwise
+    (default path has no object and no per-call overhead). Thread-safe.
+    """
+
+    def __init__(self):
+        self._mu = threading.Lock()
+        self.c = {
+            'train_hold_ms': 0.0, 'train_hold_n': 0,
+            'ingest_wait_ms': 0.0, 'ingest_wait_n': 0,
+            'ingest_hold_ms': 0.0, 'ingest_hold_n': 0,
+            'extend_ms': 0.0, 'extend_n': 0, 'extend_noop_n': 0,
+            'extend_copy_dedup_ms': 0.0, 'extend_commit_ms': 0.0,
+        }
+
+    def _add(self, **kv):
+        with self._mu:
+            for k, v in kv.items():
+                self.c[k] += v
+
+    def record_train_hold(self, ms):
+        self._add(train_hold_ms=float(ms), train_hold_n=1)
+
+    def record_ingest_wait(self, ms):
+        self._add(ingest_wait_ms=float(ms), ingest_wait_n=1)
+
+    def record_ingest_hold(self, ms):
+        self._add(ingest_hold_ms=float(ms), ingest_hold_n=1)
+
+    def record_extend(self, ms, copy_dedup_ms=0.0, commit_ms=0.0, committed=True):
+        self._add(extend_ms=float(ms), extend_n=1,
+                  extend_copy_dedup_ms=float(copy_dedup_ms),
+                  extend_commit_ms=float(commit_ms),
+                  extend_noop_n=0 if committed else 1)
+
+    def snapshot(self):
+        with self._mu:
+            return dict(self.c)
+
+    def log_line(self):
+        c = self.snapshot()
+        return ('[LOCK_PROFILE] train_hold_ms=%.0f train_hold_n=%d '
+                'ingest_wait_ms=%.0f ingest_wait_n=%d '
+                'ingest_hold_ms=%.0f ingest_hold_n=%d '
+                'extend_ms=%.0f extend_n=%d extend_noop_n=%d '
+                'extend_copy_dedup_ms=%.0f extend_commit_ms=%.0f'
+                % (c['train_hold_ms'], c['train_hold_n'],
+                   c['ingest_wait_ms'], c['ingest_wait_n'],
+                   c['ingest_hold_ms'], c['ingest_hold_n'],
+                   c['extend_ms'], c['extend_n'], c['extend_noop_n'],
+                   c['extend_copy_dedup_ms'], c['extend_commit_ms']))
+
+
 class MainLoopRateTracker:
     """T-S6-0: rolling-window main-loop FPS/iteration-time tracker.
 
@@ -1796,6 +1858,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                                           calibration=calibration)
     verbose_slam_logs = bool(getattr(slam_args, 'verbose_slam_logs', False))
     enable_render_breakdown = bool(getattr(slam_args, 'enable_render_breakdown', False))
+    # E-S6-R2 Task-O2a: per-thread lock hold/wait accounting (diagnostic only).
+    _lock_profile = LockHoldProfile() if enable_render_breakdown else None
     lidar_depth_diagnostic_dir = getattr(slam_args, 'lidar_depth_diagnostic_dir', '')
     if offline_replay_dir and lidar_depth_diagnostic_dir:
         if not os.path.isabs(lidar_depth_diagnostic_dir):
@@ -1968,6 +2032,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             use_vectorized_dedup=slam_args.use_vectorized_dedup,
             slam_args=slam_args,
             recorder=recorder,
+            lock_profile=_lock_profile,
         )
 
     # ── [改动 10] ROS publisher：实时渲染图预览 ──────────────────────────────
@@ -2360,6 +2425,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             if _ts_bd is not None:
                 _sub.add('lock_wait', _ts_lockw)
                 _ts_bd = time.time()
+            if _lock_profile is not None:
+                _ts_train_hold0 = time.time()   # E-S6-R2 O2a: train critical section
 
             # ── forward ──────────────────────────────────────────────────────
             _ts = time.time()
@@ -2989,6 +3056,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                         # would silently change what the frozen parser reads.
                         _sub.close((_t1-_t0)*1000.0)
                         rospy.logwarn(_sub.log_line((_t1-_t0)*1000.0))
+                    if _lock_profile is not None:
+                        # E-S6-R2 O2a: separate line type, cumulative counters.
+                        rospy.logwarn(_lock_profile.log_line())
             else:
                 # ── [改动 19] skip_train_step 分支中，初始化计时变量为默认值 ─
                 _t2 = _t3 = None
@@ -3001,6 +3071,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 ema_normal_for_log = 0.4 * normal_loss.item() + 0.6 * ema_normal_for_log
 
                 gaussians.optimizer.zero_grad(set_to_none=True)
+
+            if _lock_profile is not None:
+                _lock_profile.record_train_hold((time.time() - _ts_train_hold0) * 1000.0)
 
         # ── 锁已释放，PointCloudProvider 可以在此执行 extend ─────────────────
 

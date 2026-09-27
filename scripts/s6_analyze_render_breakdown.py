@@ -45,6 +45,16 @@ NON_ADDITIVE = {'raster_gpu', 'voxupdate', 'dynlock_wait'}
 SUB_FIELD = re.compile(r'(?<![a-z_])([a-z_]+)=(-?[\d.]+)ms')
 SUB_PARENT = re.compile(r'(?<![a-z_])of_render=(-?[\d.]+)ms')
 SUB_SYNC = re.compile(r'(?<![a-z_])sync=(\d+)')
+# E-S6-R2 Task-O2a per-thread lock accounting (cumulative counters).
+LOCK_PROFILE = re.compile(
+    r'\[LOCK_PROFILE\]\s*train_hold_ms=(-?[\d.]+)\s+train_hold_n=(\d+)\s+'
+    r'ingest_wait_ms=(-?[\d.]+)\s+ingest_wait_n=(\d+)\s+'
+    r'ingest_hold_ms=(-?[\d.]+)\s+ingest_hold_n=(\d+)\s+'
+    r'extend_ms=(-?[\d.]+)\s+extend_n=(\d+)\s+extend_noop_n=(\d+)\s+'
+    r'extend_copy_dedup_ms=(-?[\d.]+)\s+extend_commit_ms=(-?[\d.]+)')
+LOCK_PROFILE_FIELDS = ['train_hold_ms', 'train_hold_n', 'ingest_wait_ms', 'ingest_wait_n',
+                       'ingest_hold_ms', 'ingest_hold_n', 'extend_ms', 'extend_n',
+                       'extend_noop_n', 'extend_copy_dedup_ms', 'extend_commit_ms']
 
 
 def locate(run_id):
@@ -86,6 +96,64 @@ def parse_paired(log_path):
             timing[-1]['sub'] = rec
         subs.append(rec)
     return timing, subs
+
+
+def parse_lock_profile(log_path):
+    rows = []
+    for line in log_path.read_text(errors='ignore').splitlines():
+        m = LOG_LINE.search(line)
+        if not m:
+            continue
+        ml = LOCK_PROFILE.search(m.group(2))
+        if not ml:
+            continue
+        rec = {'wall_time': float(m.group(1))}
+        for i, name in enumerate(LOCK_PROFILE_FIELDS):
+            rec[name] = float(ml.group(i + 1))
+        rows.append(rec)
+    return rows
+
+
+def lock_profile_window(rows, t1, t2, sum_lock_wait_ms=None, n_lock_wait=None):
+    """Window deltas of the cumulative counters + §BF holder-conservation checks.
+
+    ``sum_lock_wait_ms`` is the sum of the per-iteration ``lock_wait`` samples in
+    the same window (from [TIMING_SUB]); the ingest hold delta should explain it
+    if the PointCloudProvider thread is the holder.
+    """
+    if not rows or t1 is None:
+        return None
+    in_win = [r for r in rows if t1 <= r['wall_time'] <= t2]
+    before = [r for r in rows if r['wall_time'] <= t1]
+    if not in_win:
+        return {'n_samples': len(rows), 'n_window_samples': 0}
+    base = before[-1] if before else in_win[0]
+    end = in_win[-1]
+    elapsed = end['wall_time'] - base['wall_time']
+    delta = {k: end[k] - base[k] for k in LOCK_PROFILE_FIELDS}
+    out = {'n_samples': len(rows), 'n_window_samples': len(in_win),
+           'baseline_wall_time': base['wall_time'], 'end_wall_time': end['wall_time'],
+           'elapsed_sec': elapsed, 'delta': delta}
+    if elapsed > 0:
+        out['ingest_hold_busy_fraction'] = (delta['ingest_hold_ms'] / (elapsed * 1000.0))
+    if sum_lock_wait_ms is not None:
+        ingest_hold = delta['ingest_hold_ms']
+        out['sum_lock_wait_ms'] = sum_lock_wait_ms
+        out['n_lock_wait_samples'] = n_lock_wait
+        out['ingest_hold_minus_lock_wait_ms'] = ingest_hold - sum_lock_wait_ms
+        out['ingest_hold_over_lock_wait'] = (ingest_hold / sum_lock_wait_ms
+                                             if sum_lock_wait_ms > 0 else None)
+        train_hold = delta['train_hold_ms']
+        out['ingest_wait_over_train_hold'] = (delta['ingest_wait_ms'] / train_hold
+                                              if train_hold > 0 else None)
+        out['extend_over_ingest_hold'] = (delta['extend_ms'] / ingest_hold
+                                          if ingest_hold > 0 else None)
+        out['copy_dedup_plus_commit_over_extend'] = (
+            (delta['extend_copy_dedup_ms'] + delta['extend_commit_ms']) / delta['extend_ms']
+            if delta['extend_ms'] > 0 else None)
+        out['commit_over_extend'] = (delta['extend_commit_ms'] / delta['extend_ms']
+                                     if delta['extend_ms'] > 0 else None)
+    return out
 
 
 def stats(values):
@@ -341,6 +409,13 @@ def main():
             ['points', 'visible_points', 'voxel_update_hz', 'iter_total_sec'])
         if corr:
             result['lock_wait_correlations'] = corr
+        lock_rows = parse_lock_profile(log_path)
+        if lock_rows:
+            lw_vals = [s['sub']['lock_wait'] for s in subs if 'lock_wait' in s['sub']]
+            result['lock_profile'] = lock_profile_window(
+                lock_rows, window['t1_epoch'], window['t2_epoch'],
+                sum_lock_wait_ms=sum(lw_vals) if lw_vals else None,
+                n_lock_wait=len(lw_vals) if lw_vals else None)
 
     if 'raster' in result['sub_segments'] and 'raster_gpu' in result['sub_segments']:
         r = [s['sub']['raster'] for s in subs if 'raster' in s['sub']]
@@ -435,6 +510,26 @@ def main():
         print('  lock_wait correlations (loss_log rows):')
         for pair, v in result['lock_wait_correlations'].items():
             print(f'    vs {pair:<18} n={v["n"]:>4} pearson_r={v["pearson_r"]}')
+    lp = result.get('lock_profile')
+    if lp:
+        if not lp.get('n_window_samples'):
+            print(f'  lock_profile: n_samples={lp.get("n_samples")} no window samples')
+        else:
+            d = lp['delta']
+            print(f'  lock_profile window ({lp["n_window_samples"]} samples, '
+                  f'{lp["elapsed_sec"]:.1f}s): train_hold={d["train_hold_ms"]:.0f}ms/'
+                  f'{int(d["train_hold_n"])} ingest_hold={d["ingest_hold_ms"]:.0f}ms/'
+                  f'{int(d["ingest_hold_n"])} ingest_wait={d["ingest_wait_ms"]:.0f}ms '
+                  f'extend={d["extend_ms"]:.0f}ms/{int(d["extend_n"])} '
+                  f'(copy_dedup={d["extend_copy_dedup_ms"]:.0f}ms '
+                  f'commit={d["extend_commit_ms"]:.0f}ms)')
+            if 'ingest_hold_over_lock_wait' in lp:
+                print(f'    sum_lock_wait={lp["sum_lock_wait_ms"]:.0f}ms '
+                      f'ingest_hold/sum_lock_wait={lp["ingest_hold_over_lock_wait"]:.2f} '
+                      f'ingest_wait/train_hold={lp["ingest_wait_over_train_hold"]:.3f} '
+                      f'extend/ingest_hold={lp["extend_over_ingest_hold"]:.2f} '
+                      f'commit/extend={lp["commit_over_extend"]:.2f} '
+                      f'ingest_hold_busy={lp["ingest_hold_busy_fraction"]:.2%}')
     if result.get('comparison'):
         c = result['comparison']
         co = c.get('other_ms') or {}
