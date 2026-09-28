@@ -59,6 +59,12 @@ runner 经 `--epoch-dedup` 透传）。每 run `recheck_n≥2` 证实 Arm D 路�
   （在线 run 于 ~iter1330–1860 结束，未触发 `save_iterations` 落盘），按预注册的
   回退口径改用**同一 held-out 测试帧集合**的 iter1000 评估（`[ITER 1000]
   Evaluating test:`，两臂同一 CameraProvider 测试划分）。
+- **seed 口径（§BJ 补充）**：本报告四个 run 为**独立进程/独立运行**，但
+  `train_slam --seed` 均为默认 0；按 §BJ 要求已补充**不同 seed（seed=1）配对复现**
+  （`phase3_base_r1_seed1`/`phase3_r1_seed1`），结果见
+  `docs/stage6/e_s6_r2_phase3_seed1_addendum.md`；补充数据复现了本报告结论
+  （优化 17.3/17.4 <18、+34.1% 吞吐、PSNR −0.659 dB、守恒覆盖率 57.7%），
+  **不改变阶段 3 未通过判定**。
 - 点数轨迹：优化臂在两个配对中一致地少约 10–12%（与 O2b 开发对照同向）；已登记，
   按预注册不自动阻塞，但构成质量结论的降级因素。
 
