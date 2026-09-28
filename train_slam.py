@@ -3706,6 +3706,9 @@ if __name__ == "__main__":
     parser.add_argument('--lockfree_dedup', action='store_true', default=False,
                         help='E-S6-R2 O2b: run the KD-tree dedup outside gaussians_lock with an '
                              'epoch recheck and atomic commit (default False = original in-lock path).')
+    parser.add_argument('--use_epoch_dedup', dest='lockfree_dedup', action='store_true', default=False,
+                        help='E-S6-R2 phase 3 alias for --lockfree_dedup (Arm D: epoch-recheck '
+                             'lock-external dedup).')
     parser.add_argument('--use_fov_merge', action='store_true',
                         help='Use FOV-local merge instead of global merge.')
     parser.add_argument('--slam_densify_defaults', action='store_true', default=False,

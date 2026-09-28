@@ -313,6 +313,8 @@ def main():
     ap.add_argument('--lockfree-dedup', action='store_true', default=False,
                     help='E-S6-R2 O2b Arm D: add --lockfree_dedup (dedup outside gaussians_lock '
                          'with epoch recheck + atomic commit)')
+    ap.add_argument('--epoch-dedup', action='store_true', default=False,
+                    help='E-S6-R2 phase 3: add --use_epoch_dedup (Arm D alias of --lockfree-dedup)')
     ap.add_argument('--no-livo', dest='with_livo', action='store_false', default=True,
                     help='T-S6-6 w2: do not launch FAST-LIVO2 (no co-tenant control). '
                          'Requires --derived-bag, since without FAST-LIVO2 the only source '
@@ -353,7 +355,7 @@ def main():
                  'record_derived': args.record_derived,
                  'verbose_logs': args.verbose_logs, 'render_breakdown': args.render_breakdown,
                  'vectorized_dedup': args.vectorized_dedup,
-                 'lockfree_dedup': args.lockfree_dedup,
+                 'lockfree_dedup': args.lockfree_dedup, 'epoch_dedup': args.epoch_dedup,
                  'measure_sec': measure_sec, 'stabilize_sec': stabilize_sec,
                  'hz_sec': hz_sec, 'stamp_sec': args.stamp_sec,
                  'started_at': time.strftime('%Y-%m-%d %H:%M:%S'),
@@ -421,7 +423,8 @@ def main():
                   + (' --verbose_slam_logs' if (args.verbose_logs or args.render_breakdown) else '')
                   + (' --enable_render_breakdown' if args.render_breakdown else '')
                   + (' --use_vectorized_dedup' if args.vectorized_dedup else '')
-                  + (' --lockfree_dedup' if args.lockfree_dedup else ''))
+                  + (' --lockfree_dedup' if args.lockfree_dedup else '')
+                  + (' --use_epoch_dedup' if args.epoch_dedup else ''))
         train_log = model_dir / 'train_stdout.log'
         procs['train'] = start(ts_cmd, train_log)
         if not wait_for_log(train_log, 'Waiting for first point cloud', 60):
