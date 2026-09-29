@@ -157,3 +157,40 @@ Gaussian 数多」，而不是地图总量、显存或结构变更触发。
 | `_xyz_epoch` | `scene/gaussian_model.py`（`__init__` / `extend_xyz`） |
 | 分析脚本 | `scripts/s6_analyze_timing_detail.py` |
 | 复算 | `python -B scripts/s6_analyze_timing_detail.py --run rb_diag007 --event-sample-every 4 --compare-run rb_diag006` |
+
+---
+
+## 8. 独立复现登记（`rb_diag008`，2026-09-29 追加）
+
+**目的**：按用户指令以**新 run-id、同规格**（Arm D + breakdown + timing detail K=1，
+与 rb_diag005 完全一致）独立复现 Task-O3 诊断，保留原 `rb_diag005` 证据；回应
+review §BM 的「单 run / K=4 event 样本稀疏（195 条）」限制。
+**产物**：`docs/stage6/s6_rb_diag008_raw_results/`（含 `s6_rb_diag008_timing_detail.json`）。
+
+| 指标（窗口） | rb_diag005 | **rb_diag008（复现）** | 同会话无 detail 控制 rb_diag006 |
+| --- | --- | --- | --- |
+| `[TIMING_DETAIL]` 行 / event 样本 | 1747 / 787 | 1753 / 779 | — |
+| `raster_gpu_event` 中位 / p90 | 4.22 / 5.24 ms | **4.17 / 5.25 ms** | — |
+| `backward_gpu_event` 中位 / p90 | 12.60 / 18.81 ms | **12.07 / 18.23 ms** | — |
+| `optimizer_host` 中位 / p90 | 1.12 / 2.34 ms | **1.12 / 2.22 ms** | — |
+| `render_cpu_wall` 中位 / p90 | 7.38 / 41.80 ms | **7.58 / 41.32 ms** | — |
+| `cpu_gpu_sync` 中位 / p90 | 2.80 / 38.29 ms | **2.96 / 36.93 ms** | — |
+| `visible_count` 慢步 ratio / Pearson | 1.21 / 0.564 | **1.19 / 0.723** | — |
+| `gaussian_count` Pearson | 0.128 | 0.188 | — |
+| `gpu_mem` / `extend_epoch` Pearson | −0.045 / 0.019 | −0.049 / 0.020 | — |
+| 窗口 FPS 中位 / `iter_ms_mean` | 17.00 / 55.8 ms | 17.00 / 54.5 ms | 17.30 / 52.5 ms |
+| `iter_total` 中位 / 墙钟 / 总吞吐 | 46.4 ms / 133.5 s / 13.03/s | 44.6 ms / 133.5 s / 13.11/s | 43.5 ms / 133.6 s / 13.70/s |
+| K=1 开销 vs rb_diag006 | +2.9 ms / −0.30 Hz | **+1.1 ms / −0.30 Hz** | 基准 |
+
+**复现结论**：
+1. **计时口径与归因结论复现**：三项计时中位/p90、host 尾（`render_cpu_wall` p90 ~41 ms、
+   `cpu_gpu_sync` p90 ~37 ms）与慢步分箱方向在两次独立 run 内一致；`visible_count`
+   相关 **0.564 → 0.723**（同向且更强），总高斯数弱（0.13/0.19）、显存与 epoch 无关。
+2. **K=1 开销不确定度**：相对同会话无 detail 控制的 `iter_total` 超额为 +2.9 ms
+   （rb_diag005）与 +1.1 ms（rb_diag008），跨 run 波动约 ±1 ms，跨越预注册
+   `<2 ms` 边界；K=4（rb_diag007，+0.6 ms）仍是预算内但 event 样本稀疏。**因此
+   归因结论以两版交叉验证为准，未来正式优化消融不得引用 K=1 或 K=4 的插桩数据作为
+   收益证据**（§BM 约束）。
+3. **§BM 措辞约束照录**：`cpu_gpu_sync` 只能称「未定位 host/synchronization 候选」，
+   不得写成已确认的 CPU/GIL/ROS 原因；降低 SH/剪枝只作为候选，需独立预注册验证端到端
+   FPS。阶段 3 判定、H6、阶段 6/7 状态均不因本复现改变。
