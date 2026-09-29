@@ -1835,6 +1835,30 @@ Arm V 的 bug 修复应作为独立 correctness 修复记录；修复前 35.8 FP
 
 复核操作：独立运行 breakdown 分析脚本，核对 O2b 预注册的守恒、并发测试、质量守卫、评估停顿、Arm V 两次运行及最新计划状态；仅更新 `review.md` 与本归档，未修改实现、计划或实验产物。
 
+## BK. 阶段 3 后实际运行瓶颈复审（Reviewer，2026-09-28）
+
+本轮在阶段 3 seed=1 补充 run 后，按用户要求区分实际系统制约与样本限制。seed=0/1 优化臂为独立进程、同 bag、同配置的配对运行；seed=1 结果 17.3/17.4 FPS、总吞吐 +34.1%，与 seed=0 的 17.1/17.2 和 +34.8–38.7% 同方向。阶段 3 仍未通过 18 FPS，报告没有倒推新门槛。
+
+**实际制约已发生转移。** O2b 之后 `lock_wait` 中位约 0、p90 约 9–10 ms，说明点云摄入线程持锁等待不再是主要 FPS 限制。训练线程 `train_hold` 在有效窗口约占 84%；逐段 host 计时显示 render 中位 23–24 ms、backward 约 4 ms、optimizer step 约 10–11 ms，`iter_total` 中位约 41–43 ms。render 内 `raster_gpu` 中位约 7 ms，但 p90 可到约 39–44 ms，提示 raster/synchronization 路径存在尾延迟；GPU 全局利用率中位约 30–33%（1 秒采样），只能说明没有观察到长期全局满载，不能排除 kernel 局部饱和、CPU 调度或同步等待。
+
+这构成当前真实的性能约束：训练迭代仍按 render → loss/backward → optimizer step 串行推进，且这些操作处于 Gaussian 大锁保护范围内。Arm D 只把 dedup 工作移出摄入临界区，不能降低 rasterizer、backward 或 optimizer 的每迭代固有成本。若继续优化，实际目标应是 render/raster 尾延迟、GPU/CPU 同步、optimizer 状态更新或训练锁内调度；不能再把摄入锁竞争当作当前主瓶颈。要把其中任一项升级为因果结论，需要同一 run 内的更细 profiling/消融，不能仅由 1 秒 GPU 利用率或中位时间推断。
+
+动态体素空清云和过高 source-to-publish latency 是独立功能约束，不是当前 FPS 计算瓶颈。性能优化不会自动证明动态几何闭环可用，也不能解锁阶段 7。当前最强窄结论是：Arm D 的锁竞争优化在两个 seed 配对中重复提高训练吞吐，但训练线程内部的 render/optimizer 串行成本仍使 18 FPS 未达标，动态发布仍不可用。
+
+复核操作：复跑三个优化 run 的 breakdown 分析，直接解析 `[TIMING]`、`[TIMING_SUB]`、GPU 采样和 lock profile；未修改实现、计划或实验产物，仅更新 `review.md` 与本归档。
+
+## BL. 后续训练优化计划建议（Reviewer，2026-09-28）
+
+本轮不是新增验收，而是基于阶段 3 seed=0/1 和 Arm D 运行结果审查下一步实际效率方向。Arm D 已消除摄入锁等待；优化臂有效迭代约 41–42 ms，`train_hold` 占约 84%，host 粗计时中 render 23–24 ms、backward 4 ms、optimizer step 10–11 ms，raster GPU 中位约 7 ms、p90 约 39–44 ms；全局 GPU 利用率中位约 30–33%。这些是运行机制的读数，不是数据样本瓶颈。
+
+建议计划新增同一进程内的逐步 CUDA event + host 计时，对齐 raster、backward、optimizer；同时记录高斯总数、visible 数、结构 epoch、extend 事件、显存和同步点，并对 p90 慢步分箱。当前 1 秒全局 GPU 采样无法解释 raster 尾延迟，不能据此直接选择 GPU 降阶或 Python 优化。
+
+optimizer 是最明确的可操作候选，代码已有 `MaskedAdam` 但正式 run 使用标准 Adam。应预注册 `use_masked_adam` 单项消融，测量它是否真的降低 10–11 ms；`nonzero`/索引开销可能抵消收益，不能假设 sparse/masked Adam 一定更快。SH 分批更新、SH 降阶和低可见性跳过也可列为候选，但必须分别消融，因为它们改变优化语义和质量，不得与 lockfree dedup 合并。
+
+render/backward 方向应先解释 p90 而非只追求中位数：若慢步跟高斯/visible 数高度相关，才考虑表示预算或 densify 调度；若不相关，优先检查 CUDA stream 同步、显存分配和 CPU/ROS/GIL 调度。每个候选都要固定 seed、输入和评估计划，报告墙钟、停顿、尾延迟、PSNR/SSIM 和点数轨迹。
+
+计划应增加停止条件：训练侧单项消融在两次配对 run 中没有达到预定收益，或质量超出预注册范围，就停止继续叠加优化，回到 §12.7 做目标/收尾裁定。达到 18 FPS 仍不能解锁阶段 7，动态体素空清云和历史地图清理前置必须独立通过。
+
 ## BJ. E-S6-R2 阶段 3 正式验收复审（Reviewer，2026-09-28）
 
 本轮核对阶段 3 预注册 `e_s6_r2_phase3_prereg.md`、报告 `e_s6_r2_phase3_report.md`、四个 raw run 目录、`plan.md` 和 commit `04d9ff9`。独立重跑 `scripts/s6_analyze_render_breakdown.py --window-sec 60`：base_r1/base_r2 FPS 中位 14.2/14.5，优化 r1/r2 17.1/17.2；lock_wait 约 29→0 ms；逐迭代守恒覆盖率 69.3/68.8%（基线）和 57.5/59.0%（优化）；与报告一致。四个 run 的 bag hash 相同、命令/评估设置对应，峰值显存无 OOM；`ITER 1000 Evaluating test` 日志给出 PSNR 13.492/13.076 和 13.692/13.141，差值 −0.416/−0.551 dB。
