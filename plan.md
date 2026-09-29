@@ -1798,11 +1798,20 @@ review §BG 对 O2b 登记以下降级与约束，阶段 3 预注册必须满足
 
 **E-S6-R2 阶段 3 正式验收结果（2026-09-28；review §BH 裁定，2026-09-28）**：四个正式 run（phase3_r1/r2 + 配对基线）完成。优化臂窗口 FPS 中位 17.1/17.2（非零口径 17.6/17.4），均低于预注册门槛 ≥18 Hz；PSNR 差值 −0.416/−0.551 dB（质量守卫通过，≤1.0 dB）；显存无 OOM；四发布者活跃但 dynamic_voxels 仍为空清云。**阶段 3 正式验收未通过（仅门槛①未达）**；H6 不改判，阶段 6 维持「已关闭（未通过）」，阶段 7 不解锁，不写入 paper_evidence.md。守恒覆盖率 57.5–59.0%（基线 68.8–69.3%），低于预注册 70% 要求，已按预注册降级登记。
 
-**当前瓶颈转移（review §BH，2026-09-28）**：Arm D 已将摄入锁等待消除（lock_wait → 0 ms）；当前主要制约转向训练线程自身串行迭代成本：render 约 23–24 ms、backward 约 4 ms、optimizer step 约 10–11 ms，合计有效迭代中位约 41–42 ms；raster p90 在部分 run 达 39–44 ms，存在尾延迟抖动；全局 GPU 利用率中位约 30%，不足以证明 GPU 饱和或排除 CPU 调度/同步开销。下一轮不应再把点云摄入或动态体素当作 FPS 主瓶颈。
+**当前瓶颈转移（review §BH，2026-09-28；计时口径已由 Task-O3 修正，见下）**：Arm D 已将摄入锁等待消除（lock_wait → 0 ms）；当前主要制约转向训练线程自身串行迭代成本，有效迭代中位约 41–45 ms；全局 GPU 利用率中位约 30%，不足以证明 GPU 饱和或排除 CPU 调度/同步开销。下一轮不应再把点云摄入或动态体素当作 FPS 主瓶颈。
 
-**下一轮优化方向（review §BH 建议，需 Planner/用户裁定后预注册）**：
-1. **训练侧精细归因（新 Task-O3）**：在同一进程内用 CUDA event 和 host timer 对齐 raster、backward、optimizer 逐步耗时；按高斯数、visible mask 数、extend/结构 epoch 和显存利用率分箱；当前 1 秒全局 GPU 采样不能解释 p90 raster 尾延迟。
-2. **`use_masked_adam` 单项消融（新 Task-O4，需预注册）**：当前正式 run 使用标准 Adam，MaskedAdam 代码已存在但未作为阶段 3 对照变量；可能减少不可见高斯的动量更新，也可能因 `nonzero`/索引开销变慢；必须固定输入/seed/质量守卫/完整墙钟，不能预设收益。
-3. **render/backward p90 尾延迟归因（与 Task-O3 同批）**：记录每步高斯总数、visible 数、raster GPU event、backward event、CPU-GPU 同步点；判断慢步是否由高斯规模或结构变化触发；若 raster p90 与高斯/visible 数无关，应转查 CUDA stream 同步、ROS/GIL 调度和显存分配。
-4. **停止条件（预注册时须写入）**：若某项消融在两次配对 run 中不能把总吞吐提高到接近目标，或质量回退超过预注册范围，停止堆叠优化，回到 §12.7 目标/收尾裁定。
-**约束**：任何达到 18 FPS 的开发 run 仍不能解锁阶段 7（plan §12.7.2 item 5）；动态体素空清云和历史地图清理前置须独立解决；下一轮须正式预注册（多样本、固定 seed/质量口径、完整停顿统计）；不得以 FPS 单一指标判定通过（§BF/§BG/§BH 延续约束）。
+**Task-O3 训练侧精细归因完成（2026-09-29；review §BM 复审，2026-09-29）**：CUDA event + host timer 插桩（`--enable_timing_detail`，门控）已交付；run `rb_diag005`（K=1 全采样）/`rb_diag006`（同会话无 detail 控制）/`rb_diag007`（K=4 采样），并由用户指令追加 `rb_diag008` 独立复现。**旧 host 口径被证伪**：
+1. `backward` 旧 host 计时 ~4 ms 只测到 CPU 入队；CUDA event 显示 backward 纯 GPU 中位 **12.6 ms**（p90 ~18.2–18.8 ms），是 GPU 侧最大单项。
+2. `optstep` 旧残差 10–11 ms 混入掩膜/`.item()`/其它工作；直接计时 `optimizer.step()+zero_grad` 仅 **~1.1 ms**。
+3. `raster` CUDA event 中位 **4.2 ms**、p90 5.2–5.5 ms（旧 sync 包夹值 7–9 ms 含同步等待），绝对尾延迟小。
+4. **最重要尾延迟在 host 侧**：`render_cpu_wall` 中位 7.4 ms 但 p90 **~41–42 ms**，减去 raster event 后 `cpu_gpu_sync` p90 **~37–38 ms**；四分箱（总高斯数 r 0.13–0.19、显存 r≈−0.05、epoch r≈0.02、visible 相关仅集中于 raster kernel 本身）**均不解释该 host 尾**。
+5. `visible_count` 与慢 raster 中等–强相关（r 0.564→0.723，两次独立 run 同向），总高斯/显存/epoch 弱或无关。
+
+**§BM 措辞与证据约束（照录）**：`cpu_gpu_sync` 只能称「**未定位 host/synchronization 候选**」，不得写成已确认的 CPU/GIL/ROS 原因；`visible_count` 相关只支持「可见高斯数影响 raster 成本」的候选，**不证明**降低 SH、删点或改 densify 一定能改善端到端 FPS；K=1 每迭代读 event 超预注册预算（`iter_ms_mean` +3.3 ms，跨 run 波动 ±1 ms 跨越 <2 ms 边界），K=4（+1.6 ms）但 event 样本仅 ~195–780 条，**两者均不得作为优化收益证据**。
+
+**下一轮优化方向（review §BM 建议：拆成两条独立预注册路线）**：
+1. **路线 A — host 尾定位（优先）**：对 `render()` 内部区间做更细 host 计时，或用 `py-spy`/适当 profiler，定位 `zeros_like`、feature/settings 构造、隐式同步、分配器和 ROS/GIL 调度；须独立预注册（固定输入/seed、完整墙钟与尾延迟）。
+2. **路线 B — 表示预算/更新语义消融**：`use_masked_adam` 单项消融，或 visible-count/SH 表示预算消融；每项都会改变训练语义，**必须单独消融**（不得与锁外去重一起改），固定 seed/输入/质量守卫/完整墙钟，**不能预设收益方向**（MaskedAdam 可能因 `nonzero`/索引开销反而变慢）。
+3. **停止条件**：某项消融若在两次配对 run 中不能把总吞吐提高到接近目标，或质量回退超过预注册范围，停止堆叠优化，回到 §12.7 目标/收尾裁定。
+
+**约束**：任何达到 18 FPS 的开发 run 仍不能解锁阶段 7（plan §12.7.2 item 5）；动态体素空清云和历史地图清理前置须独立解决；不得以 FPS 单一指标判定通过（§BF/§BG/§BH/§BM 延续约束）。
