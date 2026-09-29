@@ -11,6 +11,7 @@
 
 import torch
 import math
+import time
 from diff_surfel_rasterization import GaussianRasterizationSettings, GaussianRasterizer
 from scene.gaussian_model import GaussianModel
 from utils.sh_utils import eval_sh
@@ -25,7 +26,12 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
     E-S6-R2 Task-O3: when ``timing_detail`` is provided, CUDA events bracket the
     ``rasterizer()`` call so the caller can read pure GPU kernel time (no
     host-side sync included in the event interval itself).
+
+    E-S6-R2 Task-O4 adds host-side prep/post reporting into ``timing_detail``:
+    ``render_prep_wall_ms`` = entry -> raster event start, ``render_post_wall_ms``
+    = raster event end -> return (host ``time.time()`` only, no extra sync).
     """
+    _t_entry = time.time() if timing_detail is not None else None
  
     # Create zero tensor. We will use it to make pytorch return gradients of the 2D (screen-space) means
     screenspace_points = torch.zeros_like(pc.get_xyz, dtype=pc.get_xyz.dtype, requires_grad=True, device="cuda") + 0
@@ -100,6 +106,7 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
     
     if timing_detail is not None:
         timing_detail.evt_raster_start.record()
+        timing_detail.render_prep_wall_ms = (time.time() - _t_entry) * 1000.0
     rendered_image, radii, allmap = rasterizer(
         means3D = means3D,
         means2D = means2D,
@@ -112,6 +119,7 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
     )
     if timing_detail is not None:
         timing_detail.evt_raster_end.record()
+        _t_raster_end = time.time()
     
     # Those Gaussians that were frustum culled or had a radius of 0 were not visible.
     # They will be excluded from value updates used in the splitting criteria.
@@ -162,5 +170,8 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
             'surf_depth': surf_depth,
             'surf_normal': surf_normal,
     })
+
+    if timing_detail is not None:
+        timing_detail.render_post_wall_ms = (time.time() - _t_raster_end) * 1000.0
 
     return rets

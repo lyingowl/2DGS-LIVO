@@ -36,11 +36,24 @@ from s6_analyze_timing import LOG_LINE, pct  # noqa: E402
 DETAIL = re.compile(
     r'\[TIMING_DETAIL\] iter=(\d+) raster_gpu_event=(-?[\d.]+) '
     r'backward_gpu_event=(-?[\d.]+) optimizer_host=(-?[\d.]+) '
-    r'render_cpu_wall=(-?[\d.]+) gaussian_count=(\d+) visible_count=(\d+) '
-    r'extend_epoch=(\d+) gpu_mem_allocated_mb=(-?[\d.]+)')
+    r'render_cpu_wall=(-?[\d.]+) '
+    r'(?:pre_sync_wall=(-?[\d.]+) render_prep_wall=(-?[\d.]+) '
+    r'render_post_wall=(-?[\d.]+) post_sync_wall=(-?[\d.]+) residual=(-?[\d.]+) )?'
+    r'gaussian_count=(\d+) visible_count=(\d+) extend_epoch=(\d+) '
+    r'gpu_mem_allocated_mb=(-?[\d.]+)')
 FIELDS = ['iteration', 'raster_gpu_event', 'backward_gpu_event', 'optimizer_host',
           'render_cpu_wall', 'gaussian_count', 'visible_count', 'extend_epoch',
           'gpu_mem_allocated_mb']
+# E-S6-R2 Task-O4 optional host-tail components (absent in O3-era lines).
+HOST_COMPONENTS = ['pre_sync_wall', 'render_prep_wall', 'render_post_wall',
+                   'post_sync_wall']
+# legacy non-optional groups (when the O4 tail is absent)
+_BASE_GROUPS = {'iteration': 1, 'raster_gpu_event': 2, 'backward_gpu_event': 3,
+                'optimizer_host': 4, 'render_cpu_wall': 5,
+                'gaussian_count': 11, 'visible_count': 12, 'extend_epoch': 13,
+                'gpu_mem_allocated_mb': 14}
+_COMP_GROUPS = {'pre_sync_wall': 6, 'render_prep_wall': 7, 'render_post_wall': 8,
+                'post_sync_wall': 9, 'residual': 10}
 CORR_KEYS = ['gaussian_count', 'visible_count', 'gpu_mem_allocated_mb']
 
 
@@ -63,9 +76,10 @@ def parse_detail(log_path):
         if not md:
             continue
         rec = {'wall_time': float(m.group(1))}
-        for i, name in enumerate(FIELDS):
-            rec[name] = float(md.group(i + 1)) if name != 'iteration' else int(md.group(i + 1))
-        rec['iteration'] = int(md.group(1))
+        for name, idx in _BASE_GROUPS.items():
+            rec[name] = int(md.group(idx)) if name in ('iteration',) else float(md.group(idx))
+        for name, idx in _COMP_GROUPS.items():
+            rec[name] = float(md.group(idx)) if md.group(idx) is not None else None
         rows.append(rec)
     return rows
 
@@ -178,6 +192,33 @@ def analyze(run_id, window_sec=60.0, event_sample_every=1):
         'fraction_changed_slow': slow_changed / len(slow) if slow else None,
         'pearson_vs_raster': pearson(raster, [float(c) for c in epoch_changed]),
     }
+    # E-S6-R2 Task-O4: host-tail component split + frozen 50% determination.
+    if any(r.get('pre_sync_wall') is not None for r in win):
+        p90_total = pct([r['render_cpu_wall'] for r in win], 0.90)
+        comps = {k: stats([r[k] for r in win if r.get(k) is not None])
+                 for k in HOST_COMPONENTS}
+        shares = {k: (comps[k]['p90'] / p90_total if p90_total else None)
+                  for k in HOST_COMPONENTS}
+        ranked = sorted(shares.items(), key=lambda kv: -(kv[1] or 0))
+        if ranked and ranked[0][1] is not None and ranked[0][1] >= 0.50:
+            status, chosen = 'located', ranked[0][0]
+        elif ranked and (ranked[0][1] or 0) + (ranked[1][1] or 0) >= 0.70:
+            status, chosen = 'partial', [ranked[0][0], ranked[1][0]]
+        else:
+            status, chosen = 'not_located', None
+        # residual is only valid where the raster event is fresh (K-sampled)
+        resid = [r['residual'] for r in win
+                 if r.get('residual') is not None and r['iteration'] % k == 0]
+        out['host_components_ms'] = comps
+        out['p90_total_ms'] = p90_total
+        out['p90_share'] = shares
+        out['determination'] = {'status': status, 'component': chosen,
+                                'p90_total_ms': p90_total}
+        out['residual'] = {
+            'stats': stats(resid),
+            'p90_over_total': (pct(resid, 0.90) / p90_total
+                               if resid and p90_total else None),
+        }
     out['fps'] = fps_window(raw / 'fps_log.csv', t1, t2)
     out['throughput'] = wall_clock(model, meta)
     return out
@@ -227,6 +268,19 @@ def main():
               f'frac_all={e["fraction_changed_all"]:.3f} '
               f'frac_slow={e["fraction_changed_slow"]} '
               f'pearson={e["pearson_vs_raster"]}')
+    if result.get('host_components_ms'):
+        d = result['determination']
+        print(f'  p90_total(render_cpu_wall)={result["p90_total_ms"]:.2f}ms '
+              f'determination={d["status"]} component={d["component"]}')
+        for k, v in result['host_components_ms'].items():
+            print(f'    {k:<18} median={v["median"]:.2f} p90={v["p90"]:.2f} '
+                  f'share_p90={result["p90_share"][k]:.1%}')
+        r = result['residual']
+        if r.get('stats'):
+            print(f'    residual           median={r["stats"]["median"]:.2f} '
+                  f'p90={r["stats"]["p90"]:.2f} '
+                  f'p90_over_total={(r["p90_over_total"] or 0):.1%} '
+                  f'n={r["stats"]["n"]}')
     if result.get('fps'):
         print(f'  fps median={result["fps"]["fps_median"]:.2f} '
               f'iter_ms_mean_median={result["fps"]["iter_ms_mean_median"]:.1f}ms')

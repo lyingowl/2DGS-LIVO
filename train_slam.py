@@ -607,6 +607,11 @@ class TimingDetail:
         self.backward_gpu_event_ms = 0.0
         self.optimizer_host_ms = 0.0
         self.render_cpu_wall_ms = 0.0
+        # E-S6-R2 Task-O4: host-tail components around render().
+        self.pre_sync_wall_ms = -1.0
+        self.render_prep_wall_ms = -1.0
+        self.render_post_wall_ms = -1.0
+        self.post_sync_wall_ms = -1.0
 
     def read(self):
         torch.cuda.synchronize()
@@ -615,14 +620,27 @@ class TimingDetail:
         self.backward_gpu_event_ms = float(
             self.evt_backward_start.elapsed_time(self.evt_backward_end))
 
+    def residual_ms(self):
+        if self.raster_gpu_event_ms <= 0.0:
+            return -1.0
+        parts = (self.pre_sync_wall_ms + self.render_prep_wall_ms
+                 + self.raster_gpu_event_ms + self.render_post_wall_ms
+                 + self.post_sync_wall_ms)
+        return self.render_cpu_wall_ms - parts
+
     def log_line(self, iteration, gaussian_count, visible_count, extend_epoch,
                  gpu_mem_allocated_mb):
         return ('[TIMING_DETAIL] iter=%d raster_gpu_event=%.2f backward_gpu_event=%.2f '
-                'optimizer_host=%.2f render_cpu_wall=%.2f gaussian_count=%d '
-                'visible_count=%d extend_epoch=%d gpu_mem_allocated_mb=%.1f'
+                'optimizer_host=%.2f render_cpu_wall=%.2f pre_sync_wall=%.2f '
+                'render_prep_wall=%.2f render_post_wall=%.2f post_sync_wall=%.2f '
+                'residual=%.2f gaussian_count=%d visible_count=%d extend_epoch=%d '
+                'gpu_mem_allocated_mb=%.1f'
                 % (iteration, self.raster_gpu_event_ms, self.backward_gpu_event_ms,
-                   self.optimizer_host_ms, self.render_cpu_wall_ms, gaussian_count,
-                   visible_count, extend_epoch, gpu_mem_allocated_mb))
+                   self.optimizer_host_ms, self.render_cpu_wall_ms,
+                   self.pre_sync_wall_ms, self.render_prep_wall_ms,
+                   self.render_post_wall_ms, self.post_sync_wall_ms,
+                   self.residual_ms(), gaussian_count, visible_count,
+                   extend_epoch, gpu_mem_allocated_mb))
 
 
 class MainLoopRateTracker:
@@ -2501,13 +2519,24 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 # ``raster_gpu`` measures GPU execution, not host enqueue time.
                 # It is nested inside ``raster`` and therefore non-additive: see
                 # _SUB_NON_ADDITIVE and IterSubProfile.close().
+                _t_pre0 = time.time() if _timing_detail is not None else None
                 torch.cuda.synchronize()
+                if _timing_detail is not None:
+                    # E-S6-R2 Task-O4: drains the previous iteration's queued GPU
+                    # work; a GPU-queue effect, not render()'s own cost.
+                    _timing_detail.pre_sync_wall_ms = (time.time() - _t_pre0) * 1000.0
                 _t_gpu0 = time.time()
                 render_pkg = render(viewpoint_cam, gaussians, pipe, background,
                                     timing_detail=_timing_detail)
+                _t_post0 = time.time() if _timing_detail is not None else None
                 torch.cuda.synchronize()
+                if _timing_detail is not None:
+                    _timing_detail.post_sync_wall_ms = (time.time() - _t_post0) * 1000.0
                 _sub.t['raster_gpu'] += (time.time() - _t_gpu0) * 1000.0
             else:
+                if _timing_detail is not None:
+                    _timing_detail.pre_sync_wall_ms = -1.0
+                    _timing_detail.post_sync_wall_ms = -1.0
                 render_pkg = render(viewpoint_cam, gaussians, pipe, background,
                                     timing_detail=_timing_detail)
             if _timing_detail is not None:
