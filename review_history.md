@@ -1847,6 +1847,20 @@ Arm V 的 bug 修复应作为独立 correctness 修复记录；修复前 35.8 FP
 
 复核操作：复跑三个优化 run 的 breakdown 分析，直接解析 `[TIMING]`、`[TIMING_SUB]`、GPU 采样和 lock profile；未修改实现、计划或实验产物，仅更新 `review.md` 与本归档。
 
+## BM. E-S6-R2 Task-O3 训练侧精细归因复审（Reviewer，2026-09-29）
+
+本轮核对 O3 预注册 `e_s6_r2_task_o3_prereg.md`、实现提交 `6fbe953`、`e_s6_r2_task_o3_report.md`、rb_diag005/006/007 原始产物和分析脚本。`py_compile` 通过；独立重跑分析得到：K=1 的 raster event 中位/p90 4.22/5.24 ms、backward event 12.60/18.81 ms、optimizer host 1.12/2.34 ms、render CPU wall p90 41.80 ms；K=4 对应 4.18/5.54、12.57/18.14、1.08/2.26、42.11 ms。visible_count 与慢 raster 相关 r=0.564/0.700，总高斯/显存/epoch 相关弱。报告的核心读数可复算。
+
+**P1：计时口径修正是有效结果。** 旧 `[TIMING]` host 区间把 GPU 入队/同步时间分配到相邻段，故 backward 4 ms 和 optstep 残差 10–11 ms 不能代表真实组件成本。CUDA event 显示 backward 是约 12.6 ms 的主要 GPU 单项，optimizer step+zero_grad 约 1.1 ms；这改变了优化优先级，O3 报告正确登记了旧口径误导。
+
+**P1：真正的 host 尾仍未定位。** `render_cpu_wall` p90 约 42 ms，而 raster event p90 约 5.5 ms，差值约 38 ms 是未分解的 host/synchronization 区间。四个分箱不相关只能排除当前测试的高斯总数、显存和 epoch 作为明显解释，不能证明 GIL、ROS、分配器或 CUDA stream 哪一项造成它。下一步需要另立 profiling/host 区间任务，不能把该差值直接命名为 CPU 或 GIL 瓶颈。
+
+**P2：采样开销和样本覆盖限制已正确登记但影响结论强度。** K=1 每迭代 CUDA event read 使 iter_ms_mean 增加约 3.3 ms，超过预注册 <2 ms；按边界条款切到 K=4 后约 +1.6 ms、FPS差约 −0.4 Hz，可接受。K=4 窗口 event 样本约 195，不能支持完整逐步 p90 尾延迟结论；全窗口 `[TIMING_DETAIL]` 行虽约 780，但其中 event 值并非每步实测，应在后续报告中区分样本数。
+
+**审查结论**：O3 诊断任务交付可接受，真实约束从“raster kernel 慢”修正为“backward GPU 成本较大，同时存在未定位的 host/synchronization 尾延迟”；visible-count 是有数据支持的 raster 优化候选，但不是已验证的端到端收益。Task-O4/host profiling 必须分别预注册，固定 seed/输入/质量守卫/完整墙钟和尾延迟；阶段 6/H6 不变，阶段 7 不解锁，不写入 `paper_evidence.md`。
+
+复核操作：运行 `py_compile` 和 O3 分析脚本，对比 K=1/K=4/无 detail 的开销及 event 样本覆盖；未修改代码、计划或实验产物，仅更新审查入口与归档。
+
 ## BL. 后续训练优化计划建议（Reviewer，2026-09-28）
 
 本轮不是新增验收，而是基于阶段 3 seed=0/1 和 Arm D 运行结果审查下一步实际效率方向。Arm D 已消除摄入锁等待；优化臂有效迭代约 41–42 ms，`train_hold` 占约 84%，host 粗计时中 render 23–24 ms、backward 4 ms、optimizer step 10–11 ms，raster GPU 中位约 7 ms、p90 约 39–44 ms；全局 GPU 利用率中位约 30–33%。这些是运行机制的读数，不是数据样本瓶颈。

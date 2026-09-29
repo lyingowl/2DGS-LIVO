@@ -48,6 +48,14 @@ Arm D 已把摄入线程的 `gaussians_lock` 等待从约 29–31 ms 降到 0 ms
 
 动态体素发布仍是独立的功能约束：消息话题活跃但内容为空清云，源到发布延迟超过前门限。它限制动态几何闭环可用性，不能用 FPS 优化结果替代。阶段 3 的实际性能收益已在 seed=0/1 配对中重复，但 17.1–17.4 FPS 仍低于 18 FPS 工程目标；阶段 6/H6 和阶段 7 状态不变。
 
+## O3 训练侧精细归因复审（2026-09-29）
+
+O3 的 CUDA event/host timer 插桩和三次诊断运行完成，复算结果与报告一致。旧 host 口径确实误导：backward GPU 中位约 12.6 ms，而旧 host 计时约 4 ms；optimizer step+zero_grad 实际约 1.1 ms，而旧 optstep 残差 10–11 ms 混入其它时间。当前最重要的实际尾延迟是 `render_cpu_wall` p90 约 42 ms 减去 raster event 后的约 38 ms 未定位 host/synchronization 区间，而不是 rasterizer kernel 本身。
+
+O3 还显示 raster CUDA event p90 约 5.2–5.5 ms，visible_count 与慢 raster 的相关约 0.56–0.70，总高斯、显存和 epoch 相关性弱。这个结果支持“可见高斯数影响 raster 成本”的后续候选，但不证明降低 SH、删点或改变 densify 一定能改善端到端 FPS。K=1 每迭代读取 event 使 `iter_ms_mean` 多约 3.3 ms，违反预注册 <2 ms 预算；K=4 降到约 +1.6 ms，但只有约 195 个 event 样本，不能当作完整逐步 p90 分布。`render_cpu_wall-raster_gpu_event` 应称未定位 host/synchronization 候选，不能写成已确认的 CPU/GIL/ROS 原因。
+
+后续实际优化应拆成两条独立预注册路线：先对 host 尾做更细的 `render()` 内部区间或 py-spy/适当 profiler，定位 `zeros_like`、feature/settings 构造、隐式同步、分配器和 ROS/GIL 调度；再单独做 MaskedAdam/visible-state 更新或 visible-count/SH 表示预算消融。每项都要固定 seed、输入、质量守卫、完整墙钟和尾延迟，不能把 K=1 的插桩开销或 K=4 的稀疏 event 样本当作优化收益。
+
 ## 对进一步计划的建议
 
 下一轮不应继续泛化“训练线程自身”这一表述，应该先把剩余 41 ms 迭代拆成可操作的两条线：optimizer step（约 10–11 ms）和 render/backward（约 27–30 ms，含高 p90 尾延迟）。最值得先做的是在同一进程内用 CUDA event/同步计时和 host timer 对齐 raster、backward、optimizer 的逐步耗时，并按高斯数量、visible mask 数量、extend/结构 epoch 和显存利用率分箱。当前 1 秒全局 GPU 采样不能解释 p90 raster 尾延迟。
