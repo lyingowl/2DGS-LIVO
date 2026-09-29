@@ -1,0 +1,114 @@
+{
+  "cpu_gpu_sync_ms": {
+    "max": 157.39,
+    "mean": 13.81594663278273,
+    "median": 2.8,
+    "min": 1.04,
+    "n": 787,
+    "p10": 1.4900000000000002,
+    "p90": 38.29,
+    "p99": 51.849999999999994
+  },
+  "event_sample_every": 1,
+  "extend_epoch": {
+    "fraction_changed_all": 0.4358322744599746,
+    "fraction_changed_slow": 0.4578313253012048,
+    "n_epoch_changes": 343,
+    "pearson_vs_raster": 0.019
+  },
+  "fps": {
+    "fps_median": 17.0,
+    "fps_samples": [
+      17.0,
+      17.2,
+      16.8,
+      17.0,
+      17.8,
+      21.6,
+      22.6,
+      19.4,
+      14.8,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "iter_ms_mean_median": 55.815
+  },
+  "n_detail_lines": 1747,
+  "n_event_samples": 787,
+  "n_window_samples": 787,
+  "raster_p90_threshold_ms": 5.24,
+  "run_id": "rb_diag005",
+  "slow_bins": {
+    "gaussian_count": {
+      "all_median": 21471.0,
+      "pearson_vs_raster": 0.128,
+      "ratio": 1.054818126775651,
+      "slow_median": 22648.0
+    },
+    "gpu_mem_allocated_mb": {
+      "all_median": 78.0,
+      "pearson_vs_raster": -0.045,
+      "ratio": 1.0153846153846153,
+      "slow_median": 79.2
+    },
+    "visible_count": {
+      "all_median": 5346.0,
+      "pearson_vs_raster": 0.564,
+      "ratio": 1.2068836513280958,
+      "slow_median": 6452.0
+    }
+  },
+  "throughput": {
+    "completed_iterations": 1740,
+    "throughput_per_sec": 13.03,
+    "wall_sec": 133.5
+  },
+  "timings_ms": {
+    "backward_gpu_event": {
+      "max": 21.83,
+      "mean": 12.757115628970771,
+      "median": 12.6,
+      "min": 5.19,
+      "n": 787,
+      "p10": 6.9,
+      "p90": 18.81,
+      "p99": 20.78
+    },
+    "optimizer_host": {
+      "max": 10.49,
+      "mean": 1.4464040660736988,
+      "median": 1.12,
+      "min": 0.22,
+      "n": 787,
+      "p10": 0.97,
+      "p90": 2.34,
+      "p99": 5.33
+    },
+    "raster_gpu_event": {
+      "max": 26.57,
+      "mean": 4.017890724269377,
+      "median": 4.22,
+      "min": 2.0,
+      "n": 787,
+      "p10": 2.56,
+      "p90": 5.24,
+      "p99": 6.01
+    },
+    "render_cpu_wall": {
+      "max": 161.16,
+      "mean": 17.833837357052083,
+      "median": 7.38,
+      "min": 3.49,
+      "n": 787,
+      "p10": 4.63,
+      "p90": 41.8,
+      "p99": 56.44
+    }
+  },
+  "window": {
+    "length_sec": 60.0,
+    "t1": 1790648695.9290237,
+    "t2": 1790648755.9290237
+  }
+}

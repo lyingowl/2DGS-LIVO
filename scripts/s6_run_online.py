@@ -315,6 +315,11 @@ def main():
                          'with epoch recheck + atomic commit)')
     ap.add_argument('--epoch-dedup', action='store_true', default=False,
                     help='E-S6-R2 phase 3: add --use_epoch_dedup (Arm D alias of --lockfree-dedup)')
+    ap.add_argument('--timing-detail', action='store_true', default=False,
+                    help='E-S6-R2 Task-O3: add --enable_timing_detail (CUDA-event raster/'
+                         'backward + optimizer host timer; requires --render-breakdown)')
+    ap.add_argument('--timing-detail-sample-every', type=int, default=4,
+                    help='E-S6-R2 Task-O3: CUDA-event read every N iterations (default 4)')
     ap.add_argument('--seed', type=int, default=None,
                     help='E-S6-R2 §BJ follow-up: pass --seed N to train_slam '
                          '(default: omit, train_slam default 0)')
@@ -359,6 +364,8 @@ def main():
                  'verbose_logs': args.verbose_logs, 'render_breakdown': args.render_breakdown,
                  'vectorized_dedup': args.vectorized_dedup,
                  'lockfree_dedup': args.lockfree_dedup, 'epoch_dedup': args.epoch_dedup, 'seed': args.seed,
+                 'timing_detail': args.timing_detail,
+                 'timing_detail_sample_every': args.timing_detail_sample_every,
                  'measure_sec': measure_sec, 'stabilize_sec': stabilize_sec,
                  'hz_sec': hz_sec, 'stamp_sec': args.stamp_sec,
                  'started_at': time.strftime('%Y-%m-%d %H:%M:%S'),
@@ -428,6 +435,9 @@ def main():
                   + (' --use_vectorized_dedup' if args.vectorized_dedup else '')
                   + (' --lockfree_dedup' if args.lockfree_dedup else '')
                   + (' --use_epoch_dedup' if args.epoch_dedup else '')
+                  + (' --enable_timing_detail' if args.timing_detail else '')
+                  + (f' --timing_detail_sample_every {args.timing_detail_sample_every}'
+                     if args.timing_detail else '')
                   + (f' --seed {args.seed}' if args.seed is not None else ''))
         train_log = model_dir / 'train_stdout.log'
         procs['train'] = start(ts_cmd, train_log)

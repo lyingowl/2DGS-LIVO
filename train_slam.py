@@ -580,6 +580,51 @@ class LockHoldProfile:
                    c['extend_copy_ms'], c['extend_dedup_ms'], c['recheck_n']))
 
 
+class TimingDetail:
+    """E-S6-R2 Task-O3: CUDA-event + host timers for the training-thread steps.
+
+    Reusable CUDA events bracket the rasterizer call (``render()``) and
+    ``loss.backward()``; host timers measure the optimizer step and the whole
+    ``render()`` wall-clock. ``read()`` performs one explicit device sync and
+    then reads both event pairs (``elapsed_time`` would otherwise sync each
+    call). Created only when ``--enable_timing_detail`` is set (and
+    ``--enable_render_breakdown``); the default path has no object/overhead.
+    """
+
+    def __init__(self, sample_every=4):
+        if not torch.cuda.is_available():
+            raise RuntimeError('--enable_timing_detail requires CUDA')
+        self.evt_raster_start = torch.cuda.Event(enable_timing=True)
+        self.evt_raster_end = torch.cuda.Event(enable_timing=True)
+        self.evt_backward_start = torch.cuda.Event(enable_timing=True)
+        self.evt_backward_end = torch.cuda.Event(enable_timing=True)
+        # The event read performs one device sync per sampled iteration; doing
+        # it every iteration serializes CPU and GPU phases and costs ~3 ms/iter
+        # (measured rb_diag005 vs rb_diag006). Sampling every K iterations keeps
+        # the overhead within the Task-O3 budget; host timers stay per-iteration.
+        self.sample_every = max(1, int(sample_every))
+        self.raster_gpu_event_ms = 0.0
+        self.backward_gpu_event_ms = 0.0
+        self.optimizer_host_ms = 0.0
+        self.render_cpu_wall_ms = 0.0
+
+    def read(self):
+        torch.cuda.synchronize()
+        self.raster_gpu_event_ms = float(
+            self.evt_raster_start.elapsed_time(self.evt_raster_end))
+        self.backward_gpu_event_ms = float(
+            self.evt_backward_start.elapsed_time(self.evt_backward_end))
+
+    def log_line(self, iteration, gaussian_count, visible_count, extend_epoch,
+                 gpu_mem_allocated_mb):
+        return ('[TIMING_DETAIL] iter=%d raster_gpu_event=%.2f backward_gpu_event=%.2f '
+                'optimizer_host=%.2f render_cpu_wall=%.2f gaussian_count=%d '
+                'visible_count=%d extend_epoch=%d gpu_mem_allocated_mb=%.1f'
+                % (iteration, self.raster_gpu_event_ms, self.backward_gpu_event_ms,
+                   self.optimizer_host_ms, self.render_cpu_wall_ms, gaussian_count,
+                   visible_count, extend_epoch, gpu_mem_allocated_mb))
+
+
 class MainLoopRateTracker:
     """T-S6-0: rolling-window main-loop FPS/iteration-time tracker.
 
@@ -1870,8 +1915,15 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                                           calibration=calibration)
     verbose_slam_logs = bool(getattr(slam_args, 'verbose_slam_logs', False))
     enable_render_breakdown = bool(getattr(slam_args, 'enable_render_breakdown', False))
+    # E-S6-R2 Task-O3: optional per-iteration CUDA-event/host-timer detail; only
+    # meaningful together with the breakdown gate per the O3 pre-registration.
+    enable_timing_detail = (bool(getattr(slam_args, 'enable_timing_detail', False))
+                            and enable_render_breakdown)
     # E-S6-R2 Task-O2a: per-thread lock hold/wait accounting (diagnostic only).
     _lock_profile = LockHoldProfile() if enable_render_breakdown else None
+    _timing_detail = (TimingDetail(sample_every=int(getattr(
+        slam_args, 'timing_detail_sample_every', 4)))
+        if enable_timing_detail else None)
     lidar_depth_diagnostic_dir = getattr(slam_args, 'lidar_depth_diagnostic_dir', '')
     if offline_replay_dir and lidar_depth_diagnostic_dir:
         if not os.path.isabs(lidar_depth_diagnostic_dir):
@@ -2443,6 +2495,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
 
             # ── forward ──────────────────────────────────────────────────────
             _ts = time.time()
+            _t_render_cpu0 = time.time() if _timing_detail is not None else None
             if enable_render_breakdown and _sub is not None:
                 # T-S6-7b: bracket the rasterizer CUDA call with device syncs so
                 # ``raster_gpu`` measures GPU execution, not host enqueue time.
@@ -2450,11 +2503,15 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 # _SUB_NON_ADDITIVE and IterSubProfile.close().
                 torch.cuda.synchronize()
                 _t_gpu0 = time.time()
-                render_pkg = render(viewpoint_cam, gaussians, pipe, background)
+                render_pkg = render(viewpoint_cam, gaussians, pipe, background,
+                                    timing_detail=_timing_detail)
                 torch.cuda.synchronize()
                 _sub.t['raster_gpu'] += (time.time() - _t_gpu0) * 1000.0
             else:
-                render_pkg = render(viewpoint_cam, gaussians, pipe, background)
+                render_pkg = render(viewpoint_cam, gaussians, pipe, background,
+                                    timing_detail=_timing_detail)
+            if _timing_detail is not None:
+                _timing_detail.render_cpu_wall_ms = (time.time() - _t_render_cpu0) * 1000.0
             if _sub is not None:
                 _sub.add('raster', _ts)
                 # T-S6-7b (defect A fix): ``unpack`` originally reused the
@@ -2892,7 +2949,11 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
 
             if not skip_train_step:
                 # ── backward ─────────────────────────────────────────────────
+                if _timing_detail is not None:
+                    _timing_detail.evt_backward_start.record()
                 total_loss.backward()
+                if _timing_detail is not None:
+                    _timing_detail.evt_backward_end.record()
                 _t2 = time.time()
                 iter_end.record()
 
@@ -3011,6 +3072,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 except ImportError:
                     _use_masked = False
 
+                if _timing_detail is not None:
+                    _t_optimizer0 = time.time()
                 if _use_masked:
                     gaussians.optimizer.step(visible_mask=visibility_filter)
                 else:
@@ -3023,6 +3086,18 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                                     param.grad[~visibility_filter] = 0.0
                     gaussians.optimizer.step()
                 gaussians.optimizer.zero_grad(set_to_none=True)
+                if _timing_detail is not None:
+                    # E-S6-R2 Task-O3: optimizer host time + per-iteration detail line.
+                    _timing_detail.optimizer_host_ms = (time.time() - _t_optimizer0) * 1000.0
+                    if iteration % _timing_detail.sample_every == 0:
+                        # CUDA-event read is sync-bound -> sample every K iterations.
+                        _timing_detail.read()
+                    rospy.logwarn(_timing_detail.log_line(
+                        iteration,
+                        int(gaussians.get_xyz.shape[0]),
+                        int(visible_count),
+                        int(getattr(gaussians, '_xyz_epoch', 0)),
+                        float(torch.cuda.memory_allocated()) / 1e6))
 
                 # ── [改动 17] dynamic voxel prune 计时 ──────────────────────
                 _t_dynprune_start = time.time()
@@ -3485,6 +3560,13 @@ if __name__ == "__main__":
                         help='T-S6-7b: enable fine-grained render/other breakdown timing '
                              '(plan.md §12.6, diagnostic only). Requires --verbose_slam_logs; '
                              'no effect alone.')
+    parser.add_argument('--enable_timing_detail', action='store_true', default=False,
+                        help='E-S6-R2 Task-O3: per-iteration CUDA-event/[TIMING_DETAIL] timing '
+                             'for raster/backward/optimizer (requires --enable_render_breakdown).')
+    parser.add_argument('--timing_detail_sample_every', type=int, default=4,
+                        help='E-S6-R2 Task-O3: read the CUDA events every N iterations '
+                             '(default 4) to bound the per-iteration sync overhead; host timers '
+                             'and bin dimensions stay per-iteration.')
     parser.add_argument('--disable_lidar_depth_loss', dest='use_lidar_depth_loss', action='store_false', default=True,
                         help='Disable LiDAR depth supervision while keeping LiDAR depth binding/overlay available.')
     parser.add_argument('--lidar_depth_weight_early', type=float, default=0.1,

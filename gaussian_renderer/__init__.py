@@ -16,11 +16,15 @@ from scene.gaussian_model import GaussianModel
 from utils.sh_utils import eval_sh
 from utils.point_utils import depth_to_normal
 
-def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, scaling_modifier = 1.0, override_color = None):
+def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, scaling_modifier = 1.0, override_color = None, timing_detail = None):
     """
     Render the scene. 
     
     Background tensor (bg_color) must be on GPU!
+
+    E-S6-R2 Task-O3: when ``timing_detail`` is provided, CUDA events bracket the
+    ``rasterizer()`` call so the caller can read pure GPU kernel time (no
+    host-side sync included in the event interval itself).
     """
  
     # Create zero tensor. We will use it to make pytorch return gradients of the 2D (screen-space) means
@@ -94,6 +98,8 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
     else:
         colors_precomp = override_color
     
+    if timing_detail is not None:
+        timing_detail.evt_raster_start.record()
     rendered_image, radii, allmap = rasterizer(
         means3D = means3D,
         means2D = means2D,
@@ -104,6 +110,8 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
         rotations = rotations,
         cov3D_precomp = cov3D_precomp
     )
+    if timing_detail is not None:
+        timing_detail.evt_raster_end.record()
     
     # Those Gaussians that were frustum culled or had a radius of 0 were not visible.
     # They will be excluded from value updates used in the splitting criteria.

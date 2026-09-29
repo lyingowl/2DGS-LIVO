@@ -61,6 +61,9 @@ class GaussianModel:
         # dedup to detect a stale snapshot; in-place optimizer updates of xyz
         # do not bump it (the point set is unchanged).
         self.map_epoch = 0
+        # E-S6-R2 Task-O3: xyz-append epoch, bumped only by extend_xyz (used to
+        # bin raster tail-latency samples against structural changes).
+        self._xyz_epoch = 0
         self.setup_functions()
 
     def capture(self):
@@ -291,6 +294,7 @@ class GaussianModel:
             self._opacity = nn.Parameter(torch.cat((self._opacity, new_opacities), dim=0).requires_grad_(True))
             self.max_radii2D = torch.zeros((self.get_xyz.shape[0]), device="cuda")
         self.map_epoch += 1   # E-S6-R2 O2b: structural change
+        self._xyz_epoch += 1  # E-S6-R2 Task-O3: xyz append epoch
 
     def training_setup(self, training_args):
         self.percent_dense = training_args.percent_dense
