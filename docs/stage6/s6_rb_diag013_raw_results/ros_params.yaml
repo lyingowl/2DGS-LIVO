@@ -1,0 +1,148 @@
+common:
+  img_en: 1
+  img_topic: /camera/color/image_raw
+  imu_topic: /livox/mid360/imu
+  lid_topic: /livox/mid360/lidar
+  lidar_en: 1
+  ros_driver_bug_fix: false
+evo:
+  pose_output_en: false
+  seq_name: CBD_Building_01
+extrin_calib:
+  Pcl:
+  - -0.0442358
+  - -0.411712
+  - 0.168568
+  Rcl:
+  - 0.0722207
+  - -0.997387
+  - -0.0020542
+  - 0.521005
+  - 0.039482
+  - -0.85264
+  - 0.850493
+  - 0.060508
+  - 0.522494
+  extrinsic_R:
+  - 1
+  - 0
+  - 0
+  - 0
+  - 1
+  - 0
+  - 0
+  - 0
+  - 1
+  extrinsic_T:
+  - -0.011
+  - -0.02329
+  - 0.04412
+image_transport_1:
+  compressed:
+    mode: unchanged
+imu:
+  acc_cov: 0.5
+  b_acc_cov: 0.0001
+  b_gyr_cov: 0.0001
+  gyr_cov: 0.3
+  imu_en: true
+  imu_int_frame: 30
+laserMapping:
+  cam_cx: 328.79772949218
+  cam_cy: 245.53321838378
+  cam_d0: 0.0
+  cam_d1: 0.0
+  cam_d2: 0.0
+  cam_d3: 0.0
+  cam_fx: 607.79772949218
+  cam_fy: 607.83526613281
+  cam_height: 480
+  cam_model: Pinhole
+  cam_width: 640
+  scale: 0.5
+lio:
+  beam_err: 0.05
+  dept_err: 0.02
+  layer_init_num:
+  - 5
+  - 5
+  - 5
+  - 5
+  - 5
+  max_iterations: 5
+  max_layer: 2
+  max_points_num: 50
+  min_eigen_value: 0.0025
+  voxel_size: 0.5
+local_map:
+  half_map_size: 100
+  map_sliding_en: false
+  sliding_thresh: 8
+pcd_save:
+  colmap_output_en: false
+  filter_size_pcd: 0.15
+  interval: -1
+  pcd_save_en: false
+preprocess:
+  blind: 0.8
+  filter_size_surf: 0.1
+  lidar_type: 1
+  point_filter_num: 1
+  scan_line: 4
+publish:
+  blind_rgb_points: 0.0
+  dense_map_en: false
+  pub_effect_point_en: false
+  pub_plane_en: false
+  pub_scan_num: 1
+republish:
+  compressed:
+    mode: unchanged
+rgb_img:
+  compressed:
+    format: jpeg
+    jpeg_optimize: false
+    jpeg_progressive: false
+    jpeg_quality: 80
+    jpeg_restart_interval: 0
+    png_level: 9
+  compressedDepth:
+    depth_max: 10.0
+    depth_quantization: 100.0
+    format: png
+    png_level: 1
+  theora:
+    keyframe_frequency: 64
+    optimize_for: 1
+    quality: 31
+    target_bitrate: 800000
+rosdistro: 'noetic
+
+  '
+roslaunch:
+  uris:
+    host_127_0_0_1__33125: http://127.0.0.1:33125/
+    host_127_0_0_1__38745: http://127.0.0.1:38745/
+rosversion: '1.17.4
+
+  '
+run_id: 742521ca-bc6b-11f1-8f9d-475057d998ef
+time_offset:
+  exposure_time_init: 0.0
+  img_time_offset: 0.1
+  imu_time_offset: 0.0
+uav:
+  gravity_align_en: false
+  imu_rate_odom: false
+use_sim_time: true
+vio:
+  exposure_estimate_en: true
+  img_point_cov: 100
+  inv_expo_cov: 0.1
+  inverse_composition_en: false
+  max_iterations: 5
+  normal_en: true
+  outlier_threshold: 1000
+  patch_pyrimid_level: 4
+  patch_size: 8
+  raycast_en: false

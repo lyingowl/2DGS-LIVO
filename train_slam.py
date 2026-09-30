@@ -591,7 +591,8 @@ class TimingDetail:
     ``--enable_render_breakdown``); the default path has no object/overhead.
     """
 
-    def __init__(self, sample_every=4):
+    def __init__(self, sample_every=4, prep_call_detail=False,
+                 prep_calls_csv=None, flush_every=200):
         if not torch.cuda.is_available():
             raise RuntimeError('--enable_timing_detail requires CUDA')
         self.evt_raster_start = torch.cuda.Event(enable_timing=True)
@@ -612,6 +613,48 @@ class TimingDetail:
         self.render_prep_wall_ms = -1.0
         self.render_post_wall_ms = -1.0
         self.post_sync_wall_ms = -1.0
+        # E-S6-R2 Task-O4b: in-prep call-level sub-timers (written to a separate
+        # CSV; the [TIMING_DETAIL] line structure stays byte-identical to O4).
+        self.prep_call_detail = bool(prep_call_detail)
+        self.prep_zeros_alloc_ms = -1.0
+        self.prep_settings_ctor_ms = -1.0
+        self.prep_attr_base_ms = -1.0
+        self.prep_attr_geom_ms = -1.0
+        self.prep_features_ms = -1.0
+        self.prep_gap_ms = -1.0
+        self._prep_csv = None
+        self._prep_csv_path = prep_calls_csv
+        self._prep_flush_every = max(1, int(flush_every))
+        self._prep_rows_since_flush = 0
+
+    def _ensure_prep_csv(self):
+        if self._prep_csv is None and self._prep_csv_path:
+            self._prep_csv = open(self._prep_csv_path, 'w', newline='')
+            self._prep_csv.write(
+                'wall_time,iteration,prep_zeros_alloc_ms,prep_settings_ctor_ms,'
+                'prep_attr_base_ms,prep_attr_geom_ms,prep_features_ms,prep_gap_ms,'
+                'render_prep_wall_ms\n')
+
+    def write_prep_csv(self, iteration):
+        if not self.prep_call_detail or not self._prep_csv_path:
+            return
+        self._ensure_prep_csv()
+        self._prep_csv.write(
+            '%.6f,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n'
+            % (time.time(), iteration, self.prep_zeros_alloc_ms,
+               self.prep_settings_ctor_ms, self.prep_attr_base_ms,
+               self.prep_attr_geom_ms, self.prep_features_ms, self.prep_gap_ms,
+               self.render_prep_wall_ms))
+        self._prep_rows_since_flush += 1
+        if self._prep_rows_since_flush >= self._prep_flush_every:
+            self._prep_csv.flush()
+            self._prep_rows_since_flush = 0
+
+    def close_prep_csv(self):
+        if self._prep_csv is not None:
+            self._prep_csv.flush()
+            self._prep_csv.close()
+            self._prep_csv = None
 
     def read(self):
         torch.cuda.synchronize()
@@ -1939,8 +1982,18 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                             and enable_render_breakdown)
     # E-S6-R2 Task-O2a: per-thread lock hold/wait accounting (diagnostic only).
     _lock_profile = LockHoldProfile() if enable_render_breakdown else None
-    _timing_detail = (TimingDetail(sample_every=int(getattr(
-        slam_args, 'timing_detail_sample_every', 4)))
+    # E-S6-R2 Task-O4b: in-prep call-level detail writes a separate CSV; the
+    # [TIMING_DETAIL] line stays byte-identical to O4.
+    enable_prep_call_detail = (bool(getattr(slam_args, 'enable_prep_call_detail', False))
+                               and enable_timing_detail)
+    _prep_calls_csv = getattr(slam_args, 'prep_calls_csv', 'prep_calls.csv')
+    if _prep_calls_csv and not os.path.isabs(_prep_calls_csv):
+        _prep_calls_csv = os.path.join(dataset.model_path, _prep_calls_csv)
+    _timing_detail = (TimingDetail(
+        sample_every=int(getattr(slam_args, 'timing_detail_sample_every', 4)),
+        prep_call_detail=enable_prep_call_detail,
+        prep_calls_csv=(_prep_calls_csv if enable_prep_call_detail else None),
+        flush_every=int(getattr(slam_args, 'prep_calls_flush_every', 200)))
         if enable_timing_detail else None)
     lidar_depth_diagnostic_dir = getattr(slam_args, 'lidar_depth_diagnostic_dir', '')
     if offline_replay_dir and lidar_depth_diagnostic_dir:
@@ -3127,6 +3180,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                         int(visible_count),
                         int(getattr(gaussians, '_xyz_epoch', 0)),
                         float(torch.cuda.memory_allocated()) / 1e6))
+                    # E-S6-R2 Task-O4b: in-prep call timers -> separate CSV
+                    # (the [TIMING_DETAIL] line above stays unchanged).
+                    _timing_detail.write_prep_csv(iteration)
 
                 # ── [改动 17] dynamic voxel prune 计时 ──────────────────────
                 _t_dynprune_start = time.time()
@@ -3464,6 +3520,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
 
     # ── 循环结束（ROS shutdown）──────────────────────────────────────────────
     progress_bar.close()
+    if _timing_detail is not None:
+        _timing_detail.close_prep_csv()
     if metrics_logger is not None:
         metrics_logger.stop()
         metrics_logger.join(timeout=3.0)
@@ -3596,6 +3654,15 @@ if __name__ == "__main__":
                         help='E-S6-R2 Task-O3: read the CUDA events every N iterations '
                              '(default 4) to bound the per-iteration sync overhead; host timers '
                              'and bin dimensions stay per-iteration.')
+    parser.add_argument('--enable_prep_call_detail', action='store_true', default=False,
+                        help='E-S6-R2 Task-O4b: in-prep call-level sub-timers into a separate CSV '
+                             '(requires --enable_timing_detail + --enable_render_breakdown); the '
+                             '[TIMING_DETAIL] line stays unchanged.')
+    parser.add_argument('--prep_calls_csv', type=str, default='prep_calls.csv',
+                        help='E-S6-R2 Task-O4b: CSV path for the in-prep call timers '
+                             '(relative paths go under model_path).')
+    parser.add_argument('--prep_calls_flush_every', type=int, default=200,
+                        help='E-S6-R2 Task-O4b: flush the prep-calls CSV every N rows (default 200).')
     parser.add_argument('--disable_lidar_depth_loss', dest='use_lidar_depth_loss', action='store_false', default=True,
                         help='Disable LiDAR depth supervision while keeping LiDAR depth binding/overlay available.')
     parser.add_argument('--lidar_depth_weight_early', type=float, default=0.1,

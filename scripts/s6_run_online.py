@@ -320,6 +320,11 @@ def main():
                          'backward + optimizer host timer; requires --render-breakdown)')
     ap.add_argument('--timing-detail-sample-every', type=int, default=4,
                     help='E-S6-R2 Task-O3: CUDA-event read every N iterations (default 4)')
+    ap.add_argument('--prep-call-detail', action='store_true', default=False,
+                    help='E-S6-R2 Task-O4b: add --enable_prep_call_detail (in-prep call-level '
+                         'sub-timers -> separate prep_calls.csv; requires --timing-detail)')
+    ap.add_argument('--prep-calls-flush-every', type=int, default=200,
+                    help='E-S6-R2 Task-O4b: flush prep_calls.csv every N rows (default 200)')
     ap.add_argument('--seed', type=int, default=None,
                     help='E-S6-R2 §BJ follow-up: pass --seed N to train_slam '
                          '(default: omit, train_slam default 0)')
@@ -364,7 +369,7 @@ def main():
                  'verbose_logs': args.verbose_logs, 'render_breakdown': args.render_breakdown,
                  'vectorized_dedup': args.vectorized_dedup,
                  'lockfree_dedup': args.lockfree_dedup, 'epoch_dedup': args.epoch_dedup, 'seed': args.seed,
-                 'timing_detail': args.timing_detail,
+                 'timing_detail': args.timing_detail, 'prep_call_detail': args.prep_call_detail,
                  'timing_detail_sample_every': args.timing_detail_sample_every,
                  'measure_sec': measure_sec, 'stabilize_sec': stabilize_sec,
                  'hz_sec': hz_sec, 'stamp_sec': args.stamp_sec,
@@ -438,6 +443,9 @@ def main():
                   + (' --enable_timing_detail' if args.timing_detail else '')
                   + (f' --timing_detail_sample_every {args.timing_detail_sample_every}'
                      if args.timing_detail else '')
+                  + (' --enable_prep_call_detail' if args.prep_call_detail else '')
+                  + (f' --prep_calls_flush_every {args.prep_calls_flush_every}'
+                     if args.prep_call_detail else '')
                   + (f' --seed {args.seed}' if args.seed is not None else ''))
         train_log = model_dir / 'train_stdout.log'
         procs['train'] = start(ts_cmd, train_log)
@@ -535,6 +543,10 @@ def main():
             src = model_dir / name
             if src.exists():
                 shutil.copy2(src, raw_dir / name)
+        prep_csv = model_dir / 'prep_calls.csv'
+        if prep_csv.exists():
+            # E-S6-R2 Task-O4b: archive under the raw-results naming convention.
+            shutil.copy2(prep_csv, raw_dir / f's6_{args.run_id}_prep_calls.csv')
         notes = [f'# T-S6-3 run notes（{args.run_id}）', '',
                  f'- 执行方式：agent 按用户指令用 `scripts/s6_run_online.py` 执行（五终端流程等价）；',
                  '  原始可视化（rviz 截图）仍建议人工复核。',
