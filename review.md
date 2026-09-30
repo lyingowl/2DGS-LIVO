@@ -111,3 +111,9 @@ T-S6-7a 和 T-S6-7c 文件现已存在，但验收仍有问题。门槛 rational
 所有结论必须区分“代码已实现”“实验运行成功”和“因果假设得到验证”。同窗评估、初始化点云与 held-out 图像的时间重叠、跨 commit/跨初始状态比较、单 bag/单窗口、缺失或截断点云、限频日志、消息样本不足、空动态云和未经用户视觉核验的 ghost 指标，均不能支持更强的泛化或因果结论。没有直接证据时写“未验证”或“无结论”。
 
 T-S6-7 复审详见 `review_history.md` §BD。阶段 6 之前的详细审查、已关闭问题和历史返工记录也保留在该文件，按 A–BC 章节追溯；新增审查应优先追加到归档，并在本文件只保留仍影响当前计划的结论。
+
+## O4 host 尾归因复审（2026-09-29）
+
+O4 已在两次独立 run 中把 O3 的未定位尾区间稳定分解到 `render_prep_wall`：p90 34.2/36.1 ms，占 render CPU wall p90 的 84.4%/82.3%；pre/post sync 均小于 0.5 ms，raster event p90 约 5.2/5.4 ms，render post p90 约 6.6/6.7 ms。当前实际约束可定位到“render 入口到 raster event start 的准备区间”，但还不能定位到具体调用或断言是 CPU/GIL/ROS。
+
+该区间可能包含 `zeros_like`、settings/rasterizer 构造、属性访问、`get_features` 的 `torch.cat`、分配和隐式 GPU 排队。rb_diag010 的 `iter_ms_mean` 插桩开销约 +4.1 ms，超过预注册 +2 ms，故开销验收只能记为部分满足。下一步需预注册 prep 内调用级细分，再单独消融缓存/预构造；不能把 O4 的归因结果直接当作优化收益。阶段 6/H6 不变，阶段 7 不解锁。

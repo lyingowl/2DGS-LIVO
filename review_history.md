@@ -1894,3 +1894,13 @@ render/backward 方向应先解释 p90 而非只追求中位数：若慢步跟�
 最新报告已承认守恒不是充分复现：逐迭代非锁预算只覆盖约 58.5%（Arm D）/71%（基线），因此这部分可接受为解释性诊断，但不能把 O2b 写成完整因果验证。工作负载计数没有排除 Arm D 通过减少接受点/extend 轨迹改变实际工作量的替代解释；后续正式对照必须冻结输入消费、接受点数、队列/丢弃、结构 epoch 和质量口径。
 
 **裁定：coder 已完成 O2b 开发实现和文档收口，但不能满足 `plan.md` 阶段 3 正式验收要求。** 还需要预注册并执行至少两次 Arm D 正式 run，使用完整墙钟/评估停顿/尾延迟统计、同一摄入守恒口径和独立 held-out 多 seed 质量检查。阶段 6 仍“已关闭（未通过）”，阶段 7 不解锁，`paper_evidence.md` 不应写入 O2b 通过或实时性结论。
+
+## BN. E-S6-R2 Task-O4 host 尾延迟归因复审（Reviewer，2026-09-29）
+
+本轮核对 O4 预注册、提交 `f260e86`、报告与 rb_diag009/010/011/012 原始产物。四分量结果可复算：`render_prep_wall` p90 34.2/36.1 ms，占 render CPU wall p90 的 84.4%/82.3%；pre/post sync p90 均小于 0.5 ms，raster event p90 5.2/5.4 ms，render post p90 6.6/6.7 ms；两次 run 同一主导分量，残差 p90 4.9%/4.0%。按预注册 50% 门槛，O4 的区间级归因完成。
+
+`render_prep_wall` 只代表 render 入口到 raster event start 的准备区间，包含 `zeros_like`、settings/rasterizer 构造、属性访问、`get_features` 拼接、分配和可能的隐式 GPU 排队。没有调用级计时或 profiler，不能称已确认 CPU/GIL/ROS 原因。rb_diag010 的 `iter_ms_mean` 插桩额外开销约 +4.1 ms，超过预注册 +2 ms；FPS/墙钟仍在预算内，但整体插桩开销只能记为部分满足。
+
+**审查结论**：O4 诊断交付可接受，真实 host 尾已缩小到 prep 区间，但下一步必须先预注册调用级细分，再分别消融缓存/预构造或 render post 优化。O4 归因数据不能直接当优化收益证据，阶段 6/H6 不变，阶段 7 不解锁，不写入 `paper_evidence.md`。
+
+复核操作：运行 O4 分析脚本和代码语法检查，核对两次归因 run、无 detail 对照、四分量残差及插桩开销；未修改实现、计划或实验产物，仅更新审查入口与归档。
