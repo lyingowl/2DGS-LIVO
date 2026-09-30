@@ -1,0 +1,226 @@
+{
+  "baseline_self_repeat": {
+    "discrete_exact": true,
+    "events_equal": true,
+    "first_diff": {
+      "it": 0,
+      "key": "grad",
+      "max_abs": 1.30385160446167e-08
+    },
+    "n_iters": 40,
+    "n_trajectory_equal": true,
+    "per_key": {
+      "accum": {
+        "exact": false,
+        "first_it": 0,
+        "max_abs": 0.011358756572008133
+      },
+      "denom": {
+        "exact": true,
+        "first_it": null,
+        "max_abs": 0.0
+      },
+      "grad": {
+        "exact": false,
+        "first_it": 0,
+        "max_abs": 0.002604123204946518
+      },
+      "loss": {
+        "exact": false,
+        "first_it": 3,
+        "max_abs": 8.106231689453125e-05
+      },
+      "radii": {
+        "exact": false,
+        "first_it": 17,
+        "max_abs": 1.0
+      },
+      "surf": {
+        "exact": false,
+        "first_it": 1,
+        "max_abs": 0.03897595405578613
+      },
+      "vis": {
+        "exact": true,
+        "first_it": null,
+        "max_abs": 0.0
+      }
+    }
+  },
+  "baseline_stats": {
+    "cached": false,
+    "cached_bytes": 0,
+    "cached_n": null,
+    "mode": "off",
+    "realloc_count": 0,
+    "reuse_enabled": false
+  },
+  "candidate_mode": "reuse_no_add",
+  "concurrency": {
+    "errors": [],
+    "realloc_count": 1,
+    "shape_all_ok": true
+  },
+  "discrete_exact": true,
+  "envelope_ok": {
+    "accum": true,
+    "denom": true,
+    "grad": true,
+    "loss": true,
+    "radii": true,
+    "surf": true,
+    "vis": true
+  },
+  "events": [
+    [
+      "densify",
+      10,
+      1000
+    ],
+    [
+      "densify",
+      20,
+      2000
+    ],
+    [
+      "prune",
+      25,
+      1900
+    ],
+    [
+      "extend",
+      30,
+      1905
+    ]
+  ],
+  "events_v1": [
+    [
+      "densify",
+      10,
+      1000
+    ],
+    [
+      "densify",
+      20,
+      2000
+    ],
+    [
+      "prune",
+      25,
+      1900
+    ],
+    [
+      "extend",
+      30,
+      1905
+    ]
+  ],
+  "exception_safety": {
+    "per_key": {
+      "accum": {
+        "exact": false,
+        "first_it": 0,
+        "max_abs": 5.007837899029255e-06
+      },
+      "denom": {
+        "exact": true,
+        "first_it": null,
+        "max_abs": 0.0
+      },
+      "grad": {
+        "exact": false,
+        "first_it": 0,
+        "max_abs": 1.638960384298116e-05
+      },
+      "loss": {
+        "exact": false,
+        "first_it": 1,
+        "max_abs": 7.152557373046875e-07
+      },
+      "radii": {
+        "exact": true,
+        "first_it": null,
+        "max_abs": 0.0
+      },
+      "surf": {
+        "exact": false,
+        "first_it": 1,
+        "max_abs": 0.0003979206085205078
+      },
+      "vis": {
+        "exact": true,
+        "first_it": null,
+        "max_abs": 0.0
+      }
+    },
+    "post_failure_discrete_exact": true,
+    "post_failure_within_noise": true,
+    "probe": {
+      "raised": true,
+      "type": "TypeError"
+    }
+  },
+  "float_within_noise": true,
+  "m1_pass": true,
+  "nonaccumulation": {
+    "accum_within_noise": true,
+    "grad_within_noise": true
+  },
+  "shape_all_ok": true,
+  "v1_stats": {
+    "cached": true,
+    "cached_bytes": 22860,
+    "cached_n": 1905,
+    "mode": "reuse_no_add",
+    "realloc_count": 5,
+    "reuse_enabled": true
+  },
+  "v1_vs_baseline": {
+    "discrete_exact": true,
+    "events_equal": true,
+    "first_diff": {
+      "it": 0,
+      "key": "grad",
+      "max_abs": 7.450580596923828e-09
+    },
+    "n_iters": 40,
+    "n_trajectory_equal": true,
+    "per_key": {
+      "accum": {
+        "exact": false,
+        "first_it": 0,
+        "max_abs": 0.023319929838180542
+      },
+      "denom": {
+        "exact": true,
+        "first_it": null,
+        "max_abs": 0.0
+      },
+      "grad": {
+        "exact": false,
+        "first_it": 0,
+        "max_abs": 0.003721802495419979
+      },
+      "loss": {
+        "exact": false,
+        "first_it": 3,
+        "max_abs": 0.00011014938354492188
+      },
+      "radii": {
+        "exact": false,
+        "first_it": 15,
+        "max_abs": 1.0
+      },
+      "surf": {
+        "exact": false,
+        "first_it": 1,
+        "max_abs": 0.03897595405578613
+      },
+      "vis": {
+        "exact": true,
+        "first_it": null,
+        "max_abs": 0.0
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "iteration": 20,
+  "iterations_observed": 20,
+  "loss": 0.18256840109825134,
+  "loss_target": 0.05,
+  "max_iterations": 20,
+  "min_static_pixel_ratio": 0.05,
+  "psnr_target": 23.0,
+  "static_pixel_ratio": 1.0,
+  "status": "fail",
+  "train_psnr": 16.18528175354004
+}

@@ -325,6 +325,12 @@ def main():
                          'sub-timers -> separate prep_calls.csv; requires --timing-detail)')
     ap.add_argument('--prep-calls-flush-every', type=int, default=200,
                     help='E-S6-R2 Task-O4b: flush prep_calls.csv every N rows (default 200)')
+    ap.add_argument('--reuse-screenspace-buffer', action='store_true', default=False,
+                    help='E-S6-R2 Task-O4c V1: add --reuse_screenspace_buffer (gated buffer '
+                         'reuse ablation arm)')
+    ap.add_argument('--screenspace-buffer-no-add', action='store_true', default=False,
+                    help='E-S6-R2 Task-O4c V2 (conditional): add --screenspace_buffer_no_add '
+                         '(reuse + drop the +0; needs its own M1)')
     ap.add_argument('--seed', type=int, default=None,
                     help='E-S6-R2 §BJ follow-up: pass --seed N to train_slam '
                          '(default: omit, train_slam default 0)')
@@ -370,6 +376,8 @@ def main():
                  'vectorized_dedup': args.vectorized_dedup,
                  'lockfree_dedup': args.lockfree_dedup, 'epoch_dedup': args.epoch_dedup, 'seed': args.seed,
                  'timing_detail': args.timing_detail, 'prep_call_detail': args.prep_call_detail,
+                 'reuse_screenspace_buffer': args.reuse_screenspace_buffer,
+                 'screenspace_buffer_no_add': args.screenspace_buffer_no_add,
                  'timing_detail_sample_every': args.timing_detail_sample_every,
                  'measure_sec': measure_sec, 'stabilize_sec': stabilize_sec,
                  'hz_sec': hz_sec, 'stamp_sec': args.stamp_sec,
@@ -446,6 +454,8 @@ def main():
                   + (' --enable_prep_call_detail' if args.prep_call_detail else '')
                   + (f' --prep_calls_flush_every {args.prep_calls_flush_every}'
                      if args.prep_call_detail else '')
+                  + (' --reuse_screenspace_buffer' if args.reuse_screenspace_buffer else '')
+                  + (' --screenspace_buffer_no_add' if args.screenspace_buffer_no_add else '')
                   + (f' --seed {args.seed}' if args.seed is not None else ''))
         train_log = model_dir / 'train_stdout.log'
         procs['train'] = start(ts_cmd, train_log)
@@ -547,6 +557,10 @@ def main():
         if prep_csv.exists():
             # E-S6-R2 Task-O4b: archive under the raw-results naming convention.
             shutil.copy2(prep_csv, raw_dir / f's6_{args.run_id}_prep_calls.csv')
+        ss_stats = model_dir / 'screenspace_buffer_stats.json'
+        if ss_stats.exists():
+            # E-S6-R2 Task-O4c V1 audit (realloc_count etc.).
+            shutil.copy2(ss_stats, raw_dir / 'screenspace_buffer_stats.json')
         notes = [f'# T-S6-3 run notes（{args.run_id}）', '',
                  f'- 执行方式：agent 按用户指令用 `scripts/s6_run_online.py` 执行（五终端流程等价）；',
                  '  原始可视化（rviz 截图）仍建议人工复核。',

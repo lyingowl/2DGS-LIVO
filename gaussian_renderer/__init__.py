@@ -17,6 +17,74 @@ from scene.gaussian_model import GaussianModel
 from utils.sh_utils import eval_sh
 from utils.point_utils import depth_to_normal
 
+# E-S6-R2 Task-O4c: gated screenspace_points buffer handling.
+# Modes: 'off' (baseline, byte-identical), 'reuse' (V1: reuse zeros_like output,
+# keep ``+ 0`` + retain_grad), 'reuse_no_add' (V2, conditional: reuse the buffer
+# and drop ``+ 0``; changes the autograd structure -> requires its own M1).
+_SCREENSPACE_MODE = 'off'
+_SCREENSPACE_BUFFER = None          # {'key': (device, dtype, N), 'buf': tensor}
+_SCREENSPACE_REALLOC_COUNT = 0
+
+
+def configure_screenspace_buffer(mode='off', reset=False):
+    global _SCREENSPACE_MODE, _SCREENSPACE_BUFFER, _SCREENSPACE_REALLOC_COUNT
+    if isinstance(mode, bool):
+        mode = 'reuse' if mode else 'off'
+    _SCREENSPACE_MODE = str(mode)
+    if reset:
+        _SCREENSPACE_BUFFER = None
+        _SCREENSPACE_REALLOC_COUNT = 0
+
+
+def screenspace_buffer_stats():
+    buf = _SCREENSPACE_BUFFER
+    key = buf['key'] if buf is not None else None
+    return {
+        'mode': _SCREENSPACE_MODE,
+        'reuse_enabled': _SCREENSPACE_MODE != 'off',
+        'realloc_count': _SCREENSPACE_REALLOC_COUNT,
+        'cached': buf is not None,
+        'cached_n': None if key is None else int(key[2]),
+        'cached_bytes': 0 if key is None else int(key[2]) * 3 * 4,
+    }
+
+
+def _reused_screenspace(pc):
+    """V1: reuse the zeros_like output buffer; keep the ``+ 0`` and
+    ``retain_grad`` graph structure identical to the baseline. The reused leaf
+    buffer's ``.grad`` is cleared every iteration so it cannot accumulate."""
+    buf = _get_or_realloc_buffer(pc)
+    return buf + 0
+
+
+def _reused_screenspace_no_add(pc):
+    """V2 (conditional): reuse the buffer and drop the ``+ 0``. The tensor
+    handed to the rasterizer becomes a leaf; its ``.grad`` is reset every
+    iteration so the densification statistics do not accumulate. This changes
+    the autograd structure and must pass its own M1 equivalence run."""
+    buf = _get_or_realloc_buffer(pc)
+    return buf
+
+
+def _get_or_realloc_buffer(pc):
+    global _SCREENSPACE_BUFFER, _SCREENSPACE_REALLOC_COUNT
+    xyz = pc.get_xyz
+    key = (xyz.device, xyz.dtype, int(xyz.shape[0]))
+    buf = _SCREENSPACE_BUFFER
+    if buf is None or buf['key'] != key:
+        buf = {'key': key,
+               'buf': torch.zeros_like(xyz, dtype=xyz.dtype, requires_grad=True,
+                                       device="cuda")}
+        _SCREENSPACE_BUFFER = buf
+        _SCREENSPACE_REALLOC_COUNT += 1
+    else:
+        with torch.no_grad():
+            buf['buf'].zero_()
+    if buf['buf'].grad is not None:
+        buf['buf'].grad = None
+    return buf['buf']
+
+
 def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, scaling_modifier = 1.0, override_color = None, timing_detail = None):
     """
     Render the scene. 
@@ -36,7 +104,14 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
  
     # ① Create zero tensor. We will use it to make pytorch return gradients of the 2D (screen-space) means
     _t_pd = time.time() if _pd else None
-    screenspace_points = torch.zeros_like(pc.get_xyz, dtype=pc.get_xyz.dtype, requires_grad=True, device="cuda") + 0
+    if _SCREENSPACE_MODE == 'reuse':
+        # E-S6-R2 Task-O4c V1: reuse buffer, keep ``+ 0`` / retain_grad as-is.
+        screenspace_points = _reused_screenspace(pc)
+    elif _SCREENSPACE_MODE == 'reuse_no_add':
+        # E-S6-R2 Task-O4c V2 (conditional): reuse buffer, drop ``+ 0``.
+        screenspace_points = _reused_screenspace_no_add(pc)
+    else:
+        screenspace_points = torch.zeros_like(pc.get_xyz, dtype=pc.get_xyz.dtype, requires_grad=True, device="cuda") + 0
     try:
         screenspace_points.retain_grad()
     except:

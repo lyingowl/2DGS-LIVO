@@ -74,7 +74,8 @@ from sensor_msgs.msg import Image as RosImage, PointCloud2, PointField
 from std_msgs.msg import Header
 
 from utils.loss_utils import l1_loss, ssim
-from gaussian_renderer import render, network_gui
+from gaussian_renderer import (render, network_gui, configure_screenspace_buffer,
+                               screenspace_buffer_stats)
 from scene.gaussian_model import GaussianModel
 from utils.image_utils import psnr, render_net_image
 from arguments import ModelParams, PipelineParams, OptimizationParams
@@ -1982,6 +1983,11 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                             and enable_render_breakdown)
     # E-S6-R2 Task-O2a: per-thread lock hold/wait accounting (diagnostic only).
     _lock_profile = LockHoldProfile() if enable_render_breakdown else None
+    # E-S6-R2 Task-O4c: gated screenspace-buffer handling (default OFF).
+    enable_reuse_screenspace_buffer = bool(getattr(slam_args, 'reuse_screenspace_buffer',
+                                                   False))
+    enable_screenspace_no_add = bool(getattr(slam_args, 'screenspace_buffer_no_add',
+                                             False))
     # E-S6-R2 Task-O4b: in-prep call-level detail writes a separate CSV; the
     # [TIMING_DETAIL] line stays byte-identical to O4.
     enable_prep_call_detail = (bool(getattr(slam_args, 'enable_prep_call_detail', False))
@@ -3522,6 +3528,19 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     progress_bar.close()
     if _timing_detail is not None:
         _timing_detail.close_prep_csv()
+    if enable_reuse_screenspace_buffer or enable_screenspace_no_add:
+        # E-S6-R2 Task-O4c audit field: buffer reallocation count etc.
+        _ss_stats = screenspace_buffer_stats()
+        try:
+            with open(os.path.join(dataset.model_path, 'screenspace_buffer_stats.json'),
+                      'w') as _f:
+                json.dump(_ss_stats, _f, indent=2, sort_keys=True)
+        except OSError as _e:
+            rospy.logwarn('[SCREENSPACE_BUFFER] stats write failed: %s', _e)
+        rospy.logwarn('[SCREENSPACE_BUFFER] reuse=%s realloc_count=%d cached_n=%s '
+                      'cached_bytes=%d',
+                      _ss_stats['reuse_enabled'], _ss_stats['realloc_count'],
+                      _ss_stats['cached_n'], _ss_stats['cached_bytes'])
     if metrics_logger is not None:
         metrics_logger.stop()
         metrics_logger.join(timeout=3.0)
@@ -3663,6 +3682,14 @@ if __name__ == "__main__":
                              '(relative paths go under model_path).')
     parser.add_argument('--prep_calls_flush_every', type=int, default=200,
                         help='E-S6-R2 Task-O4b: flush the prep-calls CSV every N rows (default 200).')
+    parser.add_argument('--reuse_screenspace_buffer', action='store_true', default=False,
+                        help='E-S6-R2 Task-O4c V1: reuse the screenspace_points zero buffer '
+                             '(zero_() + .grad reset each iteration; keeps +0/retain_grad). '
+                             'Default OFF = original per-iteration allocation path.')
+    parser.add_argument('--screenspace_buffer_no_add', action='store_true', default=False,
+                        help='E-S6-R2 Task-O4c V2 (conditional): reuse the buffer AND drop '
+                             'the +0 (autograd structure changes; needs its own M1). Must not '
+                             'be combined with --reuse_screenspace_buffer.')
     parser.add_argument('--disable_lidar_depth_loss', dest='use_lidar_depth_loss', action='store_false', default=True,
                         help='Disable LiDAR depth supervision while keeping LiDAR depth binding/overlay available.')
     parser.add_argument('--lidar_depth_weight_early', type=float, default=0.1,
@@ -3919,6 +3946,19 @@ if __name__ == "__main__":
     # network_gui 初始化（不变）
     network_gui.init(args.ip, args.port)
     torch.autograd.set_detect_anomaly(args.detect_anomaly)
+    _ss_no_add = bool(getattr(args, 'screenspace_buffer_no_add', False))
+    _ss_reuse = bool(getattr(args, 'reuse_screenspace_buffer', False))
+    if _ss_no_add and _ss_reuse:
+        raise SystemExit('--screenspace_buffer_no_add (V2) must not be combined with '
+                         '--reuse_screenspace_buffer (V1)')
+    if _ss_no_add:
+        # E-S6-R2 Task-O4c V2 (conditional): reuse + drop the second allocation.
+        configure_screenspace_buffer('reuse_no_add', reset=True)
+        print('[train_slam] screenspace buffer reuse WITHOUT +0 enabled (O4c V2)')
+    elif _ss_reuse:
+        # E-S6-R2 Task-O4c V1: explicit opt-in; default path has no cache.
+        configure_screenspace_buffer('reuse', reset=True)
+        print('[train_slam] screenspace buffer reuse enabled (O4c V1)')
 
     # ── [改动] slam_args 单独传入，不混入 dataset/opt/pipe ────────────────────
     # 原来 training() 只有 dataset/opt/pipe/... 参数。

@@ -1,0 +1,188 @@
+== HEAD ==
+c1a5b1c1d7402195dedd2efaf0897551aeb38f28
+== status --short ==
+ M .gitmodules
+ M LICENSE.md
+ M README.md
+ M arguments/__init__.py
+ M assets/teaser.jpg
+ M assets/unbounded.gif
+ M convert.py
+ M docs/paper_evidence.md
+ M docs/stage0/ros_topic_tf_contract.json
+ M environment.yml
+ M gaussian_renderer/__init__.py
+ M gaussian_renderer/network_gui.py
+ M lpipsPyTorch/__init__.py
+ M lpipsPyTorch/modules/lpips.py
+ M lpipsPyTorch/modules/networks.py
+ M lpipsPyTorch/modules/utils.py
+ M metrics.py
+ M render.py
+ M review.md
+ M review_history.md
+ M scene/cameras.py
+ M scene/colmap_loader.py
+ M scene/dataset_readers.py
+ M scripts/dtu_eval.py
+ M scripts/eval_dtu/eval.py
+ M scripts/eval_dtu/evaluate_single_scene.py
+ M scripts/eval_dtu/render_utils.py
+ M scripts/eval_tnt/README.md
+ M scripts/eval_tnt/compute_bbox_for_mesh.py
+ M scripts/eval_tnt/config.py
+ M scripts/eval_tnt/cull_mesh.py
+ M scripts/eval_tnt/evaluate_single_scene.py
+ M scripts/eval_tnt/evaluation.py
+ M scripts/eval_tnt/help_func.py
+ M scripts/eval_tnt/plot.py
+ M scripts/eval_tnt/registration.py
+ M scripts/eval_tnt/requirements.txt
+ M scripts/eval_tnt/run.py
+ M scripts/eval_tnt/trajectory_io.py
+ M scripts/eval_tnt/util.py
+ M scripts/m360_eval.py
+ M scripts/nerf_eval.py
+ M scripts/s6_run_online.py
+ M scripts/summary.py
+ M scripts/tnt_eval.py
+ m submodules/diff-surfel-rasterization
+ m submodules/simple-knn
+ M train.py
+ M train_slam.py
+ M utils/camera_utils.py
+ M utils/general_utils.py
+ M utils/graphics_utils.py
+ M utils/image_utils.py
+ M utils/loss_utils.py
+ M utils/mcube_utils.py
+ M utils/mesh_utils.py
+ M utils/point_utils.py
+ M utils/render_utils.py
+ M utils/sh_utils.py
+ M utils/system_utils.py
+ M view.py
+?? .~lock.plan.md#
+?? AGENTS.md
+?? CLAUDE.md
+?? archive/debug_scripts/
+?? "archive/merged-2026-07-\345\205\250\351\230\266\346\256\265\346\200\273\347\273\223.md"
+?? archive/transitional_docs/
+?? bag.log
+?? config/
+?? docs/research/
+?? docs/robust_loss_params.md
+?? docs/schedule_audit_20260729.md
+?? docs/stage0/dynamic01_runtime_samples.csv
+?? docs/stage0/dynamic01_runtime_topics.json
+?? docs/stage0/dynamic01_tf.yaml
+?? docs/stage0/s0_full_protocol_history.md
+?? docs/stage1/s1_1_full_protocol_history.md
+?? docs/stage3/.~lock.rb_pilot_report.md#
+?? docs/stage3/rb_depth_completion_survey.md
+?? docs/stage3/rb_depth_completion_survey_task.md
+?? docs/stage3/rb_pilot_protocol.md
+?? docs/stage3/stage3_full_protocol_history.md
+?? docs/stage6/s6_rb_diag016_raw_results/
+?? docs/stage6/s6_rb_diag017_raw_results/
+?? docs/stage6/s6_rb_diag018_raw_results/
+?? docs/stage6/s6_rb_diag019_raw_results/
+?? fastlivo.log
+?? frames.gv
+?? package-lock.json
+?? package.json
+?? plan_next_steps.md
+?? research_notes.md
+?? "scene/__init__\357\274\210\345\244\215\344\273\266\357\274\211.py"
+?? scene/masked_adam.py
+?? scene/pose_filter_utils.py
+?? scripts/audit_iteration_schedule.py
+?? scripts/audit_replay_timing.py
+?? scripts/audit_test_split_geometry.py
+?? scripts/check_replay_data.py
+?? scripts/diagnose_virtual_data.py
+?? scripts/evaluate_pose_ablation.py
+?? scripts/extract_rb_pilot_data.py
+?? scripts/plot_report_figures.py
+?? scripts/s1_1_split_geometry.py
+?? scripts/s1_1_visual_audit.py
+?? scripts/s1_2_gen_contact_sheet.py
+?? scripts/s6_analyze_o4c.py
+?? scripts/summarize_dynamic_experiments.py
+?? scripts/summarize_replay_timing.py
+?? scripts/test_camera_projection.py
+?? scripts/test_cameras_extent_bootstrap.py
+?? scripts/test_depth_projection.py
+?? scripts/test_dynamic_voxel_pointcloud_contract.py
+?? scripts/test_dynamic_voxels.py
+?? scripts/test_masked_adam.py
+?? scripts/test_merge_vectorized.py
+?? scripts/test_opacity_decay.py
+?? scripts/test_replay_train_test_split.py
+?? scripts/test_replay_window_selection.py
+?? scripts/test_screenspace_buffer_equiv.py
+?? scripts/virtual_pipeline_sim.py
+?? third_party/
+== diff --stat ==
+ .gitmodules                               |   0
+ LICENSE.md                                |   0
+ README.md                                 |   0
+ arguments/__init__.py                     |   0
+ assets/teaser.jpg                         | Bin
+ assets/unbounded.gif                      | Bin
+ convert.py                                |   0
+ docs/paper_evidence.md                    |  60 ++++++++++++++++++++++++++++--
+ docs/stage0/ros_topic_tf_contract.json    |  37 +++++++++++++++---
+ environment.yml                           |   0
+ gaussian_renderer/__init__.py             |  55 ++++++++++++++++++++++++++-
+ gaussian_renderer/network_gui.py          |   0
+ lpipsPyTorch/__init__.py                  |   0
+ lpipsPyTorch/modules/lpips.py             |   0
+ lpipsPyTorch/modules/networks.py          |   0
+ lpipsPyTorch/modules/utils.py             |   0
+ metrics.py                                |   0
+ render.py                                 |   0
+ review.md                                 |   6 +++
+ review_history.md                         |  10 +++++
+ scene/cameras.py                          |   0
+ scene/colmap_loader.py                    |   0
+ scene/dataset_readers.py                  |   0
+ scripts/dtu_eval.py                       |   0
+ scripts/eval_dtu/eval.py                  |   0
+ scripts/eval_dtu/evaluate_single_scene.py |   0
+ scripts/eval_dtu/render_utils.py          |   0
+ scripts/eval_tnt/README.md                |   0
+ scripts/eval_tnt/compute_bbox_for_mesh.py |   0
+ scripts/eval_tnt/config.py                |   0
+ scripts/eval_tnt/cull_mesh.py             |   0
+ scripts/eval_tnt/evaluate_single_scene.py |   0
+ scripts/eval_tnt/evaluation.py            |   0
+ scripts/eval_tnt/help_func.py             |   0
+ scripts/eval_tnt/plot.py                  |   0
+ scripts/eval_tnt/registration.py          |   0
+ scripts/eval_tnt/requirements.txt         |   0
+ scripts/eval_tnt/run.py                   |   0
+ scripts/eval_tnt/trajectory_io.py         |   0
+ scripts/eval_tnt/util.py                  |   0
+ scripts/m360_eval.py                      |   0
+ scripts/nerf_eval.py                      |   0
+ scripts/s6_run_online.py                  |   9 +++++
+ scripts/summary.py                        |   0
+ scripts/tnt_eval.py                       |   0
+ submodules/diff-surfel-rasterization      |   0
+ submodules/simple-knn                     |   0
+ train.py                                  |   0
+ train_slam.py                             |  27 +++++++++++++-
+ utils/camera_utils.py                     |   0
+ utils/general_utils.py                    |   0
+ utils/graphics_utils.py                   |   0
+ utils/image_utils.py                      |   0
+ utils/loss_utils.py                       |   0
+ utils/mcube_utils.py                      |   0
+ utils/mesh_utils.py                       |   0
+ utils/point_utils.py                      |   0
+ utils/render_utils.py                     |   0
+ utils/sh_utils.py                         |   0
+ utils/system_utils.py                     |   0
+ view.py                                   |   0
+ 61 files changed, 193 insertions(+), 11 deletions(-)
