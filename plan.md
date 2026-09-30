@@ -1815,3 +1815,26 @@ review §BG 对 O2b 登记以下降级与约束，阶段 3 预注册必须满足
 3. **停止条件**：某项消融若在两次配对 run 中不能把总吞吐提高到接近目标，或质量回退超过预注册范围，停止堆叠优化，回到 §12.7 目标/收尾裁定。
 
 **约束**：任何达到 18 FPS 的开发 run 仍不能解锁阶段 7（plan §12.7.2 item 5）；动态体素空清云和历史地图清理前置须独立解决；不得以 FPS 单一指标判定通过（§BF/§BG/§BH/§BM 延续约束）。
+
+**Task-O4 host 尾分量归因完成（2026-09-29；预注册 `b122970` → 结果登记 `f260e86`；review §BO 复审，2026-09-29）**：路线 A 第一阶段完成。四 host timer（`pre_sync_wall`/`render_prep_wall`/`render_post_wall`/`post_sync_wall`，其中 prep/post 由 `render()` 内部上报）在**两次独立 run**（`rb_diag009`/`rb_diag010`；同会话另有 `rb_diag011`/`rb_diag012` 无 detail 对照）中把 Task-O3 留下的 ~38 ms 未定位 host 尾**稳定分解到单一主导分量 `render_prep_wall`**：
+
+| 分量 | rb_diag009 中位 / p90 | 占比 p90 | rb_diag010 中位 / p90 | 占比 p90 |
+| --- | --- | --- | --- | --- |
+| `pre_sync_wall` | 0.08 / 0.42 ms | 1.0% | 0.07 / 0.48 ms | 1.1% |
+| **`render_prep_wall`** | **1.02 / 34.18 ms** | **84.4%** | **0.96 / 36.10 ms** | **82.3%** |
+| `raster_gpu_event`（K=4） | 4.16 / 5.37 ms | 13.3% | 3.99 / 5.20 ms | 11.9% |
+| `render_post_wall` | 4.96 / 6.56 ms | 16.2% | 5.01 / 6.71 ms | 15.3% |
+| `post_sync_wall` | 0.04 / 0.07 ms | 0.2% | 0.05 / 0.08 ms | 0.2% |
+| `render_cpu_wall`（分母 `P90_TOTAL`） | 7.38 / **40.49** ms | 100% | 7.37 / **43.85** ms | 100% |
+| 残差（p90，仅 fresh event 行） | −2.00 ms | −4.9% | −1.75 ms | −4.0% |
+
+1. **主判定（预注册 §3 冻结的 50% 门槛）**：`render_prep_wall` 占 `render_cpu_wall` p90 的 **84.4%/82.3% ≥0.50**，且两次独立 run **同向同分量** → 判定「**已定位：单一主导分量**」；残差 p90 −4.9%/−4.0%，满足 <10% 口径约束（残差为负 = 部分步中 CUDA event 的 GPU 用时 ≥ host 计时窗口，与 O3 的 host 入队领先 GPU 执行一致，已单列不归零）。
+2. **`pre_sync_wall`/`post_sync_wall` p90 均 ≤0.5 ms**：GPU 排队与 raster 等待**不是**当前 host 尾的主要来源，故「减少同步点」方向**不建议**优先。
+3. `raster_gpu_event` p90 5.2/5.4 ms（与 O3 一致）；`render_post_wall` p90 6.6/6.7 ms（15–16%），**含 `depth_to_normal` 的 GPU kernel**，不能仅凭 host timer 断言为纯 host 开销。
+4. **中位数与尾部分离**：`render_prep_wall` 中位仅约 1.0 ms 而 p90 达 34–36 ms —— 问题在该区间的**尾**，不在中位数；这排除了「该段只是稳定的小额 host 成本」的解读。
+5. **§BO 措辞约束（照录）**：当前实际约束只能定位到「**`render()` 入口 → raster event start 的 host 准备区间**」，**还不能定位到具体调用**，**也不得**断言是 CPU/GIL/ROS 原因；该区间可能含 `zeros_like`、settings/rasterizer 构造、属性访问、`get_features` 的 `torch.cat`、显存分配与**隐式 GPU 排队**。
+6. **插桩开销：部分满足（已登记）**：ΔFPS −0.20 Hz ✓（<0.5）、Δ墙钟 −0.1 s ✓（<5 s）、`iter_ms_mean` `rb_diag009` +1.6 ms ✓ / `rb_diag010` **+4.1 ms ✗（>2 ms）**；报告指出可归因成本（4 次 `time.time()`/迭代 + K=4 event 读约 0.6 ms + 1 条 rosout 日志）不足以解释全部超额，run 间环境差**未能排除**。
+7. **证据使用约束（§BM 照录）**：O4 的插桩数据**不得作为优化收益证据**，仅用于分量归属。
+8. **下一步（review §BO 指定）**：先**预注册 prep 内调用级细分**（仍是归因），确认 p90 是否集中在单一调用；**再单独消融**缓存/预构造（属代码路径改动，须独立预注册）；**不能把 O4 的归因结果直接当作优化收益**。
+
+**Task-O4b 预注册（prep 内调用级细分，2026-09-29 冻结）**：路线 A 第二阶段，**仍是归因，不改训练语义**；见 `docs/stage6/e_s6_r2_task_o4b_prereg.md`。设计要点：在 `render()` prep 段内加 **5 个调用内子计时器**（`zeros_like` / settings+rasterizer 构造 / 基础属性 / 几何属性 / `get_features`）**＋1 个实测的「调用间空隙」子计时器**，使六者**在每一迭代内按恒等式划分**该迭代的整个 prep 段（`六项之和 ≡ render_prep_wall`，故空隙项必然非负，**不得**把空隙摊入相邻调用）；子计时器写入**独立 CSV**，`[TIMING_DETAIL]` 行的列结构与 O4 **逐字节一致**（避免加长 rosout 行本身造成新的扰动，O4 的 +2.5 ms 超额疑似与 rosout 调用有关）。判定**沿用 O4 已冻的 50% 口径**，但分母改为 `P90_PREP`（`render_prep_wall` 自身 p90），并**在尾部迭代集合内**做分解为主判定 A，以 p90 占比作口径对齐交叉核对为主判定 B（A/B 须同向）。**关键分支**：若主导项为「调用间空隙」而非任一调用，则判定为**未定位到调用**（抢占/GIL/分配器候选），下一步转 py-spy（须另立预注册），**不得**据以直接进入缓存消融。阶段 6/H6/阶段 7 状态不变，不写入 `paper_evidence.md`。
