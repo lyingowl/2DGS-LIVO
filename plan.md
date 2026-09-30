@@ -1838,3 +1838,28 @@ review §BG 对 O2b 登记以下降级与约束，阶段 3 预注册必须满足
 8. **下一步（review §BO 指定）**：先**预注册 prep 内调用级细分**（仍是归因），确认 p90 是否集中在单一调用；**再单独消融**缓存/预构造（属代码路径改动，须独立预注册）；**不能把 O4 的归因结果直接当作优化收益**。
 
 **Task-O4b 预注册（prep 内调用级细分，2026-09-29 冻结）**：路线 A 第二阶段，**仍是归因，不改训练语义**；见 `docs/stage6/e_s6_r2_task_o4b_prereg.md`。设计要点：在 `render()` prep 段内加 **5 个调用内子计时器**（`zeros_like` / settings+rasterizer 构造 / 基础属性 / 几何属性 / `get_features`）**＋1 个实测的「调用间空隙」子计时器**，使六者**在每一迭代内按恒等式划分**该迭代的整个 prep 段（`六项之和 ≡ render_prep_wall`，故空隙项必然非负，**不得**把空隙摊入相邻调用）；子计时器写入**独立 CSV**，`[TIMING_DETAIL]` 行的列结构与 O4 **逐字节一致**（避免加长 rosout 行本身造成新的扰动，O4 的 +2.5 ms 超额疑似与 rosout 调用有关）。判定**沿用 O4 已冻的 50% 口径**，但分母改为 `P90_PREP`（`render_prep_wall` 自身 p90），并**在尾部迭代集合内**做分解为主判定 A，以 p90 占比作口径对齐交叉核对为主判定 B（A/B 须同向）。**关键分支**：若主导项为「调用间空隙」而非任一调用，则判定为**未定位到调用**（抢占/GIL/分配器候选），下一步转 py-spy（须另立预注册），**不得**据以直接进入缓存消融。阶段 6/H6/阶段 7 状态不变，不写入 `paper_evidence.md`。
+
+**Task-O4b 调用级归因完成（2026-09-30；预注册 `7eaf867` → 结果 `acf1cf1`；review §BO 复审，2026-09-30）**：路线 A 第二阶段完成，**已定位到调用项**。在 `render()` prep 段内按恒等式划分的六项 host 子计时（独立 CSV，`[TIMING_DETAIL]` 行结构不变）在**两次独立 run**（`rb_diag013`/`rb_diag014`；同会话无 detail 对照 `rb_diag015`）中的结果：
+
+| 子项 | rb_diag013 中位 / p90 | rb_diag014 中位 / p90 | 尾部份额 A（013/014） |
+| --- | --- | --- | --- |
+| **`prep_zeros_alloc_ms`** | **0.25 / 27.85 ms** | **0.25 / 26.85 ms** | **69.2% / 78.6%** |
+| `prep_attr_geom_ms`（`get_scaling`+`get_rotation`） | 0.36 / 3.77 ms | 0.33 / 3.48 ms | 14.2% / 10.1% |
+| `prep_attr_base_ms`（`get_xyz`+`get_opacity`） | 0.09 / 4.09 ms | 0.08 / 4.61 ms | 10.9% / 13.5% |
+| `prep_settings_ctor_ms`（settings+rasterizer 构造） | 0.05 / 0.08 ms | 0.05 / 0.08 ms | 0.2% / 0.2% |
+| `prep_features_ms`（`get_features` 的 `torch.cat`） | 0.06 / 0.20 ms | 0.06 / 0.17 ms | 0.2% / 0.2% |
+| `prep_gap_ms`（未归属空隙） | 0.07 / 0.17 ms | 0.07 / 0.18 ms | 0.2% / 0.2% |
+| `render_prep_wall_ms`（分母） | 1.04 / 35.79 ms | 0.96 / 33.51 ms | 100% |
+
+1. **主判定 A（尾部集合，n=79/79）**：`prep_zeros_alloc_ms` 占尾部集合 `render_prep_wall` 中位 **69.2%（013）/78.6%（014）≥0.50**，两次独立 run **同项** → 判定「**已定位到调用项**」。
+2. **主判定 B（p90 口径交叉核对）**：top 同为 `prep_zeros_alloc_ms`（77.8%/80.1%）→ 与 A 同项，**结论加强**，无口径分歧。
+3. **闭合与划分自洽**：`prep_gap ≥ 0` 占比 **100%/100%**（要求 ≥95%）；六项**尾部份额之和 = 0.950/1.028 ≈1**，验证六项确实划分该段（份额分母为尾部集合内 `render_prep_wall` 中位数，**非线性、不可直接相加**，两者由不同函数计算故不精确等于 1）。
+4. **「未归属空隙主导」被排除**：`prep_gap` 尾部仅 0.2%，故**未落入**预注册 §3.1 的强制分支（空隙主导 → 未定位到调用 → 转 py-spy），**py-spy 非必需**。但**不排除**抢占/GIL/分配器效应**发生在被定位调用内部**（见第 6 条）。
+5. **`get_features` 主导假设被证伪**：`torch.cat` 尾部仅 0.2%、p90 0.17–0.20 ms → O4 报告中「缓存 SH 拼接结果」的候选**降为低优先级**；`settings_ctor` 亦 0.2%，与代码勘察一致（`GaussianRasterizer.__init__` 仅存 NamedTuple）。三个属性访问合计约 25%/24%，量级远低于 zeros 项。
+6. **机制仍未定（review §BO 措辞照录）**：只能定位到**调用** `torch.zeros_like(pc.get_xyz, dtype=…, requires_grad=True, device="cuda") + 0`（含 `retain_grad()`）的 **host 计时区间**；该区间含**张量分配、`+ 0` 元素级 op 入队、autograd 注册**三类工作，host `time.time()` **不能**区分 CUDA allocator 慢路径、设备级排队、CPU 调度或 Python/GIL —— **不得**写成「已确认的 CPU/GIL/ROS 原因」。中位 0.25 ms 对 p90 ~27 ms 的分离说明问题完全在**该调用的尾部**。
+7. **插桩开销：全部合规**：对同会话无 detail 对照 `rb_diag015`，ΔFPS **−0.30/−0.40 Hz ✓（<0.5）**、Δ`iter_ms_mean` **+0.6/+0.7 ms ✓（<2）**、Δ墙钟 **0.0 s ✓（<5）**。**独立 CSV 方案未复现 O4 的 `iter_ms_mean` 超线**，支持「O4 的空超额与加长 rosout 行相关」的猜测（跨 run 观察，**不作因果断言**）。
+8. **证据使用约束（§BM 照录）**：O4b 插桩数据**不得作为优化收益证据**；该数据**不足以证明 buffer 复用会提速**；也不能只比较 `prep_zeros_alloc_ms` 单项就宣称收益。
+9. **下一步（review §BO 裁定）**：唯一优先项是**单独预注册**「screenspace buffer 复用/预分配」消融。该预注册内**必须**先完成语义验证，再做性能与质量：① 每迭代新叶子张量与 `retain_grad` 的 **autograd 生命周期**（图**不跨迭代累积**）；② `viewspace_points.grad` 与 **densification 读取时点一致**（`train_slam.py:3056` → `scene/gaussian_model.py:580` 的 `add_densification_stats` 读 `.grad`）；③ **动态点数变更时 buffer 尺寸与 mask 对齐**；④ **并发/异常测试**；⑤ ≥2 次固定输入配对 run，报告质量（PSNR/SSIM ≤1.0 dB 口径，与阶段 3 一致）、完整墙钟、尾延迟。**不得预设收益方向**。次级候选 `prep_attr_geom`/`prep_attr_base`（尾占 ~10–14%/~11–14%）优先级低；`get_features` 缓存与「减少同步点」**不建议**。
+10. **编号歧义说明**：`docs/stage6/e_s6_r2_optimization_plan.md` 中另有同名的「Task-O4：GPU 管线优化（条件任务，需明确目标后启动）」，与本轮执行的 **Task-O4/O4b host 尾归因不是同一任务**；编号复用造成的歧义**以本登记与 `e_s6_r2_task_o4_prereg.md`/`o4b_prereg.md` 为准**，该清单第 167 行的 Task-O4 仍为未启动的独立条件任务。
+
+**Task-O4c 预注册（screenspace buffer 复用/预分配消融，待冻结）**：路线 A 第三阶段，**性质改变——属训练语义/代码路径改动**，不再是纯归因；须按第 9 条①–⑤先做语义验证，再单独预注册性能与质量口径（≥2 次固定输入配对 run、质量守卫、完整墙钟、尾延迟）。**冻结前不得实施**。
