@@ -117,3 +117,9 @@ T-S6-7 复审详见 `review_history.md` §BD。阶段 6 之前的详细审查、
 O4 已在两次独立 run 中把 O3 的未定位尾区间稳定分解到 `render_prep_wall`：p90 34.2/36.1 ms，占 render CPU wall p90 的 84.4%/82.3%；pre/post sync 均小于 0.5 ms，raster event p90 约 5.2/5.4 ms，render post p90 约 6.6/6.7 ms。当前实际约束可定位到“render 入口到 raster event start 的准备区间”，但还不能定位到具体调用或断言是 CPU/GIL/ROS。
 
 该区间可能包含 `zeros_like`、settings/rasterizer 构造、属性访问、`get_features` 的 `torch.cat`、分配和隐式 GPU 排队。rb_diag010 的 `iter_ms_mean` 插桩开销约 +4.1 ms，超过预注册 +2 ms，故开销验收只能记为部分满足。下一步需预注册 prep 内调用级细分，再单独消融缓存/预构造；不能把 O4 的归因结果直接当作优化收益。阶段 6/H6 不变，阶段 7 不解锁。
+
+## O4b 调用级归因复审（2026-09-30）
+
+两次 run 的调用级细分一致指向 `torch.zeros_like(pc.get_xyz, ...)+0`/`retain_grad` 计时区间：它占 prep 尾集合中位 69.2%/78.6%，p90 口径交叉核对 77.8%/80.1%；prep gap 100% 非负，`get_features`、settings 和调用间 gap 都不是主项。独立 CSV 避免了延长 rosout 行，对照中 FPS、`iter_ms_mean` 和墙钟开销均在 O4b 预算内。调用级位置已经定位，但计时仍是 host wall-clock；该段包含分配、`+0` 入队和 `retain_grad` 注册，不能据此区分 allocator 等待、CUDA 设备等待、CPU 调度或 Python 开销。
+
+当前可支持的结论是：尾部主要发生在 screenspace 梯度张量创建调用附近；不支持“CPU/GIL 瓶颈”或“预分配一定加速”的结论。若继续，下一项应是单独预注册 buffer 复用/预分配实验，并先验证每迭代新叶子张量、`retain_grad`、viewspace 梯度读取、点数变化和 autograd 生命周期语义，再做配对质量与端到端性能验证。O4b 本身不是优化收益证据，H6/阶段 6/阶段 7状态不变。

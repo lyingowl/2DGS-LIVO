@@ -1904,3 +1904,13 @@ render/backward 方向应先解释 p90 而非只追求中位数：若慢步跟�
 **审查结论**：O4 诊断交付可接受，真实 host 尾已缩小到 prep 区间，但下一步必须先预注册调用级细分，再分别消融缓存/预构造或 render post 优化。O4 归因数据不能直接当优化收益证据，阶段 6/H6 不变，阶段 7 不解锁，不写入 `paper_evidence.md`。
 
 复核操作：运行 O4 分析脚本和代码语法检查，核对两次归因 run、无 detail 对照、四分量残差及插桩开销；未修改实现、计划或实验产物，仅更新审查入口与归档。
+
+## BO. E-S6-R2 Task-O4b 调用级归因复审（Reviewer，2026-09-30）
+
+本轮核对 O4b 预注册 `e_s6_r2_task_o4b_prereg.md`、提交 `acf1cf1`、报告 `e_s6_r2_task_o4b_report.md`、rb_diag013/014/015 原始产物和分析脚本。六项 prep 计时可按独立 CSV 复算，prep gap 非负比例 100%，O4 主导性复核 82.3%/80.2%；两次 run 的尾部集合 A 和 p90 口径 B 均指向 `prep_zeros_alloc_ms`。尾部集合中该项占 prep 中位 69.2%/78.6%，`get_features`、settings 和 gap 均不占主导。rb_diag015 对照下 FPS 差 −0.30/−0.40 Hz、iter_ms_mean +0.6/+0.7 ms、墙钟无变化，符合 O4b 插桩预算。
+
+**结论接受为调用级定位，机制仍未定。** 被定位项对应 `torch.zeros_like(pc.get_xyz, requires_grad=True)+0` 与 `retain_grad()` 的 host 计时区间。它包含张量分配、`+0` 入队和 autograd 注册；host `time.time()` 不能区分 CUDA allocator 慢路径、设备排队、CPU 调度或 Python/GIL。报告把解释限制为分配/设备级等待候选，没有断言 CPU/GIL/ROS，符合证据强度。该数据足以把 `get_features` 缓存降为低优先级，不足以证明 buffer reuse 会提速。
+
+**后续实现风险**：复用 screenspace buffer 会改变当前每迭代新叶子张量和 `retain_grad` 的生命周期语义。必须在独立预注册中验证 autograd 图不跨迭代累积、`viewspace_points.grad` 与 densification 的读取时点一致、动态点数变更时 buffer 尺寸和 mask 对齐，并做并发/异常测试和至少两次固定输入配对 run，报告质量、完整墙钟和尾延迟。不能把 O4b 归因数据当作收益证据，也不能只比较 `prep_zeros_alloc_ms`。
+
+**裁定**：O4b 诊断实现、数据与有限结论可接受；当前实际瓶颈定位到一个调用区间，尚未证明调用内部具体机制或任何优化收益。阶段 6/H6 不变，阶段 7 不解锁，不写入 `paper_evidence.md`。复核仅读取实现与原始产物并复算 O4b 报告，没有修改代码、计划或实验数据。
