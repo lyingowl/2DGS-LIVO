@@ -1,0 +1,374 @@
+{
+  "pairwise": [
+    {
+      "all_frames": {
+        "coverage_of_other": 0.6952965235173824,
+        "coverage_of_reference": 0.6967213114754098,
+        "header_nearest_100ms_match_fraction": 1.0,
+        "header_nearest_100ms_n_reference": 340,
+        "jaccard": 0.533751962323391,
+        "n_matched_md5": 340,
+        "n_only_other": 149,
+        "n_only_reference": 148,
+        "n_other_frames": 489,
+        "n_reference_frames": 488,
+        "uid_delta": {
+          "max": 3.0,
+          "mean": 1.0176470588235293,
+          "median": 1.0,
+          "min": 0.0,
+          "n": 340,
+          "p10": 0.0,
+          "p90": 2.0
+        }
+      },
+      "n_matched_md5": 340,
+      "n_only_other": 149,
+      "n_only_reference": 148,
+      "n_other_frames": 489,
+      "n_other_unique_md5": 489,
+      "n_ref_frames": 488,
+      "n_ref_unique_md5": 488,
+      "other": "ctl_run002",
+      "physical_frame_coverage_of_other": 0.6952965235173824,
+      "physical_frame_coverage_of_reference": 0.6967213114754098,
+      "physical_frame_jaccard": 0.533751962323391,
+      "pose_translation_delta_m": {
+        "max": 0.04484531853390658,
+        "mean": 0.00028349636968780733,
+        "median": 0.0,
+        "min": 0.0,
+        "n": 340,
+        "p10": 0.0,
+        "p90": 0.0
+      },
+      "reference": "ctl_run001",
+      "schemes": {
+        "header": {
+          "abs_key_delta_sec": {
+            "max": 0.0,
+            "mean": 0.0,
+            "median": 0.0,
+            "min": 0.0,
+            "n": 340,
+            "p10": 0.0,
+            "p90": 0.0
+          },
+          "bucket_consistency": {
+            "0.001": {
+              "n_comparable": 340,
+              "other_bucket_collisions": 0,
+              "reference_bucket_collisions": 0,
+              "same_bucket_fraction_matched": 1.0
+            },
+            "0.01": {
+              "n_comparable": 340,
+              "other_bucket_collisions": 0,
+              "reference_bucket_collisions": 0,
+              "same_bucket_fraction_matched": 1.0
+            },
+            "0.05": {
+              "n_comparable": 340,
+              "other_bucket_collisions": 0,
+              "reference_bucket_collisions": 0,
+              "same_bucket_fraction_matched": 1.0
+            },
+            "0.1": {
+              "n_comparable": 340,
+              "other_bucket_collisions": 0,
+              "reference_bucket_collisions": 0,
+              "same_bucket_fraction_matched": 1.0
+            },
+            "0.25": {
+              "n_comparable": 340,
+              "other_bucket_collisions": 41,
+              "reference_bucket_collisions": 45,
+              "same_bucket_fraction_matched": 1.0
+            }
+          },
+          "exact_key_equal_fraction": 1.0,
+          "n_comparable_matched_frames": 340,
+          "n_exact_key_equal": 340,
+          "n_key_missing": 0,
+          "nearest_stamp_match_100ms": {
+            "abs_delta_of_matches_sec": {
+              "max": 0.0,
+              "mean": 0.0,
+              "median": 0.0,
+              "min": 0.0,
+              "n": 340,
+              "p10": 0.0,
+              "p90": 0.0
+            },
+            "match_fraction": 1.0,
+            "max_delta_sec": 0.1,
+            "n_matched_physical": 340,
+            "n_no_frame_within_max_delta": 0,
+            "n_reference_frames": 340
+          },
+          "tolerance_within": {
+            "0.0": {
+              "fraction": 1.0,
+              "n_within": 340
+            },
+            "0.001": {
+              "fraction": 1.0,
+              "n_within": 340
+            },
+            "0.01": {
+              "fraction": 1.0,
+              "n_within": 340
+            },
+            "0.05": {
+              "fraction": 1.0,
+              "n_within": 340
+            },
+            "1e-06": {
+              "fraction": 1.0,
+              "n_within": 340
+            }
+          }
+        },
+        "sensor": {
+          "abs_key_delta_sec": {
+            "max": 0.10099983215332031,
+            "mean": 0.0010707955093158734,
+            "median": 0.0,
+            "min": 0.0,
+            "n": 339,
+            "p10": 0.0,
+            "p90": 0.0
+          },
+          "bucket_consistency": {
+            "0.001": {
+              "n_comparable": 339,
+              "other_bucket_collisions": 0,
+              "reference_bucket_collisions": 0,
+              "same_bucket_fraction_matched": 0.9793510324483776
+            },
+            "0.01": {
+              "n_comparable": 339,
+              "other_bucket_collisions": 0,
+              "reference_bucket_collisions": 0,
+              "same_bucket_fraction_matched": 0.9793510324483776
+            },
+            "0.05": {
+              "n_comparable": 339,
+              "other_bucket_collisions": 0,
+              "reference_bucket_collisions": 0,
+              "same_bucket_fraction_matched": 0.9882005899705014
+            },
+            "0.1": {
+              "n_comparable": 339,
+              "other_bucket_collisions": 0,
+              "reference_bucket_collisions": 0,
+              "same_bucket_fraction_matched": 0.9852507374631269
+            },
+            "0.25": {
+              "n_comparable": 339,
+              "other_bucket_collisions": 42,
+              "reference_bucket_collisions": 44,
+              "same_bucket_fraction_matched": 0.9970501474926253
+            }
+          },
+          "exact_key_equal_fraction": 0.9793510324483776,
+          "n_comparable_matched_frames": 339,
+          "n_exact_key_equal": 332,
+          "n_key_missing": 1,
+          "nearest_stamp_match_100ms": {
+            "abs_delta_of_matches_sec": {
+              "max": 0.09999990463256836,
+              "mean": 0.0007751474719075762,
+              "median": 0.0,
+              "min": 0.0,
+              "n": 338,
+              "p10": 0.0,
+              "p90": 0.0
+            },
+            "match_fraction": 0.9970501474926253,
+            "max_delta_sec": 0.1,
+            "n_matched_physical": 338,
+            "n_no_frame_within_max_delta": 1,
+            "n_reference_frames": 339
+          },
+          "tolerance_within": {
+            "0.0": {
+              "fraction": 0.9793510324483776,
+              "n_within": 332
+            },
+            "0.001": {
+              "fraction": 0.9793510324483776,
+              "n_within": 332
+            },
+            "0.01": {
+              "fraction": 0.9823008849557522,
+              "n_within": 333
+            },
+            "0.05": {
+              "fraction": 0.9911504424778761,
+              "n_within": 336
+            },
+            "1e-06": {
+              "fraction": 0.9793510324483776,
+              "n_within": 332
+            }
+          }
+        },
+        "uid": {
+          "exact_key_equal_fraction": 0.47058823529411764,
+          "n_comparable_matched_frames": 340,
+          "n_exact_key_equal": 160,
+          "n_key_missing": 0,
+          "uid_abs_delta_within": {
+            "0": {
+              "fraction": 0.47058823529411764,
+              "n_within": 160
+            },
+            "1": {
+              "fraction": 0.5823529411764706,
+              "n_within": 198
+            },
+            "10": {
+              "fraction": 1.0,
+              "n_within": 340
+            },
+            "2": {
+              "fraction": 0.9294117647058824,
+              "n_within": 316
+            },
+            "5": {
+              "fraction": 1.0,
+              "n_within": 340
+            }
+          },
+          "uid_delta": {
+            "max": 3.0,
+            "mean": 1.0176470588235293,
+            "median": 1.0,
+            "min": 0.0,
+            "n": 340,
+            "p10": 0.0,
+            "p90": 2.0
+          }
+        }
+      },
+      "test_frames": {
+        "coverage_of_other": 0.3114754098360656,
+        "coverage_of_reference": 0.3114754098360656,
+        "header_nearest_100ms_match_fraction": 1.0,
+        "header_nearest_100ms_n_reference": 19,
+        "jaccard": 0.18446601941747573,
+        "n_matched_md5": 19,
+        "n_only_other": 42,
+        "n_only_reference": 42,
+        "n_other_frames": 61,
+        "n_reference_frames": 61,
+        "uid_delta": {
+          "max": 0.0,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "n": 19,
+          "p10": 0.0,
+          "p90": 0.0
+        }
+      }
+    }
+  ],
+  "per_run": {
+    "ctl_run001": {
+      "n_drops": {
+        "low_motion": 2241
+      },
+      "n_flushed_frames": 169,
+      "n_frames": 488,
+      "n_unique_image_md5": 488,
+      "schemes": {
+        "header": {
+          "collision_examples": [],
+          "max_multiplicity": 1,
+          "n_collision_keys": 0,
+          "n_keys": 488,
+          "n_keys_with_multiple_md5": 0,
+          "n_missing_keys": 0
+        },
+        "sensor": {
+          "collision_examples": [],
+          "max_multiplicity": 1,
+          "n_collision_keys": 0,
+          "n_keys": 486,
+          "n_keys_with_multiple_md5": 0,
+          "n_missing_keys": 2
+        },
+        "uid": {
+          "collision_examples": [],
+          "max_multiplicity": 1,
+          "n_collision_keys": 0,
+          "n_keys": 488,
+          "n_keys_with_multiple_md5": 0,
+          "n_missing_keys": 0
+        }
+      },
+      "split_counts": {
+        "test": 61,
+        "train": 427
+      },
+      "uid_max": 487,
+      "uid_min": 0,
+      "uid_strictly_increasing": true
+    },
+    "ctl_run002": {
+      "n_drops": {
+        "low_motion": 2237
+      },
+      "n_flushed_frames": 170,
+      "n_frames": 489,
+      "n_unique_image_md5": 489,
+      "schemes": {
+        "header": {
+          "collision_examples": [],
+          "max_multiplicity": 1,
+          "n_collision_keys": 0,
+          "n_keys": 489,
+          "n_keys_with_multiple_md5": 0,
+          "n_missing_keys": 0
+        },
+        "sensor": {
+          "collision_examples": [],
+          "max_multiplicity": 1,
+          "n_collision_keys": 0,
+          "n_keys": 487,
+          "n_keys_with_multiple_md5": 0,
+          "n_missing_keys": 2
+        },
+        "uid": {
+          "collision_examples": [],
+          "max_multiplicity": 1,
+          "n_collision_keys": 0,
+          "n_keys": 489,
+          "n_keys_with_multiple_md5": 0,
+          "n_missing_keys": 0
+        }
+      },
+      "split_counts": {
+        "test": 61,
+        "train": 428
+      },
+      "uid_max": 488,
+      "uid_min": 0,
+      "uid_strictly_increasing": true
+    }
+  },
+  "runs": {
+    "ctl_run001": {
+      "n_lines": 2793,
+      "path": "docs/stage6/s6_r3q0_ctl001_raw_results/frame_identity_probe.jsonl",
+      "sha256": "8d7255f0ef3885ebee80b9e5c4ccc2f86dcff93101927296f1620f677a997745"
+    },
+    "ctl_run002": {
+      "n_lines": 2793,
+      "path": "docs/stage6/s6_r3q0_ctl002_raw_results/frame_identity_probe.jsonl",
+      "sha256": "11c0b53b5031677fb9e7eb271b94199c62cf991e0c7acc0f3b6ca7c6705fbe44"
+    }
+  }
+}

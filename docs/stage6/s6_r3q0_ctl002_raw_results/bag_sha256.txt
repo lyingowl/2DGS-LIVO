@@ -1,0 +1,3 @@
+e2934eac48233b9aa6f0767dd39e9829258a647d32c9092c3dc52f6623f3a7f1  output/s6_iso/derived_w1.bag
+size=1501674370
+source_bag=/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/datasets/Dynamic01.bag
