@@ -325,6 +325,12 @@ def main():
                          'sub-timers -> separate prep_calls.csv; requires --timing-detail)')
     ap.add_argument('--prep-calls-flush-every', type=int, default=200,
                     help='E-S6-R2 Task-O4b: flush prep_calls.csv every N rows (default 200)')
+    ap.add_argument('--frame-identity-probe', action='store_true', default=False,
+                    help='T-S6-R3-Q0: add --frame_identity_probe_path (diagnostic-only online '
+                         'frame-identity JSONL; default OFF, no production behavior change)')
+    ap.add_argument('--record-replay', action='store_true', default=False,
+                    help='T-S6-R3-Q0: add --record_replay_dir replay (archives processed keyframes '
+                         'for annotation/identity cross-checks; default OFF)')
     ap.add_argument('--reuse-screenspace-buffer', action='store_true', default=False,
                     help='E-S6-R2 Task-O4c V1: add --reuse_screenspace_buffer (gated buffer '
                          'reuse ablation arm)')
@@ -364,6 +370,10 @@ def main():
     raw_dir.mkdir(parents=True, exist_ok=True)
     log_dir = raw_dir / '_logs'
     log_dir.mkdir(exist_ok=True)
+    # [T-S6-R3-Q0] keep bulky per-node logs out of git; artifacts stay in raw_dir
+    ignore = raw_dir / '.gitignore'
+    if not ignore.exists():
+        ignore.write_text('_logs/\n')
 
     procs = {}
     monitors = {}
@@ -376,6 +386,8 @@ def main():
                  'vectorized_dedup': args.vectorized_dedup,
                  'lockfree_dedup': args.lockfree_dedup, 'epoch_dedup': args.epoch_dedup, 'seed': args.seed,
                  'timing_detail': args.timing_detail, 'prep_call_detail': args.prep_call_detail,
+                 'frame_identity_probe': args.frame_identity_probe,
+                 'record_replay': args.record_replay,
                  'reuse_screenspace_buffer': args.reuse_screenspace_buffer,
                  'screenspace_buffer_no_add': args.screenspace_buffer_no_add,
                  'timing_detail_sample_every': args.timing_detail_sample_every,
@@ -443,6 +455,10 @@ def main():
                   f'--dynamic_mask_from_residual --dynamic_mask_from_depth --dynamic_mask_fuse and '
                   f'--dynamic_voxel_frame_id camera_init --publish_dynamic_voxels '
                   f'--fps_log_interval_sec 5 --fps_window_sec 5'
+                  + (' --frame_identity_probe_path frame_identity_probe.jsonl'
+                     f' --frame_identity_probe_run_id {args.run_id}'
+                     if args.frame_identity_probe else '')
+                  + (' --record_replay_dir replay' if args.record_replay else '')
                   + (' --verbose_slam_logs' if (args.verbose_logs or args.render_breakdown) else '')
                   + (' --enable_render_breakdown' if args.render_breakdown else '')
                   + (' --use_vectorized_dedup' if args.vectorized_dedup else '')
@@ -549,10 +565,13 @@ def main():
             if m['file'] and not m['file'].closed:
                 m['file'].close()
         for name in ['fps_log.csv', 'loss_log.csv', 'slam_cfg.json', 'train_stdout.log',
-                     'convergence_report.json']:
+                     'convergence_report.json', 'frame_identity_probe.jsonl']:
             src = model_dir / name
             if src.exists():
                 shutil.copy2(src, raw_dir / name)
+        replay_manifest = model_dir / 'replay' / 'manifest.jsonl'
+        if replay_manifest.exists():
+            shutil.copy2(replay_manifest, raw_dir / 'replay_manifest.jsonl')
         prep_csv = model_dir / 'prep_calls.csv'
         if prep_csv.exists():
             # E-S6-R2 Task-O4b: archive under the raw-results naming convention.
@@ -576,6 +595,13 @@ def main():
                 f'与 w3 的唯一差别是 FAST-LIVO2 是否在跑')
         if args.record_derived:
             notes.append(f'- 本臂同时录制派生话题 -> {args.record_derived}')
+        if args.frame_identity_probe:
+            notes.append('- T-S6-R3-Q0 帧标识探针：`frame_identity_probe.jsonl`'
+                         '（诊断专用，默认 OFF；记录每关键帧 uid/ts/header_ts/recv_ts/'
+                         'lidar_cloud_ts/图像 MD5 及 drop/flush 事件）')
+        if args.record_replay:
+            notes.append('- T-S6-R3-Q0 keyframe 录制：`--record_replay_dir replay`'
+                         '（`replay_manifest.jsonl` 已归档；原始 npz 在 output/ 下，未入 git）')
         notes += [
                  f'- T0（Data flowing，epoch）：{run_notes["T0_epoch"]}',
                  f'- T1（稳态起点，epoch）：{run_notes["T1_epoch"]}',

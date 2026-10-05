@@ -2021,6 +2021,19 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             record_replay_dir = os.path.join(dataset.model_path, record_replay_dir)
         recorder = ReplayRecorder(record_replay_dir)
 
+    frame_identity_probe = None
+    frame_identity_probe_path = getattr(slam_args, 'frame_identity_probe_path', '')
+    if frame_identity_probe_path:
+        if not os.path.isabs(frame_identity_probe_path):
+            frame_identity_probe_path = os.path.join(dataset.model_path,
+                                                     frame_identity_probe_path)
+        from utils.frame_identity_probe import FrameIdentityProbe
+        frame_identity_probe = FrameIdentityProbe(
+            frame_identity_probe_path,
+            run_id=str(getattr(slam_args, 'frame_identity_probe_run_id', '') or ''))
+        rospy.logwarn('[T-S6-R3-Q0] frame-identity probe enabled -> %s',
+                      frame_identity_probe_path)
+
     # ── [改动 4] 创建 Gaussian 模型（不变）──────────────────────────────────
     # 原来紧接着就 scene = Scene(dataset, gaussians) 并 training_setup。
     # 现在 gaussians 只是先创建，不立刻初始化参数——等第一帧点云到来后
@@ -2152,6 +2165,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             max_pose_rot_deg=slam_args.max_pose_rot_deg,
             lidar_depth_max_dt=slam_args.lidar_depth_max_dt,
             recorder=recorder,
+            frame_identity_probe=frame_identity_probe,
         )
         camera_provider._bridge = bridge
         point_provider = PointCloudProvider(
@@ -3604,6 +3618,12 @@ if __name__ == "__main__":
                         help='Replay recorded keyframes/pointclouds from disk instead of ROS topics.')
     parser.add_argument('--record_replay_dir', type=str, default='',
                         help='Record processed keyframes/pointclouds to disk while running online.')
+    parser.add_argument('--frame_identity_probe_path', type=str, default='',
+                        help='[T-S6-R3-Q0] Diagnostic-only JSONL path for online frame-identity '
+                             'records (empty = OFF; default path is unchanged). Relative paths go '
+                             'under model_path.')
+    parser.add_argument('--frame_identity_probe_run_id', type=str, default='',
+                        help='[T-S6-R3-Q0] Run label written into each probe record.')
     parser.add_argument('--replay_repeat', type=int, default=1,
                         help='Repeat replayed keyframes this many times when offline_replay_dir is set.')
     parser.add_argument('--replay_start_keyframe', type=int, default=0,

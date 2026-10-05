@@ -218,6 +218,7 @@ class CameraProvider:
         max_keyframe_age_sec: float = 4.0,
         lidar_depth_max_dt: float = 0.3,
         recorder=None,
+        frame_identity_probe=None,
     ):
         self.model_path     = model_path
         self.cameras_extent = 5.0           # updated live as cameras arrive
@@ -236,6 +237,8 @@ class CameraProvider:
         self._min_pose_rot_deg = float(min_pose_rot_deg)
         self._lidar_depth_max_dt = float(lidar_depth_max_dt)
         self._recorder = recorder
+        # [T-S6-R3-Q0] diagnostic-only frame-identity recording (None = OFF)
+        self._probe = frame_identity_probe
 
         self._cameras_lock: threading.Lock = threading.Lock()
         # deque enforces the sliding window automatically when maxlen is set
@@ -296,14 +299,18 @@ class CameraProvider:
             except Exception:
                 continue                              # timeout – loop again
 
-            dropped = 0
+            flushed = []
             while not self._kf_queue.empty():
+                flushed.append(kf)
                 try:
                     kf = self._kf_queue.get_nowait()
-                    dropped += 1
                 except Exception:
+                    kf = flushed.pop()
                     break
+            dropped = len(flushed)
             if dropped > 0:
+                if self._probe is not None:
+                    self._probe.record_flush(flushed)
                 rospy.logwarn_throttle(
                     2.0,
                     '[CameraProvider] Flushed %d stale frames, keeping latest ts=%.3f',
@@ -327,6 +334,8 @@ class CameraProvider:
             )
 
             if self._max_keyframe_age_sec > 0 and keyframe_age > self._max_keyframe_age_sec:
+                if self._probe is not None:
+                    self._probe.record_drop('stale', kf)
                 rospy.logwarn_throttle(
                     1.0,
                     '[CameraProvider] Drop stale keyframe: age=%.3f s recv_age=%.3f s limit=%.3f s',
@@ -368,6 +377,8 @@ class CameraProvider:
                     rospy.logwarn_throttle(5.0, '[CameraProvider] lidar_depth bind failed: %s', e)
                     cam.lidar_depth = None
 
+            pose_drop_reason = None
+            is_test_frame = False
             with self._cameras_lock:
                 cur_center = cam.camera_center.detach().cpu().numpy().copy()
                 cur_w2c_R = cam.R.T.astype(np.float64)
@@ -387,6 +398,7 @@ class CameraProvider:
                         min_pose_rot_deg=self._min_pose_rot_deg,
                     )
                     if not _keep:
+                        pose_drop_reason = _drop_reason
                         if _drop_reason == 'outlier':
                             rospy.logwarn_throttle(
                                 1.0,
@@ -401,54 +413,66 @@ class CameraProvider:
                                 '(limits: %.3f m / %.2f deg).',
                                 step, rot_deg, self._min_pose_step_m, self._min_pose_rot_deg,
                             )
-                        continue
-
-                    rospy.loginfo_throttle(
-                        2.0,
-                        '[CameraProvider] camera step=%.4f m, rot=%.2f deg, extent=%.4f',
-                        step, rot_deg, self.cameras_extent,
-                    )
-                    if step > 2.0:
-                        rospy.logwarn_throttle(
+                    else:
+                        rospy.loginfo_throttle(
                             2.0,
-                            '[CameraProvider] Large frame-to-frame motion %.3f m. '
-                            'Check odometry scale / pose convention.',
-                            step,
+                            '[CameraProvider] camera step=%.4f m, rot=%.2f deg, extent=%.4f',
+                            step, rot_deg, self.cameras_extent,
+                        )
+                        if step > 2.0:
+                            rospy.logwarn_throttle(
+                                2.0,
+                                '[CameraProvider] Large frame-to-frame motion %.3f m. '
+                                'Check odometry scale / pose convention.',
+                                step,
+                            )
+
+                if pose_drop_reason is None:
+                    self._total_ingested += 1
+                    self._prev_cam_center = cur_center
+                    self._prev_w2c_R = cur_w2c_R
+                    is_test_frame = (self._test_every > 0
+                                     and self._total_ingested % self._test_every == 0)
+
+                    if self._total_ingested == 1:
+                        rospy.loginfo(
+                            '[CameraProvider] First frame: image=%dx%d, calib=%dx%d, '
+                            'fx=%.2f fy=%.2f cx=%.2f cy=%.2f, pose_mode=w2c',
+                            cam.image_width_input, cam.image_height_input,
+                            cam.calib_width, cam.calib_height,
+                            cam.fx, cam.fy, cam.cx, cam.cy,
                         )
 
-                self._total_ingested += 1
-                self._prev_cam_center = cur_center
-                self._prev_w2c_R = cur_w2c_R
+                    # Sparse test set: every N-th frame is held out from training
+                    # instead of also being trained on, so get_test_cameras()
+                    # measures held-out generalization rather than leaking frames
+                    # that were just fit (mirrors the same divert-not-duplicate
+                    # fix applied to ReplayCameraProvider in replay_bridge.py).
+                    if is_test_frame:
+                        self._test_cameras.append(cam)
+                    else:
+                        self._train_cameras.append(cam)
 
-                if self._total_ingested == 1:
-                    rospy.loginfo(
-                        '[CameraProvider] First frame: image=%dx%d, calib=%dx%d, '
-                        'fx=%.2f fy=%.2f cx=%.2f cy=%.2f, pose_mode=w2c',
-                        cam.image_width_input, cam.image_height_input,
-                        cam.calib_width, cam.calib_height,
-                        cam.fx, cam.fy, cam.cx, cam.cy,
+                    # Recompute scene radius estimate
+                    self.cameras_extent = _estimate_cameras_extent(
+                        list(self._train_cameras)
                     )
 
-                # Sparse test set: every N-th frame is held out from training
-                # instead of also being trained on, so get_test_cameras()
-                # measures held-out generalization rather than leaking frames
-                # that were just fit (mirrors the same divert-not-duplicate
-                # fix applied to ReplayCameraProvider in replay_bridge.py).
-                if self._test_every > 0 and self._total_ingested % self._test_every == 0:
-                    self._test_cameras.append(cam)
-                else:
-                    self._train_cameras.append(cam)
-
-                # Recompute scene radius estimate
-                self.cameras_extent = _estimate_cameras_extent(
-                    list(self._train_cameras)
-                )
+            if pose_drop_reason is not None:
+                if self._probe is not None:
+                    self._probe.record_drop(pose_drop_reason, kf)
+                continue
 
             if self._recorder is not None:
                 try:
                     self._recorder.save_keyframe(cam)
                 except Exception as exc:
                     rospy.logwarn_throttle(5.0, '[CameraProvider] replay record keyframe failed: %s', exc)
+
+            if self._probe is not None:
+                self._probe.record_frame(
+                    cam, kf, 'test' if is_test_frame else 'train',
+                    queue_depth=self._kf_queue.qsize())
 
             self._cam_id_counter += 1
 
@@ -461,6 +485,8 @@ class CameraProvider:
     def shutdown(self):
         self._stop_event.set()
         self._ingest_thread.join(timeout=2.0)
+        if self._probe is not None:
+            self._probe.close()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
