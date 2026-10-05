@@ -2,10 +2,12 @@
 
 **状态**：完成（2026-10-05）。本轮唯一执行项 = T-S6-R3-Q0（plan.md §12.8.9 三·附）。
 **性质**：评估 + 实测验证（**不实现掩膜加载改造**；三方案不写死，交用户裁定决策 1）。
-**代码基准**：插桩与比对代码提交 `6bfe7d4`；run 执行时 GS 工作树为 `5cb6f4d` + 未提交插桩
-（原始 `gs_git.txt` 已随各 run 归档；run 后未再改动 `scene/__init__.py`、
-`utils/frame_identity_probe.py`、`train_slam.py`、`scripts/s6_run_online.py`，故运行态 =
-`6bfe7d4` 中对应文件）。**不改判 H6、不重开阶段 6、不解锁阶段 7、不写入
+**代码基准**：插桩与比对代码提交 `6bfe7d4`；run 执行时 GS 工作树为 `5cb6f4d` + 未提交
+插桩（原始 `gs_git.txt` 已随各 run 归档）。`scene/__init__.py`、`utils/frame_identity_probe.py`、
+`train_slam.py` 在 run 后未再改动，运行态 = `6bfe7d4` 对应文件；`scripts/s6_run_online.py`
+在 run 后仅追加了「finally 中写 raw 目录 `.gitignore`（忽略 `_logs/`）」这一非行为性改动，
+不参与 train 命令构造；比对脚本 `scripts/s6_compare_frame_identity.py` 在生成最终三份
+JSON 前已定稿。**不改判 H6、不重开阶段 6、不解锁阶段 7、不写入
 `docs/paper_evidence.md`**；不改训练语义/相机几何/loss/densify；探针门控默认 OFF。
 
 ---
