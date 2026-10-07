@@ -1,0 +1,16 @@
+{
+  "complete": true,
+  "n_rows": 28,
+  "sources": {
+    "replay": {
+      "complete": true,
+      "mismatches": [],
+      "missing_uids": [],
+      "n_mismatches": 0,
+      "n_missing_in_source": 0,
+      "n_source_frames": 488
+    }
+  },
+  "uid_map": "docs/stage6/s6_r3q1_smoke_raw_results/prequential_uid_map.csv",
+  "uid_map_sha256": "1920156c5b9ef551b2ff419867b54e304d21238816e9d5253f14040bdbf5b17f"
+}

@@ -1,0 +1,48 @@
+Optimizing output/s6/r3q1_smoke_prequential
+[INFO] [camera] fx, fy, cx, cy loaded from yaml:
+{'fx': 607.79772949218, 'fy': 607.83526613281, 'cx': 328.79772949218, 'cy': 245.53321838378, 'width': 640, 'height': 480, 'T_lidar_camera': array([[ 0.0722207, -0.997387 , -0.0020542, -0.0442358],
+       [ 0.521005 ,  0.039482 , -0.85264  , -0.411712 ],
+       [ 0.850493 ,  0.060508 ,  0.522494 ,  0.168568 ],
+       [ 0.       ,  0.       ,  0.       ,  1.       ]])}
+[INFO] [train_slam] Intrinsics loaded from yaml: fx=607.8 fy=607.8 cx=328.8 cy=245.5 w=640 h=480
+[INFO] [train_slam] Effective calibration: input=320x240 scale=(0.5000, 0.5000) renderer fx=303.8989 fy=303.9176 cx=164.3989 cy=122.7666
+[WARN] [train_slam] Principal point offset detected: cx=328.80 cy=245.53 vs center=(320.00, 240.00). The calibrated offset will be encoded in the renderer and depth K.
+Output folder: output/s6/r3q1_smoke_prequential
+[INFO] [camera] fx, fy, cx, cy loaded from yaml:
+{'fx': 607.79772949218, 'fy': 607.83526613281, 'cx': 328.79772949218, 'cy': 245.53321838378, 'width': 640, 'height': 480, 'T_lidar_camera': array([[ 0.0722207, -0.997387 , -0.0020542, -0.0442358],
+       [ 0.521005 ,  0.039482 , -0.85264  , -0.411712 ],
+       [ 0.850493 ,  0.060508 ,  0.522494 ,  0.168568 ],
+       [ 0.       ,  0.       ,  0.       ,  1.       ]])}
+[INFO] [train_slam] T_lidar_camera loaded from yaml:
+[[ 0.0722207 -0.997387  -0.0020542 -0.0442358]
+ [ 0.521005   0.039482  -0.85264   -0.411712 ]
+ [ 0.850493   0.060508   0.522494   0.168568 ]
+ [ 0.         0.         0.         1.       ]]
+[INFO] [calib] T_lidar_camera=
+[[ 0.0722207 -0.997387  -0.0020542 -0.0442358]
+ [ 0.521005   0.039482  -0.85264   -0.411712 ]
+ [ 0.850493   0.060508   0.522494   0.168568 ]
+ [ 0.         0.         0.         1.       ]]
+[INFO] [Replay] selected keyframe source-time range=(1732437229.8434126, 1732437239.3417242)
+[ReplayCameraProvider] loaded_keyframes=32 train_slots=28 test=4 extent=1.0000
+[ReplayCameraProvider] camera_center min=[ 0.08886652 -0.0426167  -0.4268434 ] max=[3.1325598  0.11099263 1.2228876 ] first=[ 0.08886652 -0.0426167  -0.4268434 ] last=[3.1325598 0.0980262 1.2228876]
+[ReplayPointCloudProvider] loaded_pointclouds=389 raw_points=1111262 sampled_points=59903 extent=1.0000 time_range=(1732437229.8434126, 1732437239.3417242) margin=0.200
+[ReplayPointCloudProvider] holdout_isolation mode=none clouds_before=389 excluded=0/0pts neutralised=0/0pts clouds_after=389
+[ReplayPointCloudProvider] xyz raw_min=[ -6.2145524  -20.941696    -0.70954144] raw_max=[16.974968   4.5495353 16.837097 ]
+[ReplayPointCloudProvider] xyz sampled_min=[ -6.2028046 -13.649193   -0.7092259] sampled_max=[16.974968   4.5495353 16.565294 ]
+Number of points at initialisation :  59903
+[INFO] [train_slam] Waiting for first point cloud to bootstrap gaussians...
+[INFO] [train_slam] Gaussians bootstrapped. Waiting for first camera frame...
+[INFO] [train_slam] Data flowing. Starting training loop.
+[INFO] [train_slam] 使用标准 Adam（use_masked_adam=False）。
+[INFO] [FPS] tracker enabled: interval=5.0s window=5.0s csv=output/s6/r3q1_smoke_prequential/fps_log.csv (background periodic logger)
+[WARN] [T-S6-R3-Q1] prequential evaluation enabled: mask_dir=<none: full-only> window=8 run_id=r3q1_smoke
+SLAM-2DGS Training: 0iter [00:00, ?iter/s]SLAM-2DGS Training: 0iter [00:00, ?iter/s, Loss=0.30642, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 10iter [00:00, 30.88iter/s, Loss=0.30642, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 10iter [00:00, 30.88iter/s, Loss=0.27287, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 20iter [00:00, 44.01iter/s, Loss=0.27287, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 20iter [00:00, 44.01iter/s, Loss=0.24131, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 30iter [00:00, 51.80iter/s, Loss=0.24131, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 30iter [00:00, 51.80iter/s, Loss=0.20789, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 40iter [00:00, 59.04iter/s, Loss=0.20789, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 40iter [00:00, 59.04iter/s, Loss=0.18000, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 50iter [00:00, 63.89iter/s, Loss=0.18000, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 50iter [00:01, 63.89iter/s, Loss=0.16312, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 60iter [00:01, 66.60iter/s, Loss=0.16312, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 60iter [00:01, 66.60iter/s, Loss=0.16103, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 70iter [00:01, 69.36iter/s, Loss=0.16103, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 70iter [00:01, 69.36iter/s, Loss=0.18198, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 80iter [00:01, 71.04iter/s, Loss=0.18198, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 80iter [00:01, 71.04iter/s, Loss=0.16313, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 90iter [00:01, 72.33iter/s, Loss=0.16313, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 90iter [00:01, 72.33iter/s, Loss=0.14558, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 100iter [00:01, 73.20iter/s, Loss=0.14558, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 100iter [00:01, 73.20iter/s, Loss=0.15650, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 110iter [00:01, 73.76iter/s, Loss=0.15650, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 110iter [00:01, 73.76iter/s, Loss=0.14416, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 120iter [00:01, 73.97iter/s, Loss=0.14416, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 120iter [00:01, 73.97iter/s, Loss=0.15407, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 130iter [00:01, 74.61iter/s, Loss=0.15407, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 130iter [00:02, 74.61iter/s, Loss=0.13947, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 140iter [00:02, 75.20iter/s, Loss=0.13947, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 140iter [00:02, 75.20iter/s, Loss=0.13538, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 150iter [00:02, 74.73iter/s, Loss=0.13538, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 150iter [00:02, 74.73iter/s, Loss=0.12624, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 160iter [00:02, 75.53iter/s, Loss=0.12624, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 160iter [00:02, 75.53iter/s, Loss=0.16105, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 170iter [00:02, 75.57iter/s, Loss=0.16105, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 170iter [00:02, 75.57iter/s, Loss=0.12964, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 180iter [00:02, 76.20iter/s, Loss=0.12964, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 180iter [00:02, 76.20iter/s, Loss=0.14963, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 190iter [00:02, 76.20iter/s, Loss=0.14963, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 190iter [00:02, 76.20iter/s, Loss=0.12353, distort=0.00000, normal=0.00000, Points=59903]SLAM-2DGS Training: 200iter [00:02, 76.77iter/s, Loss=0.12353, distort=0.00000, normal=0.00000, Points=59903]
+[ITER 200] Saving Gaussians
+SLAM-2DGS Training: 200iter [00:03, 62.80iter/s, Loss=0.12353, distort=0.00000, normal=0.00000, Points=59903]
+[INFO] [FPS] source=final window=5.0s fps=62.77 iters=200/200 elapsed=3.19s iter_ms=15.9 data_wait_ms=0.0 points=59903 | voxel_update_hz=0.00 voxel_source_hz=0.00 expired=0 cells=0
+[INFO] [FPS] final: window=5.0s fps=62.76 iters=200/200 elapsed=3.19s iter_ms=15.9 data_wait_ms=0.0 points=59903 | voxel_update_hz=0.00 voxel_source_hz=0.00 expired=0 cells=0
+[INFO] [train_slam] Training loop ended.
+[INFO] [T-S6-R3-Q1] prequential closed: evaluated=28 trained=28 budget=200 completed=200
+
+Training complete.

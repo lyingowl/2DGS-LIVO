@@ -1,0 +1,31 @@
+{
+  "candidates_csv": "docs/stage6/s6_r3q0_frame_identity/annotation_candidates_incremental.csv",
+  "frames_manifest_sha256": "9deccb4a33f22d3c25ca28e9f8b3a1ddeefe37354870cbd771e3327df391e098",
+  "n_frames": 21,
+  "replay_dir": "output/s6/r3q0_ctl001/replay",
+  "role": "calibration",
+  "schema": 1,
+  "uids": [
+    7,
+    31,
+    55,
+    79,
+    103,
+    127,
+    151,
+    175,
+    199,
+    223,
+    247,
+    271,
+    295,
+    319,
+    343,
+    367,
+    391,
+    415,
+    439,
+    463,
+    487
+  ]
+}

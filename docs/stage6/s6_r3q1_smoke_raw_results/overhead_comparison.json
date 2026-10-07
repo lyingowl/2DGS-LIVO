@@ -1,0 +1,45 @@
+{
+  "budget_O4b": {
+    "delta_fps_lt_0.5": false,
+    "delta_iter_ms_lt_2": true,
+    "delta_wall_lt_5": true
+  },
+  "delta_fps_on_minus_off": -2.5500000000000043,
+  "delta_iter_ms_mean": 0.7000000000000011,
+  "delta_wall_sec": 0.1299999999999999,
+  "eval_ms": {
+    "max": 31.206607818603516,
+    "median": 2.554178237915039,
+    "min": 2.1619796752929688,
+    "p90": 3.072023391723633,
+    "sum": 101.40514373779297
+  },
+  "n_evaluated": 28,
+  "note": "Short-horizon smoke only; the delta_FPS budget line is exceeded on this 200-iter run and must be re-measured on the >=2 formal runs with a >=60 s steady window.",
+  "prequential_off": {
+    "elapsed_sec": 3.06,
+    "fps": 65.31,
+    "iter_ms": 15.2
+  },
+  "prequential_on": {
+    "elapsed_sec": 3.19,
+    "fps": 62.76,
+    "iter_ms": 15.9
+  },
+  "psnr_full": {
+    "max": 13.536196947097778,
+    "median": 11.433175802230835,
+    "min": 9.062223434448242
+  },
+  "purpose": "T-S6-R3-Q1 short offline-replay smoke: prequential ON vs OFF (paired, seed=0, 200 iters, 32-keyframe static slice of output/s6/r3q0_ctl001/replay, no masks -> full-only)",
+  "sha256": {
+    "prequential_eval.csv": "d41e74ebe29d186ecbceba2f7813c5afcf52bab3638a42c6205713ebe1d6efeb",
+    "prequential_uid_map.csv": "1920156c5b9ef551b2ff419867b54e304d21238816e9d5253f14040bdbf5b17f",
+    "prequential_uid_map_summary.json": "49c4bfdfc4dfc0024e46938cc7be7421e1b46923ffb53404df86e3914ff73974",
+    "prequential_window_summary.csv": "b0481c9700e0d5b22217d0bc23876deba143e511bc3cbfdf1824288daa1463ba",
+    "run_notes.md": "7df28869beb62321a46e505c235c1a0164c3112d2075ae18ba9140c569d72f21",
+    "train_control.log": "436cbc09be57e4c868432f94c37d40ae614fdca2797fc399c33f84a918a2616b",
+    "train_prequential.log": "681b9871a9214988b59d6207220174bba6fc753bc63afb05b2056e631b83a5ba",
+    "uid_map_consistency.json": "d01dfbc7f85bd78ddd0a45e8645a67cb9dc908a0e6eb25705dffdd4b93c048a2"
+  }
+}

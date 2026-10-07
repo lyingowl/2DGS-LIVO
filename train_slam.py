@@ -2451,6 +2451,60 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         print('[eval_only] done; exiting without training.', flush=True)
         return
 
+    # ── [T-S6-R3-Q1] prequential (sequential hold-out) evaluation setup ───────
+    # Gated by --prequential_eval (default OFF).  The evaluator only reads the
+    # selected camera and the current map; it never touches viewpoint_stack,
+    # so the training sampling distribution is unchanged.
+    prequential_eval = None
+    if bool(getattr(slam_args, 'prequential_eval', False)):
+        from utils.prequential_eval import (
+            PrequentialEvaluator, evaluate_render_metrics, load_three_class_mask)
+
+        def _pq_path(value):
+            value = value or ''
+            if value and not os.path.isabs(value):
+                return os.path.join(dataset.model_path, value)
+            return value or None
+
+        _pq_mask_dir = getattr(slam_args, 'prequential_mask_dir', '') or ''
+        if _pq_mask_dir and not os.path.isabs(_pq_mask_dir):
+            _pq_mask_dir = os.path.join(dataset.model_path, _pq_mask_dir)
+
+        def _prequential_eval_fn(viewpoint_cam, _iteration):
+            _t_pq0 = time.time()
+            with torch.no_grad():
+                with gaussians_lock:
+                    render_pkg = render(viewpoint_cam, gaussians, pipe, background)
+                image = torch.clamp(render_pkg['render'], 0.0, 1.0)
+                gt_image = torch.clamp(viewpoint_cam.original_image.cuda(), 0.0, 1.0)
+                mask_np = None
+                mask_source = 'none'
+                if _pq_mask_dir:
+                    _uid = int(getattr(viewpoint_cam, 'uid', -1))
+                    mask_np = load_three_class_mask(
+                        os.path.join(_pq_mask_dir, f'kf{_uid:06d}.png'),
+                        int(image.shape[1]), int(image.shape[2]))
+                    mask_source = f'mdetector3:{_pq_mask_dir}'
+                metrics = evaluate_render_metrics(image, gt_image, mask_np, mask_source)
+                metrics['l1_full'] = float((image - gt_image).abs().mean().item())
+                metrics['eval_ms'] = (time.time() - _t_pq0) * 1000.0
+                return metrics
+
+        prequential_eval = PrequentialEvaluator(
+            eval_fn=_prequential_eval_fn,
+            csv_path=_pq_path(getattr(slam_args, 'prequential_csv', '')),
+            uid_map_path=_pq_path(getattr(slam_args, 'prequential_uid_map_csv', '')),
+            window_csv_path=_pq_path(getattr(slam_args, 'prequential_window_csv', '')),
+            window_size=int(getattr(slam_args, 'prequential_window_size', 32)),
+            run_id=str(getattr(slam_args, 'prequential_run_id', '') or ''),
+            strict=True,
+        )
+        rospy.logwarn(
+            '[T-S6-R3-Q1] prequential evaluation enabled: mask_dir=%s window=%d '
+            'run_id=%s', _pq_mask_dir or '<none: full-only>',
+            int(getattr(slam_args, 'prequential_window_size', 32)),
+            str(getattr(slam_args, 'prequential_run_id', '') or ''))
+
     iteration = first_iter
     viewpoint_stack = []
 
@@ -2559,6 +2613,12 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         if _ts_bd is not None:
             _sub.add('sched', _ts_bd)
             _ts_bd = time.time()
+
+        # ── [T-S6-R3-Q1] prequential evaluation of the selected frame ─────────
+        # Must run after the frame is selected and BEFORE the training forward
+        # below; the evaluator itself enforces "exactly once, at first use".
+        if prequential_eval is not None:
+            prequential_eval.run(viewpoint_cam, iteration)
 
         # ── [改动 14] 单一大锁：覆盖 render → backward → densify → optimizer
         # ─────────────────────────────────────────────────────────────────────
@@ -3576,6 +3636,18 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     if fps_writer is not None:
         fps_csv.close()
     rospy.loginfo('[train_slam] Training loop ended.')
+    if prequential_eval is not None:
+        _pq_summary = prequential_eval.close(extra={
+            'iterations_budget': int(opt.iterations),
+            'completed_iterations': int(iteration),
+            'per_keyframe_budget': 'one render evaluation per keyframe, first use',
+            'mask_dir': _pq_mask_dir or '',
+        })
+        rospy.loginfo('[T-S6-R3-Q1] prequential closed: evaluated=%s trained=%s '
+                      'budget=%s completed=%s',
+                      _pq_summary.get('n_evaluated'), _pq_summary.get('n_trained'),
+                      _pq_summary.get('iterations_budget'),
+                      _pq_summary.get('completed_iterations'))
     camera_provider.shutdown()
     point_provider.shutdown()
 
@@ -3624,6 +3696,28 @@ if __name__ == "__main__":
                              'under model_path.')
     parser.add_argument('--frame_identity_probe_run_id', type=str, default='',
                         help='[T-S6-R3-Q0] Run label written into each probe record.')
+    parser.add_argument('--prequential_eval', action='store_true', default=False,
+                        help='[T-S6-R3-Q1, plan 12.8.12] Enable prequential (sequential '
+                             'hold-out) evaluation: each frame is rendered+scored exactly '
+                             'once when first selected for training, before that training '
+                             'iteration. Default OFF = production path unchanged.')
+    parser.add_argument('--prequential_window_size', type=int, default=32,
+                        help='[Q1] Number of prequential triggers per window-level summary '
+                             'row (frozen suggestion: 32 = training window size).')
+    parser.add_argument('--prequential_csv', type=str, default='prequential_eval.csv',
+                        help='[Q1] Frame-level prequential CSV (relative to model_path).')
+    parser.add_argument('--prequential_uid_map_csv', type=str,
+                        default='prequential_uid_map.csv',
+                        help='[Q1] uid -> header_ts/lidar_cloud_ts/image_md5 mapping CSV.')
+    parser.add_argument('--prequential_window_csv', type=str,
+                        default='prequential_window_summary.csv',
+                        help='[Q1] Window-level summary CSV (every --prequential_window_size).')
+    parser.add_argument('--prequential_mask_dir', type=str, default='',
+                        help='[Q1] Directory of frozen 3-class masks kf{uid:06d}.png '
+                             '{0=static,1=dynamic,2=unknown}; empty = live full-only mode. '
+                             'Missing/malformed masks are hard errors.')
+    parser.add_argument('--prequential_run_id', type=str, default='',
+                        help='[Q1] Run label written into every prequential row.')
     parser.add_argument('--replay_repeat', type=int, default=1,
                         help='Repeat replayed keyframes this many times when offline_replay_dir is set.')
     parser.add_argument('--replay_start_keyframe', type=int, default=0,

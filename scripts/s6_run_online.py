@@ -328,6 +328,13 @@ def main():
     ap.add_argument('--frame-identity-probe', action='store_true', default=False,
                     help='T-S6-R3-Q0: add --frame_identity_probe_path (diagnostic-only online '
                          'frame-identity JSONL; default OFF, no production behavior change)')
+    ap.add_argument('--prequential-eval', action='store_true', default=False,
+                    help='T-S6-R3-Q1: add --prequential_eval (sequential hold-out; default OFF)')
+    ap.add_argument('--prequential-window-size', type=int, default=32,
+                    help='T-S6-R3-Q1: window-level summary aggregation size (default 32)')
+    ap.add_argument('--prequential-mask-dir', type=str, default='',
+                    help='T-S6-R3-Q1: frozen 3-class mask pack directory (0/1/2). Empty = '
+                         'full-only mode (live PSNR_full).')
     ap.add_argument('--record-replay', action='store_true', default=False,
                     help='T-S6-R3-Q0: add --record_replay_dir replay (archives processed keyframes '
                          'for annotation/identity cross-checks; default OFF)')
@@ -387,6 +394,9 @@ def main():
                  'lockfree_dedup': args.lockfree_dedup, 'epoch_dedup': args.epoch_dedup, 'seed': args.seed,
                  'timing_detail': args.timing_detail, 'prep_call_detail': args.prep_call_detail,
                  'frame_identity_probe': args.frame_identity_probe,
+                 'prequential_eval': args.prequential_eval,
+                 'prequential_window_size': args.prequential_window_size,
+                 'prequential_mask_dir': args.prequential_mask_dir,
                  'record_replay': args.record_replay,
                  'reuse_screenspace_buffer': args.reuse_screenspace_buffer,
                  'screenspace_buffer_no_add': args.screenspace_buffer_no_add,
@@ -458,6 +468,12 @@ def main():
                   + (' --frame_identity_probe_path frame_identity_probe.jsonl'
                      f' --frame_identity_probe_run_id {args.run_id}'
                      if args.frame_identity_probe else '')
+                  + (' --prequential_eval'
+                     f' --prequential_window_size {args.prequential_window_size}'
+                     f' --prequential_run_id {args.run_id}'
+                     if args.prequential_eval else '')
+                  + (f' --prequential_mask_dir {args.prequential_mask_dir}'
+                     if (args.prequential_eval and args.prequential_mask_dir) else '')
                   + (' --record_replay_dir replay' if args.record_replay else '')
                   + (' --verbose_slam_logs' if (args.verbose_logs or args.render_breakdown) else '')
                   + (' --enable_render_breakdown' if args.render_breakdown else '')
@@ -565,7 +581,10 @@ def main():
             if m['file'] and not m['file'].closed:
                 m['file'].close()
         for name in ['fps_log.csv', 'loss_log.csv', 'slam_cfg.json', 'train_stdout.log',
-                     'convergence_report.json', 'frame_identity_probe.jsonl']:
+                     'convergence_report.json', 'frame_identity_probe.jsonl',
+                     'prequential_eval.csv', 'prequential_uid_map.csv',
+                     'prequential_window_summary.csv',
+                     'prequential_uid_map_summary.json']:
             src = model_dir / name
             if src.exists():
                 shutil.copy2(src, raw_dir / name)
@@ -602,6 +621,12 @@ def main():
         if args.record_replay:
             notes.append('- T-S6-R3-Q0 keyframe 录制：`--record_replay_dir replay`'
                          '（`replay_manifest.jsonl` 已归档；原始 npz 在 output/ 下，未入 git）')
+        if args.prequential_eval:
+            notes.append('- T-S6-R3-Q1 序贯评测：`--prequential_eval`'
+                         f'（window={args.prequential_window_size}，mask_dir='
+                         f'{args.prequential_mask_dir or "<none: full-only>"}）；'
+                         '`prequential_eval.csv` / `prequential_uid_map.csv` / '
+                         '`prequential_window_summary.csv` 已归档')
         notes += [
                  f'- T0（Data flowing，epoch）：{run_notes["T0_epoch"]}',
                  f'- T1（稳态起点，epoch）：{run_notes["T1_epoch"]}',
