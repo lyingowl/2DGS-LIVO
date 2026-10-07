@@ -3,17 +3,23 @@
 Appends one JSON object per line for every keyframe that enters the online
 ``CameraProvider`` pipeline, plus drop/flush events that explain which input
 messages never became cameras.  Enabled only through
-``train_slam.py --frame_identity_probe_path`` (empty = disabled; the default
-production path constructs no probe and pays no extra cost).
+``train_slam.py --frame_identity_probe_path``: the default production path
+constructs no probe and its filtering rules are unchanged.  When enabled the
+probe does synchronous per-frame MD5 + JSONL writes and the resulting CPU/IO
+overhead has NOT been independently quantified; those runs must not be treated
+as overhead-free production baselines.
 
-Design rules from plan.md section 12.8.9:
-  * Never change camera ingestion timing or semantics; the probe only reads
-    values that the ingest loop already computed.
+Design rules from plan.md section 12.8.9 (wording corrected per section 12.8.10
+W-3):
+  * The probe must not change the camera filtering rules (queue flush to latest,
+    stale gate, pose gate); it only reads values those steps already computed.
   * Record enough per-frame data to compare the three identity-key candidates
-    (LiDAR sensor timestamp / RGB header stamp / ingestion uid), including an
+    (LiDAR timestamp proxy / RGB header stamp / ingestion uid), including an
     MD5 of the raw uint8 image as independent physical-frame ground truth.
-  * Never raise into the ingest thread: a write failure disables the probe,
-    logs once and lets the pipeline continue.
+  * Probe-internal failures must not escape into the ingest thread: metadata
+    construction, hashing and writes are all guarded, and any failure disables
+    the probe.  (This is best-effort: it does not make an absolute
+    "no-exception" claim about the surrounding CameraProvider code.)
 """
 
 import hashlib
@@ -40,12 +46,12 @@ class FrameIdentityProbe:
         self._frames = 0
         self._drops = {}
         self._flushed = 0
-        parent = os.path.dirname(self.path)
-        if parent:
-            os.makedirs(parent, exist_ok=True)
         try:
+            parent = os.path.dirname(self.path)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
             self._fh = open(self.path, 'a', buffering=1)
-        except OSError as exc:
+        except Exception as exc:
             self._disabled = True
             print('[FrameIdentityProbe] open failed (%s); probe disabled: %s'
                   % (self.path, exc), flush=True)
@@ -69,61 +75,75 @@ class FrameIdentityProbe:
             print('[FrameIdentityProbe] write failed; probe disabled: %s' % exc,
                   flush=True)
 
+    def _disable(self, exc):
+        self._disabled = True
+        print('[FrameIdentityProbe] record failed; probe disabled: %s' % exc,
+              flush=True)
+
     def record_frame(self, cam, kf, split: str, queue_depth: int = -1):
         if not self.enabled:
             return
-        pose_t = None
         try:
-            pose_t = [float(v) for v in kf['pose'][:3, 3]]
-        except Exception:
             pose_t = None
-        record = {
-            'event': 'frame',
-            'uid': int(cam.uid),
-            'split': str(split),
-            'ts': float(cam.ts),
-            'header_ts': float(getattr(cam, 'header_ts', float('nan'))),
-            'odom_header_ts': float(kf.get('odom_header_ts', float('nan'))),
-            'recv_ts': float(kf.get('recv_ts', float('nan'))),
-            'time_mode': str(kf.get('time_mode', '')),
-            'lidar_cloud_ts': float(getattr(cam, 'lidar_cloud_ts', float('nan'))),
-            'lidar_depth_dt': float(getattr(cam, 'lidar_depth_dt', float('nan'))),
-            'lidar_depth_bound': bool(getattr(cam, 'lidar_depth', None) is not None),
-            'image_name': str(getattr(cam, 'image_name', '')),
-            'image_md5': image_md5(kf['image']),
-            'pose_t': pose_t,
-            'ingest_wall': time.time(),
-            'queue_depth': int(queue_depth),
-        }
-        self._frames += 1
-        self._write(record)
+            try:
+                pose_t = [float(v) for v in kf['pose'][:3, 3]]
+            except Exception:
+                pose_t = None
+            record = {
+                'event': 'frame',
+                'uid': int(cam.uid),
+                'split': str(split),
+                'ts': float(cam.ts),
+                'header_ts': float(getattr(cam, 'header_ts', float('nan'))),
+                'odom_header_ts': float(kf.get('odom_header_ts', float('nan'))),
+                'recv_ts': float(kf.get('recv_ts', float('nan'))),
+                'time_mode': str(kf.get('time_mode', '')),
+                'lidar_cloud_ts': float(getattr(cam, 'lidar_cloud_ts', float('nan'))),
+                'lidar_depth_dt': float(getattr(cam, 'lidar_depth_dt', float('nan'))),
+                'lidar_depth_bound': bool(getattr(cam, 'lidar_depth', None) is not None),
+                'image_name': str(getattr(cam, 'image_name', '')),
+                'image_md5': image_md5(kf['image']),
+                'pose_t': pose_t,
+                'ingest_wall': time.time(),
+                'queue_depth': int(queue_depth),
+            }
+            self._frames += 1
+            self._write(record)
+        except Exception as exc:
+            self._disable(exc)
 
     def record_drop(self, reason: str, kf):
         if not self.enabled:
             return
-        self._drops[reason] = self._drops.get(reason, 0) + 1
-        self._write({
-            'event': 'drop',
-            'reason': str(reason),
-            'ts': float(kf.get('ts', float('nan'))),
-            'header_ts': float(kf.get('header_ts', float('nan'))),
-            'odom_header_ts': float(kf.get('odom_header_ts', float('nan'))),
-            'recv_ts': float(kf.get('recv_ts', float('nan'))),
-            'time_mode': str(kf.get('time_mode', '')),
-            'ingest_wall': time.time(),
-        })
+        try:
+            self._drops[reason] = self._drops.get(reason, 0) + 1
+            self._write({
+                'event': 'drop',
+                'reason': str(reason),
+                'ts': float(kf.get('ts', float('nan'))),
+                'header_ts': float(kf.get('header_ts', float('nan'))),
+                'odom_header_ts': float(kf.get('odom_header_ts', float('nan'))),
+                'recv_ts': float(kf.get('recv_ts', float('nan'))),
+                'time_mode': str(kf.get('time_mode', '')),
+                'ingest_wall': time.time(),
+            })
+        except Exception as exc:
+            self._disable(exc)
 
     def record_flush(self, flushed_kfs):
         if not self.enabled or not flushed_kfs:
             return
-        self._flushed += len(flushed_kfs)
-        self._write({
-            'event': 'flush',
-            'count': len(flushed_kfs),
-            'ts': [float(k.get('ts', float('nan'))) for k in flushed_kfs],
-            'header_ts': [float(k.get('header_ts', float('nan'))) for k in flushed_kfs],
-            'ingest_wall': time.time(),
-        })
+        try:
+            self._flushed += len(flushed_kfs)
+            self._write({
+                'event': 'flush',
+                'count': len(flushed_kfs),
+                'ts': [float(k.get('ts', float('nan'))) for k in flushed_kfs],
+                'header_ts': [float(k.get('header_ts', float('nan'))) for k in flushed_kfs],
+                'ingest_wall': time.time(),
+            })
+        except Exception as exc:
+            self._disable(exc)
 
     def close(self):
         if self.enabled:

@@ -299,17 +299,24 @@ class CameraProvider:
             except Exception:
                 continue                              # timeout – loop again
 
-            flushed = []
+            # [T-S6-R3-Q0 W-3] When no probe is attached this loop keeps the
+            # original behaviour exactly (count only, no retained kf objects);
+            # the flushed list is materialised only for the diagnostic probe.
+            flushed = None if self._probe is None else []
+            dropped = 0
             while not self._kf_queue.empty():
-                flushed.append(kf)
+                if flushed is not None:
+                    flushed.append(kf)
                 try:
                     kf = self._kf_queue.get_nowait()
+                    dropped += 1
                 except Exception:
-                    kf = flushed.pop()
+                    if flushed is not None:
+                        kf = flushed.pop()
+                        dropped -= 1
                     break
-            dropped = len(flushed)
             if dropped > 0:
-                if self._probe is not None:
+                if flushed is not None:
                     self._probe.record_flush(flushed)
                 rospy.logwarn_throttle(
                     2.0,
