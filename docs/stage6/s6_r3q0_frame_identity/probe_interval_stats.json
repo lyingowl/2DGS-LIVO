@@ -1,0 +1,82 @@
+{
+  "ctl_run001": {
+    "T1_epoch": 1791190502.9986916,
+    "end_epoch": 1791190636.4951537,
+    "full_jsonl": {
+      "first_ingest_wall": 1791190490.7050827,
+      "last_ingest_wall": 1791190636.4885452,
+      "n_drops": 2241,
+      "n_flushed_frames": 169,
+      "n_frames": 488,
+      "span_sec": 145.783
+    },
+    "label": "ctl_run001",
+    "measured_window": {
+      "n_frames": 393,
+      "span_sec": 118.687
+    },
+    "meta": "docs/stage6/s6_r3q0_ctl001_raw_results/s6_run_meta.json",
+    "probe": "docs/stage6/s6_r3q0_ctl001_raw_results/frame_identity_probe.jsonl",
+    "window_sec": 120.0
+  },
+  "ctl_run002": {
+    "T1_epoch": 1791190668.754718,
+    "end_epoch": 1791190802.2543874,
+    "full_jsonl": {
+      "first_ingest_wall": 1791190656.4836721,
+      "last_ingest_wall": 1791190802.2418146,
+      "n_drops": 2237,
+      "n_flushed_frames": 170,
+      "n_frames": 489,
+      "span_sec": 145.758
+    },
+    "label": "ctl_run002",
+    "measured_window": {
+      "n_frames": 395,
+      "span_sec": 118.697
+    },
+    "meta": "docs/stage6/s6_r3q0_ctl002_raw_results/s6_run_meta.json",
+    "probe": "docs/stage6/s6_r3q0_ctl002_raw_results/frame_identity_probe.jsonl",
+    "window_sec": 120.0
+  },
+  "live_run001": {
+    "T1_epoch": 1791190149.4666934,
+    "end_epoch": 1791190283.0104556,
+    "full_jsonl": {
+      "first_ingest_wall": 1791190137.6723783,
+      "last_ingest_wall": 1791190283.0102892,
+      "n_drops": 2211,
+      "n_flushed_frames": 174,
+      "n_frames": 489,
+      "span_sec": 145.338
+    },
+    "label": "live_run001",
+    "measured_window": {
+      "n_frames": 396,
+      "span_sec": 119.425
+    },
+    "meta": "docs/stage6/s6_r3q0_run001_raw_results/s6_run_meta.json",
+    "probe": "docs/stage6/s6_r3q0_run001_raw_results/frame_identity_probe.jsonl",
+    "window_sec": 120.0
+  },
+  "live_run002": {
+    "T1_epoch": 1791190321.4598908,
+    "end_epoch": 1791190454.9866323,
+    "full_jsonl": {
+      "first_ingest_wall": 1791190309.595928,
+      "last_ingest_wall": 1791190454.8555977,
+      "n_drops": 2224,
+      "n_flushed_frames": 188,
+      "n_frames": 483,
+      "span_sec": 145.26
+    },
+    "label": "live_run002",
+    "measured_window": {
+      "n_frames": 391,
+      "span_sec": 118.931
+    },
+    "meta": "docs/stage6/s6_r3q0_run002_raw_results/s6_run_meta.json",
+    "probe": "docs/stage6/s6_r3q0_run002_raw_results/frame_identity_probe.jsonl",
+    "window_sec": 120.0
+  }
+}

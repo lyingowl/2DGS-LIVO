@@ -4,8 +4,8 @@
       "all_frames": {
         "coverage_of_other": 0.6700819672131147,
         "coverage_of_reference": 0.6687116564417178,
-        "header_nearest_100ms_match_fraction": 1.0,
-        "header_nearest_100ms_n_reference": 327,
+        "header_nearest_100ms_coverage_all_reference": 0.6687116564417178,
+        "header_nearest_100ms_precision_among_keyed": 0.6687116564417178,
         "jaccard": 0.5030769230769231,
         "n_matched_md5": 327,
         "n_only_other": 161,
@@ -29,6 +29,8 @@
       "n_other_unique_md5": 488,
       "n_ref_frames": 489,
       "n_ref_unique_md5": 489,
+      "n_split_comparable_among_matched": 327,
+      "n_split_disagreement_among_matched": 39,
       "other": "ctl_run001",
       "physical_frame_coverage_of_other": 0.6700819672131147,
       "physical_frame_coverage_of_reference": 0.6687116564417178,
@@ -45,200 +47,187 @@
       "reference": "live_run001",
       "schemes": {
         "header": {
-          "abs_key_delta_sec": {
-            "max": 0.020999908447265625,
-            "mean": 0.0035504660475144693,
-            "median": 0.0019998550415039062,
-            "min": 0.0,
+          "abs_raw_key_delta_sec": {
+            "max": 0.020932435989379883,
+            "mean": 0.0035198974317731477,
+            "median": 0.0018618106842041016,
+            "min": 7.152557373046875e-07,
             "n": 327,
-            "p10": 0.0,
-            "p90": 0.009400033950805698
+            "p10": 0.00024242401123046877,
+            "p90": 0.009453105926513675
           },
-          "bucket_consistency": {
-            "0.001": {
-              "n_comparable": 327,
-              "other_bucket_collisions": 0,
-              "reference_bucket_collisions": 0,
-              "same_bucket_fraction_matched": 0.1529051987767584
+          "n_comparable_matched_frames": 327,
+          "nearest_match_100ms": {
+            "abs_delta_of_hits_sec": {
+              "max": 0.09996962547302246,
+              "mean": 0.01748594823577594,
+              "median": 0.002748250961303711,
+              "min": 7.152557373046875e-07,
+              "n": 426,
+              "p10": 0.0003821849822998047,
+              "p90": 0.07971692085266113
             },
-            "0.01": {
-              "n_comparable": 327,
-              "other_bucket_collisions": 0,
-              "reference_bucket_collisions": 0,
-              "same_bucket_fraction_matched": 0.6422018348623854
+            "coverage_of_all_reference_frames": 0.6687116564417178,
+            "max_delta_sec": 0.1,
+            "n_all_reference_frames": 489,
+            "n_ambiguous": 0,
+            "n_hit_same_physical": 327,
+            "n_no_frame_within_max_delta": 63,
+            "n_reference_frames_with_key": 489,
+            "n_wrong_physical": 99,
+            "precision_among_keyed": 0.6687116564417178,
+            "scheme": "header"
+          },
+          "quantized_equal": {
+            "10ms": {
+              "fraction_of_comparable": 0.6238532110091743,
+              "n": 204,
+              "quantization": "10ms fixed-point (floor(v/0.01 + 0.5)*0.01)"
             },
-            "0.05": {
-              "n_comparable": 327,
-              "other_bucket_collisions": 0,
-              "reference_bucket_collisions": 0,
-              "same_bucket_fraction_matched": 0.8715596330275229
+            "1ms": {
+              "fraction_of_comparable": 0.1529051987767584,
+              "n": 50,
+              "quantization": "1ms fixed-point (floor(v/0.001 + 0.5)*0.001)"
             },
-            "0.1": {
-              "n_comparable": 327,
-              "other_bucket_collisions": 0,
-              "reference_bucket_collisions": 0,
-              "same_bucket_fraction_matched": 0.8990825688073395
-            },
-            "0.25": {
-              "n_comparable": 327,
-              "other_bucket_collisions": 45,
-              "reference_bucket_collisions": 39,
-              "same_bucket_fraction_matched": 0.9755351681957186
+            "50ms": {
+              "fraction_of_comparable": 0.8715596330275229,
+              "n": 285,
+              "quantization": "50ms fixed-point (floor(v/0.05 + 0.5)*0.05)"
             }
           },
-          "exact_key_equal_fraction": 0.1529051987767584,
-          "n_comparable_matched_frames": 327,
-          "n_exact_key_equal": 50,
-          "n_key_missing": 0,
-          "nearest_stamp_match_100ms": {
-            "abs_delta_of_matches_sec": {
-              "max": 0.020999908447265625,
-              "mean": 0.0035504660475144693,
-              "median": 0.0019998550415039062,
-              "min": 0.0,
-              "n": 327,
-              "p10": 0.0,
-              "p90": 0.009400033950805698
-            },
-            "match_fraction": 1.0,
-            "max_delta_sec": 0.1,
-            "n_matched_physical": 327,
-            "n_no_frame_within_max_delta": 0,
-            "n_reference_frames": 327
+          "raw_exact_equal": {
+            "fraction_of_comparable": 0.0,
+            "n": 0
           },
-          "tolerance_within": {
-            "0.0": {
-              "fraction": 0.1529051987767584,
-              "n_within": 50
+          "raw_tolerance_within": {
+            "0.001s": {
+              "fraction_of_comparable": 0.30275229357798167,
+              "n": 99
             },
-            "0.001": {
-              "fraction": 0.3241590214067278,
-              "n_within": 106
+            "0.01s": {
+              "fraction_of_comparable": 0.9204892966360856,
+              "n": 301
             },
-            "0.01": {
-              "fraction": 0.9296636085626911,
-              "n_within": 304
+            "0.05s": {
+              "fraction_of_comparable": 1.0,
+              "n": 327
             },
-            "0.05": {
-              "fraction": 1.0,
-              "n_within": 327
+            "1e-06s": {
+              "fraction_of_comparable": 0.0030581039755351682,
+              "n": 1
             },
-            "1e-06": {
-              "fraction": 0.1529051987767584,
-              "n_within": 50
+            "exact": {
+              "fraction_of_comparable": 0.0,
+              "n": 0
             }
           }
         },
         "sensor": {
-          "abs_key_delta_sec": {
-            "max": 0.09599995613098145,
-            "mean": 0.004233136498854936,
-            "median": 0.002000093460083008,
-            "min": 0.0,
+          "abs_raw_key_delta_sec": {
+            "max": 0.09600090980529785,
+            "mean": 0.004199482180589547,
+            "median": 0.0018676519393920898,
+            "min": 7.152557373046875e-07,
             "n": 326,
-            "p10": 0.0,
-            "p90": 0.009999990463256836
+            "p10": 0.0002422332763671875,
+            "p90": 0.009740114212036133
           },
-          "bucket_consistency": {
-            "0.001": {
-              "n_comparable": 326,
-              "other_bucket_collisions": 0,
-              "reference_bucket_collisions": 0,
-              "same_bucket_fraction_matched": 0.15030674846625766
+          "n_comparable_matched_frames": 326,
+          "nearest_match_100ms": {
+            "abs_delta_of_hits_sec": {
+              "max": 0.09996962547302246,
+              "mean": 0.017719310507988535,
+              "median": 0.002682924270629883,
+              "min": 7.152557373046875e-07,
+              "n": 423,
+              "p10": 0.0003788471221923828,
+              "p90": 0.07989516258239746
             },
-            "0.01": {
-              "n_comparable": 326,
-              "other_bucket_collisions": 0,
-              "reference_bucket_collisions": 0,
-              "same_bucket_fraction_matched": 0.6319018404907976
+            "coverage_of_all_reference_frames": 0.6666666666666666,
+            "max_delta_sec": 0.1,
+            "n_all_reference_frames": 489,
+            "n_ambiguous": 0,
+            "n_hit_same_physical": 326,
+            "n_no_frame_within_max_delta": 64,
+            "n_reference_frames_with_key": 487,
+            "n_wrong_physical": 97,
+            "precision_among_keyed": 0.6694045174537988,
+            "scheme": "sensor"
+          },
+          "quantized_equal": {
+            "10ms": {
+              "fraction_of_comparable": 0.6134969325153374,
+              "n": 200,
+              "quantization": "10ms fixed-point (floor(v/0.01 + 0.5)*0.01)"
             },
-            "0.05": {
-              "n_comparable": 326,
-              "other_bucket_collisions": 0,
-              "reference_bucket_collisions": 0,
-              "same_bucket_fraction_matched": 0.8619631901840491
+            "1ms": {
+              "fraction_of_comparable": 0.15030674846625766,
+              "n": 49,
+              "quantization": "1ms fixed-point (floor(v/0.001 + 0.5)*0.001)"
             },
-            "0.1": {
-              "n_comparable": 326,
-              "other_bucket_collisions": 0,
-              "reference_bucket_collisions": 0,
-              "same_bucket_fraction_matched": 0.8957055214723927
-            },
-            "0.25": {
-              "n_comparable": 326,
-              "other_bucket_collisions": 44,
-              "reference_bucket_collisions": 42,
-              "same_bucket_fraction_matched": 0.9693251533742331
+            "50ms": {
+              "fraction_of_comparable": 0.8619631901840491,
+              "n": 281,
+              "quantization": "50ms fixed-point (floor(v/0.05 + 0.5)*0.05)"
             }
           },
-          "exact_key_equal_fraction": 0.15030674846625766,
-          "n_comparable_matched_frames": 326,
-          "n_exact_key_equal": 49,
-          "n_key_missing": 1,
-          "nearest_stamp_match_100ms": {
-            "abs_delta_of_matches_sec": {
-              "max": 0.09599995613098145,
-              "mean": 0.004233136498854936,
-              "median": 0.002000093460083008,
-              "min": 0.0,
-              "n": 326,
-              "p10": 0.0,
-              "p90": 0.009999990463256836
-            },
-            "match_fraction": 1.0,
-            "max_delta_sec": 0.1,
-            "n_matched_physical": 326,
-            "n_no_frame_within_max_delta": 0,
-            "n_reference_frames": 326
+          "raw_exact_equal": {
+            "fraction_of_comparable": 0.0,
+            "n": 0
           },
-          "tolerance_within": {
-            "0.0": {
-              "fraction": 0.15030674846625766,
-              "n_within": 49
+          "raw_tolerance_within": {
+            "0.001s": {
+              "fraction_of_comparable": 0.3006134969325153,
+              "n": 98
             },
-            "0.001": {
-              "fraction": 0.3220858895705521,
-              "n_within": 105
+            "0.01s": {
+              "fraction_of_comparable": 0.9079754601226994,
+              "n": 296
             },
-            "0.01": {
-              "fraction": 0.9171779141104295,
-              "n_within": 299
+            "0.05s": {
+              "fraction_of_comparable": 0.9938650306748467,
+              "n": 324
             },
-            "0.05": {
-              "fraction": 0.9938650306748467,
-              "n_within": 324
+            "1e-06s": {
+              "fraction_of_comparable": 0.003067484662576687,
+              "n": 1
             },
-            "1e-06": {
-              "fraction": 0.15030674846625766,
-              "n_within": 49
+            "exact": {
+              "fraction_of_comparable": 0.0,
+              "n": 0
             }
           }
         },
         "uid": {
-          "exact_key_equal_fraction": 0.5290519877675841,
+          "exact_uid_coverage_of_all_reference_frames": {
+            "fraction_of_all_reference_frames": 0.3537832310838446,
+            "n_hit_same_physical": 173
+          },
           "n_comparable_matched_frames": 327,
-          "n_exact_key_equal": 173,
-          "n_key_missing": 0,
+          "raw_exact_equal": {
+            "fraction_of_comparable": 0.5290519877675841,
+            "n": 173
+          },
           "uid_abs_delta_within": {
             "0": {
-              "fraction": 0.5290519877675841,
-              "n_within": 173
+              "fraction_of_comparable": 0.5290519877675841,
+              "n": 173
             },
             "1": {
-              "fraction": 0.5443425076452599,
-              "n_within": 178
+              "fraction_of_comparable": 0.5443425076452599,
+              "n": 178
             },
             "10": {
-              "fraction": 1.0,
-              "n_within": 327
+              "fraction_of_comparable": 1.0,
+              "n": 327
             },
             "2": {
-              "fraction": 0.5443425076452599,
-              "n_within": 178
+              "fraction_of_comparable": 0.5443425076452599,
+              "n": 178
             },
             "5": {
-              "fraction": 1.0,
-              "n_within": 327
+              "fraction_of_comparable": 1.0,
+              "n": 327
             }
           },
           "uid_delta": {
@@ -255,8 +244,8 @@
       "test_frames": {
         "coverage_of_other": 0.32786885245901637,
         "coverage_of_reference": 0.32786885245901637,
-        "header_nearest_100ms_match_fraction": 1.0,
-        "header_nearest_100ms_n_reference": 20,
+        "header_nearest_100ms_coverage_all_reference": 0.32786885245901637,
+        "header_nearest_100ms_precision_among_keyed": 0.32786885245901637,
         "jaccard": 0.19607843137254902,
         "n_matched_md5": 20,
         "n_only_other": 41,
@@ -285,28 +274,86 @@
       "n_unique_image_md5": 488,
       "schemes": {
         "header": {
-          "collision_examples": [],
-          "max_multiplicity": 1,
-          "n_collision_keys": 0,
-          "n_keys": 488,
-          "n_keys_with_multiple_md5": 0,
-          "n_missing_keys": 0
+          "quantized": {
+            "10ms": {
+              "collision_examples": [],
+              "max_multiplicity": 1,
+              "n_collision_keys": 0,
+              "n_keys": 488,
+              "n_keys_with_multiple_md5": 0,
+              "n_missing_keys": 0
+            },
+            "1ms": {
+              "collision_examples": [],
+              "max_multiplicity": 1,
+              "n_collision_keys": 0,
+              "n_keys": 488,
+              "n_keys_with_multiple_md5": 0,
+              "n_missing_keys": 0
+            },
+            "50ms": {
+              "collision_examples": [],
+              "max_multiplicity": 1,
+              "n_collision_keys": 0,
+              "n_keys": 488,
+              "n_keys_with_multiple_md5": 0,
+              "n_missing_keys": 0
+            }
+          },
+          "raw": {
+            "collision_examples": [],
+            "max_multiplicity": 1,
+            "n_collision_keys": 0,
+            "n_keys": 488,
+            "n_keys_with_multiple_md5": 0,
+            "n_missing_keys": 0
+          }
         },
         "sensor": {
-          "collision_examples": [],
-          "max_multiplicity": 1,
-          "n_collision_keys": 0,
-          "n_keys": 486,
-          "n_keys_with_multiple_md5": 0,
-          "n_missing_keys": 2
+          "quantized": {
+            "10ms": {
+              "collision_examples": [],
+              "max_multiplicity": 1,
+              "n_collision_keys": 0,
+              "n_keys": 486,
+              "n_keys_with_multiple_md5": 0,
+              "n_missing_keys": 2
+            },
+            "1ms": {
+              "collision_examples": [],
+              "max_multiplicity": 1,
+              "n_collision_keys": 0,
+              "n_keys": 486,
+              "n_keys_with_multiple_md5": 0,
+              "n_missing_keys": 2
+            },
+            "50ms": {
+              "collision_examples": [],
+              "max_multiplicity": 1,
+              "n_collision_keys": 0,
+              "n_keys": 486,
+              "n_keys_with_multiple_md5": 0,
+              "n_missing_keys": 2
+            }
+          },
+          "raw": {
+            "collision_examples": [],
+            "max_multiplicity": 1,
+            "n_collision_keys": 0,
+            "n_keys": 486,
+            "n_keys_with_multiple_md5": 0,
+            "n_missing_keys": 2
+          }
         },
         "uid": {
-          "collision_examples": [],
-          "max_multiplicity": 1,
-          "n_collision_keys": 0,
-          "n_keys": 488,
-          "n_keys_with_multiple_md5": 0,
-          "n_missing_keys": 0
+          "raw": {
+            "collision_examples": [],
+            "max_multiplicity": 1,
+            "n_collision_keys": 0,
+            "n_keys": 488,
+            "n_keys_with_multiple_md5": 0,
+            "n_missing_keys": 0
+          }
         }
       },
       "split_counts": {
@@ -326,28 +373,86 @@
       "n_unique_image_md5": 489,
       "schemes": {
         "header": {
-          "collision_examples": [],
-          "max_multiplicity": 1,
-          "n_collision_keys": 0,
-          "n_keys": 489,
-          "n_keys_with_multiple_md5": 0,
-          "n_missing_keys": 0
+          "quantized": {
+            "10ms": {
+              "collision_examples": [],
+              "max_multiplicity": 1,
+              "n_collision_keys": 0,
+              "n_keys": 489,
+              "n_keys_with_multiple_md5": 0,
+              "n_missing_keys": 0
+            },
+            "1ms": {
+              "collision_examples": [],
+              "max_multiplicity": 1,
+              "n_collision_keys": 0,
+              "n_keys": 489,
+              "n_keys_with_multiple_md5": 0,
+              "n_missing_keys": 0
+            },
+            "50ms": {
+              "collision_examples": [],
+              "max_multiplicity": 1,
+              "n_collision_keys": 0,
+              "n_keys": 489,
+              "n_keys_with_multiple_md5": 0,
+              "n_missing_keys": 0
+            }
+          },
+          "raw": {
+            "collision_examples": [],
+            "max_multiplicity": 1,
+            "n_collision_keys": 0,
+            "n_keys": 489,
+            "n_keys_with_multiple_md5": 0,
+            "n_missing_keys": 0
+          }
         },
         "sensor": {
-          "collision_examples": [],
-          "max_multiplicity": 1,
-          "n_collision_keys": 0,
-          "n_keys": 487,
-          "n_keys_with_multiple_md5": 0,
-          "n_missing_keys": 2
+          "quantized": {
+            "10ms": {
+              "collision_examples": [],
+              "max_multiplicity": 1,
+              "n_collision_keys": 0,
+              "n_keys": 487,
+              "n_keys_with_multiple_md5": 0,
+              "n_missing_keys": 2
+            },
+            "1ms": {
+              "collision_examples": [],
+              "max_multiplicity": 1,
+              "n_collision_keys": 0,
+              "n_keys": 487,
+              "n_keys_with_multiple_md5": 0,
+              "n_missing_keys": 2
+            },
+            "50ms": {
+              "collision_examples": [],
+              "max_multiplicity": 1,
+              "n_collision_keys": 0,
+              "n_keys": 487,
+              "n_keys_with_multiple_md5": 0,
+              "n_missing_keys": 2
+            }
+          },
+          "raw": {
+            "collision_examples": [],
+            "max_multiplicity": 1,
+            "n_collision_keys": 0,
+            "n_keys": 487,
+            "n_keys_with_multiple_md5": 0,
+            "n_missing_keys": 2
+          }
         },
         "uid": {
-          "collision_examples": [],
-          "max_multiplicity": 1,
-          "n_collision_keys": 0,
-          "n_keys": 489,
-          "n_keys_with_multiple_md5": 0,
-          "n_missing_keys": 0
+          "raw": {
+            "collision_examples": [],
+            "max_multiplicity": 1,
+            "n_collision_keys": 0,
+            "n_keys": 489,
+            "n_keys_with_multiple_md5": 0,
+            "n_missing_keys": 0
+          }
         }
       },
       "split_counts": {
