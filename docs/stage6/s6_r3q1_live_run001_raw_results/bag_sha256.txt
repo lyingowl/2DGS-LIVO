@@ -1,0 +1,2 @@
+a32001be0f59e04b1822a3b57b2a082141525d45ce0653e2c091badf4363d7f0  /home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/datasets/Dynamic01.bag
+size=2296577132

@@ -1,0 +1,9 @@
+{
+  "n_dynamic_pixels": 218684,
+  "n_frames": 21,
+  "n_missing_labelme": 0,
+  "n_total_pixels": 1612800,
+  "n_unknown_pixels": 0,
+  "pack_dir": "docs/stage6/s6_r3q1_calibration_pack",
+  "schema": 1
+}

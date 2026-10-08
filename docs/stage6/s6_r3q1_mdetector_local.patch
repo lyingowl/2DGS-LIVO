@@ -1,0 +1,141 @@
+diff -ru mdet_pristine/M-detector-0645dabe307a99f3b59a5a3d3007acfdcad1a39f/CMakeLists.txt /home/zcyf/Project/mdetector_ws/src/M-detector/CMakeLists.txt
+--- mdet_pristine/M-detector-0645dabe307a99f3b59a5a3d3007acfdcad1a39f/CMakeLists.txt	2025-06-01 22:50:33.000000000 +0800
++++ /home/zcyf/Project/mdetector_ws/src/M-detector/CMakeLists.txt	2026-10-08 14:49:57.754647899 +0800
+@@ -1,4 +1,4 @@
+-cmake_minimum_required(VERSION 3.1.0)
++cmake_minimum_required(VERSION 3.5)  # [local build patch] CMake>=4 dropped <3.5
+ project(m_detector)
+ 
+ SET(CMAKE_BUILD_TYPE "Release")
+@@ -47,9 +47,7 @@
+ find_package(PythonLibs REQUIRED)
+ # find_path(MATPLOTLIB_CPP_INCLUDE_DIRS "matplotlibcpp.h")
+ 
+-set(TBB_DIR "/usr/local/tbb-2019_U8")
+-include("/home/huajie/package/oneTBB-2019_U8/cmake/TBBBuild.cmake")
+-tbb_build(TBB_ROOT "/home/huajie/package/oneTBB-2019_U8" CONFIG_DIR TBB_DIR)
++# [local build patch] use system TBB via find_package(TBB) below
+ find_package(catkin REQUIRED COMPONENTS
+   geometry_msgs
+   nav_msgs
+@@ -59,7 +57,6 @@
+   std_msgs
+   pcl_ros
+   tf
+-  livox_ros_driver
+   message_generation
+   eigen_conversions
+ )
+@@ -94,11 +91,7 @@
+ target_link_libraries(dynfilter ${catkin_LIBRARIES} ${PCL_LIBRARIES} ${PYTHON_LIBRARIES} ${OpenCV_LIBS} TBB::tbb)
+ target_include_directories(dynfilter PRIVATE ${PYTHON_INCLUDE_DIRS})
+ 
+-add_executable(display_prediction src/display_prediction.cpp )
+-target_link_libraries(display_prediction ${catkin_LIBRARIES} ${PCL_LIBRARIES} ${PYTHON_LIBRARIES} ${OpenCV_LIBS} TBB::tbb)
+-target_include_directories(display_prediction PRIVATE ${PYTHON_INCLUDE_DIRS})
+-
+-
++# [local build patch] display_prediction needs livox_ros_driver; dropped
+ add_executable(cal_recall src/cal_recall_multi.cpp)
+ target_link_libraries(cal_recall ${catkin_LIBRARIES} ${PCL_LIBRARIES} ${PYTHON_LIBRARIES} ${OpenCV_LIBS} TBB::tbb)
+ target_include_directories(cal_recall PRIVATE ${PYTHON_INCLUDE_DIRS})
+diff -ru mdet_pristine/M-detector-0645dabe307a99f3b59a5a3d3007acfdcad1a39f/include/m-detector/DynObjFilter.h /home/zcyf/Project/mdetector_ws/src/M-detector/include/m-detector/DynObjFilter.h
+--- mdet_pristine/M-detector-0645dabe307a99f3b59a5a3d3007acfdcad1a39f/include/m-detector/DynObjFilter.h	2025-06-01 22:50:33.000000000 +0800
++++ /home/zcyf/Project/mdetector_ws/src/M-detector/include/m-detector/DynObjFilter.h	2026-10-08 14:50:24.474516025 +0800
+@@ -23,7 +23,7 @@
+ #include <parallel_q.h>
+ #include <algorithm>
+ #include <chrono>
+-#include <execution>
++// [local build patch] <execution> disabled (GCC9 PSTL needs old TBB)
+ #include <mutex>
+ #include <opencv2/opencv.hpp>
+ #include <string>
+@@ -321,7 +321,7 @@
+         project_T = transl;
+         map_index = frame;
+         double t = omp_get_wtime();
+-        std::for_each(std::execution::par, index_vector.begin(), index_vector.end(), [&](const int &i)
++        std::for_each(index_vector.begin(), index_vector.end(), [&](const int &i)
+         {
+             depth_map[i].clear();
+         });
+diff -ru mdet_pristine/M-detector-0645dabe307a99f3b59a5a3d3007acfdcad1a39f/package.xml /home/zcyf/Project/mdetector_ws/src/M-detector/package.xml
+--- mdet_pristine/M-detector-0645dabe307a99f3b59a5a3d3007acfdcad1a39f/package.xml	2025-06-01 22:50:33.000000000 +0800
++++ /home/zcyf/Project/mdetector_ws/src/M-detector/package.xml	2026-10-08 14:46:20.311844245 +0800
+@@ -25,7 +25,6 @@
+   <build_depend>sensor_msgs</build_depend>
+   <build_depend>tf</build_depend>
+   <build_depend>pcl_ros</build_depend>
+-  <build_depend>livox_ros_driver</build_depend>
+   <build_depend>message_generation</build_depend>
+ 
+   <run_depend>geometry_msgs</run_depend>
+@@ -36,7 +35,6 @@
+   <run_depend>std_msgs</run_depend>
+   <run_depend>tf</run_depend>
+   <run_depend>pcl_ros</run_depend>
+-  <run_depend>livox_ros_driver</run_depend>
+   <run_depend>message_runtime</run_depend>
+ 
+   <test_depend>rostest</test_depend>
+diff -ru mdet_pristine/M-detector-0645dabe307a99f3b59a5a3d3007acfdcad1a39f/src/DynObjCluster.cpp /home/zcyf/Project/mdetector_ws/src/M-detector/src/DynObjCluster.cpp
+--- mdet_pristine/M-detector-0645dabe307a99f3b59a5a3d3007acfdcad1a39f/src/DynObjCluster.cpp	2025-06-01 22:50:33.000000000 +0800
++++ /home/zcyf/Project/mdetector_ws/src/M-detector/src/DynObjCluster.cpp	2026-10-08 14:50:24.474516025 +0800
+@@ -2,7 +2,7 @@
+ #include <cluster_predict/EA_disk.h>
+ #include <algorithm>
+ #include <chrono>
+-#include <execution>
++// [local build patch] <execution> disabled (GCC9 PSTL needs old TBB)
+ 
+ // void DynObjCluster::Init(ros::Publisher &pub_pcl_dyn_extend_in, ros::Publisher &cluster_vis_high_in, ros::Publisher &pub_ground_points_in)
+ void DynObjCluster::Init()
+@@ -203,7 +203,7 @@
+         index_bbox[i] = i;
+     }
+     std::vector<std::unordered_set<int>> used_map_set_vec(bbox.Center.size());
+-    std::for_each(std::execution::par, index_bbox.begin(), index_bbox.end(), [&](const int &bbox_i)
++    std::for_each(index_bbox.begin(), index_bbox.end(), [&](const int &bbox_i)
+                   {
+         PointType center;
+         float x_size = bbox.Center[bbox_i].pose.covariance[3*6+3];
+@@ -330,7 +330,7 @@
+     ros::Time t3 = ros::Time::now();
+     std::vector<double> ground_estimate_total_time(index_bbox.size(), 0.0);
+     std::vector<double> region_growth_time(index_bbox.size(), 0.0);
+-    std::for_each(std::execution::par, index_bbox.begin(), index_bbox.end(), [&](const int &k)
++    std::for_each(index_bbox.begin(), index_bbox.end(), [&](const int &k)
+     {   
+         geometry_msgs::PoseWithCovarianceStamped center = bbox.Center[k];
+         float x_size = center.pose.covariance[3*6+3];
+diff -ru mdet_pristine/M-detector-0645dabe307a99f3b59a5a3d3007acfdcad1a39f/src/DynObjFilter.cpp /home/zcyf/Project/mdetector_ws/src/M-detector/src/DynObjFilter.cpp
+--- mdet_pristine/M-detector-0645dabe307a99f3b59a5a3d3007acfdcad1a39f/src/DynObjFilter.cpp	2025-06-01 22:50:33.000000000 +0800
++++ /home/zcyf/Project/mdetector_ws/src/M-detector/src/DynObjFilter.cpp	2026-10-08 14:49:57.750647918 +0800
+@@ -4,7 +4,7 @@
+ #include <m-detector/DynObjFilter.h>
+ // #include <algorithm>
+ // #include <chrono>
+-// #include <execution>
++// #include <execution>  // [local build patch] unused (serial fallback)
+ 
+ #define PI_MATH  (3.14159f)
+ 
+@@ -256,7 +256,7 @@
+     points.resize(size);
+     point_soph* p = point_soph_pointers[cur_point_soph_pointers];
+     if(time_file != "") time_out << size << " "; //rec computation time
+-    std::for_each(std::execution::par, index.begin(), index.end(), [&](const int &i)
++    std::for_each(index.begin(), index.end(), [&](const int &i)
+     // std::for_each(std::execution::seq, index.begin(), index.end(), [&](const int &i)
+     {   
+         p[i].reset();     
+@@ -561,7 +561,7 @@
+ {
+     int cur_tail = buffer.tail;
+     buffer.push_parallel_prepare(points.size());
+-    std::for_each(std::execution::par, index_vector.begin(), index_vector.end(), [&](const int &i)
++    std::for_each(index_vector.begin(), index_vector.end(), [&](const int &i)
+     {   
+         buffer.push_parallel(points[i], cur_tail+i);
+     });

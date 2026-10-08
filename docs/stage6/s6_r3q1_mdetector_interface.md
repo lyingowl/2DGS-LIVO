@@ -96,3 +96,26 @@ PSNR_static / PSNR_dynamic / PSNR_full + n_unknown 单列
   旧包不得与新包混用。
 - 人工标注校准（W-4 calibration 子集）与 M-detector 的一致性统计须按
   `docs/stage6/e_s6_r3_q1_coder_delivery.md` 的输出契约分别报告，不得取平均。
+
+---
+
+## 附录：安装与运行状态更新（2026-10-08）
+
+**本体已安装、已运行、已与 21 帧人工 calibration 对齐**（正式验收报告：
+`docs/stage6/e_s6_r3_q1_report.md` §5）。
+
+- 构建：commit `0645dabe` + 本地补丁 `docs/stage6/s6_r3q1_mdetector_local.patch`
+  （CMake 3.5 / 系统 TBB / 去 livox_ros_driver 与 display 目标 / PSTL 串行回退）。
+- 运行参数覆写（登记）：`cluster_Voxel_revolusion=0.3`（上游 0.1 会 bad_alloc）、
+  `cluster_coupled=false`、`cluster_future=false`（仅用 point-out origin 标签；
+  `cluster_coupled=false` 时逐点标签写入 frame 流 `labels_frame/`，配对由
+  `scripts/s6_mdetector_convert_labels.py` 完成）；dense 数据生成时临时覆写
+  `publish/dense_map_en=true`（不改 FAST-LIVO2 代码）。
+- body frame：`scripts/mdetector_body_relay.py` 由 `/cloud_registered` + odom 反变换，
+  并保证与 matched odom 1:1。
+- 输入流对比：降采样 derived 流（中位 1327 点/帧、动态点中位 0）→ 掩膜 static 1.08%/
+  unknown 98.92%；live dense 流（中位 3410 点/帧、动态点中位 0/p90 43/max 1118）→
+  static 2.05%/unknown 97.95%。
+- **限制**：原始逐点标签过稀，不能单独形成 dense 2D 动态标签；一致性统计见报告 §5.3
+  （raw P=0.972/R=0.020/IoU=0.020；膨胀 r=15 P=0.937/R=0.715/IoU=0.682）。
+  未覆盖/未知像素单列、不计入 `PSNR_static` 分母的规则在实现中保持不变。

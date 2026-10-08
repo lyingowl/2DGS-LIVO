@@ -1,0 +1,136 @@
+{
+  "issues": [],
+  "n_frames": 21,
+  "n_ok": 21,
+  "pack_dir": "docs/stage6/s6_r3q1_calibration_pack",
+  "pass": true,
+  "per_frame": [
+    {
+      "dynamic_ratio": 0.0,
+      "mask_sha256": "c7462f942758155881129b1e20197af61a1bd293f72d9d78f93468757c07f5d5",
+      "uid": 7,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.3134375,
+      "mask_sha256": "bb0317447e3d5f8ca9012eb69bb5cf0f6a0954b25491653f50177cc6001e4f03",
+      "uid": 31,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.0,
+      "mask_sha256": "c7462f942758155881129b1e20197af61a1bd293f72d9d78f93468757c07f5d5",
+      "uid": 55,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.653125,
+      "mask_sha256": "be3bbe246dabeff7d639add4cb8224081f3e1c25484e872f06bc5b8f4c7c5b8e",
+      "uid": 79,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.0,
+      "mask_sha256": "c7462f942758155881129b1e20197af61a1bd293f72d9d78f93468757c07f5d5",
+      "uid": 103,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.0,
+      "mask_sha256": "c7462f942758155881129b1e20197af61a1bd293f72d9d78f93468757c07f5d5",
+      "uid": 127,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.0,
+      "mask_sha256": "c7462f942758155881129b1e20197af61a1bd293f72d9d78f93468757c07f5d5",
+      "uid": 151,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.22955729166666666,
+      "mask_sha256": "982852a04ff5c50c6fdd715c225fe0418cc9147fca0d758bbd255741a28574b8",
+      "uid": 175,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.0,
+      "mask_sha256": "c7462f942758155881129b1e20197af61a1bd293f72d9d78f93468757c07f5d5",
+      "uid": 199,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.0,
+      "mask_sha256": "c7462f942758155881129b1e20197af61a1bd293f72d9d78f93468757c07f5d5",
+      "uid": 223,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.1894921875,
+      "mask_sha256": "3b6f7cdf5172bcff7f3cfd50154070e472f2373043e2c535c85460c46de03e51",
+      "uid": 247,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.0,
+      "mask_sha256": "c7462f942758155881129b1e20197af61a1bd293f72d9d78f93468757c07f5d5",
+      "uid": 271,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.0,
+      "mask_sha256": "c7462f942758155881129b1e20197af61a1bd293f72d9d78f93468757c07f5d5",
+      "uid": 295,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.068046875,
+      "mask_sha256": "54b7e890f59b3b0f31f32d9146144c4c1c4f5b269bd906942b3232968c90485a",
+      "uid": 319,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.3389973958333333,
+      "mask_sha256": "798bac5bf7ddb3bdf5aabe05330e9b9cb5d49c05647026bef37d5f7bda2ff133",
+      "uid": 343,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.24916666666666668,
+      "mask_sha256": "ab461322d07cc52836fb837541a18c21a0405f004a3770cebda4b12e41a75047",
+      "uid": 367,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.29375,
+      "mask_sha256": "39fe2dfb5c483cb9be225c9a163abf390d22efddaa1f4e42c2abfe1cdc74e8b6",
+      "uid": 391,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.511875,
+      "mask_sha256": "582367e13a348bdea9aa78f62aad2faaed52d71d106530d8457498903d8b50cf",
+      "uid": 415,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.0,
+      "mask_sha256": "c7462f942758155881129b1e20197af61a1bd293f72d9d78f93468757c07f5d5",
+      "uid": 439,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.0,
+      "mask_sha256": "c7462f942758155881129b1e20197af61a1bd293f72d9d78f93468757c07f5d5",
+      "uid": 463,
+      "unknown_ratio": 0.0
+    },
+    {
+      "dynamic_ratio": 0.0,
+      "mask_sha256": "c7462f942758155881129b1e20197af61a1bd293f72d9d78f93468757c07f5d5",
+      "uid": 487,
+      "unknown_ratio": 0.0
+    }
+  ],
+  "schema": 1
+}

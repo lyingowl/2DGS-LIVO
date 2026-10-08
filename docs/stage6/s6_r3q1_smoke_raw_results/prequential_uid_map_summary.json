@@ -6,12 +6,14 @@
   "mask_dir": "",
   "n_evaluated": 28,
   "n_evaluated_events": 28,
-  "n_events": 228,
-  "n_trained": 28,
+  "n_events": 428,
+  "n_optimized": 28,
+  "n_selected": 28,
+  "n_skipped": 0,
   "order_violations": [],
   "per_keyframe_budget": "one render evaluation per keyframe, first use",
   "run_id": "r3q1_smoke",
   "schema": 1,
-  "wall_sec": 3.18650484085083,
+  "wall_sec": 3.381868362426758,
   "window_size": 8
 }

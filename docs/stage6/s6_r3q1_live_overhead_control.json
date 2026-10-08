@@ -1,0 +1,93 @@
+{
+  "all_budgets_pass": false,
+  "budget_O4b": {
+    "d_fps_lt_0.5": true,
+    "d_iter_ms_lt_2": false,
+    "d_wall_lt_5": true
+  },
+  "deltas_on_minus_off": {
+    "d_flush_window": -2,
+    "d_fps_median": 0.1999999999999993,
+    "d_iter_ms_median": 2.6925000000000026,
+    "d_kept_window": 8,
+    "d_wall_sec": -0.02149057388305664
+  },
+  "notes": [
+    "kept/flush/drops come from frame_identity_probe.jsonl; the window uses probe ingest_wall vs [T1, T1+measure_sec].",
+    "fps/iter_ms are medians of fps_log.csv rows inside the same window."
+  ],
+  "off": {
+    "T1_epoch": 1791442653.1796293,
+    "dir": "docs/stage6/s6_r3q1_live_ctl001_raw_results",
+    "fps_window": {
+      "fps_median": 12.600000000000001,
+      "iter_ms_median": 57.82,
+      "n_samples": 24
+    },
+    "has_frame_identity_probe": true,
+    "ingest_full": {
+      "drops": {
+        "low_motion": 2233
+      },
+      "flush": 166,
+      "kept": 480
+    },
+    "ingest_window": {
+      "drops": {
+        "low_motion": 1823
+      },
+      "flush": 160,
+      "kept": 388
+    },
+    "loss_log_iter_ms": {
+      "iter_ms_median": 62.28828430175781,
+      "n": 147
+    },
+    "prequential": null,
+    "prequential_eval": false,
+    "run_id": "r3q1_live_ctl001",
+    "wall_sec_T0_to_end": 143.58271765708923,
+    "window_sec": 120.0
+  },
+  "on": {
+    "T1_epoch": 1791442289.9372368,
+    "dir": "docs/stage6/s6_r3q1_live_run001_raw_results",
+    "fps_window": {
+      "fps_median": 12.8,
+      "iter_ms_median": 60.5125,
+      "n_samples": 24
+    },
+    "has_frame_identity_probe": true,
+    "ingest_full": {
+      "drops": {
+        "low_motion": 2234
+      },
+      "flush": 165,
+      "kept": 487
+    },
+    "ingest_window": {
+      "drops": {
+        "low_motion": 1823
+      },
+      "flush": 158,
+      "kept": 396
+    },
+    "loss_log_iter_ms": {
+      "iter_ms_median": 63.62032890319824,
+      "n": 150
+    },
+    "prequential": {
+      "eval_ms_median": 7.373809814453125,
+      "eval_ms_p90": 10.151863098144531,
+      "eval_ms_sum": 2417.0310497283936,
+      "n_evaluated": 313,
+      "n_selected": 313,
+      "psnr_full_median": 14.193885326385498
+    },
+    "prequential_eval": true,
+    "run_id": "r3q1_live_run001",
+    "wall_sec_T0_to_end": 143.56122708320618,
+    "window_sec": 120.0
+  },
+  "purpose": "T-S6-R3-Q1 B-3 long-window ON/OFF control"
+}

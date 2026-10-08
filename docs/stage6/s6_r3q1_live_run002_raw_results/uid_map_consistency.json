@@ -1,0 +1,16 @@
+{
+  "complete": true,
+  "n_rows": 308,
+  "sources": {
+    "probe": {
+      "complete": true,
+      "mismatches": [],
+      "missing_uids": [],
+      "n_mismatches": 0,
+      "n_missing_in_source": 0,
+      "n_source_frames": 481
+    }
+  },
+  "uid_map": "docs/stage6/s6_r3q1_live_run002_raw_results/prequential_uid_map.csv",
+  "uid_map_sha256": "e5a10533e1070b7a1b390a28052f001a09b9667478322512672e72962f352686"
+}

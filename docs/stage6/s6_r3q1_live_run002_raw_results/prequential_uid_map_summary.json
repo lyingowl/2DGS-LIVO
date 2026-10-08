@@ -1,0 +1,19 @@
+{
+  "all_first_events_are_eval": true,
+  "completed_iterations": 1470,
+  "duplicate_evaluations": [],
+  "iterations_budget": 30000,
+  "mask_dir": "",
+  "n_evaluated": 308,
+  "n_evaluated_events": 308,
+  "n_events": 3248,
+  "n_optimized": 308,
+  "n_selected": 308,
+  "n_skipped": 0,
+  "order_violations": [],
+  "per_keyframe_budget": "one render evaluation per keyframe, first use",
+  "run_id": "r3q1_live_run002",
+  "schema": 1,
+  "wall_sec": 145.98746061325073,
+  "window_size": 32
+}

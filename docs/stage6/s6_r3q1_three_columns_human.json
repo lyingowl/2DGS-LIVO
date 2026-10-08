@@ -1,0 +1,146 @@
+{
+  "notes": [
+    "three columns computed only on rows with a loaded 3-class mask",
+    "unknown pixels are reported separately and never folded into static",
+    "pixel ratios are pooled over all masked frames"
+  ],
+  "runs": {
+    "human_s0": {
+      "csv": "output/s6/r3q1_replay_human_s0/prequential_eval.csv",
+      "full_only_rows": {
+        "n_frames": 467,
+        "pixel_counts": {
+          "n_dynamic": 0,
+          "n_static": 0,
+          "n_total": 35865600,
+          "n_unknown": 0
+        },
+        "pixel_ratios": {
+          "dynamic": 0.0,
+          "static": 0.0,
+          "unknown": 0.0
+        },
+        "psnr_dynamic": {
+          "mean": null,
+          "median": null,
+          "p10": null
+        },
+        "psnr_full": {
+          "max": 24.484233856201172,
+          "mean": 14.713740072490316,
+          "median": 15.629820823669434,
+          "min": 4.378412961959839,
+          "p10": 6.1788177490234375
+        },
+        "psnr_static": {
+          "mean": null,
+          "median": null,
+          "p10": null
+        }
+      },
+      "masked_rows": {
+        "n_frames": 21,
+        "pixel_counts": {
+          "n_dynamic": 218684,
+          "n_static": 1394116,
+          "n_total": 1612800,
+          "n_unknown": 0
+        },
+        "pixel_ratios": {
+          "dynamic": 0.13559275793650793,
+          "static": 0.8644072420634921,
+          "unknown": 0.0
+        },
+        "psnr_dynamic": {
+          "mean": 11.525193121698168,
+          "median": 11.773422956466675,
+          "p10": 9.308091640472412
+        },
+        "psnr_full": {
+          "max": 19.89775776863098,
+          "mean": 14.930673724129086,
+          "median": 16.253814697265625,
+          "min": 5.5048370361328125,
+          "p10": 6.4125072956085205
+        },
+        "psnr_static": {
+          "mean": 16.05741702374958,
+          "median": 18.351789712905884,
+          "p10": 6.4125072956085205
+        }
+      }
+    },
+    "human_s1": {
+      "csv": "output/s6/r3q1_replay_human_s1/prequential_eval.csv",
+      "full_only_rows": {
+        "n_frames": 467,
+        "pixel_counts": {
+          "n_dynamic": 0,
+          "n_static": 0,
+          "n_total": 35865600,
+          "n_unknown": 0
+        },
+        "pixel_ratios": {
+          "dynamic": 0.0,
+          "static": 0.0,
+          "unknown": 0.0
+        },
+        "psnr_dynamic": {
+          "mean": null,
+          "median": null,
+          "p10": null
+        },
+        "psnr_full": {
+          "max": 22.965099811553955,
+          "mean": 14.617447489334122,
+          "median": 15.438038110733032,
+          "min": 4.606980383396149,
+          "p10": 5.897553443908691
+        },
+        "psnr_static": {
+          "mean": null,
+          "median": null,
+          "p10": null
+        }
+      },
+      "masked_rows": {
+        "n_frames": 21,
+        "pixel_counts": {
+          "n_dynamic": 218684,
+          "n_static": 1394116,
+          "n_total": 1612800,
+          "n_unknown": 0
+        },
+        "pixel_ratios": {
+          "dynamic": 0.13559275793650793,
+          "static": 0.8644072420634921,
+          "unknown": 0.0
+        },
+        "psnr_dynamic": {
+          "mean": 11.681918832990858,
+          "median": 12.020366191864014,
+          "p10": 9.500482082366943
+        },
+        "psnr_full": {
+          "max": 21.03861093521118,
+          "mean": 14.979003071784973,
+          "median": 16.06653094291687,
+          "min": 5.139866471290588,
+          "p10": 6.4125072956085205
+        },
+        "psnr_static": {
+          "mean": 15.831197471845718,
+          "median": 17.960132360458374,
+          "p10": 6.4125072956085205
+        }
+      }
+    }
+  },
+  "schema": 1,
+  "seed_median_psnr_full_spread": {
+    "max": 16.253814697265625,
+    "min": 16.06653094291687,
+    "relative_diff": 0.011656763679362983
+  },
+  "stop_condition_relative_diff_gt_10pct": false
+}

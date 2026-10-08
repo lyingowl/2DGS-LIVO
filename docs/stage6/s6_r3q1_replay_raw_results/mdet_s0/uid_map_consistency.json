@@ -1,0 +1,16 @@
+{
+  "complete": true,
+  "n_rows": 427,
+  "sources": {
+    "replay": {
+      "complete": true,
+      "mismatches": [],
+      "missing_uids": [],
+      "n_mismatches": 0,
+      "n_missing_in_source": 0,
+      "n_source_frames": 488
+    }
+  },
+  "uid_map": "output/s6/r3q1_replay_mdet_s0/prequential_uid_map.csv",
+  "uid_map_sha256": "acfa6b2ea236f5d602f0a0969cf765e2950443c79a99c4840421b3b627981062"
+}

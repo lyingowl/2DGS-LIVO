@@ -1,0 +1,86 @@
+{
+  "notes": [
+    "three columns computed only on rows with a loaded 3-class mask",
+    "unknown pixels are reported separately and never folded into static",
+    "pixel ratios are pooled over all masked frames"
+  ],
+  "runs": {
+    "mdet_s0": {
+      "csv": "output/s6/r3q1_replay_mdet_s0/prequential_eval.csv",
+      "full_only_rows": null,
+      "masked_rows": {
+        "n_frames": 427,
+        "pixel_counts": {
+          "n_dynamic": 982,
+          "n_static": 666814,
+          "n_total": 32793600,
+          "n_unknown": 32125804
+        },
+        "pixel_ratios": {
+          "dynamic": 2.9944867291178768e-05,
+          "static": 0.020333662665886026,
+          "unknown": 0.9796363924668228
+        },
+        "psnr_dynamic": {
+          "mean": 15.65196031332016,
+          "median": 13.066269755363464,
+          "p10": 5.7822145819664
+        },
+        "psnr_full": {
+          "max": 22.268455028533936,
+          "mean": 15.093242143579612,
+          "median": 15.591814517974854,
+          "min": 4.750252366065979,
+          "p10": 10.794299125671387
+        },
+        "psnr_static": {
+          "mean": 15.757644910374067,
+          "median": 16.163952350616455,
+          "p10": 9.706910729408264
+        }
+      }
+    },
+    "mdet_s1": {
+      "csv": "output/s6/r3q1_replay_mdet_s1/prequential_eval.csv",
+      "full_only_rows": null,
+      "masked_rows": {
+        "n_frames": 427,
+        "pixel_counts": {
+          "n_dynamic": 982,
+          "n_static": 666814,
+          "n_total": 32793600,
+          "n_unknown": 32125804
+        },
+        "pixel_ratios": {
+          "dynamic": 2.9944867291178768e-05,
+          "static": 0.020333662665886026,
+          "unknown": 0.9796363924668228
+        },
+        "psnr_dynamic": {
+          "mean": 15.355274730258518,
+          "median": 12.474981546401978,
+          "p10": 5.95259690284729
+        },
+        "psnr_full": {
+          "max": 22.028357982635498,
+          "mean": 15.09416035243443,
+          "median": 15.503790378570557,
+          "min": 4.750252366065979,
+          "p10": 10.435084581375122
+        },
+        "psnr_static": {
+          "mean": 15.71236833441453,
+          "median": 16.089613437652588,
+          "p10": 9.706181287765503
+        }
+      }
+    }
+  },
+  "schema": 1,
+  "seed_median_psnr_full_spread": {
+    "max": 15.591814517974854,
+    "min": 15.503790378570557,
+    "relative_diff": 0.005677588335170246
+  },
+  "stop_condition_relative_diff_gt_10pct": false
+}
