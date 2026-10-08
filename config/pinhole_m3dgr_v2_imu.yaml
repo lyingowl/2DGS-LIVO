@@ -1,0 +1,25 @@
+intrinsics:
+  fx: 607.79772949218
+  fy: 607.83526613281
+  cx: 328.79772949218
+  cy: 245.53321838378
+  width: 640
+  height: 480
+
+T_lidar_camera:
+  - [ 0.0722207, -0.997387, -0.0020542, -0.0442358 ]
+  - [ 0.521005,   0.039482, -0.85264,   -0.411712  ]
+  - [ 0.850493,   0.060508,  0.522494,   0.168568  ]
+  - [ 0.0,        0.0,       0.0,        1.0       ]
+
+# T-Q1R-2: IMU body -> ? extrinsic, from FAST-LIVO2 extrin_calib
+# (p_imu = R_imu_lidar @ p_lidar + t_imu_lidar). |t| = 0.0511 m.
+# Source: FAST_LIVO2_ws/src/FAST-LIVO2/config/m3dgr_mid360.yaml (extrinsic_R/T).
+# Required by s6_mdetector_mask_pack.py to project M-detector body-frame points
+# into the camera (body -> lidar -> camera); without it the ~5.1 cm IMU/LiDAR
+# translation is dropped.
+T_imu_lidar:
+  - [1, 0, 0, -0.011]
+  - [0, 1, 0, -0.02329]
+  - [0, 0, 1, 0.04412]
+  - [0, 0, 0, 1]

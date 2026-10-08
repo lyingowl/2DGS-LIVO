@@ -10,70 +10,102 @@
       "tp": 106
     }
   },
-  "dilation_sweep_common_domain": {
+  "dilation_sweep_fixed_denominator": {
     "0": {
+      "denominator": 5299,
       "fn": 5190,
       "fp": 3,
       "iou_common": 0.020003774297037178,
+      "n_fixed_domain_pixels": 36982,
+      "note": "Fixed denominator = human known domain; dilation expands detector prediction only",
       "precision_common": 0.9724770642201835,
+      "radius_px": 0,
       "recall_common": 0.02001510574018127,
       "tp": 106
     },
     "1": {
+      "denominator": 5299,
       "fn": 5188,
-      "fp": 24,
-      "iou_common": 0.14989398140596966,
-      "precision_common": 0.9745493107104984,
-      "recall_common": 0.15048305223514,
-      "tp": 919
+      "fp": 3,
+      "iou_common": 0.020381204000754858,
+      "n_fixed_domain_pixels": 36982,
+      "note": "Fixed denominator = human known domain; dilation expands detector prediction only",
+      "precision_common": 0.972972972972973,
+      "radius_px": 1,
+      "recall_common": 0.02039274924471299,
+      "tp": 108
     },
     "10": {
+      "denominator": 5303,
       "fn": 5078,
-      "fp": 464,
-      "iou_common": 0.6066993116173444,
-      "precision_common": 0.9485188061688672,
-      "recall_common": 0.6273574521171205,
-      "tp": 8549
+      "fp": 7,
+      "iou_common": 0.041108806336036204,
+      "n_fixed_domain_pixels": 36982,
+      "note": "Fixed denominator = human known domain; dilation expands detector prediction only",
+      "precision_common": 0.9688888888888889,
+      "radius_px": 10,
+      "recall_common": 0.0411631419939577,
+      "tp": 218
     },
     "15": {
+      "denominator": 5309,
       "fn": 4989,
-      "fp": 836,
-      "iou_common": 0.6819894087459737,
-      "precision_common": 0.9372749099639855,
-      "recall_common": 0.7146044276643213,
-      "tp": 12492
+      "fp": 13,
+      "iou_common": 0.057826332642682235,
+      "n_fixed_domain_pixels": 36982,
+      "note": "Fixed denominator = human known domain; dilation expands detector prediction only",
+      "precision_common": 0.959375,
+      "radius_px": 15,
+      "recall_common": 0.05796827794561934,
+      "tp": 307
     },
     "2": {
+      "denominator": 5300,
       "fn": 5179,
-      "fp": 55,
-      "iou_common": 0.3143830233167409,
-      "precision_common": 0.9775967413441955,
-      "recall_common": 0.3166644676078638,
-      "tp": 2400
+      "fp": 4,
+      "iou_common": 0.02207547169811321,
+      "n_fixed_domain_pixels": 36982,
+      "note": "Fixed denominator = human known domain; dilation expands detector prediction only",
+      "precision_common": 0.9669421487603306,
+      "radius_px": 2,
+      "recall_common": 0.02209214501510574,
+      "tp": 117
     },
     "3": {
+      "denominator": 5300,
       "fn": 5175,
-      "fp": 83,
-      "iou_common": 0.4082160945413619,
-      "precision_common": 0.9776280323450135,
-      "recall_common": 0.4120654396728016,
-      "tp": 3627
+      "fp": 4,
+      "iou_common": 0.022830188679245283,
+      "n_fixed_domain_pixels": 36982,
+      "note": "Fixed denominator = human known domain; dilation expands detector prediction only",
+      "precision_common": 0.968,
+      "radius_px": 3,
+      "recall_common": 0.022847432024169185,
+      "tp": 121
     },
     "5": {
+      "denominator": 5302,
       "fn": 5156,
-      "fp": 194,
-      "iou_common": 0.49120304327151687,
-      "precision_common": 0.9637992162716925,
-      "recall_common": 0.5004360042631528,
-      "tp": 5165
+      "fp": 6,
+      "iou_common": 0.026405130139569973,
+      "n_fixed_domain_pixels": 36982,
+      "note": "Fixed denominator = human known domain; dilation expands detector prediction only",
+      "precision_common": 0.958904109589041,
+      "radius_px": 5,
+      "recall_common": 0.026435045317220542,
+      "tp": 140
     },
     "7": {
+      "denominator": 5302,
       "fn": 5122,
-      "fp": 305,
-      "iou_common": 0.5458577405857741,
-      "precision_common": 0.9553309900410076,
-      "recall_common": 0.5601545727780163,
-      "tp": 6523
+      "fp": 6,
+      "iou_common": 0.03281780460203697,
+      "n_fixed_domain_pixels": 36982,
+      "note": "Fixed denominator = human known domain; dilation expands detector prediction only",
+      "precision_common": 0.9666666666666667,
+      "radius_px": 7,
+      "recall_common": 0.032854984894259816,
+      "tp": 174
     }
   },
   "full_frame_detector_unknown_as_not_covered": {
@@ -90,7 +122,8 @@
   "limitations": [
     "calibration frames only (W-4); not the acceptance subset",
     "human masks are rectangles (labelme rect); boundaries include background inside the rectangle",
-    "M-detector mask projection is LiDAR-sparse; unknown is reported separately and never folded into static"
+    "M-detector mask projection is LiDAR-sparse; unknown is reported separately and never folded into static",
+    "T-Q1R-3: dilation sweep uses fixed denominator (human known domain); expanding dilation radius does not change the denominator"
   ],
   "n_frames": 21,
   "per_frame": [
@@ -438,7 +471,7 @@
     "mdet_unknown": 0.9770696924603175,
     "total": 1612800
   },
-  "schema": 1,
+  "schema": 2,
   "source_masks": {
     "human": "docs/stage6/s6_r3q1_calibration_pack/masks",
     "mdetector": "output/s6/r3q1_maskpack_dense/masks"

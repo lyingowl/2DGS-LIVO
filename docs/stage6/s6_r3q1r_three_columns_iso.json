@@ -1,0 +1,216 @@
+{
+  "notes": [
+    "three columns computed only on rows with a loaded 3-class mask",
+    "unknown pixels are reported separately and never folded into static",
+    "pixel ratios are pooled over all masked frames"
+  ],
+  "runs": {
+    "human_s0_iso": {
+      "csv": "docs/stage6/s6_r3q1r_replay_iso/human_s0/prequential_eval.csv",
+      "full_only_rows": {
+        "n_frames": 467,
+        "pixel_counts": {
+          "n_dynamic": 0,
+          "n_static": 0,
+          "n_total": 35865600,
+          "n_unknown": 0
+        },
+        "pixel_ratios": {
+          "dynamic": 0.0,
+          "static": 0.0,
+          "unknown": 0.0
+        },
+        "psnr_dynamic": {
+          "mean": null,
+          "median": null,
+          "p10": null
+        },
+        "psnr_full": {
+          "max": 24.65581178665161,
+          "mean": 14.73616669405196,
+          "median": 15.637564659118652,
+          "min": 4.606980383396149,
+          "p10": 6.322999835014343
+        },
+        "psnr_static": {
+          "mean": null,
+          "median": null,
+          "p10": null
+        }
+      },
+      "masked_rows": {
+        "n_frames": 21,
+        "pixel_counts": {
+          "n_dynamic": 218684,
+          "n_static": 1394116,
+          "n_total": 1612800,
+          "n_unknown": 0
+        },
+        "pixel_ratios": {
+          "dynamic": 0.13559275793650793,
+          "static": 0.8644072420634921,
+          "unknown": 0.0
+        },
+        "psnr_dynamic": {
+          "mean": 11.672255529297722,
+          "median": 11.909048557281494,
+          "p10": 9.497271656990051
+        },
+        "psnr_full": {
+          "max": 20.196352005004883,
+          "mean": 14.921187474614097,
+          "median": 16.286109685897827,
+          "min": 5.5048370361328125,
+          "p10": 6.4125072956085205
+        },
+        "psnr_static": {
+          "mean": 16.082137510890053,
+          "median": 18.316402435302734,
+          "p10": 6.4125072956085205
+        }
+      }
+    },
+    "human_s1_iso": {
+      "csv": "docs/stage6/s6_r3q1r_replay_iso/human_s1/prequential_eval.csv",
+      "full_only_rows": {
+        "n_frames": 467,
+        "pixel_counts": {
+          "n_dynamic": 0,
+          "n_static": 0,
+          "n_total": 35865600,
+          "n_unknown": 0
+        },
+        "pixel_ratios": {
+          "dynamic": 0.0,
+          "static": 0.0,
+          "unknown": 0.0
+        },
+        "psnr_dynamic": {
+          "mean": null,
+          "median": null,
+          "p10": null
+        },
+        "psnr_full": {
+          "max": 23.077027797698975,
+          "mean": 14.635229308549036,
+          "median": 15.383232831954956,
+          "min": 4.606980383396149,
+          "p10": 6.149062275886536
+        },
+        "psnr_static": {
+          "mean": null,
+          "median": null,
+          "p10": null
+        }
+      },
+      "masked_rows": {
+        "n_frames": 21,
+        "pixel_counts": {
+          "n_dynamic": 218684,
+          "n_static": 1394116,
+          "n_total": 1612800,
+          "n_unknown": 0
+        },
+        "pixel_ratios": {
+          "dynamic": 0.13559275793650793,
+          "static": 0.8644072420634921,
+          "unknown": 0.0
+        },
+        "psnr_dynamic": {
+          "mean": 11.732614040374756,
+          "median": 12.250556945800781,
+          "p10": 9.52496337890625
+        },
+        "psnr_full": {
+          "max": 20.963566303253174,
+          "mean": 15.01528697354453,
+          "median": 16.128435134887695,
+          "min": 5.196647047996521,
+          "p10": 6.4125072956085205
+        },
+        "psnr_static": {
+          "mean": 15.940282146135965,
+          "median": 18.116905689239502,
+          "p10": 6.4125072956085205
+        }
+      }
+    },
+    "mdet_s0_iso": {
+      "csv": "docs/stage6/s6_r3q1r_replay_iso/mdet_s0/prequential_eval.csv",
+      "full_only_rows": null,
+      "masked_rows": {
+        "n_frames": 427,
+        "pixel_counts": {
+          "n_dynamic": 982,
+          "n_static": 666814,
+          "n_total": 32793600,
+          "n_unknown": 32125804
+        },
+        "pixel_ratios": {
+          "dynamic": 2.9944867291178768e-05,
+          "static": 0.020333662665886026,
+          "unknown": 0.9796363924668228
+        },
+        "psnr_dynamic": {
+          "mean": 15.987650844785902,
+          "median": 14.127562642097473,
+          "p10": 5.7799941301345825
+        },
+        "psnr_full": {
+          "max": 22.753498554229736,
+          "mean": 15.065169878810016,
+          "median": 15.528478622436523,
+          "min": 4.750252366065979,
+          "p10": 10.43175196647644
+        },
+        "psnr_static": {
+          "mean": 15.71546456399232,
+          "median": 16.102921962738037,
+          "p10": 9.766733765602112
+        }
+      }
+    },
+    "mdet_s1_iso": {
+      "csv": "docs/stage6/s6_r3q1r_replay_iso/mdet_s1/prequential_eval.csv",
+      "full_only_rows": null,
+      "masked_rows": {
+        "n_frames": 427,
+        "pixel_counts": {
+          "n_dynamic": 982,
+          "n_static": 666814,
+          "n_total": 32793600,
+          "n_unknown": 32125804
+        },
+        "pixel_ratios": {
+          "dynamic": 2.9944867291178768e-05,
+          "static": 0.020333662665886026,
+          "unknown": 0.9796363924668228
+        },
+        "psnr_dynamic": {
+          "mean": 15.485887010892233,
+          "median": 12.535194158554077,
+          "p10": 6.253617465496063
+        },
+        "psnr_full": {
+          "max": 21.857130527496338,
+          "mean": 15.080272144958622,
+          "median": 15.455247163772583,
+          "min": 4.750252366065979,
+          "p10": 9.889668464660645
+        },
+        "psnr_static": {
+          "mean": 15.716704515090312,
+          "median": 16.09550714492798,
+          "p10": 9.50590443611145
+        }
+      }
+    }
+  },
+  "schema": 1,
+  "seed_median_psnr_full_spread": {
+    "max": 16.286109685897827,
+    "min": 15.455247163772583,
+    "relative_diff": 0.053759251684618994
+  },
+  "stop_condition_relative_diff_gt_10pct": false
+}

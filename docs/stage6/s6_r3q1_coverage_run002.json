@@ -1,0 +1,249 @@
+{
+  "coverage_rate_train": 0.7315914489311164,
+  "mechanism": "The missing uids are NOT randomly distributed. They form contiguous blocks coinciding with training-loop stalls (notably the iter1000 evaluation stall: iterations frozen at 999 for ~45 s with fps=0.0). Ingest continued normally (~3 frames/s) throughout the stall, so every frame ingested during it was evicted from the 32-frame window before the sampler ever drew it. This is a stall-induced eviction effect, NOT an ingest burst. The sampler was NOT changed.",
+  "missing_blocks": [
+    {
+      "first": 202,
+      "last": 206,
+      "n": 5
+    },
+    {
+      "first": 208,
+      "last": 214,
+      "n": 7
+    },
+    {
+      "first": 216,
+      "last": 222,
+      "n": 7
+    },
+    {
+      "first": 224,
+      "last": 230,
+      "n": 7
+    },
+    {
+      "first": 232,
+      "last": 238,
+      "n": 7
+    },
+    {
+      "first": 240,
+      "last": 246,
+      "n": 7
+    },
+    {
+      "first": 248,
+      "last": 254,
+      "n": 7
+    },
+    {
+      "first": 256,
+      "last": 262,
+      "n": 7
+    },
+    {
+      "first": 264,
+      "last": 270,
+      "n": 7
+    },
+    {
+      "first": 272,
+      "last": 278,
+      "n": 7
+    },
+    {
+      "first": 280,
+      "last": 286,
+      "n": 7
+    },
+    {
+      "first": 288,
+      "last": 294,
+      "n": 7
+    },
+    {
+      "first": 296,
+      "last": 302,
+      "n": 7
+    },
+    {
+      "first": 304,
+      "last": 310,
+      "n": 7
+    },
+    {
+      "first": 312,
+      "last": 318,
+      "n": 7
+    },
+    {
+      "first": 320,
+      "last": 320,
+      "n": 1
+    },
+    {
+      "first": 466,
+      "last": 466,
+      "n": 1
+    },
+    {
+      "first": 468,
+      "last": 469,
+      "n": 2
+    },
+    {
+      "first": 474,
+      "last": 478,
+      "n": 5
+    },
+    {
+      "first": 480,
+      "last": 480,
+      "n": 1
+    }
+  ],
+  "missing_uids": [
+    202,
+    203,
+    204,
+    205,
+    206,
+    208,
+    209,
+    210,
+    211,
+    212,
+    213,
+    214,
+    216,
+    217,
+    218,
+    219,
+    220,
+    221,
+    222,
+    224,
+    225,
+    226,
+    227,
+    228,
+    229,
+    230,
+    232,
+    233,
+    234,
+    235,
+    236,
+    237,
+    238,
+    240,
+    241,
+    242,
+    243,
+    244,
+    245,
+    246,
+    248,
+    249,
+    250,
+    251,
+    252,
+    253,
+    254,
+    256,
+    257,
+    258,
+    259,
+    260,
+    261,
+    262,
+    264,
+    265,
+    266,
+    267,
+    268,
+    269,
+    270,
+    272,
+    273,
+    274,
+    275,
+    276,
+    277,
+    278,
+    280,
+    281,
+    282,
+    283,
+    284,
+    285,
+    286,
+    288,
+    289,
+    290,
+    291,
+    292,
+    293,
+    294,
+    296,
+    297,
+    298,
+    299,
+    300,
+    301,
+    302,
+    304,
+    305,
+    306,
+    307,
+    308,
+    309,
+    310,
+    312,
+    313,
+    314,
+    315,
+    316,
+    317,
+    318,
+    320,
+    466,
+    468,
+    469,
+    474,
+    475,
+    476,
+    477,
+    478,
+    480
+  ],
+  "n_drops": 2241,
+  "n_evaluated": 308,
+  "n_flushed_frames": 69,
+  "n_flushed_that_are_missing": 0,
+  "n_ingested_frames": 481,
+  "n_missing_from_train": 113,
+  "n_test_frames": 60,
+  "n_train_frames": 421,
+  "note": "Prequential evaluation fires on \"first random selection as training viewpoint\", not in arrival order. A train-split frame that is never drawn by the sampler (or is evicted from the 32-frame window before being drawn) produces no evaluation.",
+  "run_dir": "docs/stage6/s6_r3q1_live_run002_raw_results",
+  "schema": 1,
+  "source_time_reversal_uids": [],
+  "source_time_reversals": 0,
+  "time_waterline": {
+    "evaluated_max_ts": 1732437373.5630398,
+    "evaluated_min_ts": 1732437229.8435602,
+    "train_max_ts": 1732437375.243314,
+    "train_min_ts": 1732437229.8435602
+  },
+  "training_loop_stalls": [
+    {
+      "duration_sec": 45.52239155769348,
+      "end_wall": 1791442583.7681906,
+      "stalled_iteration": 999,
+      "start_wall": 1791442538.245799
+    }
+  ],
+  "unexpected_eval_uids_not_train": []
+}

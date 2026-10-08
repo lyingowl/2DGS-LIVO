@@ -2131,6 +2131,33 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         if offline_replay_dir and holdout_mode in ('exclude', 'neutral'):
             _test_cams = camera_provider.get_test_cameras()
             _holdout_ts = [float(c.ts) for c in _test_cams if getattr(c, 'ts', None) is not None]
+            if not _holdout_ts:
+                # T-Q1R-0 equivalent isolation: a run with --test_every 0 has no
+                # test cameras, so the test-camera-driven holdout set is empty and
+                # `exclude` would be a SILENT NO-OP (the leak stays open).  Fall
+                # back to the frames actually scored by the prequential metric:
+                # their co-timed clouds must not build the initial map.
+                _mask_dir = str(getattr(slam_args, 'prequential_mask_dir', '') or '')
+                _kf_dir = os.path.join(offline_replay_dir, 'keyframes')
+                if _mask_dir and os.path.isdir(_mask_dir) and os.path.isdir(_kf_dir):
+                    _uids = []
+                    for _n in sorted(os.listdir(_mask_dir)):
+                        if _n.startswith('kf') and _n.endswith('.png'):
+                            try:
+                                _uids.append(int(_n[2:-4]))
+                            except ValueError:
+                                pass
+                    for _u in _uids:
+                        _p = os.path.join(_kf_dir, f'{_u:06d}.npz')
+                        if not os.path.exists(_p):
+                            continue
+                        try:
+                            with np.load(_p, allow_pickle=False) as _d:
+                                _t = (float(_d['header_ts']) if 'header_ts' in _d.files
+                                      else float(_d['ts']))
+                            _holdout_ts.append(_t)
+                        except Exception:
+                            pass
             setattr(slam_args, 'replay_holdout_cloud_times', _holdout_ts)
             rospy.loginfo(
                 '[T7] holdout_cloud_mode=%s margin=%.3f s n_heldout=%d ts=%s',

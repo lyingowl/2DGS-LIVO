@@ -42,8 +42,19 @@ def load_probe(path):
             out[int(rec['uid'])] = {
                 'header_ts': float(rec['header_ts']),
                 'image_md5': str(rec['image_md5']),
+                'lidar_cloud_ts': rec.get('lidar_cloud_ts'),
+                'lidar_depth_bound': rec.get('lidar_depth_bound'),
+                'split': rec.get('split'),
             }
     return out
+
+
+def _finite(v):
+    import math
+    try:
+        return v is not None and math.isfinite(float(v))
+    except (TypeError, ValueError):
+        return False
 
 
 def load_replay(replay_dir):
@@ -86,6 +97,11 @@ def verify(uid_map_path, probe_path=None, replay_dir=None):
     for name, table in sources.items():
         mismatches = []
         missing = []
+        # T-Q1R-3(e): also audit lidar timestamp coverage and uncovered frames,
+        # not just header/hash.  A row whose lidar_cloud_ts is NaN is a frame
+        # whose depth binding silently failed; it must be recorded, not hidden.
+        lidar_missing = []
+        uncovered = []
         for row in rows:
             uid = int(row['uid'])
             ref = table.get(uid)
@@ -100,7 +116,13 @@ def verify(uid_map_path, probe_path=None, replay_dir=None):
                 mismatches.append({'uid': uid, 'field': 'image_md5',
                                    'map': row['image_md5'],
                                    'source': ref['image_md5']})
-        report['sources'][name] = {
+            # lidar audit (only when the source carries the field)
+            if 'lidar_cloud_ts' in ref:
+                if not _finite(ref['lidar_cloud_ts']):
+                    lidar_missing.append(uid)
+                if ref.get('lidar_depth_bound') is False:
+                    uncovered.append(uid)
+        entry = {
             'n_source_frames': len(table),
             'n_missing_in_source': len(missing),
             'missing_uids': missing[:20],
@@ -108,6 +130,14 @@ def verify(uid_map_path, probe_path=None, replay_dir=None):
             'mismatches': mismatches[:20],
             'complete': not missing and not mismatches,
         }
+        if name == 'probe':
+            entry.update({
+                'n_lidar_ts_missing_or_nan': len(lidar_missing),
+                'lidar_ts_missing_uids': lidar_missing,
+                'n_uncovered_depth_frames': len(uncovered),
+                'uncovered_depth_uids': uncovered[:20],
+            })
+        report['sources'][name] = entry
     report['complete'] = all(v['complete'] for v in report['sources'].values())
     return report
 

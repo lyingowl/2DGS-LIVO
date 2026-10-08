@@ -52,16 +52,28 @@ def main():
     n_dynamic = 0
     n_static = 0
     records = []
-    for i in range(min(len(clouds), len(labels))):
-        lab_path = labels[i]
+
+    # T-Q1R-2: real source-identity check.  The upstream cloud stream and label
+    # stream are separate files; a tautological loop counter cannot prove they
+    # pair 1:1.  Build the actual index sets by filename stem and report the
+    # set difference, then pair on the COMMON indices only.
+    cloud_idx = {int(p.stem): p for p in clouds if p.stem.isdigit()}
+    label_idx = {int(p.stem): p for p in labels if p.stem.isdigit()}
+    cloud_only = sorted(set(cloud_idx) - set(label_idx))
+    label_only = sorted(set(label_idx) - set(cloud_idx))
+    common = sorted(set(cloud_idx) & set(label_idx))
+
+    for i in common:
+        cloud_path = cloud_idx[i]
+        lab_path = label_idx[i]
         if lab_path.stat().st_size == 0:
             n_trailing_empty += 1
             continue
-        with np.load(clouds[i], allow_pickle=False) as d:
+        with np.load(cloud_path, allow_pickle=False) as d:
             xyz = np.asarray(d['xyz'], dtype=np.float64)
             stamp = float(d['stamp'])
         lab = np.fromfile(lab_path, dtype=np.int32)
-        if lab.size * 4 != len(xyz) * 4 or len(lab) != len(xyz):
+        if len(lab) != len(xyz):
             raise SystemExit(
                 f'pair {i}: label count {len(lab)} != cloud points {len(xyz)}')
         norm = np.linalg.norm(xyz, axis=1)
@@ -94,7 +106,18 @@ def main():
         'max_range': args.max_range,
         'first_idx': records[0]['idx'] if records else None,
         'last_idx': records[-1]['idx'] if records else None,
-        'pairing_ok': (n_pairs + n_trailing_empty == min(len(clouds), len(labels))),
+        # T-Q1R-2: explicit set-difference identity report (NOT a tautology).
+        'source_identity': {
+            'n_cloud_indices': len(cloud_idx),
+            'n_label_indices': len(label_idx),
+            'n_common_indices': len(common),
+            'cloud_only_indices': cloud_only,
+            'label_only_indices': label_only,
+            'n_cloud_only': len(cloud_only),
+            'n_label_only': len(label_only),
+            'pairs_written_from_common': n_pairs,
+            'identity_clean': (len(cloud_only) == 0 and len(label_only) == 0),
+        },
     }
     (out / 'manifest.json').write_text(json.dumps(
         {'summary': summary, 'frames': records}, indent=2, sort_keys=True))

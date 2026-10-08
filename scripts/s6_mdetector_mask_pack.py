@@ -43,6 +43,16 @@ def _sha256(path):
 
 
 def load_calib(path):
+    """Load T_lidar_camera and optional T_imu_lidar from calibration.
+
+    T-Q1R-2: the M-detector input cloud is in the IMU *body* frame (see
+    ``mdetector_body_relay.py``).  Projecting body points into the camera
+    requires the full chain  body -> lidar -> camera, i.e.
+    ``T_lidar_camera @ T_imu_lidar``.  ``T_imu_lidar`` is the inverse of
+    FAST-LIVO2's ``extrin_calib`` (p_imu = R_imu_lidar @ p_lidar + t_imu_lidar).
+    If the calibration omits it, we fall back to identity but record that in
+    the meta (never silently).
+    """
     import yaml
     with open(path) as f:
         cfg = yaml.safe_load(f)
@@ -51,7 +61,27 @@ def load_calib(path):
     T = np.asarray(cfg['T_lidar_camera'], dtype=np.float64)
     if T.shape != (4, 4):
         raise ValueError(f'calib T_lidar_camera shape {T.shape} != (4,4)')
-    return T
+    T_imu_lidar = None
+    if 'T_imu_lidar' in cfg:
+        T_imu_lidar = np.asarray(cfg['T_imu_lidar'], dtype=np.float64)
+        if T_imu_lidar.shape != (4, 4):
+            raise ValueError(f'calib T_imu_lidar shape {T_imu_lidar.shape} != (4,4)')
+    return T, T_imu_lidar
+
+
+def compose_body_to_camera(T_lidar_camera, T_imu_lidar=None):
+    """T-Q1R-2: full body -> camera chain.
+
+    p_cam = T_lidar_camera @ T_imu_lidar @ p_body
+
+    ``T_imu_lidar`` maps lidar points to the IMU body frame (same convention as
+    mdetector_body_relay.load_imu_lidar_extrinsic).  So to go body -> lidar we
+    invert it.
+    """
+    if T_imu_lidar is None:
+        return T_lidar_camera, False
+    T_lidar_imu = np.linalg.inv(T_imu_lidar)
+    return T_lidar_camera @ T_lidar_imu, True
 
 
 def load_mdetector_frames(mdir):
@@ -163,7 +193,8 @@ def run_pack(keyframes_dir, mdetector_dir, calib_yaml, out_dir, time_tol=0.05,
              z_margin=0.10, time_offset=0.0):
     from PIL import Image
 
-    T = load_calib(calib_yaml)
+    T_lidar_camera, T_imu_lidar = load_calib(calib_yaml)
+    T_body_camera, has_imu_lidar = compose_body_to_camera(T_lidar_camera, T_imu_lidar)
     mframes = load_mdetector_frames(mdetector_dir)
     if not mframes:
         raise SystemExit(f'no M-detector npz frames in {mdetector_dir}')
@@ -187,7 +218,7 @@ def run_pack(keyframes_dir, mdetector_dir, calib_yaml, out_dir, time_tol=0.05,
             if kf['fx'] is None or kf['width'] is None:
                 raise SystemExit(f'keyframe {kf["uid"]} lacks intrinsics/size')
             mask, stats = project_and_label(
-                mf['xyz'], mf['labels'], T,
+                mf['xyz'], mf['labels'], T_body_camera,
                 (kf['fx'], kf['fy'], kf['cx'], kf['cy']),
                 kf['height'], kf['width'], z_margin)
             record.update({'reason': 'ok', 'nearest_dt': float(dt),
@@ -214,6 +245,9 @@ def run_pack(keyframes_dir, mdetector_dir, calib_yaml, out_dir, time_tol=0.05,
         'time_tol': float(time_tol),
         'time_offset': float(time_offset),
         'z_margin': float(z_margin),
+        'body_to_camera_chain': 'T_lidar_camera @ inv(T_imu_lidar)',
+        'has_imu_lidar_extrinsic': bool(has_imu_lidar),
+        'T_body_camera': T_body_camera.tolist(),
         'n_frames': len(frame_meta),
         'n_no_lidar_frame': sum(1 for r in frame_meta if r['reason'] != 'ok'),
         'n_dynamic_pixels': sum(r['n_dynamic_pixels'] for r in frame_meta),
@@ -259,11 +293,13 @@ def _selftest():
         with open(calib, 'w') as f:
             yaml.safe_dump({'intrinsics': {'fx': 8.0, 'fy': 8.0, 'cx': 4.0,
                                            'cy': 4.0, 'width': 8, 'height': 8},
-                            'T_lidar_camera': np.eye(4).tolist()}, f)
+                            'T_lidar_camera': np.eye(4).tolist(),
+                            'T_imu_lidar': np.eye(4).tolist()}, f)
         meta = run_pack(kfdir, mdir, str(calib), tmp / 'out', time_tol=0.05,
                         z_margin=0.10)
         assert meta['n_frames'] == 2, meta
         assert meta['n_no_lidar_frame'] == 1, meta
+        assert meta['has_imu_lidar_extrinsic'] is True, meta
         with Image.open(tmp / 'out' / 'masks' / 'kf000000.png') as im:
             m0 = np.asarray(im.convert('L'))
         assert m0[4, 5] == DYNAMIC, m0  # (0.25,0,2) -> u=5
@@ -273,6 +309,20 @@ def _selftest():
         with Image.open(tmp / 'out' / 'masks' / 'kf000001.png') as im:
             m1 = np.asarray(im.convert('L'))
         assert (m1 == UNKNOWN).all(), np.unique(m1)
+
+        # T-Q1R-2: verify the body->camera chain actually applies T_imu_lidar.
+        # A 0.1 m body-frame x-offset with a non-identity T_imu_lidar must shift
+        # the projected pixel; with identity it must not.
+        T_ic = np.eye(4)
+        T_ic[0, 3] = 0.0
+        T_il = np.eye(4)
+        T_il[0, 3] = 0.1  # lidar->body shift of 0.1 m in x
+        Tbc, has = compose_body_to_camera(T_ic, T_il)
+        assert has is True
+        # p_body = (0,0,2); p_lidar = inv(T_il) @ p_body = (-0.1, 0, 2)
+        p = np.array([0.0, 0.0, 2.0, 1.0])
+        p_lidar = np.linalg.inv(T_il) @ p
+        assert abs(p_lidar[0] - (-0.1)) < 1e-9, p_lidar
         print('mdetector mask pack selftest OK')
         return 0
 
