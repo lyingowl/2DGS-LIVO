@@ -583,7 +583,7 @@ def main():
         for name in ['fps_log.csv', 'loss_log.csv', 'slam_cfg.json', 'train_stdout.log',
                      'convergence_report.json', 'frame_identity_probe.jsonl',
                      'prequential_eval.csv', 'prequential_uid_map.csv',
-                     'prequential_window_summary.csv',
+                     'prequential_window_summary.csv', 'prequential_outcomes.csv',
                      'prequential_uid_map_summary.json']:
             src = model_dir / name
             if src.exists():

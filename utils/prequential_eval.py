@@ -43,9 +43,21 @@ class PrequentialOrderError(RuntimeError):
 
 
 class PrequentialTracker:
+    """Order/uniqueness bookkeeping with B-2 separated event phases.
+
+    Phases per selection: ``eval`` (first selection only), ``selected``,
+    then exactly one of ``optimized`` / ``skipped`` (when the training loop
+    reports the outcome).  A single ``trained`` field is intentionally NOT
+    used: selection is not proof that backward/optimizer actually ran.
+    """
+
     def __init__(self):
         self.eval_iter = {}
-        self.train_iter = {}
+        self.select_iter = {}
+        self.optimized_iter = {}
+        self.skipped_iter = {}
+        self.eval_seq = {}
+        self.selections_by_uid = {}
         self.events = []          # ordered (phase, uid, iteration)
         self.order_violations = []
         self.duplicate_evaluations = []
@@ -53,30 +65,46 @@ class PrequentialTracker:
     def needs_evaluation(self, uid: int) -> bool:
         return int(uid) not in self.eval_iter
 
-    def note_evaluated(self, uid: int, iteration: int):
+    def note_evaluated(self, uid: int, iteration: int, seq: int = 0):
         uid = int(uid)
         if uid in self.eval_iter:
             self.duplicate_evaluations.append((uid, iteration))
             raise PrequentialOrderError(
                 f'uid {uid} evaluated twice (first at iter {self.eval_iter[uid]}, '
                 f'again at iter {iteration})')
-        if uid in self.train_iter:
+        if uid in self.select_iter:
             self.order_violations.append(
-                ('train_before_eval', uid, self.train_iter[uid], iteration))
+                ('select_before_eval', uid, self.select_iter[uid], iteration))
             raise PrequentialOrderError(
-                f'uid {uid} already trained at iter {self.train_iter[uid]} '
-                f'before evaluation at iter {iteration}')
+                f'uid {uid} selected at iter {self.select_iter[uid]} before '
+                f'evaluation at iter {iteration}')
         self.eval_iter[uid] = int(iteration)
+        self.eval_seq[uid] = int(seq)
         self.events.append(('eval', uid, int(iteration)))
 
-    def note_trained(self, uid: int, iteration: int):
+    def note_selected(self, uid: int, iteration: int):
         uid = int(uid)
         if uid not in self.eval_iter:
-            self.order_violations.append(('train_before_eval', uid, None, iteration))
+            self.order_violations.append(('select_before_eval', uid, None, iteration))
             raise PrequentialOrderError(
-                f'uid {uid} used for training at iter {iteration} before evaluation')
-        self.train_iter.setdefault(uid, int(iteration))
-        self.events.append(('train', uid, int(iteration)))
+                f'uid {uid} selected for training at iter {iteration} before evaluation')
+        self.select_iter.setdefault(uid, int(iteration))
+        self.selections_by_uid[uid] = self.selections_by_uid.get(uid, 0) + 1
+        self.events.append(('selected', uid, int(iteration)))
+
+    def note_outcome(self, uid: int, iteration: int, optimized: bool,
+                     skip_reason: str = ''):
+        uid = int(uid)
+        if uid not in self.select_iter:
+            self.order_violations.append(('outcome_before_select', uid, None, iteration))
+            raise PrequentialOrderError(
+                f'uid {uid} outcome at iter {iteration} before selection')
+        phase = 'optimized' if optimized else 'skipped'
+        if optimized:
+            self.optimized_iter.setdefault(uid, int(iteration))
+        else:
+            self.skipped_iter[uid] = self.skipped_iter.get(uid, 0) + 1
+        self.events.append((phase, uid, int(iteration)))
 
     def first_event_phase(self, uid: int):
         for phase, ev_uid, _ in self.events:
@@ -89,8 +117,16 @@ class PrequentialTracker:
         return len(self.eval_iter)
 
     @property
-    def n_trained(self) -> int:
-        return len(self.train_iter)
+    def n_selected(self) -> int:
+        return len(self.select_iter)
+
+    @property
+    def n_optimized(self) -> int:
+        return len(self.optimized_iter)
+
+    @property
+    def n_skipped(self) -> int:
+        return sum(self.skipped_iter.values())
 
     def summary(self) -> dict:
         first_phase = {}
@@ -99,7 +135,9 @@ class PrequentialTracker:
                 first_phase[uid] = phase
         return {
             'n_evaluated': self.n_evaluated,
-            'n_trained': self.n_trained,
+            'n_selected': self.n_selected,
+            'n_optimized': self.n_optimized,
+            'n_skipped': self.n_skipped,
             'n_events': len(self.events),
             'order_violations': list(self.order_violations),
             'duplicate_evaluations': list(self.duplicate_evaluations),
@@ -216,7 +254,13 @@ FRAME_FIELDS = [
     'header_ts', 'ts', 'lidar_cloud_ts', 'replay_index', 'image_md5',
     'psnr_full', 'l1_full', 'psnr_static', 'psnr_dynamic',
     'n_dynamic_pixels', 'n_unknown_pixels', 'n_total_pixels', 'n_static_pixels',
-    'mask_source', 'mask_found', 'eval_ms', 'first_eval',
+    'mask_source', 'mask_found', 'eval_ms', 'first_eval', 'selected',
+    'map_epoch', 'n_gaussians_eval', 'snapshot_mode',
+]
+
+OUTCOME_FIELDS = [
+    'schema', 'run_id', 'uid', 'iteration', 'event', 'skip_reason',
+    'eval_seq', 'eval_iteration', 'first_selection',
 ]
 
 UID_FIELDS = [
@@ -254,11 +298,13 @@ class PrequentialEvaluator:
     """
 
     def __init__(self, eval_fn, csv_path=None, uid_map_path=None,
-                 window_csv_path=None, window_size=32, run_id='', strict=True):
+                 window_csv_path=None, outcome_csv_path=None, window_size=32,
+                 run_id='', strict=True):
         self.eval_fn = eval_fn
         self.csv_path = csv_path
         self.uid_map_path = uid_map_path
         self.window_csv_path = window_csv_path
+        self.outcome_csv_path = outcome_csv_path
         self.window_size = int(window_size or 0)
         self.run_id = str(run_id or '')
         self.strict = bool(strict)
@@ -294,18 +340,24 @@ class PrequentialEvaluator:
         return '' if value is None else float(value)
 
     def run(self, cam, iteration: int, split: str = 'train') -> bool:
-        """Record one selection; evaluate first, then mark the training use."""
+        """Record one selection; evaluate first (once), then mark selected.
+
+        Must be called while the training lock is held (the caller controls the
+        snapshot): evaluation and the training forward then share one map
+        snapshot (B-1).  The outcome (optimized/skipped) is reported separately
+        through ``note_outcome`` (B-2).
+        """
         uid = int(getattr(cam, 'uid', -1))
         if not self.tracker.needs_evaluation(uid):
-            self.tracker.note_trained(uid, iteration)
+            self.tracker.note_selected(uid, iteration)
             return False
         t0 = time.time()
         metrics = self.eval_fn(cam, iteration)
         eval_ms = float(metrics.get('eval_ms', (time.time() - t0) * 1000.0))
-        self.tracker.note_evaluated(uid, iteration)
-        self.tracker.note_trained(uid, iteration)
-
         self._seq += 1
+        self.tracker.note_evaluated(uid, iteration, seq=self._seq)
+        self.tracker.note_selected(uid, iteration)
+
         window_index = (self._seq - 1) // self.window_size if self.window_size > 0 else 0
         image_md5 = str(metrics.get('image_md5') or camera_image_md5(cam))
         row = {
@@ -333,6 +385,10 @@ class PrequentialEvaluator:
             'mask_found': int(metrics.get('mask_found', 0)),
             'eval_ms': eval_ms,
             'first_eval': 1,
+            'selected': 1,
+            'map_epoch': int(metrics.get('map_epoch', 0)),
+            'n_gaussians_eval': int(metrics.get('n_gaussians_eval', 0)),
+            'snapshot_mode': str(metrics.get('snapshot_mode', 'external_lock')),
         }
         self._write_row(self.csv_path, FRAME_FIELDS, row)
         self._write_row(self.uid_map_path, UID_FIELDS, {
@@ -351,6 +407,28 @@ class PrequentialEvaluator:
         })
         self._accumulate_window(row)
         return True
+
+    def note_outcome(self, cam, iteration: int, optimized: bool,
+                     skip_reason: str = ''):
+        """B-2: record whether the selected frame was actually optimized.
+
+        Called once per training iteration after the backward/optimizer or the
+        skip branch, while the training lock is still held.  Selection is not
+        equivalent to parameter updates; this records the distinction.
+        """
+        uid = int(getattr(cam, 'uid', -1))
+        self.tracker.note_outcome(uid, iteration, optimized, skip_reason)
+        self._write_row(self.outcome_csv_path, OUTCOME_FIELDS, {
+            'schema': SCHEMA_VERSION,
+            'run_id': self.run_id,
+            'uid': uid,
+            'iteration': int(iteration),
+            'event': 'optimized' if optimized else 'skipped',
+            'skip_reason': str(skip_reason or ''),
+            'eval_seq': int(self.tracker.eval_seq.get(uid, -1)),
+            'eval_iteration': int(self.tracker.eval_iter.get(uid, -1)),
+            'first_selection': int(self.tracker.select_iter.get(uid, -1) == iteration),
+        })
 
     def _accumulate_window(self, row):
         if self.window_size <= 0 or not self.window_csv_path:

@@ -2469,25 +2469,39 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         _pq_mask_dir = getattr(slam_args, 'prequential_mask_dir', '') or ''
         if _pq_mask_dir and not os.path.isabs(_pq_mask_dir):
             _pq_mask_dir = os.path.join(dataset.model_path, _pq_mask_dir)
+        _pq_mask_missing = str(getattr(slam_args, 'prequential_mask_missing', 'error'))
 
         def _prequential_eval_fn(viewpoint_cam, _iteration):
+            # B-1: this function is invoked while the training lock is already
+            # held (the hook sits inside ``with gaussians_lock``), so the
+            # evaluation and the training forward share one map snapshot; no
+            # re-acquire here or the non-reentrant lock would deadlock.
             _t_pq0 = time.time()
             with torch.no_grad():
-                with gaussians_lock:
-                    render_pkg = render(viewpoint_cam, gaussians, pipe, background)
+                render_pkg = render(viewpoint_cam, gaussians, pipe, background)
                 image = torch.clamp(render_pkg['render'], 0.0, 1.0)
                 gt_image = torch.clamp(viewpoint_cam.original_image.cuda(), 0.0, 1.0)
                 mask_np = None
                 mask_source = 'none'
                 if _pq_mask_dir:
                     _uid = int(getattr(viewpoint_cam, 'uid', -1))
-                    mask_np = load_three_class_mask(
-                        os.path.join(_pq_mask_dir, f'kf{_uid:06d}.png'),
-                        int(image.shape[1]), int(image.shape[2]))
-                    mask_source = f'mdetector3:{_pq_mask_dir}'
+                    try:
+                        mask_np = load_three_class_mask(
+                            os.path.join(_pq_mask_dir, f'kf{_uid:06d}.png'),
+                            int(image.shape[1]), int(image.shape[2]))
+                        mask_source = f'mdetector3:{_pq_mask_dir}'
+                    except FileNotFoundError:
+                        if _pq_mask_missing != 'full_only':
+                            raise
+                        # pilot fallback: partial mask pack (e.g. calibration-only)
+                        mask_np = None
+                        mask_source = 'missing_full_only'
                 metrics = evaluate_render_metrics(image, gt_image, mask_np, mask_source)
                 metrics['l1_full'] = float((image - gt_image).abs().mean().item())
                 metrics['eval_ms'] = (time.time() - _t_pq0) * 1000.0
+                metrics['map_epoch'] = int(getattr(gaussians, 'map_epoch', 0))
+                metrics['n_gaussians_eval'] = int(gaussians.get_xyz.shape[0])
+                metrics['snapshot_mode'] = 'training_lock'
                 return metrics
 
         prequential_eval = PrequentialEvaluator(
@@ -2495,6 +2509,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             csv_path=_pq_path(getattr(slam_args, 'prequential_csv', '')),
             uid_map_path=_pq_path(getattr(slam_args, 'prequential_uid_map_csv', '')),
             window_csv_path=_pq_path(getattr(slam_args, 'prequential_window_csv', '')),
+            outcome_csv_path=_pq_path(getattr(slam_args, 'prequential_outcome_csv', '')),
             window_size=int(getattr(slam_args, 'prequential_window_size', 32)),
             run_id=str(getattr(slam_args, 'prequential_run_id', '') or ''),
             strict=True,
@@ -2614,12 +2629,6 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             _sub.add('sched', _ts_bd)
             _ts_bd = time.time()
 
-        # ── [T-S6-R3-Q1] prequential evaluation of the selected frame ─────────
-        # Must run after the frame is selected and BEFORE the training forward
-        # below; the evaluator itself enforces "exactly once, at first use".
-        if prequential_eval is not None:
-            prequential_eval.run(viewpoint_cam, iteration)
-
         # ── [改动 14] 单一大锁：覆盖 render → backward → densify → optimizer
         # ─────────────────────────────────────────────────────────────────────
         # 根本原因：visibility_filter / radii / viewspace_point_tensor 都是在
@@ -2643,6 +2652,13 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 _ts_bd = time.time()
             if _lock_profile is not None:
                 _ts_train_hold0 = time.time()   # E-S6-R2 O2a: train critical section
+
+            # ── [T-S6-R3-Q1] prequential evaluation under the SAME lock hold ──
+            # B-1: evaluation and the training forward share one map snapshot;
+            # the ingest thread cannot run extend in between.  run() evaluates
+            # only on the frame's first selection and never touches the stack.
+            if prequential_eval is not None:
+                prequential_eval.run(viewpoint_cam, iteration)
 
             # ── forward ──────────────────────────────────────────────────────
             _ts = time.time()
@@ -3325,6 +3341,14 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
 
                 gaussians.optimizer.zero_grad(set_to_none=True)
 
+            # ── [T-S6-R3-Q1, B-2] outcome of this selection ───────────────────
+            # Selection is not equivalent to parameter updates: record whether
+            # backward/optimizer ran or the frame was skipped (skip branch).
+            if prequential_eval is not None:
+                prequential_eval.note_outcome(viewpoint_cam, iteration,
+                                              optimized=(not skip_train_step),
+                                              skip_reason=skip_reason)
+
             if _lock_profile is not None:
                 _lock_profile.record_train_hold((time.time() - _ts_train_hold0) * 1000.0)
 
@@ -3642,10 +3666,12 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             'completed_iterations': int(iteration),
             'per_keyframe_budget': 'one render evaluation per keyframe, first use',
             'mask_dir': _pq_mask_dir or '',
+            'mask_missing_policy': _pq_mask_missing,
         })
-        rospy.loginfo('[T-S6-R3-Q1] prequential closed: evaluated=%s trained=%s '
-                      'budget=%s completed=%s',
-                      _pq_summary.get('n_evaluated'), _pq_summary.get('n_trained'),
+        rospy.loginfo('[T-S6-R3-Q1] prequential closed: evaluated=%s selected=%s '
+                      'optimized=%s skipped=%s budget=%s completed=%s',
+                      _pq_summary.get('n_evaluated'), _pq_summary.get('n_selected'),
+                      _pq_summary.get('n_optimized'), _pq_summary.get('n_skipped'),
                       _pq_summary.get('iterations_budget'),
                       _pq_summary.get('completed_iterations'))
     camera_provider.shutdown()
@@ -3712,10 +3738,19 @@ if __name__ == "__main__":
     parser.add_argument('--prequential_window_csv', type=str,
                         default='prequential_window_summary.csv',
                         help='[Q1] Window-level summary CSV (every --prequential_window_size).')
+    parser.add_argument('--prequential_outcome_csv', type=str,
+                        default='prequential_outcomes.csv',
+                        help='[Q1, B-2] Per-selection outcome CSV (optimized/skipped).')
     parser.add_argument('--prequential_mask_dir', type=str, default='',
                         help='[Q1] Directory of frozen 3-class masks kf{uid:06d}.png '
                              '{0=static,1=dynamic,2=unknown}; empty = live full-only mode. '
                              'Missing/malformed masks are hard errors.')
+    parser.add_argument('--prequential_mask_missing', type=str, default='error',
+                        choices=['error', 'full_only'],
+                        help='[Q1] Behaviour when a mask file is missing: "error" (frozen '
+                             'default, hard error) or "full_only" (pilot fallback: evaluate '
+                             'PSNR_full only, mask_found=0; the row is excluded from '
+                             'static/dynamic aggregates).')
     parser.add_argument('--prequential_run_id', type=str, default='',
                         help='[Q1] Run label written into every prequential row.')
     parser.add_argument('--replay_repeat', type=int, default=1,

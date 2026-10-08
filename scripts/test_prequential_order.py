@@ -62,6 +62,9 @@ def stub_eval(calls):
             'mask_found': 1,
             'image_md5': f'md5_{cam.uid:04d}',
             'eval_ms': 1.0,
+            'map_epoch': 0,
+            'n_gaussians_eval': 100,
+            'snapshot_mode': 'training_lock',
         }
     return _fn
 
@@ -69,25 +72,37 @@ def stub_eval(calls):
 def test_tracker_contract():
     t = PrequentialTracker()
     assert t.needs_evaluation(1)
-    t.note_evaluated(1, 10)
-    t.note_trained(1, 10)
+    t.note_evaluated(1, 10, seq=1)
+    t.note_selected(1, 10)
+    t.note_outcome(1, 10, optimized=True)
+    t.note_selected(1, 50)
+    t.note_outcome(1, 50, optimized=False, skip_reason='low_visible_points')
     assert not t.needs_evaluation(1)
+    assert t.summary()['n_evaluated'] == 1
+    assert t.summary()['n_optimized'] == 1
+    assert t.summary()['n_skipped'] == 1
     try:
-        t.note_evaluated(1, 20)
+        t.note_evaluated(1, 20, seq=2)
         raise AssertionError('duplicate evaluation was not rejected')
     except PrequentialOrderError:
         pass
     try:
-        t.note_trained(2, 30)
-        raise AssertionError('train-before-eval was not rejected')
+        t.note_selected(2, 30)
+        raise AssertionError('select-before-eval was not rejected')
     except PrequentialOrderError:
         pass
-    assert t.summary()['n_evaluated'] == 1
+    try:
+        t.note_outcome(3, 40, optimized=True)
+        raise AssertionError('outcome-before-select was not rejected')
+    except PrequentialOrderError:
+        pass
 
 
 def test_simulated_loop(tmp):
     n_frames = 10
     window = 4
+    epochs = 4
+    skip_every = 7            # every 7th selection is reported skipped
     cams = [FakeCam(u) for u in range(n_frames)]
     calls = []
     ev = PrequentialEvaluator(
@@ -95,33 +110,40 @@ def test_simulated_loop(tmp):
         csv_path=os.path.join(tmp, 'frames.csv'),
         uid_map_path=os.path.join(tmp, 'uid_map.csv'),
         window_csv_path=os.path.join(tmp, 'windows.csv'),
+        outcome_csv_path=os.path.join(tmp, 'outcomes.csv'),
         window_size=window,
         run_id='selftest',
     )
     random.seed(0)
     iteration = 0
-    for _epoch in range(4):          # refill the stack like the real loop
+    selection = 0
+    for _epoch in range(epochs):          # refill the stack like the real loop
         stack = list(cams)
         while stack:
             iteration += 1
+            selection += 1
             cam = stack.pop(random.randrange(len(stack)))
             ev.run(cam, iteration)
+            skipped = (selection % skip_every == 0)
+            ev.note_outcome(cam, iteration, optimized=not skipped,
+                            skip_reason='low_visible_points' if skipped else '')
     summary = ev.close(extra={'iterations_budget': 30000,
                               'completed_iterations': iteration})
     assert len(calls) == n_frames, calls
     assert summary['n_evaluated'] == n_frames, summary
-    assert summary['n_trained'] == n_frames, summary
+    assert summary['n_selected'] == n_frames, summary
     assert summary['order_violations'] == [], summary
     assert summary['all_first_events_are_eval'], summary
+    assert summary['n_skipped'] == selection // skip_every, summary
     for uid in range(n_frames):
         assert ev.tracker.first_event_phase(uid) == 'eval', uid
 
     with open(os.path.join(tmp, 'frames.csv')) as f:
         rows = list(csv.DictReader(f))
     assert len(rows) == n_frames, len(rows)
-    assert [int(r['uid']) for r in rows] != list(range(n_frames)) or True
     assert len({r['uid'] for r in rows}) == n_frames
-    assert all(r['first_eval'] == '1' for r in rows)
+    assert all(r['first_eval'] == '1' and r['selected'] == '1' for r in rows)
+    assert all(r['snapshot_mode'] == 'training_lock' for r in rows)
     assert all(r['run_id'] == 'selftest' for r in rows)
     with open(os.path.join(tmp, 'uid_map.csv')) as f:
         urows = list(csv.DictReader(f))
@@ -130,6 +152,14 @@ def test_simulated_loop(tmp):
     for cam in cams:
         assert by_uid[cam.uid]['image_md5'] == f'md5_{cam.uid:04d}'
         assert abs(float(by_uid[cam.uid]['lidar_cloud_ts']) - cam.lidar_cloud_ts) < 1e-9
+    with open(os.path.join(tmp, 'outcomes.csv')) as f:
+        orows = list(csv.DictReader(f))
+    assert len(orows) == selection, (len(orows), selection)
+    events = [r['event'] for r in orows]
+    assert events.count('skipped') == selection // skip_every
+    assert events.count('optimized') == selection - selection // skip_every
+    by_seq = {int(r['eval_seq']): r for r in orows if int(r['eval_seq']) > 0}
+    assert len(by_seq) == n_frames
     with open(os.path.join(tmp, 'windows.csv')) as f:
         wrows = list(csv.DictReader(f))
     # 10 frames / window 4 -> 2 complete + 1 partial
@@ -138,23 +168,42 @@ def test_simulated_loop(tmp):
     assert sum(int(r['n_frames']) for r in wrows) == n_frames
     sm = json.load(open(os.path.join(tmp, 'uid_map_summary.json')))
     assert sm['n_evaluated'] == n_frames and sm['iterations_budget'] == 30000
+    assert sm['n_selected'] == n_frames and sm['n_skipped'] == selection // skip_every
 
 
 def test_hook_placement_static():
     src = (REPO / 'train_slam.py').read_text()
     hook = 'prequential_eval.run(viewpoint_cam, iteration)'
+    outcome = 'prequential_eval.note_outcome(viewpoint_cam, iteration'
     assert src.count(hook) == 1, src.count(hook)
+    assert src.count(outcome) == 1, src.count(outcome)
     lines = src.splitlines()
     hook_line = next(i for i, l in enumerate(lines) if hook in l)
+    outcome_line = next(i for i, l in enumerate(lines) if outcome in l)
     pops = [i for i, l in enumerate(lines) if 'viewpoint_cam = viewpoint_stack.pop' in l]
     pops_before = [i for i in pops if i < hook_line]
     assert pops_before, 'hook is not after any training frame selection'
+    # B-1: the hook must sit inside the main training lock (same lock hold as
+    # the training forward), not in a separate acquire/release block.
+    locks_before = [i for i, l in enumerate(lines)
+                    if i < hook_line and l.strip() == 'with gaussians_lock:']
+    assert locks_before, 'no training lock before the prequential hook'
+    lock_line = locks_before[-1]
+    release_marker = next(
+        i for i, l in enumerate(lines)
+        if i > hook_line and '# ── 锁已释放' in l)
+    assert lock_line < hook_line < outcome_line < release_marker, (
+        lock_line, hook_line, outcome_line, release_marker)
     train_render = next(
         i for i, l in enumerate(lines)
-        if i > hook_line and 'render_pkg = render(viewpoint_cam, gaussians, pipe, background' in l)
-    assert hook_line < train_render, (hook_line, train_render)
+        if hook_line < i < outcome_line
+        and 'render_pkg = render(viewpoint_cam, gaussians, pipe, background' in l)
+    assert hook_line < train_render < outcome_line, (hook_line, train_render, outcome_line)
     # the evaluator must not modify the stack (no pop/choice at the hook)
     assert 'pop' not in lines[hook_line]
+    # B-2: the outcome call must pass the actual skip decision, not a constant
+    outcome_block = '\n'.join(lines[outcome_line:outcome_line + 3])
+    assert 'optimized=(not skip_train_step)' in outcome_block, outcome_block
     # CLI gate default OFF
     tree = ast.parse(src)
     found = []
@@ -166,9 +215,10 @@ def test_hook_placement_static():
     assert len(found) == 1
     kw = {k.arg: k.value for k in found[0].keywords}
     assert kw['default'].value is False
-    # window/uid-map archive args exist and are wired into the evaluator
+    # window/uid-map/outcome archive args exist
     for name in ('--prequential_mask_dir', '--prequential_uid_map_csv',
-                 '--prequential_window_csv', '--prequential_window_size'):
+                 '--prequential_window_csv', '--prequential_window_size',
+                 '--prequential_outcome_csv'):
         assert f"'{name}'" in src, name
 
 
