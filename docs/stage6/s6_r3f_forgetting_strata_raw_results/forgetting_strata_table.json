@@ -1,0 +1,1809 @@
+{
+  "checkpoints": [
+    {
+      "cross_seed": {
+        "max_pairwise_median_diff": null,
+        "near_median_minus_far_median": null,
+        "noise_all_strata": null,
+        "noise_near_far": null,
+        "strata": {
+          "all": {
+            "max": 17.169178,
+            "mean": 17.156874,
+            "median": 17.156874,
+            "min": 17.144569,
+            "n_runs": 2,
+            "p10": 17.14703,
+            "per_run_median": {
+              "r3f_forgetting_strata_s0": 17.144569,
+              "r3f_forgetting_strata_s1": 17.169178
+            },
+            "spread_max_minus_min": 0.024609,
+            "std": 0.017401
+          },
+          "far": {
+            "max": null,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "n_runs": 0,
+            "p10": null,
+            "per_run_median": {},
+            "spread_max_minus_min": null,
+            "std": null
+          },
+          "mid": {
+            "max": 16.531082,
+            "mean": 16.52125,
+            "median": 16.52125,
+            "min": 16.511417,
+            "n_runs": 2,
+            "p10": 16.513384,
+            "per_run_median": {
+              "r3f_forgetting_strata_s0": 16.531082,
+              "r3f_forgetting_strata_s1": 16.511417
+            },
+            "spread_max_minus_min": 0.019665,
+            "std": 0.013905
+          },
+          "near": {
+            "max": null,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "n_runs": 0,
+            "p10": null,
+            "per_run_median": {},
+            "spread_max_minus_min": null,
+            "std": null
+          }
+        }
+      },
+      "echo": {
+        "map_epoch_max": {
+          "consistent_across_runs": true,
+          "max": 12.0,
+          "min": 12.0
+        },
+        "map_epoch_min": {
+          "consistent_across_runs": true,
+          "max": 12.0,
+          "min": 12.0
+        },
+        "n_gaussians_max": {
+          "consistent_across_runs": false,
+          "max": 128753.0,
+          "min": 127109.0
+        },
+        "n_gaussians_min": {
+          "consistent_across_runs": false,
+          "max": 128753.0,
+          "min": 127109.0
+        },
+        "per_run": {
+          "r3f_forgetting_strata_s0": {
+            "map_epoch": {
+              "consistent": true,
+              "max": 12.0,
+              "min": 12.0,
+              "n": 17
+            },
+            "map_epoch_max": 12.0,
+            "map_epoch_min": 12.0,
+            "n_gaussians": {
+              "consistent": true,
+              "max": 128753.0,
+              "min": 128753.0,
+              "n": 17
+            },
+            "n_gaussians_max": 128753.0,
+            "n_gaussians_min": 128753.0,
+            "window_latest_ts": {
+              "consistent": true,
+              "max": 1732437272.9695415,
+              "min": 1732437272.9695415,
+              "n": 17
+            },
+            "window_latest_ts_consistent": true
+          },
+          "r3f_forgetting_strata_s1": {
+            "map_epoch": {
+              "consistent": true,
+              "max": 12.0,
+              "min": 12.0,
+              "n": 17
+            },
+            "map_epoch_max": 12.0,
+            "map_epoch_min": 12.0,
+            "n_gaussians": {
+              "consistent": true,
+              "max": 127109.0,
+              "min": 127109.0,
+              "n": 17
+            },
+            "n_gaussians_max": 127109.0,
+            "n_gaussians_min": 127109.0,
+            "window_latest_ts": {
+              "consistent": true,
+              "max": 1732437272.9695415,
+              "min": 1732437272.9695415,
+              "n": 17
+            },
+            "window_latest_ts_consistent": true
+          }
+        },
+        "window_latest_ts": {
+          "consistent_across_runs": true,
+          "max": 1732437272.9695415,
+          "min": 1732437272.9695415
+        }
+      },
+      "insufficient_sample_strata": [
+        "far",
+        "near"
+      ],
+      "iteration": 1000,
+      "outcome": {
+        "evidence": {
+          "all_psnr_median": 17.156874,
+          "base_quality_ref_db": null,
+          "far_psnr_median": null,
+          "flat_strata_policy": "no_conclusion",
+          "mid_psnr_median": 16.52125,
+          "n_runs_per_stratum": {
+            "far": 0,
+            "mid": 2,
+            "near": 0
+          },
+          "near_median_minus_far_median": null,
+          "near_psnr_median": null,
+          "same_stratum_seed_spread": {
+            "far": null,
+            "mid": 0.019665,
+            "near": null
+          }
+        },
+        "label": "no conclusion",
+        "note": "a stratum below the frozen minimum sample is never used for the verdict and is never merged or dropped",
+        "reason": "insufficient_sample:far,near",
+        "selected": false
+      },
+      "runs": {
+        "r3f_forgetting_strata_s0": {
+          "audit": {
+            "n_split_rows": 17,
+            "strata": {
+              "far": {
+                "frames": [],
+                "n_uids": 0,
+                "uids": [],
+                "uids_match_aggregate": true
+              },
+              "mid": {
+                "frames": [
+                  {
+                    "distance_sec": 41.304965019226074,
+                    "header_ts": 1732437231.6645765,
+                    "psnr": 17.32037925720215,
+                    "ssim": 0.5444774627685547,
+                    "uid": 7
+                  },
+                  {
+                    "distance_sec": 39.20215177536011,
+                    "header_ts": 1732437233.7673898,
+                    "psnr": 18.073383331298828,
+                    "ssim": 0.5621087551116943,
+                    "uid": 15
+                  },
+                  {
+                    "distance_sec": 36.59638428688049,
+                    "header_ts": 1732437236.3731573,
+                    "psnr": 11.556384086608887,
+                    "ssim": 0.46377032995224,
+                    "uid": 23
+                  },
+                  {
+                    "distance_sec": 33.62781739234924,
+                    "header_ts": 1732437239.3417242,
+                    "psnr": 13.514387130737305,
+                    "ssim": 0.48692426085472107,
+                    "uid": 31
+                  },
+                  {
+                    "distance_sec": 31.806726217269897,
+                    "header_ts": 1732437241.1628153,
+                    "psnr": 14.432154655456543,
+                    "ssim": 0.4847169816493988,
+                    "uid": 39
+                  },
+                  {
+                    "distance_sec": 28.40429401397705,
+                    "header_ts": 1732437244.5652475,
+                    "psnr": 17.144569396972656,
+                    "ssim": 0.5668289065361023,
+                    "uid": 47
+                  },
+                  {
+                    "distance_sec": 26.40217614173889,
+                    "header_ts": 1732437246.5673654,
+                    "psnr": 14.093154907226562,
+                    "ssim": 0.3877711296081543,
+                    "uid": 55
+                  },
+                  {
+                    "distance_sec": 23.594787120819092,
+                    "header_ts": 1732437249.3747544,
+                    "psnr": 16.167701721191406,
+                    "ssim": 0.5371452569961548,
+                    "uid": 63
+                  },
+                  {
+                    "distance_sec": 20.78779172897339,
+                    "header_ts": 1732437252.1817498,
+                    "psnr": 19.463001251220703,
+                    "ssim": 0.6411589980125427,
+                    "uid": 71
+                  },
+                  {
+                    "distance_sec": 17.990285873413086,
+                    "header_ts": 1732437254.9792557,
+                    "psnr": 11.528707504272461,
+                    "ssim": 0.5095642805099487,
+                    "uid": 79
+                  },
+                  {
+                    "distance_sec": 15.595650672912598,
+                    "header_ts": 1732437257.3738909,
+                    "psnr": 17.4888858795166,
+                    "ssim": 0.5696576833724976,
+                    "uid": 87
+                  },
+                  {
+                    "distance_sec": 13.220978736877441,
+                    "header_ts": 1732437259.7485628,
+                    "psnr": 16.531082153320312,
+                    "ssim": 0.4488869309425354,
+                    "uid": 95
+                  },
+                  {
+                    "distance_sec": 11.299255847930908,
+                    "header_ts": 1732437261.6702857,
+                    "psnr": 18.41277503967285,
+                    "ssim": 0.48480287194252014,
+                    "uid": 103
+                  }
+                ],
+                "n_uids": 13,
+                "uids": [
+                  7,
+                  15,
+                  23,
+                  31,
+                  39,
+                  47,
+                  55,
+                  63,
+                  71,
+                  79,
+                  87,
+                  95,
+                  103
+                ],
+                "uids_match_aggregate": true
+              },
+              "near": {
+                "frames": [
+                  {
+                    "distance_sec": 9.387750387191772,
+                    "header_ts": 1732437263.5817912,
+                    "psnr": 19.03339385986328,
+                    "ssim": 0.48129910230636597,
+                    "uid": 111
+                  },
+                  {
+                    "distance_sec": 6.721613883972168,
+                    "header_ts": 1732437266.2479277,
+                    "psnr": 13.565028190612793,
+                    "ssim": 0.3906285762786865,
+                    "uid": 119
+                  },
+                  {
+                    "distance_sec": 4.598555564880371,
+                    "header_ts": 1732437268.370986,
+                    "psnr": 17.280778884887695,
+                    "ssim": 0.5741334557533264,
+                    "uid": 127
+                  },
+                  {
+                    "distance_sec": 1.106607437133789,
+                    "header_ts": 1732437271.862934,
+                    "psnr": 19.01654815673828,
+                    "ssim": 0.6905322670936584,
+                    "uid": 135
+                  }
+                ],
+                "n_uids": 4,
+                "uids": [
+                  111,
+                  119,
+                  127,
+                  135
+                ],
+                "uids_match_aggregate": true
+              }
+            },
+            "stratum_label_mismatches": 0,
+            "unknown_rows": 0
+          },
+          "csv": "output/s6/r3f_forgetting_strata_s0/forgetting_strata.csv",
+          "echo": {
+            "map_epoch": {
+              "consistent": true,
+              "max": 12.0,
+              "min": 12.0,
+              "n": 17
+            },
+            "map_epoch_max": 12.0,
+            "map_epoch_min": 12.0,
+            "n_gaussians": {
+              "consistent": true,
+              "max": 128753.0,
+              "min": 128753.0,
+              "n": 17
+            },
+            "n_gaussians_max": 128753.0,
+            "n_gaussians_min": 128753.0,
+            "window_latest_ts": {
+              "consistent": true,
+              "max": 1732437272.9695415,
+              "min": 1732437272.9695415,
+              "n": 17
+            },
+            "window_latest_ts_consistent": true
+          },
+          "insufficient_strata": [
+            "near",
+            "far"
+          ],
+          "n_rows_this_checkpoint": 17,
+          "run_id": "r3f_forgetting_strata_s0",
+          "table": {
+            "all": {
+              "insufficient_sample": false,
+              "marker": "",
+              "n_frames": 17,
+              "psnr_mean": 16.154253847458783,
+              "psnr_median": 17.144569396972656,
+              "psnr_p10": 12.731185913085938,
+              "ssim_mean": 0.5190827793934766,
+              "ssim_median": 0.5095642805099487,
+              "stratum": "all",
+              "uids": []
+            },
+            "far": {
+              "insufficient_sample": true,
+              "marker": "insufficient_sample",
+              "n_frames": 0,
+              "psnr_mean": null,
+              "psnr_median": null,
+              "psnr_p10": null,
+              "ssim_mean": null,
+              "ssim_median": null,
+              "stratum": "far",
+              "uids": []
+            },
+            "mid": {
+              "insufficient_sample": false,
+              "marker": "",
+              "n_frames": 13,
+              "psnr_mean": 15.825120485745943,
+              "psnr_median": 16.531082153320312,
+              "psnr_p10": 11.94798469543457,
+              "ssim_mean": 0.5144472190966973,
+              "ssim_median": 0.5095642805099487,
+              "stratum": "mid",
+              "uids": [
+                7,
+                15,
+                23,
+                31,
+                39,
+                47,
+                55,
+                63,
+                71,
+                79,
+                87,
+                95,
+                103
+              ]
+            },
+            "near": {
+              "insufficient_sample": true,
+              "marker": "insufficient_sample",
+              "n_frames": 4,
+              "psnr_mean": 17.223937273025513,
+              "psnr_median": 18.14866352081299,
+              "psnr_p10": 14.679753398895263,
+              "ssim_mean": 0.5341483503580093,
+              "ssim_median": 0.5277162790298462,
+              "stratum": "near",
+              "uids": [
+                111,
+                119,
+                127,
+                135
+              ]
+            }
+          }
+        },
+        "r3f_forgetting_strata_s1": {
+          "audit": {
+            "n_split_rows": 17,
+            "strata": {
+              "far": {
+                "frames": [],
+                "n_uids": 0,
+                "uids": [],
+                "uids_match_aggregate": true
+              },
+              "mid": {
+                "frames": [
+                  {
+                    "distance_sec": 41.304965019226074,
+                    "header_ts": 1732437231.6645765,
+                    "psnr": 17.759235382080078,
+                    "ssim": 0.5544429421424866,
+                    "uid": 7
+                  },
+                  {
+                    "distance_sec": 39.20215177536011,
+                    "header_ts": 1732437233.7673898,
+                    "psnr": 18.331920623779297,
+                    "ssim": 0.5697828531265259,
+                    "uid": 15
+                  },
+                  {
+                    "distance_sec": 36.59638428688049,
+                    "header_ts": 1732437236.3731573,
+                    "psnr": 11.419143676757812,
+                    "ssim": 0.4752653241157532,
+                    "uid": 23
+                  },
+                  {
+                    "distance_sec": 33.62781739234924,
+                    "header_ts": 1732437239.3417242,
+                    "psnr": 13.529708862304688,
+                    "ssim": 0.5073850750923157,
+                    "uid": 31
+                  },
+                  {
+                    "distance_sec": 31.806726217269897,
+                    "header_ts": 1732437241.1628153,
+                    "psnr": 14.872275352478027,
+                    "ssim": 0.5000398755073547,
+                    "uid": 39
+                  },
+                  {
+                    "distance_sec": 28.40429401397705,
+                    "header_ts": 1732437244.5652475,
+                    "psnr": 17.169178009033203,
+                    "ssim": 0.5714741349220276,
+                    "uid": 47
+                  },
+                  {
+                    "distance_sec": 26.40217614173889,
+                    "header_ts": 1732437246.5673654,
+                    "psnr": 14.335066795349121,
+                    "ssim": 0.42065396904945374,
+                    "uid": 55
+                  },
+                  {
+                    "distance_sec": 23.594787120819092,
+                    "header_ts": 1732437249.3747544,
+                    "psnr": 16.511417388916016,
+                    "ssim": 0.5503592491149902,
+                    "uid": 63
+                  },
+                  {
+                    "distance_sec": 20.78779172897339,
+                    "header_ts": 1732437252.1817498,
+                    "psnr": 20.447168350219727,
+                    "ssim": 0.6850899457931519,
+                    "uid": 71
+                  },
+                  {
+                    "distance_sec": 17.990285873413086,
+                    "header_ts": 1732437254.9792557,
+                    "psnr": 11.490267753601074,
+                    "ssim": 0.5147712826728821,
+                    "uid": 79
+                  },
+                  {
+                    "distance_sec": 15.595650672912598,
+                    "header_ts": 1732437257.3738909,
+                    "psnr": 17.559688568115234,
+                    "ssim": 0.5775547027587891,
+                    "uid": 87
+                  },
+                  {
+                    "distance_sec": 13.220978736877441,
+                    "header_ts": 1732437259.7485628,
+                    "psnr": 16.172664642333984,
+                    "ssim": 0.4417460858821869,
+                    "uid": 95
+                  },
+                  {
+                    "distance_sec": 11.299255847930908,
+                    "header_ts": 1732437261.6702857,
+                    "psnr": 18.19489288330078,
+                    "ssim": 0.4710010588169098,
+                    "uid": 103
+                  }
+                ],
+                "n_uids": 13,
+                "uids": [
+                  7,
+                  15,
+                  23,
+                  31,
+                  39,
+                  47,
+                  55,
+                  63,
+                  71,
+                  79,
+                  87,
+                  95,
+                  103
+                ],
+                "uids_match_aggregate": true
+              },
+              "near": {
+                "frames": [
+                  {
+                    "distance_sec": 9.387750387191772,
+                    "header_ts": 1732437263.5817912,
+                    "psnr": 18.46904754638672,
+                    "ssim": 0.4588986337184906,
+                    "uid": 111
+                  },
+                  {
+                    "distance_sec": 6.721613883972168,
+                    "header_ts": 1732437266.2479277,
+                    "psnr": 13.360588073730469,
+                    "ssim": 0.4056760370731354,
+                    "uid": 119
+                  },
+                  {
+                    "distance_sec": 4.598555564880371,
+                    "header_ts": 1732437268.370986,
+                    "psnr": 17.361347198486328,
+                    "ssim": 0.5788670778274536,
+                    "uid": 127
+                  },
+                  {
+                    "distance_sec": 1.106607437133789,
+                    "header_ts": 1732437271.862934,
+                    "psnr": 18.811412811279297,
+                    "ssim": 0.697030782699585,
+                    "uid": 135
+                  }
+                ],
+                "n_uids": 4,
+                "uids": [
+                  111,
+                  119,
+                  127,
+                  135
+                ],
+                "uids_match_aggregate": true
+              }
+            },
+            "stratum_label_mismatches": 0,
+            "unknown_rows": 0
+          },
+          "csv": "output/s6/r3f_forgetting_strata_s1/forgetting_strata.csv",
+          "echo": {
+            "map_epoch": {
+              "consistent": true,
+              "max": 12.0,
+              "min": 12.0,
+              "n": 17
+            },
+            "map_epoch_max": 12.0,
+            "map_epoch_min": 12.0,
+            "n_gaussians": {
+              "consistent": true,
+              "max": 127109.0,
+              "min": 127109.0,
+              "n": 17
+            },
+            "n_gaussians_max": 127109.0,
+            "n_gaussians_min": 127109.0,
+            "window_latest_ts": {
+              "consistent": true,
+              "max": 1732437272.9695415,
+              "min": 1732437272.9695415,
+              "n": 17
+            },
+            "window_latest_ts_consistent": true
+          },
+          "insufficient_strata": [
+            "near",
+            "far"
+          ],
+          "n_rows_this_checkpoint": 17,
+          "run_id": "r3f_forgetting_strata_s1",
+          "table": {
+            "all": {
+              "insufficient_sample": false,
+              "marker": "",
+              "n_frames": 17,
+              "psnr_mean": 16.223236701067755,
+              "psnr_median": 17.169178009033203,
+              "psnr_p10": 12.612459945678712,
+              "ssim_mean": 0.5282375900184407,
+              "ssim_median": 0.5147712826728821,
+              "stratum": "all",
+              "uids": []
+            },
+            "far": {
+              "insufficient_sample": true,
+              "marker": "insufficient_sample",
+              "n_frames": 0,
+              "psnr_mean": null,
+              "psnr_median": null,
+              "psnr_p10": null,
+              "ssim_mean": null,
+              "ssim_median": null,
+              "stratum": "far",
+              "uids": []
+            },
+            "mid": {
+              "insufficient_sample": false,
+              "marker": "",
+              "n_frames": 13,
+              "psnr_mean": 15.98404832986685,
+              "psnr_median": 16.511417388916016,
+              "psnr_p10": 11.898155975341798,
+              "ssim_mean": 0.5261204999226791,
+              "ssim_median": 0.5147712826728821,
+              "stratum": "mid",
+              "uids": [
+                7,
+                15,
+                23,
+                31,
+                39,
+                47,
+                55,
+                63,
+                71,
+                79,
+                87,
+                95,
+                103
+              ]
+            },
+            "near": {
+              "insufficient_sample": true,
+              "marker": "insufficient_sample",
+              "n_frames": 4,
+              "psnr_mean": 17.000598907470703,
+              "psnr_median": 17.915197372436523,
+              "psnr_p10": 14.560815811157227,
+              "ssim_mean": 0.5351181328296661,
+              "ssim_median": 0.5188828557729721,
+              "stratum": "near",
+              "uids": [
+                111,
+                119,
+                127,
+                135
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "cross_seed": {
+        "max_pairwise_median_diff": null,
+        "near_median_minus_far_median": null,
+        "noise_all_strata": null,
+        "noise_near_far": null,
+        "strata": {
+          "all": {
+            "max": 16.568501,
+            "mean": 16.420579,
+            "median": 16.420579,
+            "min": 16.272657,
+            "n_runs": 2,
+            "p10": 16.302242,
+            "per_run_median": {
+              "r3f_forgetting_strata_s0": 16.568501,
+              "r3f_forgetting_strata_s1": 16.272657
+            },
+            "spread_max_minus_min": 0.295843,
+            "std": 0.209193
+          },
+          "far": {
+            "max": 15.590841,
+            "mean": 15.242877,
+            "median": 15.242877,
+            "min": 14.894913,
+            "n_runs": 2,
+            "p10": 14.964506,
+            "per_run_median": {
+              "r3f_forgetting_strata_s0": 15.590841,
+              "r3f_forgetting_strata_s1": 14.894913
+            },
+            "spread_max_minus_min": 0.695929,
+            "std": 0.492096
+          },
+          "mid": {
+            "max": 16.939586,
+            "mean": 16.840003,
+            "median": 16.840003,
+            "min": 16.74042,
+            "n_runs": 2,
+            "p10": 16.760337,
+            "per_run_median": {
+              "r3f_forgetting_strata_s0": 16.939586,
+              "r3f_forgetting_strata_s1": 16.74042
+            },
+            "spread_max_minus_min": 0.199165,
+            "std": 0.140831
+          },
+          "near": {
+            "max": null,
+            "mean": null,
+            "median": null,
+            "min": null,
+            "n_runs": 0,
+            "p10": null,
+            "per_run_median": {},
+            "spread_max_minus_min": null,
+            "std": null
+          }
+        }
+      },
+      "echo": {
+        "map_epoch_max": {
+          "consistent_across_runs": true,
+          "max": 34.0,
+          "min": 34.0
+        },
+        "map_epoch_min": {
+          "consistent_across_runs": true,
+          "max": 34.0,
+          "min": 34.0
+        },
+        "n_gaussians_max": {
+          "consistent_across_runs": false,
+          "max": 187804.0,
+          "min": 185548.0
+        },
+        "n_gaussians_min": {
+          "consistent_across_runs": false,
+          "max": 187804.0,
+          "min": 185548.0
+        },
+        "per_run": {
+          "r3f_forgetting_strata_s0": {
+            "map_epoch": {
+              "consistent": true,
+              "max": 34.0,
+              "min": 34.0,
+              "n": 35
+            },
+            "map_epoch_max": 34.0,
+            "map_epoch_min": 34.0,
+            "n_gaussians": {
+              "consistent": true,
+              "max": 187804.0,
+              "min": 187804.0,
+              "n": 35
+            },
+            "n_gaussians_max": 187804.0,
+            "n_gaussians_min": 187804.0,
+            "window_latest_ts": {
+              "consistent": true,
+              "max": 1732437318.0811267,
+              "min": 1732437318.0811267,
+              "n": 35
+            },
+            "window_latest_ts_consistent": true
+          },
+          "r3f_forgetting_strata_s1": {
+            "map_epoch": {
+              "consistent": true,
+              "max": 34.0,
+              "min": 34.0,
+              "n": 35
+            },
+            "map_epoch_max": 34.0,
+            "map_epoch_min": 34.0,
+            "n_gaussians": {
+              "consistent": true,
+              "max": 185548.0,
+              "min": 185548.0,
+              "n": 35
+            },
+            "n_gaussians_max": 185548.0,
+            "n_gaussians_min": 185548.0,
+            "window_latest_ts": {
+              "consistent": true,
+              "max": 1732437318.0811267,
+              "min": 1732437318.0811267,
+              "n": 35
+            },
+            "window_latest_ts_consistent": true
+          }
+        },
+        "window_latest_ts": {
+          "consistent_across_runs": true,
+          "max": 1732437318.0811267,
+          "min": 1732437318.0811267
+        }
+      },
+      "insufficient_sample_strata": [
+        "near"
+      ],
+      "iteration": 2000,
+      "outcome": {
+        "evidence": {
+          "all_psnr_median": 16.420579,
+          "base_quality_ref_db": null,
+          "far_psnr_median": 15.242877,
+          "flat_strata_policy": "no_conclusion",
+          "mid_psnr_median": 16.840003,
+          "n_runs_per_stratum": {
+            "far": 2,
+            "mid": 2,
+            "near": 0
+          },
+          "near_median_minus_far_median": null,
+          "near_psnr_median": null,
+          "same_stratum_seed_spread": {
+            "far": 0.695929,
+            "mid": 0.199165,
+            "near": null
+          }
+        },
+        "label": "no conclusion",
+        "note": "a stratum below the frozen minimum sample is never used for the verdict and is never merged or dropped",
+        "reason": "insufficient_sample:near",
+        "selected": false
+      },
+      "runs": {
+        "r3f_forgetting_strata_s0": {
+          "audit": {
+            "n_split_rows": 35,
+            "strata": {
+              "far": {
+                "frames": [
+                  {
+                    "distance_sec": 86.41655015945435,
+                    "header_ts": 1732437231.6645765,
+                    "psnr": 15.23959732055664,
+                    "ssim": 0.43890389800071716,
+                    "uid": 7
+                  },
+                  {
+                    "distance_sec": 84.31373691558838,
+                    "header_ts": 1732437233.7673898,
+                    "psnr": 15.80356502532959,
+                    "ssim": 0.4397403299808502,
+                    "uid": 15
+                  },
+                  {
+                    "distance_sec": 81.70796942710876,
+                    "header_ts": 1732437236.3731573,
+                    "psnr": 12.434061050415039,
+                    "ssim": 0.41931241750717163,
+                    "uid": 23
+                  },
+                  {
+                    "distance_sec": 78.73940253257751,
+                    "header_ts": 1732437239.3417242,
+                    "psnr": 12.454322814941406,
+                    "ssim": 0.4126337468624115,
+                    "uid": 31
+                  },
+                  {
+                    "distance_sec": 76.91831135749817,
+                    "header_ts": 1732437241.1628153,
+                    "psnr": 12.50910758972168,
+                    "ssim": 0.4209396243095398,
+                    "uid": 39
+                  },
+                  {
+                    "distance_sec": 73.51587915420532,
+                    "header_ts": 1732437244.5652475,
+                    "psnr": 17.488147735595703,
+                    "ssim": 0.604736864566803,
+                    "uid": 47
+                  },
+                  {
+                    "distance_sec": 71.51376128196716,
+                    "header_ts": 1732437246.5673654,
+                    "psnr": 15.718076705932617,
+                    "ssim": 0.47132962942123413,
+                    "uid": 55
+                  },
+                  {
+                    "distance_sec": 68.70637226104736,
+                    "header_ts": 1732437249.3747544,
+                    "psnr": 15.590841293334961,
+                    "ssim": 0.5309893488883972,
+                    "uid": 63
+                  },
+                  {
+                    "distance_sec": 65.89937686920166,
+                    "header_ts": 1732437252.1817498,
+                    "psnr": 19.37736701965332,
+                    "ssim": 0.6656585335731506,
+                    "uid": 71
+                  },
+                  {
+                    "distance_sec": 63.10187101364136,
+                    "header_ts": 1732437254.9792557,
+                    "psnr": 11.082843780517578,
+                    "ssim": 0.4949571490287781,
+                    "uid": 79
+                  },
+                  {
+                    "distance_sec": 60.70723581314087,
+                    "header_ts": 1732437257.3738909,
+                    "psnr": 16.652240753173828,
+                    "ssim": 0.5425348877906799,
+                    "uid": 87
+                  }
+                ],
+                "n_uids": 11,
+                "uids": [
+                  7,
+                  15,
+                  23,
+                  31,
+                  39,
+                  47,
+                  55,
+                  63,
+                  71,
+                  79,
+                  87
+                ],
+                "uids_match_aggregate": true
+              },
+              "mid": {
+                "frames": [
+                  {
+                    "distance_sec": 58.33256387710571,
+                    "header_ts": 1732437259.7485628,
+                    "psnr": 16.568500518798828,
+                    "ssim": 0.4325139820575714,
+                    "uid": 95
+                  },
+                  {
+                    "distance_sec": 56.41084098815918,
+                    "header_ts": 1732437261.6702857,
+                    "psnr": 18.550233840942383,
+                    "ssim": 0.4782913625240326,
+                    "uid": 103
+                  },
+                  {
+                    "distance_sec": 54.499335527420044,
+                    "header_ts": 1732437263.5817912,
+                    "psnr": 19.182804107666016,
+                    "ssim": 0.48801901936531067,
+                    "uid": 111
+                  },
+                  {
+                    "distance_sec": 51.83319902420044,
+                    "header_ts": 1732437266.2479277,
+                    "psnr": 14.358745574951172,
+                    "ssim": 0.43384793400764465,
+                    "uid": 119
+                  },
+                  {
+                    "distance_sec": 49.71014070510864,
+                    "header_ts": 1732437268.370986,
+                    "psnr": 17.44935417175293,
+                    "ssim": 0.5936529040336609,
+                    "uid": 127
+                  },
+                  {
+                    "distance_sec": 46.21819257736206,
+                    "header_ts": 1732437271.862934,
+                    "psnr": 17.641357421875,
+                    "ssim": 0.6539903879165649,
+                    "uid": 135
+                  },
+                  {
+                    "distance_sec": 44.63874578475952,
+                    "header_ts": 1732437273.442381,
+                    "psnr": 16.97675323486328,
+                    "ssim": 0.5744171142578125,
+                    "uid": 143
+                  },
+                  {
+                    "distance_sec": 41.901681423187256,
+                    "header_ts": 1732437276.1794453,
+                    "psnr": 16.453022003173828,
+                    "ssim": 0.5265501737594604,
+                    "uid": 151
+                  },
+                  {
+                    "distance_sec": 39.53663492202759,
+                    "header_ts": 1732437278.5444918,
+                    "psnr": 12.751592636108398,
+                    "ssim": 0.41970890760421753,
+                    "uid": 159
+                  },
+                  {
+                    "distance_sec": 37.514643907547,
+                    "header_ts": 1732437280.5664828,
+                    "psnr": 13.026144981384277,
+                    "ssim": 0.46323007345199585,
+                    "uid": 167
+                  },
+                  {
+                    "distance_sec": 35.41161894798279,
+                    "header_ts": 1732437282.6695077,
+                    "psnr": 14.553771018981934,
+                    "ssim": 0.4478148818016052,
+                    "uid": 175
+                  },
+                  {
+                    "distance_sec": 33.23855113983154,
+                    "header_ts": 1732437284.8425756,
+                    "psnr": 16.90241813659668,
+                    "ssim": 0.564938485622406,
+                    "uid": 183
+                  },
+                  {
+                    "distance_sec": 31.60853886604309,
+                    "header_ts": 1732437286.4725878,
+                    "psnr": 16.715938568115234,
+                    "ssim": 0.6307496428489685,
+                    "uid": 191
+                  },
+                  {
+                    "distance_sec": 29.41527032852173,
+                    "header_ts": 1732437288.6658564,
+                    "psnr": 17.33952522277832,
+                    "ssim": 0.5714293718338013,
+                    "uid": 199
+                  },
+                  {
+                    "distance_sec": 25.832354068756104,
+                    "header_ts": 1732437292.2487726,
+                    "psnr": 18.25896453857422,
+                    "ssim": 0.6357986330986023,
+                    "uid": 207
+                  },
+                  {
+                    "distance_sec": 22.401512384414673,
+                    "header_ts": 1732437295.6796143,
+                    "psnr": 19.470373153686523,
+                    "ssim": 0.6812283396720886,
+                    "uid": 215
+                  },
+                  {
+                    "distance_sec": 20.308900356292725,
+                    "header_ts": 1732437297.7722263,
+                    "psnr": 19.92095375061035,
+                    "ssim": 0.6881804466247559,
+                    "uid": 223
+                  },
+                  {
+                    "distance_sec": 17.712904930114746,
+                    "header_ts": 1732437300.3682218,
+                    "psnr": 18.454214096069336,
+                    "ssim": 0.6084209680557251,
+                    "uid": 231
+                  },
+                  {
+                    "distance_sec": 14.402389764785767,
+                    "header_ts": 1732437303.678737,
+                    "psnr": 15.67432975769043,
+                    "ssim": 0.47763100266456604,
+                    "uid": 239
+                  },
+                  {
+                    "distance_sec": 10.836136817932129,
+                    "header_ts": 1732437307.2449899,
+                    "psnr": 16.346412658691406,
+                    "ssim": 0.456561416387558,
+                    "uid": 247
+                  }
+                ],
+                "n_uids": 20,
+                "uids": [
+                  95,
+                  103,
+                  111,
+                  119,
+                  127,
+                  135,
+                  143,
+                  151,
+                  159,
+                  167,
+                  175,
+                  183,
+                  191,
+                  199,
+                  207,
+                  215,
+                  223,
+                  231,
+                  239,
+                  247
+                ],
+                "uids_match_aggregate": true
+              },
+              "near": {
+                "frames": [
+                  {
+                    "distance_sec": 8.704059362411499,
+                    "header_ts": 1732437309.3770673,
+                    "psnr": 15.882514953613281,
+                    "ssim": 0.42166703939437866,
+                    "uid": 255
+                  },
+                  {
+                    "distance_sec": 6.101406812667847,
+                    "header_ts": 1732437311.9797199,
+                    "psnr": 15.2005033493042,
+                    "ssim": 0.40420547127723694,
+                    "uid": 263
+                  },
+                  {
+                    "distance_sec": 3.831292152404785,
+                    "header_ts": 1732437314.2498345,
+                    "psnr": 18.800878524780273,
+                    "ssim": 0.5297305583953857,
+                    "uid": 271
+                  },
+                  {
+                    "distance_sec": 1.3296327590942383,
+                    "header_ts": 1732437316.751494,
+                    "psnr": 20.150209426879883,
+                    "ssim": 0.6858222484588623,
+                    "uid": 279
+                  }
+                ],
+                "n_uids": 4,
+                "uids": [
+                  255,
+                  263,
+                  271,
+                  279
+                ],
+                "uids_match_aggregate": true
+              }
+            },
+            "stratum_label_mismatches": 0,
+            "unknown_rows": 0
+          },
+          "csv": "output/s6/r3f_forgetting_strata_s0/forgetting_strata.csv",
+          "echo": {
+            "map_epoch": {
+              "consistent": true,
+              "max": 34.0,
+              "min": 34.0,
+              "n": 35
+            },
+            "map_epoch_max": 34.0,
+            "map_epoch_min": 34.0,
+            "n_gaussians": {
+              "consistent": true,
+              "max": 187804.0,
+              "min": 187804.0,
+              "n": 35
+            },
+            "n_gaussians_max": 187804.0,
+            "n_gaussians_min": 187804.0,
+            "window_latest_ts": {
+              "consistent": true,
+              "max": 1732437318.0811267,
+              "min": 1732437318.0811267,
+              "n": 35
+            },
+            "window_latest_ts_consistent": true
+          },
+          "insufficient_strata": [
+            "near"
+          ],
+          "n_rows_this_checkpoint": 35,
+          "run_id": "r3f_forgetting_strata_s0",
+          "table": {
+            "all": {
+              "insufficient_sample": false,
+              "marker": "",
+              "n_frames": 35,
+              "psnr_mean": 16.313705335344586,
+              "psnr_median": 16.568500518798828,
+              "psnr_p10": 12.606101608276367,
+              "ssim_mean": 0.5231467655726841,
+              "ssim_median": 0.4949571490287781,
+              "stratum": "all",
+              "uids": []
+            },
+            "far": {
+              "insufficient_sample": false,
+              "marker": "",
+              "n_frames": 11,
+              "psnr_mean": 14.940924644470215,
+              "psnr_median": 15.590841293334961,
+              "psnr_p10": 12.434061050415039,
+              "ssim_mean": 0.49470331181179394,
+              "ssim_median": 0.47132962942123413,
+              "stratum": "far",
+              "uids": [
+                7,
+                15,
+                23,
+                31,
+                39,
+                47,
+                55,
+                63,
+                71,
+                79,
+                87
+              ]
+            },
+            "mid": {
+              "insufficient_sample": false,
+              "marker": "",
+              "n_frames": 20,
+              "psnr_mean": 16.829770469665526,
+              "psnr_median": 16.93958568572998,
+              "psnr_p10": 14.225485515594482,
+              "ssim_mean": 0.5413487523794174,
+              "ssim_median": 0.5457443296909332,
+              "stratum": "mid",
+              "uids": [
+                95,
+                103,
+                111,
+                119,
+                127,
+                135,
+                143,
+                151,
+                159,
+                167,
+                175,
+                183,
+                191,
+                199,
+                207,
+                215,
+                223,
+                231,
+                239,
+                247
+              ]
+            },
+            "near": {
+              "insufficient_sample": true,
+              "marker": "insufficient_sample",
+              "n_frames": 4,
+              "psnr_mean": 17.50852656364441,
+              "psnr_median": 17.341696739196777,
+              "psnr_p10": 15.405106830596925,
+              "ssim_mean": 0.5103563293814659,
+              "ssim_median": 0.4756987988948822,
+              "stratum": "near",
+              "uids": [
+                255,
+                263,
+                271,
+                279
+              ]
+            }
+          }
+        },
+        "r3f_forgetting_strata_s1": {
+          "audit": {
+            "n_split_rows": 35,
+            "strata": {
+              "far": {
+                "frames": [
+                  {
+                    "distance_sec": 86.41655015945435,
+                    "header_ts": 1732437231.6645765,
+                    "psnr": 14.508116722106934,
+                    "ssim": 0.41576695442199707,
+                    "uid": 7
+                  },
+                  {
+                    "distance_sec": 84.31373691558838,
+                    "header_ts": 1732437233.7673898,
+                    "psnr": 15.655744552612305,
+                    "ssim": 0.41916579008102417,
+                    "uid": 15
+                  },
+                  {
+                    "distance_sec": 81.70796942710876,
+                    "header_ts": 1732437236.3731573,
+                    "psnr": 11.57116985321045,
+                    "ssim": 0.39507535099983215,
+                    "uid": 23
+                  },
+                  {
+                    "distance_sec": 78.73940253257751,
+                    "header_ts": 1732437239.3417242,
+                    "psnr": 12.630668640136719,
+                    "ssim": 0.42023634910583496,
+                    "uid": 31
+                  },
+                  {
+                    "distance_sec": 76.91831135749817,
+                    "header_ts": 1732437241.1628153,
+                    "psnr": 13.904956817626953,
+                    "ssim": 0.43644803762435913,
+                    "uid": 39
+                  },
+                  {
+                    "distance_sec": 73.51587915420532,
+                    "header_ts": 1732437244.5652475,
+                    "psnr": 19.173412322998047,
+                    "ssim": 0.6241489052772522,
+                    "uid": 47
+                  },
+                  {
+                    "distance_sec": 71.51376128196716,
+                    "header_ts": 1732437246.5673654,
+                    "psnr": 16.45771026611328,
+                    "ssim": 0.5055875778198242,
+                    "uid": 55
+                  },
+                  {
+                    "distance_sec": 68.70637226104736,
+                    "header_ts": 1732437249.3747544,
+                    "psnr": 14.894912719726562,
+                    "ssim": 0.5284808874130249,
+                    "uid": 63
+                  },
+                  {
+                    "distance_sec": 65.89937686920166,
+                    "header_ts": 1732437252.1817498,
+                    "psnr": 20.163589477539062,
+                    "ssim": 0.6892028450965881,
+                    "uid": 71
+                  },
+                  {
+                    "distance_sec": 63.10187101364136,
+                    "header_ts": 1732437254.9792557,
+                    "psnr": 11.247577667236328,
+                    "ssim": 0.4957379996776581,
+                    "uid": 79
+                  },
+                  {
+                    "distance_sec": 60.70723581314087,
+                    "header_ts": 1732437257.3738909,
+                    "psnr": 16.46316146850586,
+                    "ssim": 0.5314528346061707,
+                    "uid": 87
+                  }
+                ],
+                "n_uids": 11,
+                "uids": [
+                  7,
+                  15,
+                  23,
+                  31,
+                  39,
+                  47,
+                  55,
+                  63,
+                  71,
+                  79,
+                  87
+                ],
+                "uids_match_aggregate": true
+              },
+              "mid": {
+                "frames": [
+                  {
+                    "distance_sec": 58.33256387710571,
+                    "header_ts": 1732437259.7485628,
+                    "psnr": 16.27265739440918,
+                    "ssim": 0.4365852177143097,
+                    "uid": 95
+                  },
+                  {
+                    "distance_sec": 56.41084098815918,
+                    "header_ts": 1732437261.6702857,
+                    "psnr": 18.237361907958984,
+                    "ssim": 0.474153995513916,
+                    "uid": 103
+                  },
+                  {
+                    "distance_sec": 54.499335527420044,
+                    "header_ts": 1732437263.5817912,
+                    "psnr": 18.94022560119629,
+                    "ssim": 0.48168906569480896,
+                    "uid": 111
+                  },
+                  {
+                    "distance_sec": 51.83319902420044,
+                    "header_ts": 1732437266.2479277,
+                    "psnr": 14.326350212097168,
+                    "ssim": 0.4159179925918579,
+                    "uid": 119
+                  },
+                  {
+                    "distance_sec": 49.71014070510864,
+                    "header_ts": 1732437268.370986,
+                    "psnr": 17.8983154296875,
+                    "ssim": 0.600104033946991,
+                    "uid": 127
+                  },
+                  {
+                    "distance_sec": 46.21819257736206,
+                    "header_ts": 1732437271.862934,
+                    "psnr": 17.95966911315918,
+                    "ssim": 0.6529536247253418,
+                    "uid": 135
+                  },
+                  {
+                    "distance_sec": 44.63874578475952,
+                    "header_ts": 1732437273.442381,
+                    "psnr": 17.0754337310791,
+                    "ssim": 0.5708543658256531,
+                    "uid": 143
+                  },
+                  {
+                    "distance_sec": 41.901681423187256,
+                    "header_ts": 1732437276.1794453,
+                    "psnr": 16.405406951904297,
+                    "ssim": 0.516097903251648,
+                    "uid": 151
+                  },
+                  {
+                    "distance_sec": 39.53663492202759,
+                    "header_ts": 1732437278.5444918,
+                    "psnr": 13.403982162475586,
+                    "ssim": 0.47427377104759216,
+                    "uid": 159
+                  },
+                  {
+                    "distance_sec": 37.514643907547,
+                    "header_ts": 1732437280.5664828,
+                    "psnr": 12.668105125427246,
+                    "ssim": 0.41000133752822876,
+                    "uid": 167
+                  },
+                  {
+                    "distance_sec": 35.41161894798279,
+                    "header_ts": 1732437282.6695077,
+                    "psnr": 14.044918060302734,
+                    "ssim": 0.42202121019363403,
+                    "uid": 175
+                  },
+                  {
+                    "distance_sec": 33.23855113983154,
+                    "header_ts": 1732437284.8425756,
+                    "psnr": 17.776975631713867,
+                    "ssim": 0.5799588561058044,
+                    "uid": 183
+                  },
+                  {
+                    "distance_sec": 31.60853886604309,
+                    "header_ts": 1732437286.4725878,
+                    "psnr": 15.762090682983398,
+                    "ssim": 0.6205190420150757,
+                    "uid": 191
+                  },
+                  {
+                    "distance_sec": 29.41527032852173,
+                    "header_ts": 1732437288.6658564,
+                    "psnr": 18.94434928894043,
+                    "ssim": 0.6042069792747498,
+                    "uid": 199
+                  },
+                  {
+                    "distance_sec": 25.832354068756104,
+                    "header_ts": 1732437292.2487726,
+                    "psnr": 15.970695495605469,
+                    "ssim": 0.589360773563385,
+                    "uid": 207
+                  },
+                  {
+                    "distance_sec": 22.401512384414673,
+                    "header_ts": 1732437295.6796143,
+                    "psnr": 20.423002243041992,
+                    "ssim": 0.7042795419692993,
+                    "uid": 215
+                  },
+                  {
+                    "distance_sec": 20.308900356292725,
+                    "header_ts": 1732437297.7722263,
+                    "psnr": 19.328998565673828,
+                    "ssim": 0.6731187701225281,
+                    "uid": 223
+                  },
+                  {
+                    "distance_sec": 17.712904930114746,
+                    "header_ts": 1732437300.3682218,
+                    "psnr": 17.861692428588867,
+                    "ssim": 0.5863085389137268,
+                    "uid": 231
+                  },
+                  {
+                    "distance_sec": 14.402389764785767,
+                    "header_ts": 1732437303.678737,
+                    "psnr": 15.951454162597656,
+                    "ssim": 0.46610426902770996,
+                    "uid": 239
+                  },
+                  {
+                    "distance_sec": 10.836136817932129,
+                    "header_ts": 1732437307.2449899,
+                    "psnr": 16.17737579345703,
+                    "ssim": 0.4685125946998596,
+                    "uid": 247
+                  }
+                ],
+                "n_uids": 20,
+                "uids": [
+                  95,
+                  103,
+                  111,
+                  119,
+                  127,
+                  135,
+                  143,
+                  151,
+                  159,
+                  167,
+                  175,
+                  183,
+                  191,
+                  199,
+                  207,
+                  215,
+                  223,
+                  231,
+                  239,
+                  247
+                ],
+                "uids_match_aggregate": true
+              },
+              "near": {
+                "frames": [
+                  {
+                    "distance_sec": 8.704059362411499,
+                    "header_ts": 1732437309.3770673,
+                    "psnr": 14.892980575561523,
+                    "ssim": 0.40280359983444214,
+                    "uid": 255
+                  },
+                  {
+                    "distance_sec": 6.101406812667847,
+                    "header_ts": 1732437311.9797199,
+                    "psnr": 15.204429626464844,
+                    "ssim": 0.42231127619743347,
+                    "uid": 263
+                  },
+                  {
+                    "distance_sec": 3.831292152404785,
+                    "header_ts": 1732437314.2498345,
+                    "psnr": 18.84017562866211,
+                    "ssim": 0.5287182927131653,
+                    "uid": 271
+                  },
+                  {
+                    "distance_sec": 1.3296327590942383,
+                    "header_ts": 1732437316.751494,
+                    "psnr": 21.536800384521484,
+                    "ssim": 0.7084153294563293,
+                    "uid": 279
+                  }
+                ],
+                "n_uids": 4,
+                "uids": [
+                  255,
+                  263,
+                  271,
+                  279
+                ],
+                "uids_match_aggregate": true
+              }
+            },
+            "stratum_label_mismatches": 0,
+            "unknown_rows": 0
+          },
+          "csv": "output/s6/r3f_forgetting_strata_s1/forgetting_strata.csv",
+          "echo": {
+            "map_epoch": {
+              "consistent": true,
+              "max": 34.0,
+              "min": 34.0,
+              "n": 35
+            },
+            "map_epoch_max": 34.0,
+            "map_epoch_min": 34.0,
+            "n_gaussians": {
+              "consistent": true,
+              "max": 185548.0,
+              "min": 185548.0,
+              "n": 35
+            },
+            "n_gaussians_max": 185548.0,
+            "n_gaussians_min": 185548.0,
+            "window_latest_ts": {
+              "consistent": true,
+              "max": 1732437318.0811267,
+              "min": 1732437318.0811267,
+              "n": 35
+            },
+            "window_latest_ts_consistent": true
+          },
+          "insufficient_strata": [
+            "near"
+          ],
+          "n_rows_this_checkpoint": 35,
+          "run_id": "r3f_forgetting_strata_s1",
+          "table": {
+            "all": {
+              "insufficient_sample": false,
+              "marker": "",
+              "n_frames": 35,
+              "psnr_mean": 16.35927047729492,
+              "psnr_median": 16.27265739440918,
+              "psnr_p10": 12.962455940246583,
+              "ssim_mean": 0.5220163975443158,
+              "ssim_median": 0.5055875778198242,
+              "stratum": "all",
+              "uids": []
+            },
+            "far": {
+              "insufficient_sample": false,
+              "marker": "",
+              "n_frames": 11,
+              "psnr_mean": 15.151910955255682,
+              "psnr_median": 14.894912719726562,
+              "psnr_p10": 11.57116985321045,
+              "ssim_mean": 0.4964821392839605,
+              "ssim_median": 0.4957379996776581,
+              "stratum": "far",
+              "uids": [
+                7,
+                15,
+                23,
+                31,
+                39,
+                47,
+                55,
+                63,
+                71,
+                79,
+                87
+              ]
+            },
+            "mid": {
+              "insufficient_sample": false,
+              "marker": "",
+              "n_frames": 20,
+              "psnr_mean": 16.77145299911499,
+              "psnr_median": 16.7404203414917,
+              "psnr_p10": 13.98082447052002,
+              "ssim_mean": 0.537351094186306,
+              "ssim_median": 0.5434761345386505,
+              "stratum": "mid",
+              "uids": [
+                95,
+                103,
+                111,
+                119,
+                127,
+                135,
+                143,
+                151,
+                159,
+                167,
+                175,
+                183,
+                191,
+                199,
+                207,
+                215,
+                223,
+                231,
+                239,
+                247
+              ]
+            },
+            "near": {
+              "insufficient_sample": true,
+              "marker": "insufficient_sample",
+              "n_frames": 4,
+              "psnr_mean": 17.61859655380249,
+              "psnr_median": 17.022302627563477,
+              "psnr_p10": 14.98641529083252,
+              "ssim_mean": 0.5155621245503426,
+              "ssim_median": 0.4755147844552994,
+              "stratum": "near",
+              "uids": [
+                255,
+                263,
+                271,
+                279
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "generated_from": {
+    "module": "utils/forgetting_strata.py",
+    "module_schema_version": 1
+  },
+  "inputs": [
+    {
+      "checkpoints": [
+        1000,
+        2000
+      ],
+      "csv": "output/s6/r3f_forgetting_strata_s0/forgetting_strata.csv",
+      "label": "r3f_forgetting_strata_s0",
+      "n_rows": 52,
+      "run_id": "r3f_forgetting_strata_s0"
+    },
+    {
+      "checkpoints": [
+        1000,
+        2000
+      ],
+      "csv": "output/s6/r3f_forgetting_strata_s1/forgetting_strata.csv",
+      "label": "r3f_forgetting_strata_s1",
+      "n_rows": 52,
+      "run_id": "r3f_forgetting_strata_s1"
+    }
+  ],
+  "missing_inputs": [],
+  "notes": [
+    "Diagnostic only: no pass/fail threshold; H6 not judged, Stage 6 stays closed, Stage 7 stays locked, docs/paper_evidence.md untouched.",
+    "Thresholds 10 s / 60 s are a Planner engineering choice frozen in plan.md 12.8.17.3, NOT an external basis; any widening must be recorded once with the reason \"insufficient sample\".",
+    "insufficient_sample strata are always present with their true n_frames, are never merged into a neighbour or into the pooled row, and are withheld from the F-1/F-2/F-3 verdict.",
+    "A checkpoint whose same-stratum seed spread exceeds the inter-stratum difference is reported as \"no conclusion\" and no outcome is selected.",
+    "The flat case (all layer pairs within the seed spread) is the shape F-2 describes and also the shape the frozen significance rule says must not be selected; the default --flat-strata-policy no_conclusion follows the rule and carries F-2/F-3 in alternatives_considered.",
+    "The F-2 vs F-3 split is a base-quality judgement; the frozen protocol sets no absolute line, so pass --base-quality-ref-db to resolve it.",
+    "Conclusions from this protocol apply to the fixed-replay setting only and do not extrapolate to the live online loop (plan.md 12.8.17.6)."
+  ],
+  "outcome_summary": {
+    "1000": "no conclusion",
+    "2000": "no conclusion"
+  },
+  "outputs": {
+    "table_csv": "docs/stage6/s6_r3f_forgetting_strata_raw_results/forgetting_strata_table.csv",
+    "table_json": "docs/stage6/s6_r3f_forgetting_strata_raw_results/forgetting_strata_table.json"
+  },
+  "params": {
+    "base_quality_ref_db": null,
+    "defaults_frozen": {
+      "MID_MAX_SEC": 60.0,
+      "MIN_STRATUM_FRAMES": 5,
+      "NEAR_MAX_SEC": 10.0
+    },
+    "flat_strata_policy": "no_conclusion",
+    "iteration_filter": null,
+    "mid_max_sec": 60.0,
+    "min_frames": 5,
+    "near_max_sec": 10.0,
+    "split": "test",
+    "thresholds_provenance": "Planner engineering choice, frozen in plan.md 12.8.17.3; not derived from an external basis"
+  },
+  "protocol": "T-S6-R3-F (plan.md 12.8.17)",
+  "schema": 1
+}
