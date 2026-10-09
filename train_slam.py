@@ -1593,6 +1593,31 @@ def _append_eval_log_full_row(eval_log_path, iteration, split, partition,
         })
 
 
+def _append_forgetting_strata_row(csv_path, row, fieldnames):
+    """T-S6-R3-F (plan.md 12.8.17): append one per-frame row to forgetting_strata.csv.
+
+    Gated path only -- the caller invokes this exclusively from inside the
+    ``if forgetting_strata_csv and config['name'] == 'test':`` block, so with
+    the flag OFF this function is never called and no file is created or opened.
+
+    ``fieldnames`` is passed in from the caller (the frozen
+    ``utils.forgetting_strata.FORGETTING_FRAME_FIELDS`` tuple) so the writer and
+    the pure module cannot drift apart.  Schema:
+    schema,run_id,iteration,split,uid,header_ts,window_latest_ts,distance_sec,
+    stratum,psnr,ssim,n_gaussians,map_epoch.
+    """
+    if not csv_path:
+        return
+    directory = os.path.dirname(csv_path) or "."
+    os.makedirs(directory, exist_ok=True)
+    file_exists = os.path.exists(csv_path)
+    with open(csv_path, 'a', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=list(fieldnames))
+        if not file_exists:
+            writer.writeheader()
+        writer.writerow(row)
+
+
 @torch.no_grad()
 def training_report(
     tb_writer,
@@ -1609,7 +1634,13 @@ def training_report(
     gaussians_lock,
     eval_log_path=None,
     eval_log_full_path=None,
+    forgetting_strata_csv=None,
+    forgetting_strata_run_id=None,
 ):
+    # [T-S6-R3-F, plan.md 12.8.17] forgetting_strata_csv is None => flag OFF =>
+    # no writer, no per-frame work, no file.  utils.forgetting_strata is imported
+    # lazily inside the gated branch below (next to the eval-log setup), so even
+    # the import cost does not exist on the default path.
     # ── 标量日志（不变）──────────────────────────────────────────────────────
     if tb_writer:
         tb_writer.add_scalar('train_loss_patches/reg_loss',   Ll1.item(),  iteration)
@@ -1652,6 +1683,28 @@ def training_report(
             'low': {'l1': 0.0, 'psnr': 0.0, 'ssim': 0.0, 'lpips': 0.0, 'n_pixels': 0},
             'high': {'l1': 0.0, 'psnr': 0.0, 'ssim': 0.0, 'lpips': 0.0, 'n_pixels': 0},
         }
+
+        # ── [T-S6-R3-F, plan.md 12.8.17] forgetting-strata setup (gated) ──────
+        # OFF (forgetting_strata_csv is None) => this whole block is skipped:
+        # no import, no window scan, no writer, no file.
+        _fs_enabled = bool(forgetting_strata_csv) and (config['name'] == 'test')
+        _fs_path = None
+        _fs_tools = None
+        _fs_window_latest_ts = None
+        if _fs_enabled:
+            # Lazy import: only loaded when the flag actually turned the path on.
+            from utils import forgetting_strata as _fs_tools
+            _fs_path = forgetting_strata_csv
+            # window_latest_ts = max(cam.header_ts) over ONE snapshot of the
+            # training window (plan.md 12.8.17 / spec).  train_cams was taken
+            # once per checkpoint at the top of this function, so every test
+            # frame scored in this checkpoint is bucketed against this single
+            # denominator.  Header-stamp clock (seconds), never time.time().
+            _fs_window_latest_ts = _fs_tools.window_latest_ts(train_cams)
+            if _fs_window_latest_ts is None:
+                # No usable header_ts in the window => cannot stratify; emit no
+                # rows (never fall back to wall time).
+                _fs_enabled = False
 
         for idx, viewpoint in enumerate(config['cameras']):
             # 原来是 renderFunc(viewpoint, scene.gaussians, *renderArgs)
@@ -1703,6 +1756,33 @@ def training_report(
             # C-15.2-a: SSIM / LPIPS per frame (whole-frame, same as the S1.1
             # post-hoc eval convention in scripts/s1_1_eval_ssim_lpips.py).
             ssim_frame = float(ssim(image[None], gt_image[None]))
+            # [T-S6-R3-F, plan.md 12.8.17] gated per-frame forgetting-strata row.
+            # Uses the already-computed per-frame psnr()/ssim_frame values; touches
+            # no training state.  Skipped entirely when the flag is OFF (None).
+            if _fs_enabled:
+                _fs_psnr = float(psnr(image, gt_image).mean().double().item())
+                _fs_header_ts = float(getattr(viewpoint, 'header_ts', float('nan')))
+                _fs_distance, _fs_stratum = _fs_tools.distance_and_stratum(
+                    _fs_header_ts, _fs_window_latest_ts)
+                _append_forgetting_strata_row(
+                    _fs_path,
+                    {
+                        'schema': int(_fs_tools.SCHEMA_VERSION),
+                        'run_id': str(forgetting_strata_run_id or ''),
+                        'iteration': int(iteration),
+                        'split': config['name'],
+                        'uid': int(getattr(viewpoint, 'uid', -1)),
+                        'header_ts': _fs_header_ts,
+                        'window_latest_ts': float(_fs_window_latest_ts),
+                        'distance_sec': float(_fs_distance),
+                        'stratum': _fs_stratum,
+                        'psnr': _fs_psnr,
+                        'ssim': float(ssim_frame),
+                        'n_gaussians': int(gaussians.get_xyz.shape[0]),
+                        'map_epoch': int(getattr(gaussians, 'map_epoch', 0)),
+                    },
+                    _fs_tools.FORGETTING_FRAME_FIELDS,
+                )
             lpips_frame = float(lpips_fn(image[None] * 2 - 1, gt_image[None] * 2 - 1,
                                          net_type='vgg'))
             for partition_name, mask in [('all', torch.ones_like(residual_map, dtype=torch.bool)), ('low', low_mask), ('high', high_mask)]:
@@ -2474,6 +2554,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             gaussians_lock,
             eval_log_path=None,           # do not touch legacy eval_log.csv
             eval_log_full_path=eval_log_full_path,
+            forgetting_strata_csv=None,   # T-S6-R3-F: eval_only never stratifies
         )
         print('[eval_only] done; exiting without training.', flush=True)
         return
@@ -2546,6 +2627,21 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             'run_id=%s', _pq_mask_dir or '<none: full-only>',
             int(getattr(slam_args, 'prequential_window_size', 32)),
             str(getattr(slam_args, 'prequential_run_id', '') or ''))
+
+    # ── [T-S6-R3-F, plan.md 12.8.17] forgetting-strata evaluation setup ───────
+    # Gated by --forgetting_strata_eval (default OFF).  Mirrors the prequential
+    # gate above: when OFF, forgetting_strata_csv stays None, no object/file is
+    # created, and utils.forgetting_strata is never imported.
+    forgetting_strata_csv = None
+    forgetting_strata_run_id = None
+    if bool(getattr(slam_args, 'forgetting_strata_eval', False)):
+        _fs_csv_arg = getattr(slam_args, 'forgetting_strata_csv', '') or ''
+        if _fs_csv_arg and not os.path.isabs(_fs_csv_arg):
+            _fs_csv_arg = os.path.join(dataset.model_path, _fs_csv_arg)
+        forgetting_strata_csv = _fs_csv_arg or None
+        forgetting_strata_run_id = str(getattr(slam_args, 'forgetting_strata_run_id', '') or '')
+        rospy.loginfo('[T-S6-R3-F] forgetting-strata evaluation enabled: csv=%s '
+                      'run_id=%s', forgetting_strata_csv, forgetting_strata_run_id or '<empty>')
 
     iteration = first_iter
     viewpoint_stack = []
@@ -3532,6 +3628,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 gaussians_lock,
                 eval_log_path=eval_log_path,
                 eval_log_full_path=eval_log_full_path,
+                forgetting_strata_csv=forgetting_strata_csv,
+                forgetting_strata_run_id=forgetting_strata_run_id,
             )
 
             # 保存
@@ -3780,6 +3878,18 @@ if __name__ == "__main__":
                              'static/dynamic aggregates).')
     parser.add_argument('--prequential_run_id', type=str, default='',
                         help='[Q1] Run label written into every prequential row.')
+    parser.add_argument('--forgetting_strata_eval', action='store_true', default=False,
+                        help='[T-S6-R3-F, plan 12.8.17] Enable stratified forgetting-attribution '
+                             'evaluation: at each --test_iterations checkpoint, append one row per '
+                             'test frame to forgetting_strata.csv, bucketed by the frame\'s header '
+                             'timestamp distance behind the current training-window head. Default '
+                             'OFF = production path unchanged (no object constructed, no file '
+                             'written, utils.forgetting_strata not imported).')
+    parser.add_argument('--forgetting_strata_csv', type=str, default='forgetting_strata.csv',
+                        help='[T-S6-R3-F] Per-frame forgetting-strata CSV (relative to model_path).')
+    parser.add_argument('--forgetting_strata_run_id', type=str, default='',
+                        help='[T-S6-R3-F] Run label written into every forgetting-strata row '
+                             '(one label per seed).')
     parser.add_argument('--replay_repeat', type=int, default=1,
                         help='Repeat replayed keyframes this many times when offline_replay_dir is set.')
     parser.add_argument('--replay_start_keyframe', type=int, default=0,
