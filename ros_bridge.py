@@ -8,9 +8,86 @@ from queue import Queue
 import struct
 import threading
 
+# ─────────────────────────────────────────────────────────────────────────────
+# [E-S6-R3/P1] 位姿链门控（默认 lidar_legacy = 改动前行为，逐字节不变）
+#   lidar_legacy : w2c = T_cl · inv(T_wo)，把里程计当作 LiDAR 位姿（历史行为）
+#   imu_fastlivo : w2c = T_cl · T_li · inv(T_wi)，与 FAST-LIVO2 vio.cpp:30-33,57-58
+#                  一致（Rci=Rcl*Rli, Pci=Rcl*Pli+Pcl；里程计为 IMU 位姿）
+# T_imu_lidar 语义：p_imu = R·p_lidar + t（FAST-LIVO2 extrin_calib.extrinsic_R/T）
+# ─────────────────────────────────────────────────────────────────────────────
+POSE_CHAIN_CHOICES = ('lidar_legacy', 'imu_fastlivo')
+
+
+def _as_imu_lidar_4x4(R, t, source):
+    R = np.asarray(R, dtype=np.float64).reshape(3, 3)
+    t = np.asarray(t, dtype=np.float64).reshape(3)
+    if not np.all(np.isfinite(R)) or not np.all(np.isfinite(t)):
+        raise ValueError(f'[pose_chain] non-finite T_imu_lidar from {source}')
+    if abs(np.linalg.det(R) - 1.0) > 1e-3 or np.abs(R @ R.T - np.eye(3)).max() > 1e-3:
+        raise ValueError(f'[pose_chain] T_imu_lidar rotation from {source} is not orthonormal')
+    T = np.eye(4)
+    T[:3, :3] = R
+    T[:3, 3] = t
+    return T
+
+
+def load_imu_lidar_extrinsic(fastlivo_config='', calib_yaml=''):
+    """Return (T_imu_lidar 4x4, source_str). Raises on any failure (never identity fallback).
+
+    Priority: FAST-LIVO2 config (extrin_calib.extrinsic_R/T, the values that actually
+    produced the odometry) > calib yaml `T_imu_lidar`. If both are given, they must agree
+    (max abs diff <= 1e-9), otherwise raise.
+    """
+    import yaml
+    found = []
+    if fastlivo_config:
+        with open(fastlivo_config) as f:
+            cfg = yaml.safe_load(f) or {}
+        ext = cfg.get('extrin_calib') or {}
+        if 'extrinsic_R' not in ext or 'extrinsic_T' not in ext:
+            raise ValueError(f'[pose_chain] {fastlivo_config} has no extrin_calib.extrinsic_R/T')
+        found.append((_as_imu_lidar_4x4(ext['extrinsic_R'], ext['extrinsic_T'], fastlivo_config),
+                      f'fastlivo_config:{fastlivo_config}'))
+    if calib_yaml:
+        with open(calib_yaml) as f:
+            cfg = yaml.safe_load(f) or {}
+        if 'T_imu_lidar' in cfg:
+            M = np.asarray(cfg['T_imu_lidar'], dtype=np.float64)
+            if M.shape != (4, 4):
+                raise ValueError(f'[pose_chain] T_imu_lidar in {calib_yaml} is not 4x4')
+            found.append((_as_imu_lidar_4x4(M[:3, :3], M[:3, 3], calib_yaml),
+                          f'calib_yaml:{calib_yaml}'))
+    if not found:
+        raise ValueError('[pose_chain] imu_fastlivo needs T_imu_lidar: pass --pose_chain_fastlivo_config '
+                         'or a --calib_yaml containing T_imu_lidar (no identity fallback)')
+    if len(found) == 2 and np.abs(found[0][0] - found[1][0]).max() > 1e-9:
+        raise ValueError(f'[pose_chain] T_imu_lidar mismatch between {found[0][1]} and {found[1][1]}')
+    return found[0]
+
+
+def compose_w2c(T_lidar_camera, T_world_body, pose_chain='lidar_legacy', T_imu_lidar=None):
+    """World->camera from odometry pose T_world_body (4x4)."""
+    if pose_chain == 'lidar_legacy':
+        return T_lidar_camera @ np.linalg.inv(T_world_body)
+    if pose_chain == 'imu_fastlivo':
+        if T_imu_lidar is None:
+            raise ValueError('[pose_chain] imu_fastlivo requires T_imu_lidar')
+        return T_lidar_camera @ np.linalg.inv(T_imu_lidar) @ np.linalg.inv(T_world_body)
+    raise ValueError(f'[pose_chain] unknown pose_chain={pose_chain!r}')
+
+
 class SLAMDataBridge:
-    def __init__(self, T_lidar_camera=np.eye(4), verbose_logs: bool = False):
+    def __init__(self, T_lidar_camera=np.eye(4), verbose_logs: bool = False,
+                 pose_chain: str = 'lidar_legacy', T_imu_lidar=None):
         self._verbose_logs = bool(verbose_logs)
+        # [E-S6-R3/P1] 位姿链门控；默认 lidar_legacy 时 odom_to_matrix 走改动前原式
+        if pose_chain not in POSE_CHAIN_CHOICES:
+            raise ValueError(f'[pose_chain] unknown pose_chain={pose_chain!r}')
+        if pose_chain == 'imu_fastlivo' and T_imu_lidar is None:
+            raise ValueError('[pose_chain] imu_fastlivo requires T_imu_lidar (no identity fallback)')
+        self.pose_chain = pose_chain
+        self.T_imu_lidar = None if T_imu_lidar is None else np.asarray(T_imu_lidar, dtype=np.float64)
+        self._T_lidar_imu = None if self.T_imu_lidar is None else np.linalg.inv(self.T_imu_lidar)
         # 1. 缓存队列：存放处理后的 Tensor/Numpy 数据
         self.T_lidar_camera = T_lidar_camera  # LiDAR 到 Camera 的固定变换矩阵 (根据实际安装调整)
         self._pose_lock = threading.Lock()
@@ -110,7 +187,11 @@ class SLAMDataBridge:
         T_world_lidar[:3, 3] = [p.x, p.y, p.z]
 
         with self._pose_lock:
-            self.T_world_camera = self.T_lidar_camera @ np.linalg.inv(T_world_lidar)
+            if self.pose_chain == 'imu_fastlivo':
+                # [E-S6-R3/P1] 里程计为 IMU 位姿：w2c = T_cl · T_li · inv(T_wi)
+                self.T_world_camera = self.T_lidar_camera @ self._T_lidar_imu @ np.linalg.inv(T_world_lidar)
+            else:
+                self.T_world_camera = self.T_lidar_camera @ np.linalg.inv(T_world_lidar)
 
         return self.T_world_camera
     

@@ -101,22 +101,82 @@ def start(cmd, log_path, env=None):
     return m
 
 
-def stop(m, name, int_timeout=8.0):
-    if m is None or m['proc'].poll() is not None:
-        return
+def _descendants(pid):
+    children = {}
+    for d in os.listdir('/proc'):
+        if not d.isdigit():
+            continue
+        try:
+            with open(f'/proc/{d}/stat') as f:
+                ppid = int(f.read().rsplit(')', 1)[1].split()[1])
+        except (OSError, IndexError, ValueError):
+            continue
+        children.setdefault(ppid, []).append(int(d))
+    out, todo = [], [pid]
+    while todo:
+        for c in children.get(todo.pop(), []):
+            out.append(c)
+            todo.append(c)
+    return out
+
+
+def _alive(pid):
     try:
-        os.killpg(os.getpgid(m['proc'].pid), signal.SIGINT)
-    except ProcessLookupError:
+        with open(f'/proc/{pid}/stat') as f:
+            return f.read().rsplit(')', 1)[1].split()[0] != 'Z'
+    except OSError:
+        return False
+
+
+def stop(m, name, int_timeout=8.0, kill_timeout=5.0):
+    if m is None:
         return
+    # conda run 拉起的孙进程可能不在 bash 的进程组内，且可能卡死不响应 INT/TERM，
+    # 所以先记下整棵进程树，最后逐个确认退出。
+    tree = _descendants(m['proc'].pid)
+    if m['proc'].poll() is None:
+        try:
+            os.killpg(os.getpgid(m['proc'].pid), signal.SIGINT)
+        except ProcessLookupError:
+            pass
+    for pid in tree:
+        try:
+            os.kill(pid, signal.SIGINT)
+        except ProcessLookupError:
+            pass
     t0 = time.time()
-    while m['proc'].poll() is None and time.time() - t0 < int_timeout:
+    while time.time() - t0 < int_timeout and (
+            m['proc'].poll() is None or any(_alive(p) for p in tree)):
         time.sleep(0.3)
     if m['proc'].poll() is None:
         try:
             os.killpg(os.getpgid(m['proc'].pid), signal.SIGKILL)
         except ProcessLookupError:
             pass
-    log(f'stopped {name} rc={m["proc"].poll()}')
+    leftovers = [p for p in tree if _alive(p)]
+    for pid in leftovers:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    t0 = time.time()
+    while time.time() - t0 < kill_timeout and any(_alive(p) for p in leftovers):
+        time.sleep(0.2)
+    still = [p for p in leftovers if _alive(p)]
+    extra = f' force_killed={leftovers}' if leftovers else ''
+    extra += f' STILL_ALIVE={still}' if still else ''
+    log(f'stopped {name} rc={m["proc"].poll()}{extra}')
+
+
+def port_in_use(port, host='127.0.0.1'):
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind((host, port))
+        except OSError:
+            return True
+    return False
 
 
 def ros(cmd, timeout=30, cwd=None):
@@ -346,6 +406,12 @@ def main():
                          '(reuse + drop the +0; needs its own M1)')
     ap.add_argument('--use-masked-adam', action='store_true', default=False,
                     help='E-S6-R3 Task-S1: add --use_masked_adam (masked Adam optimizer ablation)')
+    ap.add_argument('--pose-chain', choices=['lidar_legacy', 'imu_fastlivo'], default='lidar_legacy',
+                    help='E-S6-R3/P1: pass --pose_chain to train_slam (default lidar_legacy: flag omitted, '
+                         'command unchanged). imu_fastlivo also passes --pose_chain_fastlivo_config.')
+    ap.add_argument('--pose-chain-fastlivo-config', default=f'{LIVO_SRC}/config/m3dgr_mid360.yaml',
+                    help='E-S6-R3/P1: FAST-LIVO2 yaml holding extrin_calib.extrinsic_R/T; only used '
+                         'with --pose-chain imu_fastlivo')
     ap.add_argument('--seed', type=int, default=None,
                     help='E-S6-R2 §BJ follow-up: pass --seed N to train_slam '
                          '(default: omit, train_slam default 0)')
@@ -367,6 +433,10 @@ def main():
         raise SystemExit('--no-livo needs --derived-bag; nothing else would produce '
                          'the three input topics')
     play_bag = args.derived_bag or BAG
+    # train_slam 的 network_gui 固定绑 127.0.0.1:6009，上一个 run 残留会让本 run 启动即失败。
+    if port_in_use(6009):
+        raise SystemExit('port 6009 already in use (stale train_slam from a previous run?); '
+                         'refusing to start')
 
     smoke = args.mode == 'smoke'
     measure_sec = args.measure_sec or (25 if smoke else 120)
@@ -395,6 +465,9 @@ def main():
                  'vectorized_dedup': args.vectorized_dedup,
                  'lockfree_dedup': args.lockfree_dedup, 'epoch_dedup': args.epoch_dedup, 'seed': args.seed,
                  'use_masked_adam': args.use_masked_adam,
+                 'pose_chain': args.pose_chain,
+                 'pose_chain_fastlivo_config': (args.pose_chain_fastlivo_config
+                                                if args.pose_chain == 'imu_fastlivo' else ''),
                  'timing_detail': args.timing_detail, 'prep_call_detail': args.prep_call_detail,
                  'frame_identity_probe': args.frame_identity_probe,
                  'prequential_eval': args.prequential_eval,
@@ -492,7 +565,9 @@ def main():
                   + (' --reuse_screenspace_buffer' if args.reuse_screenspace_buffer else '')
                   + (' --screenspace_buffer_no_add' if args.screenspace_buffer_no_add else '')
                   + (' --use_masked_adam' if args.use_masked_adam else '')
-                  + (f' --seed {args.seed}' if args.seed is not None else ''))
+                  + (f' --seed {args.seed}' if args.seed is not None else '')
+                  + (f' --pose_chain imu_fastlivo --pose_chain_fastlivo_config {args.pose_chain_fastlivo_config}'
+                     if args.pose_chain == 'imu_fastlivo' else ''))
         train_log = model_dir / 'train_stdout.log'
         procs['train'] = start(ts_cmd, train_log)
         if not wait_for_log(train_log, 'Waiting for first point cloud', 60):

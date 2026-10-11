@@ -82,7 +82,7 @@ from arguments import ModelParams, PipelineParams, OptimizationParams
 
 from lpipsPyTorch import lpips as lpips_fn
 
-from ros_bridge import SLAMDataBridge, project_lidar_to_depth
+from ros_bridge import SLAMDataBridge, project_lidar_to_depth, load_imu_lidar_extrinsic, POSE_CHAIN_CHOICES
 from replay_bridge import (ReplayRecorder, ReplayCameraProvider, ReplayPointCloudProvider,
                            _load_manifest, replay_keyframe_time_range)
 from scene import CameraProvider, PointCloudProvider   # 新版 scene/__init__.py
@@ -2048,6 +2048,25 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             cx, cy, cx_center, cy_center,
         )
 
+    # ── [E-S6-R3/P1] 位姿链门控：imu_fastlivo 时在写 slam_cfg.json 前解析外参并记入 slam_args
+    # 默认 lidar_legacy 不读文件、不加键（slam_cfg.json 只多出 argparse 的两个默认键）。
+    _pose_chain = getattr(slam_args, 'pose_chain', 'lidar_legacy')
+    _T_imu_lidar = None
+    if _pose_chain == 'imu_fastlivo':
+        if offline_replay_dir:
+            # replay 关键帧位姿是录制时已算好的 w2c（replay_bridge.py:61-63/213），不经过本链。
+            raise SystemExit('--pose_chain imu_fastlivo has no effect with --offline_replay_dir '
+                             '(replay poses are pre-computed w2c); refusing to run silently')
+        try:
+            _T_imu_lidar, _src = load_imu_lidar_extrinsic(
+                fastlivo_config=getattr(slam_args, 'pose_chain_fastlivo_config', ''),
+                calib_yaml=slam_args.calib_yaml or '')
+        except (OSError, ValueError) as e:
+            raise SystemExit(f'[pose_chain] {e}')
+        slam_args.pose_chain_T_imu_lidar = _T_imu_lidar.tolist()
+        slam_args.pose_chain_T_imu_lidar_source = _src
+        rospy.loginfo('[pose_chain] imu_fastlivo: T_imu_lidar from %s =\n%s', _src, _T_imu_lidar)
+
     # ── [改动 3] 日志和输出目录（不变）──────────────────────────────────────
     eval_log_path = os.path.join(dataset.model_path, "eval_log.csv")
     # C-15.2-a: full metrics log (adds ssim/lpips columns); separate from the
@@ -2260,7 +2279,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             skip_bootstrap=bool(getattr(slam_args, 'eval_only', False)),
         )
     else:
-        bridge = SLAMDataBridge(T_lidar_camera=T_lidar_camera, verbose_logs=verbose_slam_logs)
+        bridge = SLAMDataBridge(T_lidar_camera=T_lidar_camera, verbose_logs=verbose_slam_logs,
+                                pose_chain=_pose_chain, T_imu_lidar=_T_imu_lidar)
         camera_provider = CameraProvider(
             keyframe_queue=bridge.keyframe_queue,
             model_path=dataset.model_path,
@@ -3928,6 +3948,15 @@ if __name__ == "__main__":
                              'neutralise point clouds in --replay_holdout_cloud_mode.')
     parser.add_argument('--replay_ingest_every_n_iters', type=int, default=0,
                         help='Offline replay incremental sliding-window mode: feed one new keyframe into the training window every N iterations (simulates online ingest). 0 (default) = static snapshot window (original behavior).')
+    parser.add_argument('--pose_chain', type=str, default='lidar_legacy', choices=POSE_CHAIN_CHOICES,
+                        help='[E-S6-R3/P1] Camera pose chain from odometry. lidar_legacy (default, '
+                             'unchanged): w2c=T_lidar_camera@inv(T_odom). imu_fastlivo: odometry is the '
+                             'FAST-LIVO2 IMU pose, w2c=T_lidar_camera@inv(T_imu_lidar)@inv(T_odom) '
+                             '(vio.cpp Rci=Rcl*Rli, Pci=Rcl*Pli+Pcl). Live ROS path only.')
+    parser.add_argument('--pose_chain_fastlivo_config', type=str, default='',
+                        help='[E-S6-R3/P1] FAST-LIVO2 yaml with extrin_calib.extrinsic_R/T (p_imu=R p_lidar+t). '
+                             'Takes priority over T_imu_lidar in --calib_yaml; if both exist they must agree. '
+                             'Only read when --pose_chain imu_fastlivo; missing -> exit (no identity fallback).')
     parser.add_argument('--calib_yaml',  type=str,   default=_DEFAULT_CALIB_YAML,
                         help='Path to sensor calibration yaml. '
                              'Overrides fx/fy/cx/cy/img_width/img_height if provided.')
