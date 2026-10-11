@@ -1,0 +1,420 @@
+{
+  "m_pairs": [
+    {
+      "baseline_missing": false,
+      "baseline_run": "rb_diag030",
+      "baseline_stats": {
+        "completed_iterations": 1740,
+        "error": null,
+        "fps_median": 16.3,
+        "fps_p10": 0.0,
+        "gpu_peak_mib": 1927,
+        "heldout_iter1000": [
+          0.18071,
+          13.293,
+          0.517,
+          0.7298
+        ],
+        "intake": {
+          "accepted_per_extend": 52.71731448763251,
+          "events": {
+            "empty_clear_cloud": 42,
+            "extend_disabled": 0,
+            "loss_gate_skip": 4,
+            "low_motion_drop": 56,
+            "merge": 1,
+            "queue_full": 11,
+            "sampled_empty": 0
+          },
+          "max_total": 37869,
+          "n_densify_logs": 2,
+          "n_extends": 566,
+          "n_prune_calls": 0,
+          "pc_stats": {
+            "dq": 799,
+            "ext_off": 0,
+            "loss_skip": 46,
+            "proc": 726,
+            "rec_err": 0,
+            "samp_empty": 0,
+            "saved": 0,
+            "tiny": 27
+          },
+          "pruned_points": 0,
+          "sum_added": 29838
+        },
+        "iter_total_max_ms": 113.34824562072754,
+        "iter_total_median_ms": 47.7750301361084,
+        "iter_total_p90_ms": 83.56976509094238,
+        "iter_total_p99_ms": 105.5459976196289,
+        "masked_adam_stats": null,
+        "points_last_nonzero": 42528,
+        "points_median": 23994.0,
+        "points_nonzero_rows": 20,
+        "points_zero_rows_excluded": 8,
+        "throughput_per_sec": 13.029475969951653,
+        "wall_sec": 133.5433599948883
+      },
+      "baseline_timing": {
+        "backward_event_median_ms": 12.445,
+        "error": null,
+        "n_detail_lines": 1744,
+        "optimizer_host_ms_median": 1.07,
+        "optimizer_host_ms_p90": 2.41
+      },
+      "masked_adam_audit": {
+        "empty_mask_steps": 0,
+        "fallback_full_tensor_steps": 0,
+        "m2_pass": true,
+        "masked_steps": 10260
+      },
+      "masked_missing": false,
+      "masked_run": "rb_diag031",
+      "masked_stats": {
+        "completed_iterations": 1720,
+        "error": null,
+        "fps_median": 16.2,
+        "fps_p10": 0.0,
+        "gpu_peak_mib": 1609,
+        "heldout_iter1000": [
+          0.1826,
+          13.154,
+          0.5134,
+          0.7298
+        ],
+        "intake": {
+          "accepted_per_extend": 51.46153846153846,
+          "events": {
+            "empty_clear_cloud": 42,
+            "extend_disabled": 0,
+            "loss_gate_skip": 5,
+            "low_motion_drop": 56,
+            "merge": 1,
+            "queue_full": 11,
+            "sampled_empty": 0
+          },
+          "max_total": 36728,
+          "n_densify_logs": 2,
+          "n_extends": 559,
+          "n_prune_calls": 0,
+          "pc_stats": {
+            "dq": 805,
+            "ext_off": 0,
+            "loss_skip": 61,
+            "proc": 717,
+            "rec_err": 0,
+            "samp_empty": 0,
+            "saved": 0,
+            "tiny": 27
+          },
+          "pruned_points": 0,
+          "sum_added": 28767
+        },
+        "iter_total_max_ms": 206.27546310424805,
+        "iter_total_median_ms": 45.10700702667236,
+        "iter_total_p90_ms": 82.20982551574707,
+        "iter_total_p99_ms": 101.42683982849121,
+        "masked_adam_stats": {
+          "empty_mask_steps": 0,
+          "fallback_full_tensor_steps": 0,
+          "iterations_completed": 1722,
+          "masked_steps": 10260,
+          "no_mask_steps": 0
+        },
+        "points_last_nonzero": 42198,
+        "points_median": 32036.0,
+        "points_nonzero_rows": 22,
+        "points_zero_rows_excluded": 8,
+        "throughput_per_sec": 12.88604291389599,
+        "wall_sec": 133.4777488708496
+      },
+      "masked_timing": {
+        "backward_event_median_ms": 12.78,
+        "error": null,
+        "n_detail_lines": 1722,
+        "optimizer_host_ms_median": 1.52,
+        "optimizer_host_ms_p90": 3.52
+      },
+      "timing_delta": {
+        "backward_event_median_ms": 0.3349999999999991,
+        "optimizer_host_ms_median": 0.44999999999999996,
+        "optimizer_host_ms_p90": 1.1099999999999999
+      }
+    }
+  ],
+  "notes": [],
+  "p_pairs": [
+    {
+      "baseline_error": null,
+      "baseline_missing": false,
+      "baseline_run": "rb_diag026",
+      "baseline_stats": {
+        "completed_iterations": 1800,
+        "error": null,
+        "fps_median": 16.5,
+        "fps_p10": 0.0,
+        "gpu_peak_mib": 1516,
+        "heldout_iter1000": [
+          0.18118,
+          13.224,
+          0.5149,
+          0.7288
+        ],
+        "intake": {
+          "accepted_per_extend": 50.28448275862069,
+          "events": {
+            "empty_clear_cloud": 40,
+            "extend_disabled": 0,
+            "loss_gate_skip": 5,
+            "low_motion_drop": 56,
+            "merge": 1,
+            "queue_full": 11,
+            "sampled_empty": 0
+          },
+          "max_total": 37272,
+          "n_densify_logs": 2,
+          "n_extends": 580,
+          "n_prune_calls": 0,
+          "pc_stats": {
+            "dq": 821,
+            "ext_off": 0,
+            "loss_skip": 46,
+            "proc": 744,
+            "rec_err": 0,
+            "samp_empty": 0,
+            "saved": 0,
+            "tiny": 31
+          },
+          "pruned_points": 0,
+          "sum_added": 29165
+        },
+        "iter_total_max_ms": 696.8469619750977,
+        "iter_total_median_ms": 42.39201545715332,
+        "iter_total_p90_ms": 83.74333381652832,
+        "iter_total_p99_ms": 112.93339729309082,
+        "masked_adam_stats": null,
+        "points_last_nonzero": 44666,
+        "points_median": 32370.0,
+        "points_nonzero_rows": 22,
+        "points_zero_rows_excluded": 8,
+        "throughput_per_sec": 13.473867634845432,
+        "wall_sec": 133.5919313430786
+      },
+      "delta": {
+        "completed_iterations": 10,
+        "fps_median": 0.10000000000000142,
+        "fps_p10": 0.0,
+        "gpu_peak_mib": 34,
+        "iter_total_median_ms": 5.092859268188477,
+        "iter_total_p90_ms": 1.7371177673339844,
+        "iter_total_p99_ms": -11.053085327148438,
+        "throughput_per_sec": 0.08535198693749635,
+        "wall_sec": -0.1034231185913086
+      },
+      "masked_error": null,
+      "masked_missing": false,
+      "masked_run": "rb_diag027",
+      "masked_stats": {
+        "completed_iterations": 1810,
+        "error": null,
+        "fps_median": 16.6,
+        "fps_p10": 0.0,
+        "gpu_peak_mib": 1550,
+        "heldout_iter1000": [
+          0.18647,
+          12.925,
+          0.5102,
+          0.7215
+        ],
+        "intake": {
+          "accepted_per_extend": 52.01208981001727,
+          "events": {
+            "empty_clear_cloud": 40,
+            "extend_disabled": 0,
+            "loss_gate_skip": 5,
+            "low_motion_drop": 57,
+            "merge": 1,
+            "queue_full": 11,
+            "sampled_empty": 0
+          },
+          "max_total": 37715,
+          "n_densify_logs": 2,
+          "n_extends": 579,
+          "n_prune_calls": 0,
+          "pc_stats": {
+            "dq": 811,
+            "ext_off": 0,
+            "loss_skip": 34,
+            "proc": 744,
+            "rec_err": 0,
+            "samp_empty": 0,
+            "saved": 0,
+            "tiny": 33
+          },
+          "pruned_points": 0,
+          "sum_added": 30115
+        },
+        "iter_total_max_ms": 144.04058456420898,
+        "iter_total_median_ms": 47.4848747253418,
+        "iter_total_p90_ms": 85.4804515838623,
+        "iter_total_p99_ms": 101.88031196594238,
+        "masked_adam_stats": {
+          "empty_mask_steps": 0,
+          "fallback_full_tensor_steps": 0,
+          "iterations_completed": 1816,
+          "masked_steps": 10818,
+          "no_mask_steps": 0
+        },
+        "points_last_nonzero": 44284,
+        "points_median": 39096,
+        "points_nonzero_rows": 23,
+        "points_zero_rows_excluded": 7,
+        "throughput_per_sec": 13.559219621782928,
+        "wall_sec": 133.4885082244873
+      },
+      "pair_index": 0,
+      "quality": {
+        "lpips_delta": -0.007299999999999973,
+        "psnr_delta_db": -0.2989999999999995,
+        "psnr_within_1db": true,
+        "ssim_delta": -0.0047000000000000375
+      }
+    },
+    {
+      "baseline_error": null,
+      "baseline_missing": false,
+      "baseline_run": "rb_diag028",
+      "baseline_stats": {
+        "completed_iterations": 1800,
+        "error": null,
+        "fps_median": 16.1,
+        "fps_p10": 0.0,
+        "gpu_peak_mib": 1799,
+        "heldout_iter1000": [
+          0.18545,
+          13.054,
+          0.5129,
+          0.73
+        ],
+        "intake": {
+          "accepted_per_extend": 50.341421143847484,
+          "events": {
+            "empty_clear_cloud": 40,
+            "extend_disabled": 0,
+            "loss_gate_skip": 4,
+            "low_motion_drop": 57,
+            "merge": 1,
+            "queue_full": 11,
+            "sampled_empty": 0
+          },
+          "max_total": 37204,
+          "n_densify_logs": 2,
+          "n_extends": 577,
+          "n_prune_calls": 0,
+          "pc_stats": {
+            "dq": 819,
+            "ext_off": 0,
+            "loss_skip": 39,
+            "proc": 749,
+            "rec_err": 0,
+            "samp_empty": 0,
+            "saved": 0,
+            "tiny": 31
+          },
+          "pruned_points": 0,
+          "sum_added": 29047
+        },
+        "iter_total_max_ms": 162.6570224761963,
+        "iter_total_median_ms": 47.03104496002197,
+        "iter_total_p90_ms": 77.54039764404297,
+        "iter_total_p99_ms": 100.91757774353027,
+        "masked_adam_stats": null,
+        "points_last_nonzero": 43327,
+        "points_median": 31066.0,
+        "points_nonzero_rows": 22,
+        "points_zero_rows_excluded": 8,
+        "throughput_per_sec": 13.481879621166069,
+        "wall_sec": 133.51254057884216
+      },
+      "delta": {
+        "completed_iterations": -30,
+        "fps_median": 0.19999999999999574,
+        "fps_p10": 0.0,
+        "gpu_peak_mib": -78,
+        "iter_total_median_ms": -1.2477636337280273,
+        "iter_total_p90_ms": 3.432750701904297,
+        "iter_total_p99_ms": 5.966424942016602,
+        "throughput_per_sec": -0.22137829923811125,
+        "wall_sec": -0.03342413902282715
+      },
+      "masked_error": null,
+      "masked_missing": false,
+      "masked_run": "rb_diag029",
+      "masked_stats": {
+        "completed_iterations": 1770,
+        "error": null,
+        "fps_median": 16.299999999999997,
+        "fps_p10": 0.0,
+        "gpu_peak_mib": 1721,
+        "heldout_iter1000": [
+          0.18272,
+          13.148,
+          0.5139,
+          0.7196
+        ],
+        "intake": {
+          "accepted_per_extend": 51.65625,
+          "events": {
+            "empty_clear_cloud": 41,
+            "extend_disabled": 0,
+            "loss_gate_skip": 4,
+            "low_motion_drop": 57,
+            "merge": 1,
+            "queue_full": 11,
+            "sampled_empty": 0
+          },
+          "max_total": 37814,
+          "n_densify_logs": 2,
+          "n_extends": 576,
+          "n_prune_calls": 0,
+          "pc_stats": {
+            "dq": 816,
+            "ext_off": 0,
+            "loss_skip": 40,
+            "proc": 742,
+            "rec_err": 0,
+            "samp_empty": 0,
+            "saved": 0,
+            "tiny": 34
+          },
+          "pruned_points": 0,
+          "sum_added": 29754
+        },
+        "iter_total_max_ms": 115.14735221862793,
+        "iter_total_median_ms": 45.783281326293945,
+        "iter_total_p90_ms": 80.97314834594727,
+        "iter_total_p99_ms": 106.88400268554688,
+        "masked_adam_stats": {
+          "empty_mask_steps": 0,
+          "fallback_full_tensor_steps": 0,
+          "iterations_completed": 1779,
+          "masked_steps": 10602,
+          "no_mask_steps": 0
+        },
+        "points_last_nonzero": 44130,
+        "points_median": 32189.5,
+        "points_nonzero_rows": 22,
+        "points_zero_rows_excluded": 8,
+        "throughput_per_sec": 13.260501321927958,
+        "wall_sec": 133.47911643981934
+      },
+      "pair_index": 1,
+      "quality": {
+        "lpips_delta": -0.010399999999999965,
+        "psnr_delta_db": 0.09399999999999942,
+        "psnr_within_1db": true,
+        "ssim_delta": 0.0010000000000000009
+      }
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+Optimizing /home/zcyf/Project/2d-gaussian-splatting/output/s6/rb_diag031
+Traceback (most recent call last):
+  File "/home/zcyf/Project/2d-gaussian-splatting/train_slam.py", line 4246, in <module>
+    network_gui.init(args.ip, args.port)
+  File "/home/zcyf/Project/2d-gaussian-splatting/gaussian_renderer/network_gui.py", line 31, in init
+    listener.bind((host, port))
+OSError: [Errno 98] Address already in use
+ERROR conda.cli.main_run:execute(127): `conda run python -u train_slam.py -s dummy -m /home/zcyf/Project/2d-gaussian-splatting/output/s6/rb_diag031 --calib_yaml config/pinhole_m3dgr.yaml --dynamic_mask_from_residual --dynamic_mask_from_depth --dynamic_mask_fuse and --dynamic_voxel_frame_id camera_init --publish_dynamic_voxels --fps_log_interval_sec 5 --fps_window_sec 5 --verbose_slam_logs --enable_render_breakdown --use_epoch_dedup --enable_timing_detail --timing_detail_sample_every 4 --enable_prep_call_detail --prep_calls_flush_every 200 --use_masked_adam --seed 0` failed. (See above for error)

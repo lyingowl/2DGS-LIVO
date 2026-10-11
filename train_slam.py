@@ -3764,6 +3764,19 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                       'cached_bytes=%d',
                       _ss_stats['reuse_enabled'], _ss_stats['realloc_count'],
                       _ss_stats['cached_n'], _ss_stats['cached_bytes'])
+
+    # E-S6-R3 Task-S1: MaskedAdam audit counters (independent of the reuse-buffer gate)
+    from scene.masked_adam import MaskedAdam
+    if isinstance(gaussians.optimizer, MaskedAdam):
+        _masked_stats = dict(gaussians.optimizer.stats)
+        _masked_stats['iterations_completed'] = _iteration_ref[0]
+        try:
+            with open(os.path.join(dataset.model_path, 'masked_adam_stats.json'),
+                      'w') as _f:
+                json.dump(_masked_stats, _f, indent=2, sort_keys=True)
+        except OSError as _e:
+            rospy.logwarn('[MASKED_ADAM] stats write failed: %s', _e)
+        rospy.logwarn('[MASKED_ADAM] stats: %s', _masked_stats)
     if metrics_logger is not None:
         metrics_logger.stop()
         metrics_logger.join(timeout=3.0)

@@ -344,6 +344,8 @@ def main():
     ap.add_argument('--screenspace-buffer-no-add', action='store_true', default=False,
                     help='E-S6-R2 Task-O4c V2 (conditional): add --screenspace_buffer_no_add '
                          '(reuse + drop the +0; needs its own M1)')
+    ap.add_argument('--use-masked-adam', action='store_true', default=False,
+                    help='E-S6-R3 Task-S1: add --use_masked_adam (masked Adam optimizer ablation)')
     ap.add_argument('--seed', type=int, default=None,
                     help='E-S6-R2 §BJ follow-up: pass --seed N to train_slam '
                          '(default: omit, train_slam default 0)')
@@ -392,6 +394,7 @@ def main():
                  'verbose_logs': args.verbose_logs, 'render_breakdown': args.render_breakdown,
                  'vectorized_dedup': args.vectorized_dedup,
                  'lockfree_dedup': args.lockfree_dedup, 'epoch_dedup': args.epoch_dedup, 'seed': args.seed,
+                 'use_masked_adam': args.use_masked_adam,
                  'timing_detail': args.timing_detail, 'prep_call_detail': args.prep_call_detail,
                  'frame_identity_probe': args.frame_identity_probe,
                  'prequential_eval': args.prequential_eval,
@@ -488,6 +491,7 @@ def main():
                      if args.prep_call_detail else '')
                   + (' --reuse_screenspace_buffer' if args.reuse_screenspace_buffer else '')
                   + (' --screenspace_buffer_no_add' if args.screenspace_buffer_no_add else '')
+                  + (' --use_masked_adam' if args.use_masked_adam else '')
                   + (f' --seed {args.seed}' if args.seed is not None else ''))
         train_log = model_dir / 'train_stdout.log'
         procs['train'] = start(ts_cmd, train_log)
@@ -599,6 +603,10 @@ def main():
         if ss_stats.exists():
             # E-S6-R2 Task-O4c V1 audit (realloc_count etc.).
             shutil.copy2(ss_stats, raw_dir / 'screenspace_buffer_stats.json')
+        masked_adam_stats = model_dir / 'masked_adam_stats.json'
+        if masked_adam_stats.exists():
+            # E-S6-R3 Task-S1 audit (optimizer step counts etc.).
+            shutil.copy2(masked_adam_stats, raw_dir / 'masked_adam_stats.json')
         notes = [f'# T-S6-3 run notes（{args.run_id}）', '',
                  f'- 执行方式：agent 按用户指令用 `scripts/s6_run_online.py` 执行（五终端流程等价）；',
                  '  原始可视化（rviz 截图）仍建议人工复核。',
