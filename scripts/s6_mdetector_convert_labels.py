@@ -12,6 +12,13 @@ This converter:
   * applies the frozen validity filter (finite, ||p|| >= blind_dis, <= max_range)
     by DROPPING invalid points -- they become unknown pixels downstream, never
     static;
+  * F3: M-detector source (DynObjFilter.cpp, all write paths) emits ONLY 251
+    and 9.  Any other int32 value means a corrupted or misaligned stream.  The
+    per-value counts go to ``illegal_label_counts`` in the summary and the run
+    exits 2 WITHOUT writing any frame, unless ``--allow-illegal-as-unknown`` is
+    given.  With the flag, illegal-labelled points are DROPPED (like invalid
+    points): the npz contract only has labels 0/1, and a dropped point leaves
+    its pixel unknown downstream.  They are never written as static.
   * writes ``frames/{idx:06d}.npz`` with ``{stamp, xyz(body), labels(0/1)}``,
     the input contract of ``scripts/s6_mdetector_mask_pack.py``.
 
@@ -40,13 +47,16 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--blind-dis', type=float, default=0.3)
     ap.add_argument('--max-range', type=float, default=100.0)
+    ap.add_argument('--allow-illegal-as-unknown', action='store_true',
+                    help='proceed when labels other than 9/251 exist; those '
+                         'points are dropped (-> unknown pixels), never static')
     args = ap.parse_args()
 
     clouds = sorted(Path(args.clouds).glob('*.npz'))
     labels = sorted(Path(args.labels).glob('*.label'))
     out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
     n_pairs = 0
+    n_illegal_dropped = 0
     n_trailing_empty = 0
     n_invalid_dropped = 0
     n_dynamic = 0
@@ -62,6 +72,31 @@ def main():
     cloud_only = sorted(set(cloud_idx) - set(label_idx))
     label_only = sorted(set(label_idx) - set(cloud_idx))
     common = sorted(set(cloud_idx) & set(label_idx))
+
+    # F3: pre-scan every non-empty label file (all points, before the validity
+    # filter) for values outside {9, 251}.  Done before anything is written so a
+    # blocked run leaves no partial pack behind.
+    illegal_counts = {}
+    for i in common:
+        if label_idx[i].stat().st_size == 0:
+            continue
+        vals, cnts = np.unique(np.fromfile(label_idx[i], dtype=np.int32),
+                               return_counts=True)
+        for v, c in zip(vals, cnts):
+            if int(v) not in (MOVING, STATIC):
+                illegal_counts[str(int(v))] = \
+                    illegal_counts.get(str(int(v)), 0) + int(c)
+    illegal_counts = dict(sorted(illegal_counts.items(), key=lambda kv: int(kv[0])))
+    if illegal_counts and not args.allow_illegal_as_unknown:
+        print(json.dumps({'illegal_label_counts': illegal_counts,
+                          'legal_labels': [STATIC, MOVING],
+                          'status': 'blocked_illegal_labels'},
+                         indent=2, sort_keys=True))
+        print('ERROR: labels outside {9, 251} found; nothing written. '
+              'Re-run with --allow-illegal-as-unknown to drop them as unknown.',
+              file=sys.stderr)
+        return 2
+    out.mkdir(parents=True, exist_ok=True)
 
     for i in common:
         cloud_path = cloud_idx[i]
@@ -80,18 +115,23 @@ def main():
         valid = np.isfinite(xyz).all(axis=1) & (norm >= args.blind_dis) \
             & (norm <= args.max_range)
         n_invalid_dropped += int((~valid).sum())
-        for x in lab[valid]:
+        # F3: illegal-labelled points are dropped (unknown downstream), never
+        # counted or written as static.  With only legal labels keep == valid.
+        legal = (lab == MOVING) | (lab == STATIC)
+        n_illegal_dropped += int((valid & ~legal).sum())
+        keep = valid & legal
+        for x in lab[keep]:
             if x == MOVING:
                 n_dynamic += 1
             else:
                 n_static += 1
-        labels_out = np.where(lab[valid] == MOVING, 1, 0).astype(np.uint8)
+        labels_out = np.where(lab[keep] == MOVING, 1, 0).astype(np.uint8)
         np.savez_compressed(out / f'{i:06d}.npz',
                             stamp=np.float64(stamp),
-                            xyz=xyz[valid].astype(np.float32),
+                            xyz=xyz[keep].astype(np.float32),
                             labels=labels_out)
         records.append({'idx': i, 'stamp': stamp,
-                        'n_points': int(valid.sum()),
+                        'n_points': int(keep.sum()),
                         'n_dropped_invalid': int((~valid).sum())})
         n_pairs += 1
     summary = {
@@ -102,6 +142,9 @@ def main():
         'n_invalid_points_dropped': n_invalid_dropped,
         'n_dynamic_points': n_dynamic,
         'n_static_points': n_static,
+        'illegal_label_counts': illegal_counts,
+        'n_illegal_points_dropped': n_illegal_dropped,
+        'allow_illegal_as_unknown': bool(args.allow_illegal_as_unknown),
         'blind_dis': args.blind_dis,
         'max_range': args.max_range,
         'first_idx': records[0]['idx'] if records else None,

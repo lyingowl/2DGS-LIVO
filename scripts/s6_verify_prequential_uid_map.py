@@ -8,6 +8,12 @@ Joins ``prequential_uid_map.csv`` against one or both independent sources:
 Checks that header_ts and image_md5 agree row-by-row and reports
 ``complete`` (all rows matched) plus any mismatches.
 
+Appendix (F3): the probe source additionally gets a two-sided lidar_cloud_ts
+comparison (exact float equality; NaN==NaN agrees; NaN vs finite differs),
+reported in ``lidar_mismatches`` / ``lidar_complete`` / ``lidar_checked``.
+These fields never feed ``mismatches``, ``complete`` or the exit code.  The
+replay source has no LiDAR field and reports ``lidar_checked: false``.
+
 Run:
   python3 scripts/s6_verify_prequential_uid_map.py \
       --uid-map docs/stage6/s6_r3q1_smoke_raw_results/prequential_uid_map.csv \
@@ -57,6 +63,27 @@ def _finite(v):
         return False
 
 
+def _lidar_value(v):
+    """Parse a lidar_cloud_ts cell/field to float; None/''/unparsable -> NaN."""
+    if v is None:
+        return float('nan')
+    if isinstance(v, str) and v.strip() == '':
+        return float('nan')
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return float('nan')
+
+
+def lidar_equal(a, b):
+    """F3 rule: exact float equality; NaN vs NaN agree; NaN vs finite differ."""
+    import math
+    a_nan, b_nan = math.isnan(a), math.isnan(b)
+    if a_nan or b_nan:
+        return a_nan and b_nan
+    return a == b
+
+
 def load_replay(replay_dir):
     import numpy as np
     manifest = Path(replay_dir) / 'manifest.jsonl'
@@ -102,6 +129,10 @@ def verify(uid_map_path, probe_path=None, replay_dir=None):
         # whose depth binding silently failed; it must be recorded, not hidden.
         lidar_missing = []
         uncovered = []
+        # F3 (appendix): two-sided lidar_cloud_ts comparison, reported in
+        # SEPARATE fields; never merged into mismatches/complete (those serve
+        # the human-mask identity mapping, see F0 table).
+        lidar_mismatches = []
         for row in rows:
             uid = int(row['uid'])
             ref = table.get(uid)
@@ -118,6 +149,12 @@ def verify(uid_map_path, probe_path=None, replay_dir=None):
                                    'source': ref['image_md5']})
             # lidar audit (only when the source carries the field)
             if 'lidar_cloud_ts' in ref:
+                map_lidar = _lidar_value(row.get('lidar_cloud_ts'))
+                src_lidar = _lidar_value(ref['lidar_cloud_ts'])
+                if not lidar_equal(map_lidar, src_lidar):
+                    lidar_mismatches.append({
+                        'uid': uid, 'field': 'lidar_cloud_ts',
+                        'map': map_lidar, 'source': src_lidar})
                 if not _finite(ref['lidar_cloud_ts']):
                     lidar_missing.append(uid)
                 if ref.get('lidar_depth_bound') is False:
@@ -136,6 +173,18 @@ def verify(uid_map_path, probe_path=None, replay_dir=None):
                 'lidar_ts_missing_uids': lidar_missing,
                 'n_uncovered_depth_frames': len(uncovered),
                 'uncovered_depth_uids': uncovered[:20],
+                'lidar_checked': True,
+                'n_lidar_mismatches': len(lidar_mismatches),
+                'lidar_mismatches': lidar_mismatches,
+                'lidar_complete': not lidar_mismatches,
+            })
+        else:
+            # replay source carries no LiDAR field: explicitly NOT checked.
+            entry.update({
+                'lidar_checked': False,
+                'n_lidar_mismatches': None,
+                'lidar_mismatches': None,
+                'lidar_complete': None,
             })
         report['sources'][name] = entry
     report['complete'] = all(v['complete'] for v in report['sources'].values())
