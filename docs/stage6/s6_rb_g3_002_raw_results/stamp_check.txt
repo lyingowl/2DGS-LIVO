@@ -1,0 +1,254 @@
+=== /slam_2dgs/render ===
+seq: 4
+stamp: 
+  secs: 1732437244
+  nsecs: 698963178
+frame_id: ''
+---
+seq: 5
+stamp: 
+  secs: 1732437247
+  nsecs: 777927118
+frame_id: ''
+---
+seq: 6
+stamp: 
+  secs: 1732437250
+  nsecs: 837551329
+frame_id: ''
+---
+seq: 7
+stamp: 
+  secs: 1732437253
+  nsecs: 896374437
+frame_id: ''
+---
+seq: 8
+stamp: 
+  secs: 1732437256
+  nsecs: 955077350
+frame_id: ''
+---
+seq: 9
+stamp: 
+  secs: 1732437260
+  nsecs:  44054176
+frame_id: ''
+---
+seq: 10
+stamp: 
+  secs: 1732437263
+  nsecs:  82949182
+frame_id: ''
+---
+seq: 11
+stamp: 
+  secs: 1732437265
+  nsecs: 759284115
+frame_id: ''
+---
+seq: 12
+stamp: 
+  secs: 1732437267
+  nsecs: 982982985
+frame_id: ''
+---
+seq: 13
+stamp: 
+  secs: 1732437270
+  nsecs: 227011309
+frame_id: ''
+---
+WARNING: no messages received and simulated time is active.
+Is /clock being published?
+
+=== /slam_2dgs/render_gt ===
+seq: 4
+stamp: 
+  secs: 1732437244
+  nsecs: 698963178
+frame_id: ''
+---
+seq: 5
+stamp: 
+  secs: 1732437247
+  nsecs: 777927118
+frame_id: ''
+---
+seq: 6
+stamp: 
+  secs: 1732437250
+  nsecs: 837551329
+frame_id: ''
+---
+seq: 7
+stamp: 
+  secs: 1732437253
+  nsecs: 896374437
+frame_id: ''
+---
+seq: 8
+stamp: 
+  secs: 1732437256
+  nsecs: 965134763
+frame_id: ''
+---
+seq: 9
+stamp: 
+  secs: 1732437260
+  nsecs:  44054176
+frame_id: ''
+---
+seq: 10
+stamp: 
+  secs: 1732437263
+  nsecs:  82949182
+frame_id: ''
+---
+seq: 11
+stamp: 
+  secs: 1732437265
+  nsecs: 759284115
+frame_id: ''
+---
+seq: 12
+stamp: 
+  secs: 1732437267
+  nsecs: 982982985
+frame_id: ''
+---
+seq: 13
+stamp: 
+  secs: 1732437270
+  nsecs: 227011309
+frame_id: ''
+---
+WARNING: no messages received and simulated time is active.
+Is /clock being published?
+
+=== /slam_2dgs/lidar_overlay ===
+seq: 4
+stamp: 
+  secs: 1732437244
+  nsecs: 698963178
+frame_id: ''
+---
+seq: 5
+stamp: 
+  secs: 1732437247
+  nsecs: 777927118
+frame_id: ''
+---
+seq: 6
+stamp: 
+  secs: 1732437250
+  nsecs: 837551329
+frame_id: ''
+---
+seq: 7
+stamp: 
+  secs: 1732437253
+  nsecs: 896374437
+frame_id: ''
+---
+seq: 8
+stamp: 
+  secs: 1732437256
+  nsecs: 955077350
+frame_id: ''
+---
+seq: 9
+stamp: 
+  secs: 1732437260
+  nsecs:  44054176
+frame_id: ''
+---
+seq: 10
+stamp: 
+  secs: 1732437263
+  nsecs:  82949182
+frame_id: ''
+---
+seq: 11
+stamp: 
+  secs: 1732437265
+  nsecs: 759284115
+frame_id: ''
+---
+seq: 12
+stamp: 
+  secs: 1732437267
+  nsecs: 982982985
+frame_id: ''
+---
+seq: 13
+stamp: 
+  secs: 1732437270
+  nsecs: 227011309
+frame_id: ''
+---
+WARNING: no messages received and simulated time is active.
+Is /clock being published?
+
+=== /slam_2dgs/dynamic_voxels ===
+seq: 167
+stamp: 
+  secs: 1732437242
+  nsecs: 615637063
+frame_id: "camera_init"
+---
+seq: 168
+stamp: 
+  secs: 1732437242
+  nsecs: 676015138
+frame_id: "camera_init"
+---
+seq: 169
+stamp: 
+  secs: 1732437242
+  nsecs: 756503820
+frame_id: "camera_init"
+---
+seq: 170
+stamp: 
+  secs: 1732437242
+  nsecs: 826912879
+frame_id: "camera_init"
+---
+seq: 171
+stamp: 
+  secs: 1732437242
+  nsecs: 877269744
+frame_id: "camera_init"
+---
+seq: 172
+stamp: 
+  secs: 1732437242
+  nsecs: 927568435
+frame_id: "camera_init"
+---
+seq: 173
+stamp: 
+  secs: 1732437242
+  nsecs: 998035669
+frame_id: "camera_init"
+---
+seq: 174
+stamp: 
+  secs: 1732437243
+  nsecs:  48334360
+frame_id: "camera_init"
+---
+seq: 175
+stamp: 
+  secs: 1732437243
+  nsecs: 128813028
+frame_id: "camera_init"
+---
+seq: 176
+stamp: 
+  secs: 1732437243
+  nsecs: 189194202
+frame_id: "camera_init"
+---
+

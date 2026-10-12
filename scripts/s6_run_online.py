@@ -406,6 +406,11 @@ def main():
                          '(reuse + drop the +0; needs its own M1)')
     ap.add_argument('--use-masked-adam', action='store_true', default=False,
                     help='E-S6-R3 Task-S1: add --use_masked_adam (masked Adam optimizer ablation)')
+    ap.add_argument('--eval-wall-sec', type=float, nargs='+', default=None,
+                    help='E-S6-R3 G3: add --eval_wall_sec (wall-clock aligned eval points, seconds)')
+    ap.add_argument('--disable-iter-eval', action='store_true', default=False,
+                    help='E-S6-R3 G3: pass --test_iterations 999999999 so iteration-triggered eval '
+                         'does not desync wall-clock-aligned arms')
     ap.add_argument('--exact-vectorized-dedup', action='store_true', default=False,
                     help='E-S6-R3 G2: add --use_exact_vectorized_dedup (numpy 3x3x3, loop-equivalent)')
     ap.add_argument('--freeze-map', action='store_true', default=False,
@@ -469,6 +474,8 @@ def main():
                  'verbose_logs': args.verbose_logs, 'render_breakdown': args.render_breakdown,
                  'vectorized_dedup': args.vectorized_dedup,
                  'exact_vectorized_dedup': args.exact_vectorized_dedup,
+                 'eval_wall_sec': args.eval_wall_sec,
+                 'disable_iter_eval': args.disable_iter_eval,
                  'lockfree_dedup': args.lockfree_dedup, 'epoch_dedup': args.epoch_dedup, 'seed': args.seed,
                  'use_masked_adam': args.use_masked_adam,
                  'freeze_map': args.freeze_map,
@@ -562,6 +569,9 @@ def main():
                   + (' --enable_render_breakdown' if args.render_breakdown else '')
                   + (' --use_vectorized_dedup' if args.vectorized_dedup else '')
                   + (' --use_exact_vectorized_dedup' if args.exact_vectorized_dedup else '')
+                  + ((' --eval_wall_sec ' + ' '.join(f'{s:g}' for s in args.eval_wall_sec))
+                     if args.eval_wall_sec else '')
+                  + (' --test_iterations 999999999' if args.disable_iter_eval else '')
                   + (' --lockfree_dedup' if args.lockfree_dedup else '')
                   + (' --use_epoch_dedup' if args.epoch_dedup else '')
                   + (' --enable_timing_detail' if args.timing_detail else '')

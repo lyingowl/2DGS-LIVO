@@ -1593,6 +1593,21 @@ def _append_eval_log_full_row(eval_log_path, iteration, split, partition,
         })
 
 
+WALL_EVAL_FRAME_FIELDS = ('tag', 'iteration', 'split', 'uid', 'header_ts',
+                          'psnr', 'ssim', 'lpips', 'n_gaussians')
+
+
+def _append_wall_eval_frame_row(csv_path, row):
+    directory = os.path.dirname(csv_path) or "."
+    os.makedirs(directory, exist_ok=True)
+    write_header = not os.path.exists(csv_path)
+    with open(csv_path, 'a', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=WALL_EVAL_FRAME_FIELDS)
+        if write_header:
+            writer.writeheader()
+        writer.writerow(row)
+
+
 def _append_forgetting_strata_row(csv_path, row, fieldnames):
     """T-S6-R3-F (plan.md 12.8.17): append one per-frame row to forgetting_strata.csv.
 
@@ -1636,6 +1651,8 @@ def training_report(
     eval_log_full_path=None,
     forgetting_strata_csv=None,
     forgetting_strata_run_id=None,
+    wall_eval_tag=None,
+    wall_eval_frames_path=None,
 ):
     # [T-S6-R3-F, plan.md 12.8.17] forgetting_strata_csv is None => flag OFF =>
     # no writer, no per-frame work, no file.  utils.forgetting_strata is imported
@@ -1650,7 +1667,7 @@ def training_report(
         tb_writer.add_scalar('total_points', gaussians.get_xyz.shape[0],  iteration)
 
     # ── 定期验证（不变，只替换相机来源）────────────────────────────────────
-    if iteration not in testing_iterations:
+    if wall_eval_tag is None and iteration not in testing_iterations:
         return
 
     torch.cuda.empty_cache()
@@ -1785,6 +1802,18 @@ def training_report(
                 )
             lpips_frame = float(lpips_fn(image[None] * 2 - 1, gt_image[None] * 2 - 1,
                                          net_type='vgg'))
+            if wall_eval_tag is not None and wall_eval_frames_path:
+                _append_wall_eval_frame_row(wall_eval_frames_path, {
+                    'tag': wall_eval_tag,
+                    'iteration': int(iteration),
+                    'split': config['name'],
+                    'uid': int(getattr(viewpoint, 'uid', -1)),
+                    'header_ts': float(getattr(viewpoint, 'header_ts', float('nan'))),
+                    'psnr': float(psnr(image, gt_image).mean().double().item()),
+                    'ssim': float(ssim_frame),
+                    'lpips': float(lpips_frame),
+                    'n_gaussians': int(gaussians.get_xyz.shape[0]),
+                })
             for partition_name, mask in [('all', torch.ones_like(residual_map, dtype=torch.bool)), ('low', low_mask), ('high', high_mask)]:
                 mask_float = mask.float().unsqueeze(0)
                 mask_sum = mask_float.sum()
@@ -2673,6 +2702,12 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
 
     # ── [改动 14] 数据等待耗时累计 ─────────────────────────────────────────
     data_wait_accum_sec = 0.0
+
+    # E-S6-R3 G3: wall-clock-aligned eval; clock starts at the first completed iteration.
+    _wall_eval_pending = sorted(float(s) for s in (getattr(slam_args, 'eval_wall_sec', None) or []))
+    _wall_eval_t0 = None
+    _wall_eval_frames_path = (os.path.join(dataset.model_path, 'wall_eval_frames.csv')
+                              if _wall_eval_pending else None)
 
     # tqdm 在 SLAM 模式下只用来显示当前状态，不限制总步数
     progress_bar = tqdm(desc="SLAM-2DGS Training", unit="iter")
@@ -3638,6 +3673,20 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 tb_writer.add_scalar(
                     'train_loss_patches/normal_loss', ema_normal_for_log, iteration)
 
+            _wall_eval_tag = None
+            if _wall_eval_pending:
+                _now = time.time()
+                if _wall_eval_t0 is None:
+                    _wall_eval_t0 = _now
+                _wall_elapsed = _now - _wall_eval_t0
+                if _wall_elapsed >= _wall_eval_pending[0]:
+                    _target = _wall_eval_pending.pop(0)
+                    while _wall_eval_pending and _wall_elapsed >= _wall_eval_pending[0]:
+                        _wall_eval_pending.pop(0)
+                    _wall_eval_tag = f'wall{_target:g}'
+                    print(f'\n[WALL_EVAL] tag={_wall_eval_tag} elapsed={_wall_elapsed:.2f}s '
+                          f'iter={iteration}', flush=True)
+
             # training_report
             training_report(
                 tb_writer, iteration, Ll1, loss, l1_loss,
@@ -3651,7 +3700,12 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 eval_log_full_path=eval_log_full_path,
                 forgetting_strata_csv=forgetting_strata_csv,
                 forgetting_strata_run_id=forgetting_strata_run_id,
+                wall_eval_tag=_wall_eval_tag,
+                wall_eval_frames_path=_wall_eval_frames_path,
             )
+            if _wall_eval_tag is not None:
+                print(f'[WALL_EVAL] tag={_wall_eval_tag} eval_dur={time.time() - _now:.2f}s',
+                      flush=True)
 
             # 保存
             if iteration in saving_iterations:
@@ -4237,6 +4291,9 @@ if __name__ == "__main__":
                         help='[新] 用向量化体素哈希替代三层 for 循环做点云去重，'
                              '速度提升 10~100x。去重半径语义略有差异（不含 3×3×3 邻域扩展）。'
                              '默认 False 保留原始循环行为，方便消融对比。')
+    parser.add_argument('--eval_wall_sec', type=float, nargs='+', default=None,
+                        help='E-S6-R3 G3: 训练开始后在这些墙钟秒数各做一次评测，逐帧写 '
+                             'wall_eval_frames.csv；默认不启用。')
     parser.add_argument('--use_exact_vectorized_dedup', action='store_true', default=False,
                         help='E-S6-R3 G2: numpy 版 3x3x3 邻域去重，与默认循环逐点等价'
                              '（同为截断量化）；默认 False 保持循环路径。')
