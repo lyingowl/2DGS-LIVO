@@ -1,0 +1,42 @@
+Panels:
+  - Class: rviz/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz/Image
+      Enabled: true
+      Image Topic: /slam_2dgs/render
+      Name: render
+    - Class: rviz/Image
+      Enabled: true
+      Image Topic: /slam_2dgs/render_gt
+      Name: render_gt
+    - Class: rviz/Image
+      Enabled: true
+      Image Topic: /slam_2dgs/lidar_overlay
+      Name: lidar_overlay
+    - Class: rviz/PointCloud2
+      Enabled: true
+      Name: dynamic_voxels
+      Topic: /slam_2dgs/dynamic_voxels
+      Style: Points
+      Size (Pixels): 6
+      Color Transformer: FlatColor
+      Color: 255; 0; 0
+    - Class: rviz/TF
+      Enabled: true
+      Name: TF
+    - Class: rviz/Grid
+      Enabled: true
+      Name: Grid
+  Global Options:
+    Fixed Frame: camera_init
+    Background Color: 48; 48; 48
+  Tools: []
+Window Geometry:
+  Height: 1000
+  Width: 1600
+  Displays:
+    collapsed: false
+  Hide Left Dock: false

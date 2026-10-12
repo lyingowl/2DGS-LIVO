@@ -406,6 +406,8 @@ def main():
                          '(reuse + drop the +0; needs its own M1)')
     ap.add_argument('--use-masked-adam', action='store_true', default=False,
                     help='E-S6-R3 Task-S1: add --use_masked_adam (masked Adam optimizer ablation)')
+    ap.add_argument('--exact-vectorized-dedup', action='store_true', default=False,
+                    help='E-S6-R3 G2: add --use_exact_vectorized_dedup (numpy 3x3x3, loop-equivalent)')
     ap.add_argument('--freeze-map', action='store_true', default=False,
                     help='E-S6-R3 gap ablation: add --freeze_map_after_bootstrap (attribution only; '
                          'changes training semantics, not a deliverable config)')
@@ -466,6 +468,7 @@ def main():
                  'record_derived': args.record_derived,
                  'verbose_logs': args.verbose_logs, 'render_breakdown': args.render_breakdown,
                  'vectorized_dedup': args.vectorized_dedup,
+                 'exact_vectorized_dedup': args.exact_vectorized_dedup,
                  'lockfree_dedup': args.lockfree_dedup, 'epoch_dedup': args.epoch_dedup, 'seed': args.seed,
                  'use_masked_adam': args.use_masked_adam,
                  'freeze_map': args.freeze_map,
@@ -558,6 +561,7 @@ def main():
                   + (' --verbose_slam_logs' if (args.verbose_logs or args.render_breakdown) else '')
                   + (' --enable_render_breakdown' if args.render_breakdown else '')
                   + (' --use_vectorized_dedup' if args.vectorized_dedup else '')
+                  + (' --use_exact_vectorized_dedup' if args.exact_vectorized_dedup else '')
                   + (' --lockfree_dedup' if args.lockfree_dedup else '')
                   + (' --use_epoch_dedup' if args.epoch_dedup else '')
                   + (' --enable_timing_detail' if args.timing_detail else '')

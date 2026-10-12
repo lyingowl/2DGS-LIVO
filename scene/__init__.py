@@ -500,6 +500,42 @@ class CameraProvider:
 # PointCloudProvider
 # ─────────────────────────────────────────────────────────────────────────────
 
+_NEIGHBOUR_OFFSETS = np.array(
+    [(dx, dy, dz) for dx in (-1, 0, 1) for dy in (-1, 0, 1) for dz in (-1, 0, 1)],
+    dtype=np.int64)
+
+
+def _neighbourhood_novel_mask(existing, incoming, voxel_size):
+    """Vectorised equivalent of the 3x3x3 loop in PointCloudProvider._deduplicate.
+
+    Keys use the same ``(pts / voxel_size).astype(np.int32)`` (truncation toward
+    zero, not floor) so results match the loop element for element. Returns None
+    when the key range cannot be packed into int64.
+    """
+    if len(incoming) == 0:
+        return np.zeros(0, dtype=bool)
+    ek = (existing / voxel_size).astype(np.int32).astype(np.int64)
+    ik = (incoming / voxel_size).astype(np.int32).astype(np.int64)
+    lo = np.minimum(ek.min(axis=0), ik.min(axis=0)) - 1
+    span = np.maximum(ek.max(axis=0), ik.max(axis=0)) + 1 - lo + 1
+    if float(span[0]) * float(span[1]) * float(span[2]) >= 2.0 ** 62:
+        return None
+    sy, sz = int(span[1] * span[2]), int(span[2])
+
+    def pack(k):
+        k = k - lo
+        return k[:, 0] * sy + k[:, 1] * sz + k[:, 2]
+
+    exist_codes = np.unique(pack(ek))
+    occupied = np.zeros(len(ik), dtype=bool)
+    for off in _NEIGHBOUR_OFFSETS:
+        codes = pack(ik + off)
+        pos = np.searchsorted(exist_codes, codes)
+        pos[pos == len(exist_codes)] = 0
+        occupied |= exist_codes[pos] == codes
+    return ~occupied
+
+
 class PointCloudProvider:
     """
     Online replacement for gaussians.create_from_pcd() called by Scene.
@@ -552,6 +588,7 @@ class PointCloudProvider:
         pointcloud_gray_keep_prob: float = 0.5,
         pointcloud_gray_std_thresh: float = 0.02,
         use_vectorized_dedup: bool = False,
+        use_exact_vectorized_dedup: bool = False,
         slam_args=None,
         recorder=None,
         lock_profile=None,
@@ -571,6 +608,7 @@ class PointCloudProvider:
         self._enable_online_extend = enable_online_extend
         self._enable_pointcloud_sampling = bool(enable_pointcloud_sampling)
         self._use_vectorized_dedup = bool(use_vectorized_dedup)
+        self._use_exact_vectorized_dedup = bool(use_exact_vectorized_dedup)
         self._recorder = recorder
         # E-S6-R2 Task-O2a: optional per-thread lock hold/wait accounting
         # (None on the default path; duck-typed to avoid importing train_slam).
@@ -1115,6 +1153,16 @@ class PointCloudProvider:
             return incoming, rgb, normals
 
         voxel_size = dedup_radius
+
+        if self._use_exact_vectorized_dedup:
+            keep_mask = _neighbourhood_novel_mask(existing, incoming, voxel_size)
+            if keep_mask is not None:
+                if not keep_mask.any():
+                    return (np.zeros((0, 3), dtype=np.float32),
+                            np.zeros((0, 3), dtype=np.float32),
+                            np.zeros((0, 3), dtype=np.float32))
+                return incoming[keep_mask], rgb[keep_mask], normals[keep_mask]
+            # key range too wide to pack into int64: fall through to the loop path
 
         if self._use_vectorized_dedup:
             # ── [新] 纯 numpy 向量化，无 Python comprehension ────────────────

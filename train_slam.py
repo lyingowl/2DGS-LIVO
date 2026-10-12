@@ -2312,6 +2312,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             pointcloud_gray_keep_prob=slam_args.pointcloud_gray_keep_prob,
             pointcloud_gray_std_thresh=slam_args.pointcloud_gray_std_thresh,
             use_vectorized_dedup=slam_args.use_vectorized_dedup,
+            use_exact_vectorized_dedup=slam_args.use_exact_vectorized_dedup,
             slam_args=slam_args,
             recorder=recorder,
             lock_profile=_lock_profile,
@@ -4236,6 +4237,9 @@ if __name__ == "__main__":
                         help='[新] 用向量化体素哈希替代三层 for 循环做点云去重，'
                              '速度提升 10~100x。去重半径语义略有差异（不含 3×3×3 邻域扩展）。'
                              '默认 False 保留原始循环行为，方便消融对比。')
+    parser.add_argument('--use_exact_vectorized_dedup', action='store_true', default=False,
+                        help='E-S6-R3 G2: numpy 版 3x3x3 邻域去重，与默认循环逐点等价'
+                             '（同为截断量化）；默认 False 保持循环路径。')
     parser.add_argument('--lockfree_dedup', action='store_true', default=False,
                         help='E-S6-R2 O2b: run the KD-tree dedup outside gaussians_lock with an '
                              'epoch recheck and atomic commit (default False = original in-lock path).')
