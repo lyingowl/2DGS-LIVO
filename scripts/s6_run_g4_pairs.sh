@@ -33,6 +33,8 @@ for entry in "${RUNS[@]}"; do
     CMD="conda run --no-capture-output -n gs_env python -B scripts/s6_run_online.py --run-id $RUN_ID --mode full --clock-mode sim --verbose-logs --render-breakdown --epoch-dedup --timing-detail --eval-wall-sec 90 --eval-wall-fast --disable-iter-eval --seed 0"
     # A 臂不传 --exact-vectorized-dedup，走默认循环路径。
     [[ "$CHAIN" == "exact" ]] && CMD="$CMD --exact-vectorized-dedup"
+    # G4 后默认开启向量化去重，A 臂须显式回到循环路径才能复现。
+    [[ "$CHAIN" == "loop" ]] && CMD="$CMD --loop-dedup"
     if [[ "$DRY_RUN" == "--dry-run" ]]; then
         echo "[DRY-RUN] $CMD"; continue
     fi

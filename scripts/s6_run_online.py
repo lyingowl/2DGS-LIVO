@@ -413,8 +413,11 @@ def main():
     ap.add_argument('--disable-iter-eval', action='store_true', default=False,
                     help='E-S6-R3 G3: pass --test_iterations 999999999 so iteration-triggered eval '
                          'does not desync wall-clock-aligned arms')
-    ap.add_argument('--exact-vectorized-dedup', action='store_true', default=False,
-                    help='E-S6-R3 G2: add --use_exact_vectorized_dedup (numpy 3x3x3, loop-equivalent)')
+    ap.add_argument('--exact-vectorized-dedup', action='store_true', default=True,
+                    help='E-S6-R3 G2: numpy 3x3x3 dedup, loop-equivalent; default ON since G4 '
+                         '(kept so older command lines stay valid)')
+    ap.add_argument('--loop-dedup', dest='exact_vectorized_dedup', action='store_false',
+                    help='E-S6-R3 G4: pass --loop_dedup to train_slam (pre-G4 Python loop dedup)')
     ap.add_argument('--freeze-map', action='store_true', default=False,
                     help='E-S6-R3 gap ablation: add --freeze_map_after_bootstrap (attribution only; '
                          'changes training semantics, not a deliverable config)')
@@ -571,7 +574,7 @@ def main():
                   + (' --verbose_slam_logs' if (args.verbose_logs or args.render_breakdown) else '')
                   + (' --enable_render_breakdown' if args.render_breakdown else '')
                   + (' --use_vectorized_dedup' if args.vectorized_dedup else '')
-                  + (' --use_exact_vectorized_dedup' if args.exact_vectorized_dedup else '')
+                  + ('' if args.exact_vectorized_dedup else ' --loop_dedup')
                   + ((' --eval_wall_sec ' + ' '.join(f'{s:g}' for s in args.eval_wall_sec))
                      if args.eval_wall_sec else '')
                   + (' --test_iterations 999999999' if args.disable_iter_eval else '')

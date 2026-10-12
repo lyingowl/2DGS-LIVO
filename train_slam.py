@@ -4305,9 +4305,11 @@ if __name__ == "__main__":
     parser.add_argument('--eval_wall_fast', action='store_true', default=False,
                         help='E-S6-R3 G4: 墙钟评测只算 test、不算 LPIPS，缩短训练中断；'
                              '只在 --eval_wall_sec 触发的评测上生效。')
-    parser.add_argument('--use_exact_vectorized_dedup', action='store_true', default=False,
-                        help='E-S6-R3 G2: numpy 版 3x3x3 邻域去重，与默认循环逐点等价'
-                             '（同为截断量化）；默认 False 保持循环路径。')
+    parser.add_argument('--use_exact_vectorized_dedup', action='store_true', default=True,
+                        help='E-S6-R3 G2: numpy 版 3x3x3 邻域去重，与循环逐点等价'
+                             '（同为截断量化）；G4 后默认开启，保留此开关以兼容旧命令。')
+    parser.add_argument('--loop_dedup', dest='use_exact_vectorized_dedup', action='store_false',
+                        help='E-S6-R3 G4: 回到 G4 之前的 Python 循环去重路径（用于复现旧 run）。')
     parser.add_argument('--lockfree_dedup', action='store_true', default=False,
                         help='E-S6-R2 O2b: run the KD-tree dedup outside gaussians_lock with an '
                              'epoch recheck and atomic commit (default False = original in-lock path).')
@@ -4323,6 +4325,10 @@ if __name__ == "__main__":
                         help='Skip merge if visible Gaussian count is below this threshold.')
 
     args = parser.parse_args(sys.argv[1:])
+    if args.use_vectorized_dedup:
+        # explicit --use_vectorized_dedup (floor, same-voxel) keeps its old meaning;
+        # resolved here so slam_cfg.json records the path actually used
+        args.use_exact_vectorized_dedup = False
     if args.slam_densify_defaults:
         args.densification_interval = 20
         args.densify_grad_threshold = 1e-4
