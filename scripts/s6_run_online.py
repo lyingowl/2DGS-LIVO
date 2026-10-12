@@ -406,6 +406,9 @@ def main():
                          '(reuse + drop the +0; needs its own M1)')
     ap.add_argument('--use-masked-adam', action='store_true', default=False,
                     help='E-S6-R3 Task-S1: add --use_masked_adam (masked Adam optimizer ablation)')
+    ap.add_argument('--freeze-map', action='store_true', default=False,
+                    help='E-S6-R3 gap ablation: add --freeze_map_after_bootstrap (attribution only; '
+                         'changes training semantics, not a deliverable config)')
     ap.add_argument('--pose-chain', choices=['lidar_legacy', 'imu_fastlivo'], default='lidar_legacy',
                     help='E-S6-R3/P1: pass --pose_chain to train_slam (default lidar_legacy: flag omitted, '
                          'command unchanged). imu_fastlivo also passes --pose_chain_fastlivo_config.')
@@ -465,6 +468,7 @@ def main():
                  'vectorized_dedup': args.vectorized_dedup,
                  'lockfree_dedup': args.lockfree_dedup, 'epoch_dedup': args.epoch_dedup, 'seed': args.seed,
                  'use_masked_adam': args.use_masked_adam,
+                 'freeze_map': args.freeze_map,
                  'pose_chain': args.pose_chain,
                  'pose_chain_fastlivo_config': (args.pose_chain_fastlivo_config
                                                 if args.pose_chain == 'imu_fastlivo' else ''),
@@ -565,6 +569,7 @@ def main():
                   + (' --reuse_screenspace_buffer' if args.reuse_screenspace_buffer else '')
                   + (' --screenspace_buffer_no_add' if args.screenspace_buffer_no_add else '')
                   + (' --use_masked_adam' if args.use_masked_adam else '')
+                  + (' --freeze_map_after_bootstrap' if args.freeze_map else '')
                   + (f' --seed {args.seed}' if args.seed is not None else '')
                   + (f' --pose_chain imu_fastlivo --pose_chain_fastlivo_config {args.pose_chain_fastlivo_config}'
                      if args.pose_chain == 'imu_fastlivo' else ''))

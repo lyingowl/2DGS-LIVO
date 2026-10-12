@@ -1,0 +1,50 @@
+{
+ "runs": {
+  "gap_a0": {
+   "n": 161,
+   "T": 47.27578163146973,
+   "ext_off_last": 0,
+   "max_iter": 1800,
+   "raster_gpu_event": 4.49,
+   "backward_gpu_event": 11.87,
+   "render_post_wall": 5.56,
+   "render_prep_wall": 1.0,
+   "optimizer_host": 1.04,
+   "gaussian_count": 36716.0,
+   "td_n": 1606
+  },
+  "gap_a1": {
+   "n": 481,
+   "T": 20.1108455657959,
+   "ext_off_last": 5097,
+   "max_iter": 5000,
+   "raster_gpu_event": 0.61,
+   "backward_gpu_event": 5.0,
+   "render_post_wall": 1.55,
+   "render_prep_wall": 0.62,
+   "optimizer_host": 1.01,
+   "gaussian_count": 10820.0,
+   "td_n": 4801
+  },
+  "gap_r1": {
+   "n": 181,
+   "T": 16.916751861572266,
+   "ext_off_last": null,
+   "max_iter": 2000,
+   "raster_gpu_event": 0.85,
+   "backward_gpu_event": 6.92,
+   "render_post_wall": 1.34,
+   "render_prep_wall": 0.53,
+   "optimizer_host": 0.87,
+   "gaussian_count": 146456.0,
+   "td_n": 1801
+  }
+ },
+ "f": 0.8947893352181254,
+ "valid": {
+  "a1_extoff": true,
+  "a0_extoff0": true,
+  "n300": false
+ },
+ "verdict": "H-G1成立"
+}
