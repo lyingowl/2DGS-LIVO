@@ -408,6 +408,8 @@ def main():
                     help='E-S6-R3 Task-S1: add --use_masked_adam (masked Adam optimizer ablation)')
     ap.add_argument('--eval-wall-sec', type=float, nargs='+', default=None,
                     help='E-S6-R3 G3: add --eval_wall_sec (wall-clock aligned eval points, seconds)')
+    ap.add_argument('--eval-wall-fast', action='store_true', default=False,
+                    help='E-S6-R3 G4: add --eval_wall_fast (wall evals: test split only, no LPIPS)')
     ap.add_argument('--disable-iter-eval', action='store_true', default=False,
                     help='E-S6-R3 G3: pass --test_iterations 999999999 so iteration-triggered eval '
                          'does not desync wall-clock-aligned arms')
@@ -476,6 +478,7 @@ def main():
                  'exact_vectorized_dedup': args.exact_vectorized_dedup,
                  'eval_wall_sec': args.eval_wall_sec,
                  'disable_iter_eval': args.disable_iter_eval,
+                 'eval_wall_fast': args.eval_wall_fast,
                  'lockfree_dedup': args.lockfree_dedup, 'epoch_dedup': args.epoch_dedup, 'seed': args.seed,
                  'use_masked_adam': args.use_masked_adam,
                  'freeze_map': args.freeze_map,
@@ -572,6 +575,7 @@ def main():
                   + ((' --eval_wall_sec ' + ' '.join(f'{s:g}' for s in args.eval_wall_sec))
                      if args.eval_wall_sec else '')
                   + (' --test_iterations 999999999' if args.disable_iter_eval else '')
+                  + (' --eval_wall_fast' if args.eval_wall_fast else '')
                   + (' --lockfree_dedup' if args.lockfree_dedup else '')
                   + (' --use_epoch_dedup' if args.epoch_dedup else '')
                   + (' --enable_timing_detail' if args.timing_detail else '')

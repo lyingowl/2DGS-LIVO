@@ -1653,6 +1653,7 @@ def training_report(
     forgetting_strata_run_id=None,
     wall_eval_tag=None,
     wall_eval_frames_path=None,
+    wall_eval_fast=False,
 ):
     # [T-S6-R3-F, plan.md 12.8.17] forgetting_strata_csv is None => flag OFF =>
     # no writer, no per-frame work, no file.  utils.forgetting_strata is imported
@@ -1686,6 +1687,9 @@ def training_report(
         {'name': 'test',  'cameras': test_cams},
         {'name': 'train', 'cameras': train_sample},
     )
+    if wall_eval_tag is not None and wall_eval_fast:
+        # E-S6-R3 G4: test split only, no LPIPS, so the eval interrupts training briefly.
+        validation_configs = validation_configs[:1]
 
     for config in validation_configs:
         if not config['cameras']:
@@ -1800,8 +1804,11 @@ def training_report(
                     },
                     _fs_tools.FORGETTING_FRAME_FIELDS,
                 )
-            lpips_frame = float(lpips_fn(image[None] * 2 - 1, gt_image[None] * 2 - 1,
-                                         net_type='vgg'))
+            if wall_eval_tag is not None and wall_eval_fast:
+                lpips_frame = float('nan')
+            else:
+                lpips_frame = float(lpips_fn(image[None] * 2 - 1, gt_image[None] * 2 - 1,
+                                             net_type='vgg'))
             if wall_eval_tag is not None and wall_eval_frames_path:
                 _append_wall_eval_frame_row(wall_eval_frames_path, {
                     'tag': wall_eval_tag,
@@ -3702,6 +3709,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 forgetting_strata_run_id=forgetting_strata_run_id,
                 wall_eval_tag=_wall_eval_tag,
                 wall_eval_frames_path=_wall_eval_frames_path,
+                wall_eval_fast=bool(getattr(slam_args, 'eval_wall_fast', False)),
             )
             if _wall_eval_tag is not None:
                 print(f'[WALL_EVAL] tag={_wall_eval_tag} eval_dur={time.time() - _now:.2f}s',
@@ -4294,6 +4302,9 @@ if __name__ == "__main__":
     parser.add_argument('--eval_wall_sec', type=float, nargs='+', default=None,
                         help='E-S6-R3 G3: 训练开始后在这些墙钟秒数各做一次评测，逐帧写 '
                              'wall_eval_frames.csv；默认不启用。')
+    parser.add_argument('--eval_wall_fast', action='store_true', default=False,
+                        help='E-S6-R3 G4: 墙钟评测只算 test、不算 LPIPS，缩短训练中断；'
+                             '只在 --eval_wall_sec 触发的评测上生效。')
     parser.add_argument('--use_exact_vectorized_dedup', action='store_true', default=False,
                         help='E-S6-R3 G2: numpy 版 3x3x3 邻域去重，与默认循环逐点等价'
                              '（同为截断量化）；默认 False 保持循环路径。')
