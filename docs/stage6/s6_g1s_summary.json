@@ -1,0 +1,68 @@
+{
+  "runs": [
+    {
+      "run_id": "rb_g1s_001",
+      "arm": "B",
+      "mode": "prequential",
+      "psnr_1000": 16.416143258412678,
+      "n_test_frames": 6,
+      "iter_total_median_ms": 28.1095504760742,
+      "gauss_median": 136691.0,
+      "total_iters": 2000,
+      "loss_samples": 199
+    },
+    {
+      "run_id": "rb_g1s_002",
+      "arm": "A",
+      "mode": "freeze",
+      "psnr_1000": 16.723484834035236,
+      "n_test_frames": 6,
+      "iter_total_median_ms": 19.0291404724121,
+      "gauss_median": 109018.0,
+      "total_iters": 2000,
+      "loss_samples": 199
+    },
+    {
+      "run_id": "rb_g1s_003",
+      "arm": "B",
+      "mode": "prequential",
+      "psnr_1000": 16.66400957107544,
+      "n_test_frames": 6,
+      "iter_total_median_ms": 24.2106914520263,
+      "gauss_median": 136722.0,
+      "total_iters": 2000,
+      "loss_samples": 199
+    },
+    {
+      "run_id": "rb_g1s_004",
+      "arm": "A",
+      "mode": "freeze",
+      "psnr_1000": 16.721744060516357,
+      "n_test_frames": 6,
+      "iter_total_median_ms": 16.8936252593994,
+      "gauss_median": 109409.0,
+      "total_iters": 2000,
+      "loss_samples": 199
+    }
+  ],
+  "pairs": [
+    {
+      "pair_id": 1,
+      "b_run": "rb_g1s_001",
+      "a_run": "rb_g1s_002",
+      "delta_psnr_db": -0.3073415756225586,
+      "delta_speed_pct": 47.71844538552132
+    },
+    {
+      "pair_id": 2,
+      "b_run": "rb_g1s_003",
+      "a_run": "rb_g1s_004",
+      "delta_psnr_db": -0.05773448944091797,
+      "delta_speed_pct": 43.31258732376448
+    }
+  ],
+  "mean_delta_psnr_db": -0.18253803253173828,
+  "mean_delta_speed_pct": 45.5155163546429,
+  "quality_guard_pass": false,
+  "speed_guard_pass": false
+}
