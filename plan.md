@@ -2993,6 +2993,10 @@ distance(frame) = window_latest_ts − frame.header_ts
 
 用户 2026-10-12 授权启动线二正式验收标注。已导出 `docs/stage6/s6_r3q1_acceptance_pack`：40 帧 acceptance（来源 `annotation_candidates_incremental.csv` 中 role_proposed=acceptance，replay `output/s6/r3q0_ctl001/replay`），与 21 帧 calibration 包零重叠；静态候选中的 2 帧 acceptance（uid 471/479）已含在内。`s6_calibration_annotation.py export` 按 role 选 README。**待用户在 labelme 中标注并回传**，之后由 agent 运行 convert / validate。acceptance 帧不得用于调参。
 
+#### 12.8.20.14 线二 acceptance 测量结果登记（2026-10-13）
+
+用户 2026-10-13 回传 40 帧 acceptance 标注（convert/validate pass，18 帧含 dynamic 矩形，unknown=0）。按 `e_s6_r3_q1_acceptance_prereg.md` 跑 `r3q1a_human_s{0,1}`，配置同 Q1-R iso 复跑，另加 `--loop_dedup` 以保持一致。两 run 有效：masked 行各 40，与 acceptance 集一致，每帧评测一次；seed 间相对差 1.78%。三列中位（s0/s1）：PSNR_static 16.53/16.53，PSNR_dynamic 11.79/12.00，PSNR_full 15.48/15.75 dB；动态像素 11.09%。只能称"固定前端输出下的后端动态质量"。§12.8.18 所列 Q1 未关闭项（未来辅助初始化、live 覆盖率逐帧原因）不因此关闭；**Q1 是否判通过待用户裁定**。报告见 `e_s6_r3_q1_acceptance_report.md`。
+
 #### 12.8.20.4 状态
 
 附录 F0、F1、F3 已交付，F2 部分交付（前置检查与透传完成，live 路径与 mask 包阻塞于缺失的 launch 文件）；Task-S1 门控代码就绪，预注册已于 2026-10-09 冻结（冻结记录与代码 sha256 见预注册 §9，依据 `e_s6_r3_workspace_audit.md`）；S1 的 6 个 GPU run（rb_diag026–031）已于 2026-10-10 执行完毕，结果见 §12.8.20.5。本节不改变 H6／阶段 6／阶段 7 状态，`paper_evidence.md` 不入。
