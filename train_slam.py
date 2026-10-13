@@ -2303,6 +2303,16 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         else:
             setattr(slam_args, 'replay_holdout_cloud_times', [])
 
+        # [G1-supplement] Prequential point cloud ingestion: determine first camera timestamp.
+        first_camera_ts = None
+        if bool(getattr(slam_args, 'prequential_point_cloud_ingest', False)):
+            if hasattr(camera_provider, '_all_cameras') and camera_provider._all_cameras:
+                first_camera_ts = float(camera_provider._all_cameras[0].ts)
+                rospy.loginfo('[G1-prequential-pc] first_camera_ts=%.6f', first_camera_ts)
+            else:
+                rospy.logwarn('[G1-prequential-pc] --prequential_point_cloud_ingest=True but no cameras loaded; '
+                              'falling back to non-prequential bootstrap.')
+
         point_provider = ReplayPointCloudProvider(
             offline_replay_dir,
             gaussians=gaussians,
@@ -2313,6 +2323,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             max_pointclouds=int(getattr(slam_args, 'replay_max_pointclouds', 0)),
             start_pointcloud=int(getattr(slam_args, 'replay_start_pointcloud', 0)),
             skip_bootstrap=bool(getattr(slam_args, 'eval_only', False)),
+            prequential_mode=bool(getattr(slam_args, 'prequential_point_cloud_ingest', False)),
+            first_camera_ts=first_camera_ts,
         )
     else:
         bridge = SLAMDataBridge(T_lidar_camera=T_lidar_camera, verbose_logs=verbose_slam_logs,
@@ -2727,7 +2739,12 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         # No-op unless --replay_ingest_every_n_iters > 0 (and only ReplayCameraProvider
         # implements advance(); guard with hasattr so online CameraProvider is unaffected).
         if offline_replay_dir and hasattr(camera_provider, 'advance'):
-            camera_provider.advance(iteration)
+            newly_ingested_ts = camera_provider.advance(iteration)
+            # [Q1-补充] Prequential point cloud ingestion: when a new frame enters
+            # the training window, extend the map with all point clouds up to that
+            # frame's timestamp. Only active when point_provider has prequential_mode=True.
+            if newly_ingested_ts is not None and hasattr(point_provider, 'advance'):
+                point_provider.advance(newly_ingested_ts)
 
         # ── [改动 13] 若当前窗口无相机则等待 ────────────────────────────────
         # 原来 viewpoint_stack 为空时直接从 scene 重新填充，始终有数据。
@@ -3974,6 +3991,12 @@ if __name__ == "__main__":
                              'static/dynamic aggregates).')
     parser.add_argument('--prequential_run_id', type=str, default='',
                         help='[Q1] Run label written into every prequential row.')
+    parser.add_argument('--prequential_point_cloud_ingest', action='store_true', default=False,
+                        help='[G1 supplement] Enable prequential point cloud ingestion: each '
+                             'frame\'s point clouds are ingested into the map only after that '
+                             'frame enters the training window, eliminating future-timestamp '
+                             'information leakage in replay bootstrap. Requires --offline_replay_dir '
+                             'and --replay_ingest_every_n_iters > 0. Default OFF.')
     parser.add_argument('--forgetting_strata_eval', action='store_true', default=False,
                         help='[T-S6-R3-F, plan 12.8.17] Enable stratified forgetting-attribution '
                              'evaluation: at each --test_iterations checkpoint, append one row per '
