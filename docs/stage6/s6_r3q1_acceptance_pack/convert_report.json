@@ -1,0 +1,9 @@
+{
+  "n_dynamic_pixels": 340817,
+  "n_frames": 40,
+  "n_missing_labelme": 0,
+  "n_total_pixels": 3072000,
+  "n_unknown_pixels": 0,
+  "pack_dir": "docs/stage6/s6_r3q1_acceptance_pack",
+  "schema": 1
+}
