@@ -3001,6 +3001,14 @@ distance(frame) = window_latest_ts − frame.header_ts
 
 rb_g1s_001–004：iter1000 测试帧均为 6 < 8，**按预注册 §5 无效，不作判定**；描述性 ΔPSNR −0.183 dB、Δiter_total +45.5%。`--prequential_point_cloud_ingest` 默认 OFF。配置与 Q1 acceptance 不同，不关闭 Q1"未来辅助初始化"项。位姿链默认值保持 `lidar_legacy`（用户 2026-10-14 再次确认）。
 
+#### 12.8.20.16 Q1 未关闭项①③登记（2026-10-14）
+
+**① 未来辅助初始化**（`e_s6_r3_q1_future_aux_report.md`）：r3q1b（acceptance 原配置 + `--prequential_point_cloud_ingest`，2 seed）有效，masked 各 40，seed 间相对差 3.27%。三列中位 Δ(r3q1b−r3q1a)：static −0.135、full +0.180（|Δ|<0.5，影响小）；**dynamic +1.046 dB（影响不可忽略，该列以 r3q1b 12.94 dB 为准）**。混杂：增量 extend 用 floor 同体素去重，地图更大（评测时高斯中位 165–170K 对 144K），不能全部归因于未来信息。
+
+**③ 开销合规与门控回归**（用户裁定"如实登记"，不重测）：Q1 live 开销对照 `s6_r3q1_live_overhead_control{,_run002}.json`：Δiter_ms 中位 **+2.69 / +2.21 ms（超 2 ms 预算）**，ΔFPS +0.2 / **+0.6 Hz（run002 超 0.5 Hz 预算）**，Δ墙钟 −0.02 / −0.08 s（合规）。两 run `all_budgets_pass=false`。门控回归沿用 Q1 交付时的登记。**开销超线，不等于合规。**
+
+**② live 覆盖率 114/113 逐帧原因分类：仍未做**（§12.8.18.2 已降级为"主要机制候选"）。
+
 #### 12.8.20.4 状态
 
 附录 F0、F1、F3 已交付，F2 部分交付（前置检查与透传完成，live 路径与 mask 包阻塞于缺失的 launch 文件）；Task-S1 门控代码就绪，预注册已于 2026-10-09 冻结（冻结记录与代码 sha256 见预注册 §9，依据 `e_s6_r3_workspace_audit.md`）；S1 的 6 个 GPU run（rb_diag026–031）已于 2026-10-10 执行完毕，结果见 §12.8.20.5。本节不改变 H6／阶段 6／阶段 7 状态，`paper_evidence.md` 不入。
