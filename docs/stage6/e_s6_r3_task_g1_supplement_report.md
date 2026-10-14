@@ -195,3 +195,10 @@ train_slam.py -s dummy -m <MODEL_DIR> --calib_yaml config/pinhole_m3dgr.yaml \
 
 - Commit 1: 代码改动 + 冻结预注册
 - Commit 2: 原始产物 + 报告 + summary.json（待提交）
+
+## 更正（Planner，2026-10-14）
+
+1. **按预注册 §5，本组无效，不作判定。** 4 个 run 的 iter1000 测试帧都是 6，低于 §5 的有效性门槛（≥ 8）。上文"假设 H-G1s 被拒绝""质量守卫未通过"属于越过有效性门槛的判定，予以撤回。ΔPSNR −0.183 dB、Δiter_total +45.5% 只作描述性记录。
+2. **不改默认值、不追加 run**（§7）。`--prequential_point_cloud_ingest` 保持默认 OFF。
+3. **代码来源**：`61da92a` 漏提交了核心实现 `replay_bridge.py` 与 `s6_run_online.py`，已由 `27474ea` 补上；rb_g1s_001–004 实际运行的是工作区中与 `27474ea` 相同的代码。
+4. **范围**：本组用 50 关键帧、`test_every=8`、无人工掩膜，与 Q1 acceptance 配置不同，**不能用来关闭 Q1 未关闭项"未来辅助初始化"**。
