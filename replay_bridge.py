@@ -372,13 +372,15 @@ class ReplayCameraProvider:
         keyframe into the window (deque with maxlen=window_size, so oldest evicts
         automatically), applying the same pose-jump / low-motion filter the online
         CameraProvider uses (shared scene/pose_filter_utils).
+
+        Returns the timestamp of the newly ingested frame (if any), or None.
         """
         if self._ingest_every_n_iters <= 0:
-            return
+            return None
         if self._replay_cursor >= len(self._all_cameras):
-            return
+            return None
         if iteration - self._last_ingest_iter < self._ingest_every_n_iters:
-            return
+            return None
         self._last_ingest_iter = iteration
         # [S2.1] Observability for the sliding-window experiment (plan §8.2
         # experiment task 3): record window entry/exit events so摄取尖峰 can be
@@ -426,7 +428,9 @@ class ReplayCameraProvider:
             print('[ReplayCameraProvider][S2.1] iter=%d frame_%06d (cursor %d) window=%d%s'
                   % (iteration, replay_idx, replay_idx, len(self._window),
                      (' evicted_frame_%06d' % evicted.replay_index) if evicted is not None else ''))
-            break
+            # Return the timestamp of the newly ingested frame for prequential point cloud ingestion
+            return float(cam.ts) if hasattr(cam, 'ts') else None
+        return None
 
     def shutdown(self):
         return None
@@ -434,13 +438,19 @@ class ReplayCameraProvider:
 
 class ReplayPointCloudProvider:
     def __init__(self, replay_dir: str, gaussians: GaussianModel, gaussians_lock: threading.Lock, cameras_extent_fn, opt, slam_args=None,
-                 max_pointclouds: int = 0, start_pointcloud: int = 0, skip_bootstrap: bool = False):
+                 max_pointclouds: int = 0, start_pointcloud: int = 0, skip_bootstrap: bool = False,
+                 prequential_mode: bool = False, first_camera_ts: float = None):
         self.gaussians = gaussians
         self._lock = gaussians_lock
         self._cameras_extent_fn = cameras_extent_fn
         self._opt = opt
         self._initialized = False
         self._skip_bootstrap = bool(skip_bootstrap)
+        self._prequential_mode = bool(prequential_mode)
+        self._first_camera_ts = first_camera_ts
+        self._pending_clouds = []
+        self._last_advance_ts = first_camera_ts if first_camera_ts is not None else 0.0
+        self._slam_args = slam_args
         self._load(replay_dir, slam_args, max_pointclouds, start_pointcloud)
 
     def _sample_pointcloud(self, xyz: np.ndarray, rgb: np.ndarray, normals: np.ndarray, extent: float, slam_args=None):
@@ -544,6 +554,23 @@ class ReplayPointCloudProvider:
             self._initialized = True
             return
 
+        # [Q1-prequential] Split clouds: bootstrap only uses clouds before first camera.
+        if self._prequential_mode and self._first_camera_ts is not None:
+            bootstrap_clouds = [c for c in clouds if float(c.get('ts', float('nan'))) <= self._first_camera_ts]
+            self._pending_clouds = sorted(
+                [c for c in clouds if float(c.get('ts', float('nan'))) > self._first_camera_ts],
+                key=lambda x: float(x.get('ts', 0.0))
+            )
+            print(f'[ReplayPointCloudProvider] prequential_mode=True: bootstrap_clouds={len(bootstrap_clouds)} '
+                  f'pending_clouds={len(self._pending_clouds)} first_camera_ts={self._first_camera_ts:.3f}')
+            clouds = bootstrap_clouds
+
+        if not clouds:
+            print('[ReplayPointCloudProvider] No clouds for bootstrap (prequential mode); '
+                  'will extend on first advance.')
+            self._initialized = True
+            return
+
         xyz = np.concatenate([np.asarray(c['xyz'], dtype=np.float32) for c in clouds], axis=0)
         rgb = np.concatenate([np.asarray(c['rgb'], dtype=np.float32) for c in clouds], axis=0)
         normals = np.concatenate([np.asarray(c['normals'], dtype=np.float32) for c in clouds], axis=0)
@@ -556,7 +583,7 @@ class ReplayPointCloudProvider:
         print(f'[ReplayPointCloudProvider] loaded_pointclouds={len(clouds)} raw_points={raw_count} sampled_points={len(xyz)} extent={extent:.4f} time_range={time_range} margin={margin:.3f}')
         print(f'[ReplayPointCloudProvider] holdout_isolation mode={iso["mode"]} clouds_before={iso["clouds_before"]} '
               f'excluded={iso["clouds_excluded"]}/{iso["points_excluded"]}pts neutralised={iso["clouds_neutralised"]}/{iso["points_neutralised"]}pts '
-              f'clouds_after={iso.get("clouds_after", len(clouds))}')
+              f'clouds_after={iso.get("clouds_after", iso["clouds_before"] - iso["clouds_excluded"])}')
         print(f'[ReplayPointCloudProvider] xyz raw_min={raw_min} raw_max={raw_max}')
         if len(xyz) > 0:
             print(f'[ReplayPointCloudProvider] xyz sampled_min={xyz.min(axis=0)} sampled_max={xyz.max(axis=0)}')
@@ -585,6 +612,99 @@ class ReplayPointCloudProvider:
 
     def wait_for_init(self, timeout: float = 60.0) -> bool:
         return self._initialized
+
+    def advance(self, current_frame_ts: float):
+        """Prequential point cloud ingestion: extend map with clouds up to current_frame_ts.
+
+        Only active when prequential_mode=True. Called by ReplayCameraProvider.advance()
+        after each new frame is ingested into the training window.
+        """
+        if not self._prequential_mode or not self._pending_clouds:
+            return
+        if not self._initialized:
+            return
+
+        # Find clouds with ts <= current_frame_ts that haven't been ingested yet
+        to_ingest = []
+        remaining = []
+        for c in self._pending_clouds:
+            cloud_ts = float(c.get('ts', float('nan')))
+            if np.isfinite(cloud_ts) and cloud_ts <= current_frame_ts:
+                to_ingest.append(c)
+            else:
+                remaining.append(c)
+
+        if not to_ingest:
+            return
+
+        self._pending_clouds = remaining
+        xyz = np.concatenate([np.asarray(c['xyz'], dtype=np.float32) for c in to_ingest], axis=0)
+        rgb = np.concatenate([np.asarray(c['rgb'], dtype=np.float32) for c in to_ingest], axis=0)
+        normals = np.concatenate([np.asarray(c['normals'], dtype=np.float32) for c in to_ingest], axis=0)
+        extent = float(self._cameras_extent_fn())
+        raw_count = len(xyz)
+        xyz, rgb, normals = self._sample_pointcloud(xyz, rgb, normals, extent, slam_args=self._slam_args)
+
+        print(f'[ReplayPointCloudProvider.advance] frame_ts={current_frame_ts:.3f} '
+              f'ingested_clouds={len(to_ingest)} raw_points={raw_count} sampled_points={len(xyz)} '
+              f'pending_clouds={len(self._pending_clouds)}')
+
+        if len(xyz) == 0:
+            return
+
+        # Deduplicate and extend (simplified version of PointCloudProvider._extend)
+        with self._lock:
+            existing_xyz = self.gaussians.get_xyz.detach().cpu().numpy()
+            new_xyz, new_rgb, new_nrm = self._simple_deduplicate(existing_xyz, xyz, rgb, normals)
+
+            if len(new_xyz) == 0:
+                print(f'[ReplayPointCloudProvider.advance] No novel points after dedup.')
+                return
+
+            pcd_new = BasicPointCloud(
+                points=new_xyz.astype(np.float32),
+                colors=new_rgb.astype(np.float32),
+                normals=new_nrm.astype(np.float32),
+            )
+
+            if hasattr(self.gaussians, 'extend_xyz'):
+                # Use the same training_setup_args that bootstrap used
+                training_args = self._slam_args if self._slam_args is not None else self._opt
+                self.gaussians.extend_xyz(pcd_new, extent, training_args)
+                print(f'[ReplayPointCloudProvider.advance] Extended with {len(new_xyz)} new points '
+                      f'(total {self.gaussians.get_xyz.shape[0]})')
+            else:
+                print('[ReplayPointCloudProvider.advance] WARNING: extend_xyz not found, '
+                      'skipping new points')
+
+    def _simple_deduplicate(self, existing: np.ndarray, incoming: np.ndarray,
+                           rgb: np.ndarray, normals: np.ndarray, dedup_radius: float = 0.05):
+        """Simplified deduplication using voxel hashing (vectorized, no 3x3x3 neighborhood)."""
+        if len(existing) == 0:
+            return incoming, rgb, normals
+
+        voxel_size = dedup_radius
+
+        def quantize(pts):
+            return np.floor(pts / voxel_size).astype(np.int32)
+
+        exist_keys = quantize(existing)
+        incom_keys = quantize(incoming)
+
+        def encode_struct(keys):
+            c = np.ascontiguousarray(keys.astype(np.int32))
+            return c.view(np.dtype((np.void, 12)))  # 12 = 3 * int32
+
+        exist_codes = encode_struct(exist_keys)
+        incom_codes = encode_struct(incom_keys)
+
+        keep_mask = (~np.isin(incom_codes, exist_codes)).ravel()
+
+        if not keep_mask.any():
+            return (np.zeros((0, 3), dtype=np.float32),
+                    np.zeros((0, 3), dtype=np.float32),
+                    np.zeros((0, 3), dtype=np.float32))
+        return incoming[keep_mask], rgb[keep_mask], normals[keep_mask]
 
     def shutdown(self):
         return None

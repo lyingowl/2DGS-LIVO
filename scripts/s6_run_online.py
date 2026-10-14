@@ -395,6 +395,9 @@ def main():
     ap.add_argument('--prequential-mask-dir', type=str, default='',
                     help='T-S6-R3-Q1: frozen 3-class mask pack directory (0/1/2). Empty = '
                          'full-only mode (live PSNR_full).')
+    ap.add_argument('--prequential-point-cloud-ingest', action='store_true', default=False,
+                    help='E-S6-R3 Task-G1 supplement: add --prequential_point_cloud_ingest '
+                         '(序贯点云摄入：bootstrap只用第一帧前的点云，后续点云按帧时间戳序贯extend)')
     ap.add_argument('--record-replay', action='store_true', default=False,
                     help='T-S6-R3-Q0: add --record_replay_dir replay (archives processed keyframes '
                          'for annotation/identity cross-checks; default OFF)')
@@ -493,6 +496,7 @@ def main():
                  'prequential_eval': args.prequential_eval,
                  'prequential_window_size': args.prequential_window_size,
                  'prequential_mask_dir': args.prequential_mask_dir,
+                 'prequential_point_cloud_ingest': args.prequential_point_cloud_ingest,
                  'record_replay': args.record_replay,
                  'reuse_screenspace_buffer': args.reuse_screenspace_buffer,
                  'screenspace_buffer_no_add': args.screenspace_buffer_no_add,
@@ -570,6 +574,7 @@ def main():
                      if args.prequential_eval else '')
                   + (f' --prequential_mask_dir {args.prequential_mask_dir}'
                      if (args.prequential_eval and args.prequential_mask_dir) else '')
+                  + (' --prequential_point_cloud_ingest' if args.prequential_point_cloud_ingest else '')
                   + (' --record_replay_dir replay' if args.record_replay else '')
                   + (' --verbose_slam_logs' if (args.verbose_logs or args.render_breakdown) else '')
                   + (' --enable_render_breakdown' if args.render_breakdown else '')
