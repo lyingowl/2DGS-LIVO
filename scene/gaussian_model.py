@@ -21,6 +21,48 @@ from simple_knn._C import distCUDA2
 from utils.graphics_utils import BasicPointCloud
 from utils.general_utils import strip_symmetric, build_scaling_rotation
 
+# [E-S6-R3/T-OR-1] Prune-category accounting shared by densify_and_prune() and its
+# CPU regression test (scripts/test_opacity_prune_counts.py). Kept module-level and
+# tensor-device-agnostic so the counting can be exercised without CUDA.
+_PRUNE_QUANTILES = (0.05, 0.5, 0.95)
+
+
+def build_prune_masks(opacity, min_opacity, max_radii2D=None, max_screen_size=None,
+                      scaling_max=None, extent=None):
+    """Compose the three prune categories exactly as densify_and_prune() applies them.
+
+    opacity     : (N,1) or (N,) activated opacity
+    max_radii2D : (N,) largest screen-space radius
+    scaling_max : (N,) largest activated scale
+    A point satisfying several categories appears in each of them; ``union`` is the
+    mask actually handed to prune_points(). The screen/world categories stay disabled
+    unless max_screen_size is truthy, which reproduces the legacy gate in
+    densify_and_prune().
+    """
+    m_opacity = opacity.reshape(-1) < min_opacity
+    if max_screen_size:
+        m_screen = max_radii2D.reshape(-1) > max_screen_size
+        m_world = scaling_max.reshape(-1) > 0.1 * extent
+    else:
+        m_screen = torch.zeros_like(m_opacity)
+        m_world = torch.zeros_like(m_opacity)
+    return {
+        'opacity': m_opacity,
+        'screen': m_screen,
+        'world': m_world,
+        'union': m_opacity | m_screen | m_world,
+    }
+
+
+def opacity_quantiles(opacity):
+    """p5/p50/p95 of activated opacity as a 3-element float list (empty map -> all 0.0)."""
+    flat = opacity.reshape(-1).float()
+    if flat.numel() == 0:
+        return [0.0, 0.0, 0.0]
+    qs = torch.quantile(flat, torch.tensor(_PRUNE_QUANTILES, device=flat.device, dtype=torch.float32))
+    return [float(q) for q in qs]
+
+
 class GaussianModel:
 
     def setup_functions(self):
@@ -362,8 +404,10 @@ class GaussianModel:
         el = PlyElement.describe(elements, 'vertex')
         PlyData([el]).write(path)
 
-    def reset_opacity(self):
-        opacities_new = self.inverse_opacity_activation(torch.min(self.get_opacity, torch.ones_like(self.get_opacity)*0.01))
+    def reset_opacity(self, value=0.01):
+        # [E-S6-R3/T-OR-1] The 0.01 cap is now a parameter so the R2 arm (plan.md
+        # §12.8.21.4) can raise it. Default keeps the pre-T-OR behaviour identical.
+        opacities_new = self.inverse_opacity_activation(torch.min(self.get_opacity, torch.ones_like(self.get_opacity)*value))
         optimizable_tensors = self.replace_tensor_to_optimizer(opacities_new, "opacity")
         self._opacity = optimizable_tensors["opacity"]
 
@@ -546,6 +590,8 @@ class GaussianModel:
         prune_filter = torch.cat((selected_pts_mask, torch.zeros(N * selected_pts_mask.sum(), device="cuda", dtype=bool)))
         self.prune_points(prune_filter)
 
+        return int(selected_pts_mask.sum()), int(new_xyz.shape[0])
+
     def densify_and_clone(self, grads, grad_threshold, scene_extent):
         # Extract points that satisfy the gradient condition
         selected_pts_mask = torch.where(torch.norm(grads, dim=-1) >= grad_threshold, True, False)
@@ -561,21 +607,49 @@ class GaussianModel:
 
         self.densification_postfix(new_xyz, new_features_dc, new_features_rest, new_opacities, new_scaling, new_rotation)
 
+        return int(new_xyz.shape[0])
+
     def densify_and_prune(self, max_grad, min_opacity, extent, max_screen_size):
         grads = self.xyz_gradient_accum / self.denom
         grads[grads.isnan()] = 0.0
 
-        self.densify_and_clone(grads, max_grad, extent)
-        self.densify_and_split(grads, max_grad, extent)
+        n_before = self.get_xyz.shape[0]
+        op_p0 = opacity_quantiles(self.get_opacity)
 
-        prune_mask = (self.get_opacity < min_opacity).squeeze()
-        if max_screen_size:
-            big_points_vs = self.max_radii2D > max_screen_size
-            big_points_ws = self.get_scaling.max(dim=1).values > 0.1 * extent
-            prune_mask = torch.logical_or(torch.logical_or(prune_mask, big_points_vs), big_points_ws)
-        self.prune_points(prune_mask)
+        n_clone = self.densify_and_clone(grads, max_grad, extent)
+        n_split_parents, n_split = self.densify_and_split(grads, max_grad, extent)
+
+        masks = build_prune_masks(
+            self.get_opacity, min_opacity,
+            max_radii2D=self.max_radii2D,
+            max_screen_size=max_screen_size,
+            scaling_max=self.get_scaling.max(dim=1).values,
+            extent=extent,
+        )
+        n_prune_opacity = int(masks['opacity'].sum())
+        n_prune_screen = int(masks['screen'].sum())
+        n_prune_world = int(masks['world'].sum())
+        n_prune_union = int(masks['union'].sum())
+        # The union is exactly what the pre-T-OR chained logical_or produced.
+        self.prune_points(masks['union'])
+        n_after = self.get_xyz.shape[0]
+        op_p1 = opacity_quantiles(self.get_opacity)
 
         torch.cuda.empty_cache()
+
+        return {
+            'n_before': n_before,
+            'n_clone': n_clone,
+            'n_split': n_split,
+            'n_split_parents': n_split_parents,
+            'n_prune_opacity': n_prune_opacity,
+            'n_prune_screen': n_prune_screen,
+            'n_prune_world': n_prune_world,
+            'n_prune_union': n_prune_union,
+            'n_after': n_after,
+            'op_p5_before': op_p0[0], 'op_p50_before': op_p0[1], 'op_p95_before': op_p0[2],
+            'op_p5_after': op_p1[0], 'op_p50_after': op_p1[1], 'op_p95_after': op_p1[2],
+        }
 
     def add_densification_stats(self, viewspace_point_tensor, update_filter):
         self.xyz_gradient_accum[update_filter] += torch.norm(viewspace_point_tensor.grad[update_filter], dim=-1, keepdim=True)

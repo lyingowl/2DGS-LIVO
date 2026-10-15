@@ -76,7 +76,7 @@ from std_msgs.msg import Header
 from utils.loss_utils import l1_loss, ssim
 from gaussian_renderer import (render, network_gui, configure_screenspace_buffer,
                                screenspace_buffer_stats)
-from scene.gaussian_model import GaussianModel
+from scene.gaussian_model import GaussianModel, opacity_quantiles
 from utils.image_utils import psnr, render_net_image
 from arguments import ModelParams, PipelineParams, OptimizationParams
 
@@ -131,6 +131,30 @@ def _install_offline_rospy_fallbacks():
     rospy.logerr_throttle = lambda period, msg, *args, **kwargs: _throttled_log('ERROR', period, msg, *args, **kwargs)
     rospy.logdebug_throttle = lambda period, msg, *args, **kwargs: None
     rospy.is_shutdown = lambda: False
+
+
+_PRUNE_LOG_FIELDS = [
+    'iteration', 'kind', 'n_before', 'n_clone', 'n_split', 'n_split_parents',
+    'n_prune_opacity', 'n_prune_screen', 'n_prune_world', 'n_prune_union', 'n_after',
+    'op_p5_before', 'op_p50_before', 'op_p95_before',
+    'op_p5_after', 'op_p50_after', 'op_p95_after',
+    'opacity_cull', 'size_threshold', 'reset_value',
+]
+
+
+def _write_prune_log_row(path, row):
+    """Append one densify/reset statistics row, writing the header on first write.
+
+    A point satisfying several prune categories is counted in each of them, so
+    n_prune_opacity + n_prune_screen + n_prune_world >= n_prune_union; only the union
+    is applied. The file appears only once a densify or reset cycle actually fires.
+    """
+    new_file = not os.path.exists(path)
+    with open(path, 'a', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=_PRUNE_LOG_FIELDS, restval='')
+        if new_file:
+            writer.writeheader()
+        writer.writerow({key: row.get(key, '') for key in _PRUNE_LOG_FIELDS})
 
 
 def _write_loss_plot(rows, path: str):
@@ -2475,6 +2499,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     else:
         loss_log_path = os.path.join(dataset.model_path, 'loss_log.csv')
     os.makedirs(os.path.dirname(loss_log_path), exist_ok=True)
+    # [E-S6-R3/T-OR-1] plan §12.8.21.6 collapse metrics live here.
+    prune_log_path = os.path.join(dataset.model_path, 'prune_log.csv')
     loss_plot_path = getattr(slam_args, 'loss_plot_path', '')
     if loss_plot_path and not os.path.isabs(loss_plot_path):
         loss_plot_path = os.path.join(dataset.model_path, loss_plot_path)
@@ -3362,14 +3388,20 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                         f'points={gaussians.get_xyz.shape[0]}, '
                         f'iter={iteration}')
 
-                        size_threshold = (20 if iteration > opt.opacity_reset_interval
+                        size_threshold = (20 if iteration > int(slam_args.size_prune_from_iter)
                                         else None)
-                        gaussians.densify_and_prune(
+                        _prune_stats = gaussians.densify_and_prune(
                             opt.densify_grad_threshold,
                             opt.opacity_cull,
                             camera_provider.cameras_extent,
                             size_threshold,
                         )
+                        _write_prune_log_row(
+                            prune_log_path,
+                            dict(_prune_stats,
+                                 iteration=iteration, kind='densify_and_prune',
+                                 opacity_cull=float(opt.opacity_cull),
+                                 size_threshold=size_threshold))
 
                         # count a densify cycle and optionally trigger merge
                         try:
@@ -3429,7 +3461,21 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                     if (iteration % opt.opacity_reset_interval == 0
                             or (dataset.white_background
                                 and iteration == opt.densify_from_iter)):
-                        gaussians.reset_opacity()
+                        _reset_value = float(slam_args.opacity_reset_value)
+                        _op_pre = opacity_quantiles(gaussians.get_opacity)
+                        gaussians.reset_opacity(_reset_value)
+                        _op_post = opacity_quantiles(gaussians.get_opacity)
+                        _n_reset = int(gaussians.get_xyz.shape[0])
+                        _write_prune_log_row(
+                            prune_log_path,
+                            dict(iteration=iteration, kind='opacity_reset',
+                                 n_before=_n_reset, n_after=_n_reset,
+                                 op_p5_before=_op_pre[0], op_p50_before=_op_pre[1],
+                                 op_p95_before=_op_pre[2],
+                                 op_p5_after=_op_post[0], op_p50_after=_op_post[1],
+                                 op_p95_after=_op_post[2],
+                                 opacity_cull=float(opt.opacity_cull),
+                                 reset_value=_reset_value))
 
                     if _t_densify_start is not None:   # ── [改动 16] densify 计时结束 ──
                         _t_densify_end = time.time()
@@ -4122,6 +4168,16 @@ if __name__ == "__main__":
                         help='CSV path for explicit loss logging. Relative paths are written under model_path; default is loss_log.csv.')
     parser.add_argument('--loss_log_interval', type=int, default=10,
                         help='Write one loss CSV row every N training iterations.')
+    # ── [E-S6-R3/T-OR-1, plan.md §12.8.21.4-5] opacity reset / size prune gating ──
+    parser.add_argument('--opacity_reset_value', type=float, default=0.01,
+                        help='Opacity cap applied by reset_opacity(). Default 0.01 reproduces the '
+                             'pre-T-OR hardcoded value; the R2 arm raises it to 0.1.')
+    parser.add_argument('--size_prune_from_iter', type=int, default=3000,
+                        help='First iteration whose densify_and_prune cycle enables size pruning '
+                             '(max_screen_size=20). Deliberately NOT derived from '
+                             '--opacity_reset_interval: the R3 arm turns resets off by pushing '
+                             'opacity_reset_interval beyond the run, while §12.8.21.4 requires size '
+                             'pruning to stay at iter>3000 in every arm.')
     parser.add_argument('--fps_log_interval_sec', type=float, default=5.0,
                         help='[T-S6-0, plan §12] Emit a rolling main-loop FPS line every N seconds '
                              '(0 disables). Also writes fps_log.csv and TensorBoard scalars.')
