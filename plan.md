@@ -3016,3 +3016,135 @@ live 覆盖率缺口逐帧分类（`e_s6_r3_q1_coverage_gaps_report.md`，脚本
 #### 12.8.20.4 状态
 
 附录 F0、F1、F3 已交付，F2 部分交付（前置检查与透传完成，live 路径与 mask 包阻塞于缺失的 launch 文件）；Task-S1 门控代码就绪，预注册已于 2026-10-09 冻结（冻结记录与代码 sha256 见预注册 §9，依据 `e_s6_r3_workspace_audit.md`）；S1 的 6 个 GPU run（rb_diag026–031）已于 2026-10-10 执行完毕，结果见 §12.8.20.5。本节不改变 H6／阶段 6／阶段 7 状态，`paper_evidence.md` 不入。
+
+### 12.8.21 透明度重置/剪枝冲突修复与 Q1 重测（Planner，2026-10-15，已冻结）
+
+**性质声明**：依据 review.md「训练失效归因审查（2026-10-15）」与 `docs/train_slam_quality_issues_20261015.md`（下称审计）。不改判 H6，不重开阶段 6，不解锁阶段 7，不入 `paper_evidence.md`。**用户裁定（2026-10-15）**：按“冻结修法 → 只用 21 帧 calibration 选修法 → acceptance 只跑一次 → 裁定 Q1”的顺序推进；代码与 run 由用户派 agent 执行。
+
+#### 12.8.21.1 已核实事实（Planner 独立核对）
+
+- 代码：
+  - `reset_opacity()` 把所有高斯 opacity 压到 ≤ 0.01（`scene/gaussian_model.py:365`）。
+  - `opacity_cull = 0.05`（`arguments/__init__.py:88`），`opacity_reset_interval = 3000`（`:91`），剪枝条件 `get_opacity < min_opacity`（`gaussian_model.py:571`）。
+  - `size_threshold = 20 if iteration > opt.opacity_reset_interval else None`（`train_slam.py:3365`）：尺寸剪枝与透明度重置共用同一参数，两者都从 iter 3100 起作用。
+  - iter 3000 时先 `densify_and_prune`、后 `reset_opacity()`（`train_slam.py:3365–3432`），所以重置后第一次剪枝在 iter 3100。
+- 坍塌对 Q1 的污染（Planner 重算）：
+  - r3q1a_s0/s1：40 帧 acceptance 中 8/9 帧在 iter ≥ 3100 首评，其 PSNR_full 中位 6.40/6.58 dB；iter < 3000 首评的为 16.23/16.40 dB。
+  - r3q1b_s0/s1：8/9 帧，6.01/6.15 dB。评测时高斯数中位：r3q1a 7.6–8.5 万，r3q1b 2.4–3.0 万。
+- 不受影响：G4 质量（wall90 评测在 iter 2274–2287）；G2（全部 run < 3000 iter）；§12.8.20.17 覆盖率分类；§12.8.20.16 ③ 开销登记。
+- G4 速度轻微受影响：B 臂跑过 3000，坍塌后 iter_total 约 22 ms。只取 iter 200–3000：B 35.4/35.9 ms，A 44.6/45.5 ms，Δ = −20.6% / −21.1%（原报 −24.4% / −23.6%）。仍满足 G2 速度判据，`--exact-vectorized-dedup` 默认值不变。
+
+#### 12.8.21.2 撤回与降级
+
+| 原登记 | 更正 |
+|---|---|
+| §12.8.20.14 acceptance 三列（static 16.53 / dynamic 11.89 / full 15.61） | 受 iter 3100 坍塌污染，**不作线二结果**，待 Stage C 重测 |
+| §12.8.20.16 ①：r3q1b 三列与 dynamic +1.046 dB“影响不可忽略” | **撤回**。两臂坍塌后地图规模不同，且 r3q1b 用 floor 同体素去重，差值不可解释 |
+| §12.8.20.12 G4 速度 −24.4% / −23.6% | 更正为坍塌前区间 −20.6% / −21.1%，判据结论不变 |
+| 审计“必然删除全部高斯” | 改为“当前配置下造成近乎全图剪枝/地图坍塌”（残存 1.1–1.6 万点） |
+| 审计 +13.7 dB | 只是固定 5 个**训练视角**的差，且混入尺寸剪枝时点变化；不是留出收益，也不是已隔离的修复收益 |
+
+#### 12.8.21.3 问题与机制假设
+
+- **要解决的问题**：在线 replay 训练在第一次重置后的剪枝周期地图坍塌，使 iter ≥ 3100 后首评帧的 PSNR 约 6 dB，污染 Q1 三列。
+- **机制假设（Planner，未验证）**：离线 2DGS 在重置后的 100 次迭代里会采样全部视角，可见点的 opacity 能回升到阈值以上。滑动窗口训练只采样窗口内 32 帧，只在已逐出帧中可见的点得不到梯度，opacity 停在 0.01，下一次剪枝即被删除。若成立，根因是“重置语义与滑窗训练不匹配”，不只是阈值数值。本轮的剪枝统计（T-OR-2）用于检验这一点。
+- **需要调研**：上游 2DGS / 3DGS 实际使用的剪枝阈值与重置值。核对之前，不得写“上游同样坍塌/不坍塌”。
+
+#### 12.8.21.4 修法臂（预注册，单因素设计）
+
+公共前提：**尺寸剪枝启用时点与透明度重置解耦**，固定为 iter > 3000（与当前默认行为相同），所有臂一致。这样各臂只在“透明度重置/透明度剪枝”这一处不同（review P0 隐藏变量）。
+
+| 臂 | 改动 | 含义 | 预期 |
+|---|---|---|---|
+| R0 对照 | 当前默认（重置到 0.01，剪枝 0.05） | 复现坍塌 | iter 3100 点数降 > 80% |
+| R1 (a) | `opacity_cull = 0.005`，重置不变 | 恢复“重置值 > 剪枝阈值”不变量，保留重置 | 无坍塌；但所有周期都剪得更少，地图更大、可能更慢 |
+| R2 (b) | 重置上限改为 0.1，剪枝不变 | 重置强度变弱；原本 < 0.1 的点不会被抬高 | 无坍塌；对已 < 0.05 的点仍会剪 |
+| R3 (c) | 关闭重置（`opacity_reset_interval` 只作用于重置，设为大于总迭代数） | 绕过；长程失去反 floater 机制 | 无坍塌；作为上界参照，**不作为首选修法** |
+
+超参数初值与调参方向：
+- R1：0.005 = 重置值 0.01 的一半。若出现 floater 累积（点数持续线性增长且留出 PSNR 下降），下一轮试 0.008；**本轮不扫参**。
+- R2：0.1 = 2 倍剪枝阈值。若重置后留出 PSNR 下跌 > 1 dB 且恢复慢，说明重置仍过强；**本轮不扫参**。
+- 不预设 R1 优先；按 §12.8.21.7 判据选择。
+
+#### 12.8.21.5 任务清单（交给 Coder / agent）
+
+**T-OR-1 代码（门控，默认行为不变）**
+- 目标：新增参数，使各臂可单独切换，且默认值复现当前行为。
+- 输入：`train_slam.py`、`scene/gaussian_model.py`、`arguments/__init__.py`。
+- 输出：
+  - `--opacity_reset_value`（默认 0.01）：传给 `reset_opacity(value)`。
+  - `--size_prune_from_iter`（默认 = `opacity_reset_interval` 的当前值 3000）：替换 `train_slam.py:3365` 的 `iteration > opt.opacity_reset_interval`。
+  - 剪枝统计：每次 `densify_and_prune` 记录 `n_before / n_clone / n_split / n_prune_opacity / n_prune_screen / n_prune_world / n_after` 及 opacity 分位数（p5/p50/p95），写 `prune_log.csv`。三类剪枝分开计数（一个点同时满足多类时，记入每一类，另记 `n_prune_union`）。
+  - `opacity_cull` 已是 `OptimizationParams` 字段，可直接用 `--opacity_cull`。
+- 验收：
+  1. 默认参数下，与当前 HEAD 在同一 replay、seed、200 iter 上 `loss_log.csv` 点数逐行相同；
+  2. 新增 CPU 单测：给定 opacity 向量与阈值，三类剪枝计数与 union 正确；
+  3. `slam_cfg.json` 记录三个参数的实际值。
+
+**T-OR-2 选修法（只用 21 帧 calibration）**
+- 目标：在 R0–R3 中选一个修法。
+- 输入：`output/s6/r3q0_ctl001/replay`；掩膜 `docs/stage6/s6_r3q1_calibration_pack/masks`（21 帧，与 acceptance 零重叠）。
+- 配置：同 `r3q1r_human_s*_iso`（`--replay_ingest_every_n_iters 8 --iterations 5000 --test_every 0 --prequential_eval --prequential_mask_missing full_only --replay_holdout_cloud_mode exclude --loop_dedup`），只换掩膜与臂参数。**不加** `--prequential_point_cloud_ingest`。
+- 顺序：R0, R1, R2, R3 各 seed 0、1，共 8 run，串行，约 30 min GPU。
+- 输出：每 run 的 `prune_log.csv`、`prequential_eval.csv`、`loss_log.csv`；汇总 `docs/stage6/s6_or_select_summary.json` 与报告 `e_s6_r3_task_or_select_report.md`。
+- 验收：见 §12.8.21.6–7。
+
+**T-OR-3 acceptance 重测（只跑一次）**
+- 目标：用 T-OR-2 选定的修法，在 40 帧 acceptance 上重测三列。
+- 配置：§12.8.20.14 r3q1a 的命令原样，加选定臂的参数；seed 0、1；run ID `r3q1c_human_s{0,1}`。
+- **不得**根据 acceptance 结果回头换臂或调参（review：否则 acceptance 变为开发集）。
+- 输出：三列 JSON、报告 `e_s6_r3_q1_acceptance_rerun_report.md`、原始产物。
+
+**T-OR-4 归档复现材料**（review P2）
+- 把审计用的 `/tmp/run_geom_gate.sh` 与 `/tmp/rostub` 归档进 `scripts/`（或 `archive/`），记录环境版本。
+
+#### 12.8.21.6 指标（T-OR-2，事前固定）
+
+- **坍塌指标**：iter 3100 剪枝周期 `n_after / n_before`；恢复期（iter 3100–4000）点数轨迹；重置前（iter 3000）、重置后（3001）、首次剪枝后（3100）的 opacity p5/p50/p95；三类剪枝计数。
+- **质量主指标**：21 帧 calibration 的 prequential `PSNR_full` 中位，**按首评迭代分成 pre（< 3000）与 post（≥ 3100）两组分别报告**；两 seed 平均。
+- **辅助**：PSNR_static / PSNR_dynamic；iter_total 中位（iter 200–3000 与 3100–5000 分别报告）；总点数中位与峰值。
+- **已知局限**：calibration 中 iter ≥ 3100 首评的只有约 5 帧（参照 r3q1r iso：5/21），post 组样本小。prequential 只评一次，**不能回答同一帧在重置前后是否退化**。本轮不新增固定 UID 重复评测（review 建议的协议留到 §12.8.21.10）。
+
+#### 12.8.21.7 判据（选择规则）
+
+1. **有效性**：
+   - 每个 run 的 calibration masked 行 = 21，每帧评测一次；
+   - `prune_log.csv` 有 iter 3100 那一行；
+   - R0 必须复现坍塌（`n_after/n_before < 0.2`），否则整组无效、不选择。
+2. **淘汰**：任一 seed 在 iter 3100 处 `n_after/n_before < 0.5` 的臂淘汰（未解决坍塌）。
+3. **在未淘汰的臂中选择**：
+   - 优先 post 组 PSNR_full 中位最高；
+   - 与次优臂差 < 0.5 dB 时视为并列，按 **R1 > R2 > R3** 取（保留重置机制优先，R3 是绕过）；
+   - 若选中臂的 iter 200–3000 iter_total 中位比 R0 慢 > 15%，在报告中标注，但不改选择。
+4. 选定后在报告第一段写明臂名与参数，随即冻结，进入 T-OR-3。
+
+#### 12.8.21.8 失败模式与边界（Planner 自我质疑）
+
+- **R1 可能让 floater 累积**：阈值降 10 倍后，低 opacity 的漂浮点几乎不会被剪。5000 iter 内未必显现，长程可能变差。本轮只能登记点数增长斜率，不能证明长程安全。
+- **R2 可能无效**：本来 opacity 就 < 0.05 的点照样被剪；若滑窗导致大批点在重置前 opacity 已很低，R2 仍会大量剪枝。这正是 §12.8.21.3 机制假设的检验点。
+- **所有臂都可能在滑窗外区域留下“冻结”的点**：不被剪，但也不被优化。PSNR 改善不等于地图正确。
+- **低纹理与动态区域**：重置后 dynamic 区域的高斯可能更快被剪（动态像素梯度不一致），PSNR_dynamic 的变化不能直接解释为方法收益。
+- **单场景**：只有 Dynamic01 一个 replay，跨场景无效。
+- **calibration 帧也参与了此前的检测器校准**：它们不是全新数据。但 acceptance 从未用于调参，这次选择只用 calibration，**acceptance 仍可作为独立验收**。
+
+#### 12.8.21.9 Q1 裁定的前置
+
+T-OR-3 完成后才裁定 Q1。届时 Q1 的证据包括：
+- r3q1c 三列；
+- §12.8.20.17 覆盖率分类（不受坍塌影响，维持）；
+- §12.8.20.16 ③ 开销超线登记（维持）。
+
+“未来辅助初始化”项（§12.8.20.16 ①）已被撤回。修法选定后是否重做，由用户另行裁定；Planner 建议重做时把增量去重改为与主路径一致的 3×3×3 邻域，消除 review 指出的去重混杂。
+
+#### 12.8.21.10 明确不做 / 另行返工
+
+- 本轮不测几何正则（`lambda_normal_from_iter`）：review 要求在坍塌隔离之后再测。
+- 不改点云队列背压。在线 59% 点云未入队，登记为覆盖风险，按 review 拆分统计后另行预注册。
+- 不改离线 ROS 导入顺序（审计 D4）。
+- 不改 `--exclude_dynamic_from_rgb_loss` 的复合行为。阶段 5 结论按 review 降级为“固定掩膜下的复合 loss intervention”，后续另登记。
+- 固定 UID 重复评测协议（review P1）留待 Q1 裁定之后。
+- 审计 P2-5：mdet 系列 `psnr_static` 只覆盖约 2% 像素，`low/high` 分区不是动态标签。两者登记为**测量限制**，引用这些数字的旧结论不作通过依据。
+
+#### 12.8.21.11 状态
+
+**已冻结（2026-10-15）。T-OR-1 至 T-OR-4 待执行（用户派 agent）。Q1 待 T-OR-3 后裁定。** §12.8.20.14 / §12.8.20.16 ① 的三列已撤回。
