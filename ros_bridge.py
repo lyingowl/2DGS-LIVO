@@ -93,6 +93,8 @@ class SLAMDataBridge:
         self._pose_lock = threading.Lock()
         self.keyframe_queue = Queue(maxsize=32)
         self.pointcloud_queue = Queue(maxsize=500)
+        self._kf_lock = threading.Lock()
+        self._init_kf_stats()
 
         # 话题名可通过 ROS 参数覆盖，默认值保持与当前代码一致
         self.image_topic = rospy.get_param('~image_topic', '/rgb_img')
@@ -147,6 +149,33 @@ class SLAMDataBridge:
             'dropped_queue_full': 0,  # 因队列满被静默丢弃的数量（run_002 主要丢失路径之一）
             'last_recv_wall': None,   # 最近一次收到消息的 wall time
         }
+
+    def _init_kf_stats(self):
+        """[T-M4] Keyframe hand-off counters.
+
+        ``sync_callback`` fires for every synchronised image/odom pair, and a full
+        ``keyframe_queue`` silently drops that frame.  Without these cumulative
+        counters the live runs cannot say whether the trainer kept up with the
+        sensor: the per-drop warning is throttled to 1/s, so log lines undercount.
+        Single writer thread (the ROS callback queue); the metrics logger only reads.
+        """
+        self._kf_stats = {
+            'offered': 0,             # 通过时间同步、进入入队判断的帧总数
+            'enqueued': 0,            # 成功进入 keyframe_queue 的数量
+            'dropped_queue_full': 0,  # 队列满被丢弃：训练侧跟不上输入的直接证据
+        }
+
+    def kf_stats(self):
+        with self._kf_lock:
+            stats = dict(self._kf_stats)
+        stats['queue_size'] = self.keyframe_queue.qsize()
+        return stats
+
+    def kf_stats_summary(self) -> str:
+        s = getattr(self, '_kf_stats', {})
+        return ('kf_offered={} kf_enqueued={} kf_drop_full={}'
+                .format(s.get('offered', 0), s.get('enqueued', 0),
+                        s.get('dropped_queue_full', 0)))
 
     def img_to_numpy(self, img_msg):
         """替代 cv_bridge: 将 sensor_msgs/Image 转换为 RGB numpy 数组"""
@@ -260,6 +289,9 @@ class SLAMDataBridge:
         
         if not self.keyframe_queue.full():
             self.keyframe_queue.put(data)
+            with self._kf_lock:
+                self._kf_stats['offered'] += 1
+                self._kf_stats['enqueued'] += 1
             if self._verbose_logs:
                 rospy.loginfo_throttle(
                     2.0,
@@ -267,6 +299,9 @@ class SLAMDataBridge:
                     self.keyframe_queue.qsize(), self.time_alignment_mode, chosen_ts, img_ts, recv_ts,
                 )
         else:
+            with self._kf_lock:
+                self._kf_stats['offered'] += 1
+                self._kf_stats['dropped_queue_full'] += 1
             rospy.logwarn_throttle(
                 1.0,
                 '[SLAMDataBridge] keyframe queue full (max=%d). Dropping frame ts=%.6f header=%.6f recv=%.6f',

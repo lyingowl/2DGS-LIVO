@@ -824,7 +824,7 @@ class PeriodicMetricsLogger(threading.Thread):
     """
 
     def __init__(self, interval_sec, tracker, voxel_map, window_sec, iteration_ref,
-                 writer=None, csv_file=None, tb_writer=None):
+                 writer=None, csv_file=None, tb_writer=None, kf_stats_fn=None):
         super().__init__(daemon=True, name='s6-metrics-logger')
         self._interval = max(0.1, float(interval_sec))
         self._tracker = tracker
@@ -834,6 +834,10 @@ class PeriodicMetricsLogger(threading.Thread):
         self._writer = writer
         self._csv_file = csv_file
         self._tb = tb_writer
+        # [T-M4] live-only: SLAMDataBridge.kf_stats, so the fps_log carries exact
+        # cumulative keyframe hand-off counts.  The per-drop ROS warning is throttled
+        # to 1/s, so the log alone cannot say how many frames fell behind.
+        self._kf_stats_fn = kf_stats_fn
         self._stop_event = threading.Event()
         self._emit_lock = threading.Lock()
         self.n_emitted = 0
@@ -842,6 +846,7 @@ class PeriodicMetricsLogger(threading.Thread):
         with self._emit_lock:
             snap = self._tracker.snapshot()
             v = self._voxel_map.rate_stats(self._window_sec)
+            kf = self._kf_stats_fn() if self._kf_stats_fn is not None else None
             iteration = int(self._iteration_ref[0])
             rospy.loginfo(
                 '[FPS] source=%s window=%.1fs fps=%.2f iters=%d/%d elapsed=%.2fs '
@@ -877,6 +882,13 @@ class PeriodicMetricsLogger(threading.Thread):
                     'voxel_expired_total': v['voxel_expired_total'],
                     'voxel_cells': v['voxel_cells'],
                     'sample_source': source,
+                    # [T-M4] cumulative keyframe hand-off counts (live only).  The
+                    # dropped total is what the real-time gate is computed from:
+                    # a full keyframe_queue means the trainer fell behind the sensor.
+                    'kf_offered_total': (kf or {}).get('offered', ''),
+                    'kf_enqueued_total': (kf or {}).get('enqueued', ''),
+                    'kf_dropped_total': (kf or {}).get('dropped_queue_full', ''),
+                    'kf_queue_size': (kf or {}).get('queue_size', ''),
                 })
                 if self._csv_file is not None:
                     self._csv_file.flush()
@@ -1810,6 +1822,7 @@ def training_report(
     eval_camera_sets=None,
     eval_skip_lpips=False,
     fixed_review_uids=None,
+    frame_lifecycle=None,
 ):
     # [T-S6-R3-F, plan.md 12.8.17] forgetting_strata_csv is None => flag OFF =>
     # no writer, no per-frame work, no file.  utils.forgetting_strata is imported
@@ -2028,14 +2041,23 @@ def training_report(
                     'n_pixels': int(mask_sum.item()),
                 }
 
-            frame_rows.append({
+            frame = {
                 'cam': viewpoint,
                 'l1': float(l1_loss_fn(image, gt_image).mean().double()),
                 'psnr': float(psnr(image, gt_image).mean().double()),
                 'ssim': ssim_frame,
                 'lpips': float(lpips_frame),
                 'parts': frame_parts,
-            })
+            }
+            frame_rows.append(frame)
+            if eval_frames_path:
+                # Written per frame, not once per group: the live runner gives the
+                # training process ~8 s between SIGINT and SIGKILL, so a batch write
+                # at the end of a 500-frame re-evaluation would never land.
+                _append_eval_frame_rows(
+                    eval_frames_path, [frame], iteration,
+                    wall_eval_tag if wall_eval_tag is not None else eval_phase,
+                    config['name'], len(train_cams), gaussians.get_xyz.shape[0])
 
         def _aggregate(positions):
             """Sum per-camera values over ``positions`` in render order.
@@ -2110,10 +2132,10 @@ def training_report(
                     metrics['n_pixels'] // max(1, n),
                 )
 
-        if eval_frames_path:
-            _append_eval_frame_rows(
-                eval_frames_path, frame_rows, iteration, eval_phase, config['name'],
-                len(train_cams), gaussians.get_xyz.shape[0])
+        if frame_lifecycle is not None:
+            # An evaluation checkpoint is a natural flush point: the live runner only
+            # gives the training process a few seconds between SIGINT and SIGKILL.
+            frame_lifecycle.flush()
 
         print(f"\n[ITER {iteration}] Evaluating {config['name']}: "
               f"L1 {l1_test:.5f}  PSNR {psnr_test:.3f}  "
@@ -2830,7 +2852,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             'window_elapsed_sec', 'iter_ms_mean', 'data_wait_ms_mean', 'points',
             'voxel_update_hz', 'voxel_source_hz', 'voxel_update_total', 'voxel_source_total',
             'voxel_update_n_window', 'voxel_source_n_window', 'voxel_rate_elapsed_sec',
-            'voxel_expired_total', 'voxel_cells', 'sample_source'])
+            'voxel_expired_total', 'voxel_cells', 'sample_source',
+            'kf_offered_total', 'kf_enqueued_total', 'kf_dropped_total', 'kf_queue_size'])
         fps_writer.writeheader()
     main_loop_tracker = MainLoopRateTracker(window_sec=fps_window_sec)
 
@@ -2875,9 +2898,11 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     _last_dynvoxel_stamp = [0.0]
     metrics_logger = None
     if fps_log_interval_sec > 0:
+        _kf_bridge = getattr(camera_provider, '_bridge', None)
         metrics_logger = PeriodicMetricsLogger(
             fps_log_interval_sec, main_loop_tracker, dynamic_voxel_map, fps_window_sec,
-            _iteration_ref, writer=fps_writer, csv_file=fps_csv, tb_writer=tb_writer)
+            _iteration_ref, writer=fps_writer, csv_file=fps_csv, tb_writer=tb_writer,
+            kf_stats_fn=(_kf_bridge.kf_stats if _kf_bridge is not None else None))
         metrics_logger.start()
         rospy.loginfo('[FPS] tracker enabled: interval=%.1fs window=%.1fs csv=%s '
                       '(background periodic logger)', fps_log_interval_sec, fps_window_sec,
@@ -4076,6 +4101,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 eval_window_path=eval_window_path,
                 eval_phase='checkpoint',
                 fixed_review_uids=fixed_review_uids,
+                frame_lifecycle=frame_lifecycle,
             )
             if _wall_eval_tag is not None:
                 print(f'[WALL_EVAL] tag={_wall_eval_tag} eval_dur={time.time() - _now:.2f}s',
@@ -4253,6 +4279,14 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     # so "gain while in window" and "regression after leaving it" are measurable on
     # the same MD5.  Gated OFF by default; the providers are still alive here, so
     # the window snapshot has not been shut down yet.
+    if frame_lifecycle is not None:
+        # Flush before the re-evaluation, not only after it: the live runner kills the
+        # training process seconds after SIGINT, and the lifecycle table is the
+        # primary T-M4 budget evidence.
+        for _cam in camera_provider.get_train_cameras():
+            frame_lifecycle.note_in_window(_cam)
+        frame_lifecycle.flush()
+
     if bool(getattr(slam_args, 'final_reeval', False)) and eval_frames_path:
         try:
             history_cams = camera_provider.get_history_train_cameras()
@@ -4286,8 +4320,6 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             rospy.logwarn('[T-M1] final re-evaluation failed: %s', exc)
 
     if frame_lifecycle is not None:
-        for _cam in camera_provider.get_train_cameras():
-            frame_lifecycle.note_in_window(_cam)
         frame_lifecycle.flush()
         rospy.loginfo('[T-M1] frame lifecycle written: %d frames -> %s',
                       frame_lifecycle.n_frames(), frame_lifecycle.csv_path)

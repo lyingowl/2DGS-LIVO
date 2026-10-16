@@ -160,7 +160,60 @@ def test_bridge_pc_counters():
     print('PASS test_bridge_pc_counters')
 
 
+def test_bridge_keyframe_counters():
+    """[T-M4] sync_callback must count every hand-off attempt and split it into
+    enqueued vs dropped-queue-full.
+
+    The real-time gate of the T-M4 live arms reads these cumulative counters out of
+    fps_log.csv: the per-drop ROS warning is throttled to 1/s, so log lines alone
+    cannot say how many frames fell behind.  A queue-full drop must be counted, not
+    silently swallowed.
+    """
+    _silence_rospy_logging()
+    import ros_bridge
+    import threading as _th
+
+    bridge = ros_bridge.SLAMDataBridge.__new__(ros_bridge.SLAMDataBridge)
+    bridge._first_image_logged = True
+    bridge._verbose_logs = False
+    bridge.image_topic = '/rgb_img'
+    bridge.time_alignment_mode = 'header'
+    bridge.time_offset_sec = 0.0
+    bridge.img_to_numpy = lambda msg: np.zeros((2, 2, 3), dtype=np.uint8)
+    bridge.odom_to_matrix = lambda msg: np.eye(4)
+    bridge.keyframe_queue = queue.Queue(maxsize=1)
+    bridge._kf_lock = _th.Lock()
+    bridge._init_kf_stats()
+
+    def _msgs(ts):
+        header = SimpleNamespace(stamp=SimpleNamespace(to_sec=lambda: ts), frame_id='camera')
+        img = SimpleNamespace(header=header, width=2, height=2, encoding='rgb8', step=6)
+        return img, SimpleNamespace(header=header, pose=[1, 0, 0, 0, 0, 0, 0])
+
+    bridge.sync_callback(*_msgs(10.0))
+    assert bridge.kf_stats() == {'offered': 1, 'enqueued': 1,
+                                 'dropped_queue_full': 0, 'queue_size': 1}, bridge.kf_stats()
+
+    # Queue is full now: this frame must land in dropped_queue_full, not vanish.
+    bridge.sync_callback(*_msgs(10.1))
+    s = bridge.kf_stats()
+    assert s['dropped_queue_full'] == 1 and s['enqueued'] == 1 and s['offered'] == 2, s
+
+    bridge.sync_callback(*_msgs(10.2))
+    s = bridge.kf_stats()
+    assert s['dropped_queue_full'] == 2, s
+    assert 'kf_drop_full=2' in bridge.kf_stats_summary(), bridge.kf_stats_summary()
+
+    # Draining the queue must restore the enqueue path (no stale "always dropping").
+    bridge.keyframe_queue.get()
+    bridge.sync_callback(*_msgs(10.3))
+    s = bridge.kf_stats()
+    assert s == {'offered': 4, 'enqueued': 2, 'dropped_queue_full': 2, 'queue_size': 1}, s
+    print('PASS test_bridge_keyframe_counters')
+
+
 if __name__ == '__main__':
     test_record_before_min_new_points_filter()
     test_bridge_pc_counters()
+    test_bridge_keyframe_counters()
     print('ALL T0 RECORDING COUNTER TESTS PASSED')

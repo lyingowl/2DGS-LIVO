@@ -443,6 +443,12 @@ def main():
     ap.add_argument('--record-derived', default='',
                     help='T-S6-6 w1: also record /rgb_img, /aft_mapped_to_init and '
                          '/cloud_registered to this path during the measurement window')
+    ap.add_argument('--train-extra-args', default='',
+                    help='T-M4: raw flags appended verbatim to the train_slam.py command. '
+                         'Used to turn on the T-M1 measurement entry and exactly one T-M4 '
+                         'budget gate per arm, without teaching this runner about every '
+                         'train_slam flag. Keep it a single shell word list, e.g. '
+                         '("--train-extra-args", "--new_frame_priority_n 5").')
     args = ap.parse_args()
 
     if args.derived_bag and not Path(args.derived_bag).exists():
@@ -488,6 +494,9 @@ def main():
                  'lockfree_dedup': args.lockfree_dedup, 'epoch_dedup': args.epoch_dedup, 'seed': args.seed,
                  'use_masked_adam': args.use_masked_adam,
                  'freeze_map': args.freeze_map,
+                 # T-M4: the per-arm measurement flags and budget gate live here, so an
+                 # archived raw_results directory records exactly what that arm ran.
+                 'train_extra_args': args.train_extra_args,
                  'pose_chain': args.pose_chain,
                  'pose_chain_fastlivo_config': (args.pose_chain_fastlivo_config
                                                 if args.pose_chain == 'imu_fastlivo' else ''),
@@ -597,6 +606,7 @@ def main():
                   + (' --use_masked_adam' if args.use_masked_adam else '')
                   + (' --freeze_map_after_bootstrap' if args.freeze_map else '')
                   + (f' --seed {args.seed}' if args.seed is not None else '')
+                  + (' ' + args.train_extra_args if args.train_extra_args else '')
                   + (f' --pose_chain imu_fastlivo --pose_chain_fastlivo_config {args.pose_chain_fastlivo_config}'
                      if args.pose_chain == 'imu_fastlivo' else ''))
         train_log = model_dir / 'train_stdout.log'
@@ -681,7 +691,13 @@ def main():
     finally:
         run_notes['end_epoch'] = time.time()
         for name in ['train', 'bag', 'rec', 'rviz', 'livo', 'roscore']:
-            stop(procs.get(name), name)
+            # The training process owns the T-M1 post-loop re-evaluation over every
+            # frame it ever trained on. At the default 8 s grace that work is always
+            # SIGKILLed, so the live runs would systematically lose their history and
+            # final-quality numbers. Give train a minute and a half, everything else
+            # the original short grace.
+            stop(procs.get(name), name,
+                 int_timeout=90.0 if name == 'train' else 8.0)
         for name in ['gpu', 'gpu_util']:
             if procs.get(name) and procs[name]['proc'].poll() is None:
                 stop(procs[name], name)
@@ -694,7 +710,13 @@ def main():
                      'convergence_report.json', 'frame_identity_probe.jsonl',
                      'prequential_eval.csv', 'prequential_uid_map.csv',
                      'prequential_window_summary.csv', 'prequential_outcomes.csv',
-                     'prequential_uid_map_summary.json']:
+                     'prequential_uid_map_summary.json',
+                     # [T-M1/T-M4] measurement entry artifacts a live run must keep:
+                     # per-frame scores keyed by RGB MD5, the per-frame lifecycle, the
+                     # per-reason prune accounting and the renamed 5-sample logs.
+                     'eval_frames.csv', 'frame_lifecycle.csv', 'eval_window_summary.csv',
+                     'eval_log_5sample.csv', 'eval_log_5sample_metrics.csv',
+                     'wall_eval_frames.csv', 'prune_log.csv']:
             src = model_dir / name
             if src.exists():
                 shutil.copy2(src, raw_dir / name)
