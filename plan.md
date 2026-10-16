@@ -3295,6 +3295,9 @@ T-OR-3 完成后才裁定 Q1。届时 Q1 的证据包括：
   - `CAL21` ＝ `docs/stage6/s6_r3q1_calibration_pack/masks` 的 21 帧（uid 7, 31, 55, …, 463, 487），用于所有修法选择；
   - `ACC40` ＝ `docs/stage6/s6_r3q1_acceptance_pack/masks` 的 40 帧，**不得用于任何臂选择**（§12.8.22.5），只允许作最终独立验收；
   - `HIST-FROZEN` ＝ T-M1 首次运行时按 MD5 冻结的「已离窗历史帧」集合，写入 `docs/stage6/s6_tm1_uid_freeze.json`，供 T-M3/T-M4 的历史保持评测复用；一经冻结不再随臂变化。
+    落实口径（2026-10-16，在看到任何 T-M3/T-M4 数据之前补写）：源＝`output/s6/tm1_meas_s0/eval_frames.csv` 中 `phase=final, split=train_history` 的 427 帧（MD5 去重），
+    子集规则＝对升序 uid 等距抽 60 帧（`scripts/s6_make_hist_freeze.py --size 60`），**纯结构化抽样，不按任何质量读数挑选**；
+    用途＝只在分析阶段按 MD5 配对，训练入口不读取它，因此不进入任何臂选择。冻结发生在 T-M1 之后、T-M2 消融与 T-M3/T-M4 之前。
 - **环境**：conda `gs_env`；离线入口以 `PYTHONPATH=scripts/audit_geom_gate/rostub` 满足 `import rospy`（审计与 T-OR 已验证离线路径不触碰 ROS 语义）；T-M4 live 用真实 ROS Noetic（`/opt/ros/noetic`）与已构建的 FAST-LIVO2（`FAST_LIVO2_ws/devel/lib/fast_livo`）。
 - **硬件**：单张 RTX 3060 Laptop 6GB。所有训练/评测**串行**执行，禁止并发；live 运行期间独占 GPU。
 - **口径纪律**：逐帧 PSNR 先逐帧算再取算术均值；pooled PSNR（先平均 MSE）另列，两者不混用（沿用审计 §3 口径）。
