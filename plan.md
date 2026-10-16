@@ -3401,3 +3401,44 @@ T-M1 代码 → A1/A2/A3 → 提交；T-M2 代码 → U1–U5 → 消融 → 提
   `--window_evict_by_updates` 下逐出序列由 FIFO 的 `0..6,8…` 变为跳过 6/7 的按更新数逐出。
   因与 T-M1 同处 `train_slam.py` / `scene/__init__.py` / `replay_bridge.py` 且无法按 hunk 拆分，
   这部分代码随 T-M1 提交入库（提交信息已注明）；T-M4 的验收仍按 §12.8.23.4 在 live 之后单独判定。
+- **T-M2 消融完成，两个门控都不采纳（判据原样执行，未改判据）**。交付
+  `docs/stage6/e_s6_tm2_stats_lifecycle_report.md`，汇总 `docs/stage6/s6_tm2_ablation.json`，
+  复算入口 `scripts/s6_analyze_tm2_ablation.py`，套件 `scripts/s6_run_tm2_tm3.sh`（12 臂全部 rc=0）。
+  机制确实生效：`n_prune_screen` 由恒 0（ctl 两 seed）变为 32549/31833（radiigate），
+  `mergegate` 峰值点数 478143/479328 与完全关合并的 `nomerge`（477716/475162）同级、
+  透明度剪枝量也对上（289081 vs 286054），即「低梯度才合并」换成真实梯度后合并几乎不再发生。
+  质量按冻结口径（CAL21 中位数 vs ctl）：mergegate −0.265/+0.322、radiigate −0.348/+0.049，
+  两 seed 同为非负都不成立；且两者在两个 seed 上都劣于 `nomerge`（−0.060/−0.148、−0.144/−0.422）。
+  淘汰线未触及（radiigate 0.99× ctl、mergegate 1.42× ctl）。登记限制：
+  `ctl` 自身两 seed 差 0.586 dB，大于全部臂间效应，2 seed × 21 帧只能读「未见正收益」，不能读「已证明有害」；
+  这些臂未开 `--final_reeval`，§12.8.23.2 要求的「离窗→重评」回退幅度改由 T-M4 live 提供，
+  此处只有 `PSNR(5000)−PSNR(3000)` 的同图检查点差；`prune_log.csv` 没有合并计数行，合并量只能间接推断。
+
+#### 12.8.23.7 T-M4 测量口径落实（2026-10-16 写入，先于任何 live 数据）
+
+§12.8.23.4 的两条口径在执行层面不可直接计算，此处补写落实方式。**本条在任何 T-M4 数据产生之前写入**，
+只补可执行性，不改变任何判据的方向或阈值；臂名 `wref` 统一改为 §12.8.23.4 用的 `wrefresh`（纯命名）。
+
+1. **实时门槛的单位**。原文「任何臂若吞吐 p10 低于同组 RGB 输入频率的 90%，登记为不实时」把
+   迭代吞吐（it/s）与图像频率（frames/s）直接相除，单位不一致，任何数值都能通过或都不能通过。
+   落实为同单位的丢帧判据：`ros_bridge.SLAMDataBridge` 新增 keyframe 交接计数（`offered` /
+   `enqueued` / `dropped_queue_full`，`_init_kf_stats()`），累计值随 `fps_log.csv` 的
+   `kf_offered_total / kf_enqueued_total / kf_dropped_total / kf_queue_size` 列周期写出。
+   `keyframe_queue` 满即丢帧，正是「跟不上传感器」的机制本身，而逐帧告警被 throttle 到 1 条/秒，
+   日志行数会低估。**判据：测量窗内 `1 - dropped/offered ≥ 0.90`**；字面的 it/s ÷ Hz 比值仍一并上报。
+   若某跑没有计数列（replay 或旧日志），该臂的门槛标记为「降级」，改用字面比值判定并在报告注明。
+   单测：`scripts/test_recording_counters.py::test_bridge_keyframe_counters`。
+2. **主指标的分母**。`v_exit` 只对「训练窗口恰好覆盖某个 wall 检查点」的帧存在（检查点间隔 30 s，
+   而一帧在窗内约停留 13 s），因此同时计算两种配对，都限制在四条臂 × 两个 seed 全部有分的同一批 MD5：
+   - `triple` ＝ v_first + v_exit + v_final，可分离「入窗增益」与「离窗回退」；
+   - `pair` ＝ v_first + v_final，覆盖所有被训练过的帧，但两种效应合并成一个数。
+   **规则：`len(triple) ≥ 20` 时通过判据按原文用 triple（(i) 回退、(ii) 增益分别判）；
+   `len(triple) < 20` 时 (i)(ii) 合并落在 `pair` 统计量 `v_final - v_first` 上判定，triple 只作描述性证据，
+   输出字段 `substituted_primary` 记录该替换。** 阈值 20 是任意但事先固定的：低于它时逐帧配对的
+   中位数已不足以区分 0.3 dB 量级的差。
+3. live 训练进程的退出宽限由 8 s 改为 90 s（`scripts/s6_run_online.py`），否则 `--final_reeval`
+   与 `frame_lifecycle.csv` 必然被 SIGKILL 截断；`eval_frames.csv` 改为逐帧增量落盘同理。这两处
+   只影响测量产物能否留存，不改变训练语义。
+4. live 臂**不带** `--eval_fixed_uids_csv`。`CAL21` 的 uid 只在离线 replay 的同一条摄入序列里指同一张
+   物理图像；live 每条臂（每个 seed）的 uid 都按当次摄入顺序现编，uid 7 在 `ctl` 与 `prio5` 里是不同
+   帧，因此它不构成跨臂固定集，只会从 145 s 测量窗里偷走评测时间。跨臂配对一律按 RGB MD5。

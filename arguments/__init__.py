@@ -92,6 +92,11 @@ class OptimizationParams(ParamGroup):
         self.densify_from_iter = 500
         self.densify_until_iter = 15_000
         self.densify_grad_threshold = 0.0002
+        # ── [T-M2, plan.md §12.8.23.2] statistics lifecycle gates, both default OFF ──
+        # Kept as two independent switches on purpose: enabling the screen-size prune
+        # adds a pruning source, so the two fixes must never be attributed jointly.
+        self.merge_pre_densify_stats = False
+        self.screen_prune_pre_densify_radii = False
         super().__init__(parser, "Optimization Parameters")
 
 def get_combined_args(parser : ArgumentParser):

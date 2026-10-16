@@ -95,6 +95,19 @@ class GaussianModel:
         self.max_radii2D = torch.empty(0)
         self.xyz_gradient_accum = torch.empty(0)
         self.denom = torch.empty(0)
+        # ── [T-M2, plan.md §12.8.23.2] statistics lifecycle gates (default OFF) ──
+        # merge_grad_accum/denom mirror the densification statistics but are NOT
+        # cleared by densification_postfix(); they are propagated through
+        # clone/split/append/prune so a merge that runs right after a densify still
+        # sees the pre-densification gradients.  Without this, the "only merge
+        # low-gradient points" filter reads all-zero statistics and does nothing.
+        self.merge_grad_accum = None
+        self.merge_grad_denom = None
+        # Screen-size pruning snapshot of max_radii2D taken before postfix() zeroes
+        # it.  None outside a single densify_and_prune() call.
+        self.prune_radii = None
+        self.merge_pre_densify_stats = False
+        self.screen_prune_pre_densify_radii = False
         self.optimizer = None
         self.percent_dense = 0
         self.spatial_lr_scale = 0
@@ -323,6 +336,18 @@ class GaussianModel:
                 (self.denom, torch.zeros((n_new, 1), device="cuda")), dim=0)
             self.max_radii2D = torch.cat(
                 (self.max_radii2D, torch.zeros(n_new, device="cuda")), dim=0)
+            # [T-M2] map-extended points are not observed by any camera yet, so
+            # they enter the merge statistics with zero gradient AND zero
+            # observations; the denom>0 eligibility filter is what keeps them from
+            # being treated as stable low-gradient points.
+            if self.merge_grad_accum is not None:
+                self.merge_grad_accum = torch.cat(
+                    (self.merge_grad_accum, torch.zeros((n_new, 1), device="cuda")), dim=0)
+                self.merge_grad_denom = torch.cat(
+                    (self.merge_grad_denom, torch.zeros((n_new, 1), device="cuda")), dim=0)
+            if self.prune_radii is not None:
+                self.prune_radii = torch.cat(
+                    (self.prune_radii, torch.zeros(n_new, device="cuda")), dim=0)
         else:
             # No optimizer yet (shouldn't happen in the normal SLAM flow where
             # bootstrap always calls training_setup first): fall back to a plain
@@ -342,6 +367,19 @@ class GaussianModel:
         self.percent_dense = training_args.percent_dense
         self.xyz_gradient_accum = torch.zeros((self.get_xyz.shape[0], 1), device="cuda")
         self.denom = torch.zeros((self.get_xyz.shape[0], 1), device="cuda")
+        # [T-M2] gates live on OptimizationParams so they arrive as CLI flags and
+        # are recorded in cfg_args; both default to OFF, which leaves every buffer
+        # below as None and the behaviour identical to before T-M2.
+        self.merge_pre_densify_stats = bool(getattr(training_args, 'merge_pre_densify_stats', False))
+        self.screen_prune_pre_densify_radii = bool(
+            getattr(training_args, 'screen_prune_pre_densify_radii', False))
+        if self.merge_pre_densify_stats:
+            self.merge_grad_accum = torch.zeros((self.get_xyz.shape[0], 1), device="cuda")
+            self.merge_grad_denom = torch.zeros((self.get_xyz.shape[0], 1), device="cuda")
+        else:
+            self.merge_grad_accum = None
+            self.merge_grad_denom = None
+        self.prune_radii = None
 
         l = [
             {'params': [self._xyz], 'lr': training_args.position_lr_init * self.spatial_lr_scale, "name": "xyz"},
@@ -520,6 +558,13 @@ class GaussianModel:
 
         self.denom = self.denom[valid_points_mask]
         self.max_radii2D = self.max_radii2D[valid_points_mask]
+        # [T-M2] every parallel statistic must be sliced by the same mask, or the
+        # merge/prune buffers silently lose index alignment with the points.
+        if self.merge_grad_accum is not None:
+            self.merge_grad_accum = self.merge_grad_accum[valid_points_mask]
+            self.merge_grad_denom = self.merge_grad_denom[valid_points_mask]
+        if self.prune_radii is not None:
+            self.prune_radii = self.prune_radii[valid_points_mask]
         self.map_epoch += 1   # E-S6-R2 O2b: structural change
 
     def cat_tensors_to_optimizer(self, tensors_dict):
@@ -544,7 +589,9 @@ class GaussianModel:
 
         return optimizable_tensors
 
-    def densification_postfix(self, new_xyz, new_features_dc, new_features_rest, new_opacities, new_scaling, new_rotation):
+    def densification_postfix(self, new_xyz, new_features_dc, new_features_rest, new_opacities,
+                              new_scaling, new_rotation, inherited_merge_stats=None,
+                              reset_merge_stats=False):
         d = {"xyz": new_xyz,
         "f_dc": new_features_dc,
         "f_rest": new_features_rest,
@@ -563,6 +610,49 @@ class GaussianModel:
         self.xyz_gradient_accum = torch.zeros((self.get_xyz.shape[0], 1), device="cuda")
         self.denom = torch.zeros((self.get_xyz.shape[0], 1), device="cuda")
         self.max_radii2D = torch.zeros((self.get_xyz.shape[0]), device="cuda")
+
+        # [T-M2] The merge statistics deliberately do NOT follow the three lines
+        # above: they survive densification so a merge run afterwards still sees
+        # the gradients that produced this densification.  Cloned/split rows
+        # inherit their parent's statistics, which is the same value the parent
+        # contributed to being selected in the first place.
+        n_new = new_xyz.shape[0]
+        if self.merge_grad_accum is not None:
+            if reset_merge_stats:
+                self.merge_grad_accum = torch.zeros((self.get_xyz.shape[0], 1), device="cuda")
+                self.merge_grad_denom = torch.zeros((self.get_xyz.shape[0], 1), device="cuda")
+            else:
+                if inherited_merge_stats is None:
+                    accum = torch.zeros((n_new, 1), device="cuda")
+                    denom = torch.zeros((n_new, 1), device="cuda")
+                else:
+                    accum, denom = inherited_merge_stats
+                    if accum.shape[0] != n_new:
+                        raise RuntimeError(
+                            'inherited merge stats have %d rows but %d points were '
+                            'appended' % (accum.shape[0], n_new))
+                self.merge_grad_accum = torch.cat((self.merge_grad_accum, accum), dim=0)
+                self.merge_grad_denom = torch.cat((self.merge_grad_denom, denom), dim=0)
+            if self.merge_grad_accum.shape[0] != self.get_xyz.shape[0]:
+                raise RuntimeError(
+                    'merge statistics length %d does not match point count %d'
+                    % (self.merge_grad_accum.shape[0], self.get_xyz.shape[0]))
+        # Screen-prune snapshot keeps the pre-densification radii for surviving
+        # points; freshly created ones have never been rendered, so they start at 0.
+        if self.prune_radii is not None:
+            self.prune_radii = torch.cat(
+                (self.prune_radii, torch.zeros(n_new, device="cuda")), dim=0)
+
+    def _inherit_merge_stats(self, mask, repeat=1):
+        """Statistics handed to freshly created points (T-M2, gate OFF -> None)."""
+        if self.merge_grad_accum is None:
+            return None
+        accum = self.merge_grad_accum[mask]
+        denom = self.merge_grad_denom[mask]
+        if repeat > 1:
+            accum = accum.repeat(repeat, 1)
+            denom = denom.repeat(repeat, 1)
+        return accum, denom
 
     def densify_and_split(self, grads, grad_threshold, scene_extent, N=2):
         n_init_points = self.get_xyz.shape[0]
@@ -585,7 +675,8 @@ class GaussianModel:
         new_features_rest = self._features_rest[selected_pts_mask].repeat(N,1,1)
         new_opacity = self._opacity[selected_pts_mask].repeat(N,1)
 
-        self.densification_postfix(new_xyz, new_features_dc, new_features_rest, new_opacity, new_scaling, new_rotation)
+        self.densification_postfix(new_xyz, new_features_dc, new_features_rest, new_opacity, new_scaling, new_rotation,
+                                   inherited_merge_stats=self._inherit_merge_stats(selected_pts_mask, N))
 
         prune_filter = torch.cat((selected_pts_mask, torch.zeros(N * selected_pts_mask.sum(), device="cuda", dtype=bool)))
         self.prune_points(prune_filter)
@@ -605,7 +696,8 @@ class GaussianModel:
         new_scaling = self._scaling[selected_pts_mask]
         new_rotation = self._rotation[selected_pts_mask]
 
-        self.densification_postfix(new_xyz, new_features_dc, new_features_rest, new_opacities, new_scaling, new_rotation)
+        self.densification_postfix(new_xyz, new_features_dc, new_features_rest, new_opacities, new_scaling, new_rotation,
+                                   inherited_merge_stats=self._inherit_merge_stats(selected_pts_mask))
 
         return int(new_xyz.shape[0])
 
@@ -616,12 +708,31 @@ class GaussianModel:
         n_before = self.get_xyz.shape[0]
         op_p0 = opacity_quantiles(self.get_opacity)
 
+        # [T-M2 gate B] capture the screen radii accumulated so far BEFORE
+        # clone/split clear them. densification_postfix() extends the snapshot with
+        # zeros for new points and prune_points() slices it with the same mask, so
+        # it stays index-aligned with the point set. Without this the screen-size
+        # category reads the just-cleared buffer and can never fire (T-OR-2
+        # measured n_prune_screen == 0 in every run).
+        if self.screen_prune_pre_densify_radii:
+            self.prune_radii = self.max_radii2D.clone()
+
         n_clone = self.densify_and_clone(grads, max_grad, extent)
         n_split_parents, n_split = self.densify_and_split(grads, max_grad, extent)
 
+        radii_for_prune = self.max_radii2D
+        if self.screen_prune_pre_densify_radii:
+            radii_for_prune = self.prune_radii
+            n_now = self.get_xyz.shape[0]
+            if radii_for_prune is None or radii_for_prune.shape[0] != n_now:
+                self.prune_radii = None
+                raise RuntimeError(
+                    'screen-prune radius snapshot has %s rows but the point set has %d'
+                    % (None if radii_for_prune is None else radii_for_prune.shape[0], n_now))
+
         masks = build_prune_masks(
             self.get_opacity, min_opacity,
-            max_radii2D=self.max_radii2D,
+            max_radii2D=radii_for_prune,
             max_screen_size=max_screen_size,
             scaling_max=self.get_scaling.max(dim=1).values,
             extent=extent,
@@ -632,6 +743,9 @@ class GaussianModel:
         n_prune_union = int(masks['union'].sum())
         # The union is exactly what the pre-T-OR chained logical_or produced.
         self.prune_points(masks['union'])
+        # The snapshot only describes this densification cycle; max_radii2D itself
+        # keeps its original clearing schedule so the next interval restarts.
+        self.prune_radii = None
         n_after = self.get_xyz.shape[0]
         op_p1 = opacity_quantiles(self.get_opacity)
 
@@ -652,8 +766,14 @@ class GaussianModel:
         }
 
     def add_densification_stats(self, viewspace_point_tensor, update_filter):
-        self.xyz_gradient_accum[update_filter] += torch.norm(viewspace_point_tensor.grad[update_filter], dim=-1, keepdim=True)
+        grad_norm = torch.norm(viewspace_point_tensor.grad[update_filter], dim=-1, keepdim=True)
+        self.xyz_gradient_accum[update_filter] += grad_norm
         self.denom[update_filter] += 1
+        # [T-M2] the merge keeps its own running copy so it still has the
+        # pre-densification values after xyz_gradient_accum is cleared.
+        if self.merge_grad_accum is not None:
+            self.merge_grad_accum[update_filter] += grad_norm
+            self.merge_grad_denom[update_filter] += 1
 
     def _merge_group_normal_consistent(self, normals_group, threshold):
         if threshold <= 0:
@@ -678,7 +798,8 @@ class GaussianModel:
         opacity_param = self.inverse_opacity_activation(torch.clamp(opacity, 1e-4, 1 - 1e-4))
 
         n_before = self.get_xyz.shape[0]
-        self.densification_postfix(xyz, features_dc, features_rest, opacity_param, scaling_param, rotation)
+        self.densification_postfix(xyz, features_dc, features_rest, opacity_param, scaling_param, rotation,
+                                   reset_merge_stats=True)
 
         if reset_momentum:
             n_after = self.get_xyz.shape[0]
@@ -711,6 +832,15 @@ class GaussianModel:
         if candidate_idx.numel() == 0:
             return
 
+        # [T-M2] A point that no camera has observed accumulates a zero gradient,
+        # which is missing evidence rather than proof of stability.  When the gate
+        # is on, such points are not merge candidates at all.
+        if self.merge_pre_densify_stats and self.merge_grad_denom is not None:
+            observed = self.merge_grad_denom.reshape(-1) > 0
+            candidate_idx = candidate_idx[observed[candidate_idx]]
+            if candidate_idx.numel() == 0:
+                return
+
         xyz = self.get_xyz
         n_total = xyz.shape[0]
         cand_xyz = xyz[candidate_idx]
@@ -741,7 +871,17 @@ class GaussianModel:
 
         keep_group = (counts >= min_group_points) & (spread <= max_spread_ratio * voxel_size)
 
-        grads = self.xyz_gradient_accum / torch.clamp_min(self.denom, 1)
+        # [T-M2] With the gate on, read the statistics that survived densification.
+        # Reading xyz_gradient_accum here (the pre-T-M2 behaviour) always sees the
+        # zeros that densification_postfix() just wrote, so the gradient condition
+        # accepted every group and filtered nothing.
+        if self.merge_pre_densify_stats and self.merge_grad_accum is not None:
+            grad_accum = self.merge_grad_accum
+            grad_denom = self.merge_grad_denom
+        else:
+            grad_accum = self.xyz_gradient_accum
+            grad_denom = self.denom
+        grads = grad_accum / torch.clamp_min(grad_denom, 1)
         grads[grads.isnan()] = 0.0
         grads = grads.squeeze(-1)
         if grad_threshold is not None and grad_threshold > 0:
@@ -826,14 +966,28 @@ class GaussianModel:
 
         self.prune_points(prune_mask)
 
+    def _merge_candidate_index(self, visible_mask):
+        """Point indices to consider for merging, validated against the point set.
+
+        The caller in train_slam.py hands in the current iteration's
+        ``visibility_filter``, but a merge runs right after ``densify_and_prune()``
+        has changed the point count, so a stale mask indexes the wrong points (or
+        runs off the end).  Failing loudly is the only safe option here.
+        """
+        n_total = self.get_xyz.shape[0]
+        if visible_mask is None:
+            return torch.arange(n_total, device=self.get_xyz.device)
+        if visible_mask.shape[0] != n_total:
+            raise RuntimeError(
+                'merge visible_mask has %d entries but the model holds %d points; '
+                'the mask comes from a render taken before the last densification'
+                % (visible_mask.shape[0], n_total))
+        return torch.nonzero(visible_mask, as_tuple=False).squeeze(-1)
+
     def merge_close_points(self, voxel_size, grad_threshold, min_group_points, radius_scale,
                             max_spread_ratio, reset_momentum, debug=False, visible_mask=None,
                             normal_consistency_threshold=0.0, avg_attributes=False):
-        n_total = self.get_xyz.shape[0]
-        if visible_mask is not None:
-            candidate_idx = torch.nonzero(visible_mask, as_tuple=False).squeeze(-1)
-        else:
-            candidate_idx = torch.arange(n_total, device=self.get_xyz.device)
+        candidate_idx = self._merge_candidate_index(visible_mask)
         self._merge_close_points_impl(candidate_idx, voxel_size, grad_threshold, min_group_points,
                                        radius_scale, max_spread_ratio, reset_momentum, debug,
                                        normal_consistency_threshold, avg_attributes)
@@ -843,7 +997,7 @@ class GaussianModel:
                                 normal_consistency_threshold=0.0, avg_attributes=False):
         if visible_mask is None:
             return
-        candidate_idx = torch.nonzero(visible_mask, as_tuple=False).squeeze(-1)
+        candidate_idx = self._merge_candidate_index(visible_mask)
         self._merge_close_points_impl(candidate_idx, voxel_size, grad_threshold, min_group_points,
                                        radius_scale, max_spread_ratio, reset_momentum, debug,
                                        normal_consistency_threshold, avg_attributes)
