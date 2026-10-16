@@ -1,0 +1,78 @@
+{
+  "A1_training_path_unchanged": {
+    "cross_code_divergence": {
+      "head1_vs_after1": {
+        "differing_rows": 441,
+        "first_divergent_row": 59,
+        "max_relative": 0.011643
+      },
+      "head1_vs_after2": {
+        "differing_rows": 441,
+        "first_divergent_row": 59,
+        "max_relative": 0.00747
+      },
+      "head2_vs_after1": {
+        "differing_rows": 441,
+        "first_divergent_row": 59,
+        "max_relative": 0.013048
+      },
+      "head2_vs_after2": {
+        "differing_rows": 441,
+        "first_divergent_row": 59,
+        "max_relative": 0.006875
+      }
+    },
+    "cross_code_within_row_spread": true,
+    "divergence_onset_iteration": 600,
+    "divergence_onset_matches_same_code": true,
+    "new_artifacts_on_default_path": [],
+    "pass": true,
+    "rows": 500,
+    "same_code_divergence": {
+      "after_vs_after": {
+        "differing_rows": 441,
+        "first_divergent_row": 59,
+        "max_relative": 0.009538
+      },
+      "head_vs_head": {
+        "differing_rows": 441,
+        "first_divergent_row": 59,
+        "max_relative": 0.004674
+      }
+    },
+    "same_code_spread_max_relative": 0.009538,
+    "same_code_spread_rows": 441,
+    "sampling_sequence_identical": true
+  },
+  "A2_reload_roundtrip": {
+    "frames_after_reload": 488,
+    "frames_compared": 488,
+    "frames_in_training_final": 488,
+    "max_abs_psnr_error": 0.0,
+    "mean_abs_psnr_error": 0.0,
+    "pass": true,
+    "per_frame_csv": "docs/stage6/s6_tm1_a2_per_frame_roundtrip.csv",
+    "tolerance": 0.0001
+  },
+  "A3_identity_stability": {
+    "frames_in_lifecycle": 488,
+    "holdout_frames_with_updates": 0,
+    "mapping_compared_archived": 488,
+    "mapping_compared_reload": 488,
+    "pass": true,
+    "test_frames": 61,
+    "train_frames": 427,
+    "train_test_intersection": 0,
+    "uid_drift_vs_archived_run": 0,
+    "uid_drift_vs_reload": 0
+  },
+  "all_pass": true,
+  "runs": {
+    "after": "output/s6/tm1_afterbase_s0",
+    "after2": "output/s6/tm1_afterbase2_s0",
+    "head": "output/s6/tm1_headbase_s0",
+    "head2": "output/s6/r3q1c_human_s0",
+    "meas": "output/s6/tm1_meas_s0",
+    "reload": "output/s6/tm1_reload_s0"
+  }
+}

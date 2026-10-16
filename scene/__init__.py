@@ -60,6 +60,7 @@ from scene.pose_filter_utils import (
     rotation_geodesic_deg as _pose_rotation_geodesic_deg,
     pose_filter_decision as _pose_filter_decision,
 )
+from utils.image_identity import attach_identity
 
 # [T8] Re-export the offline Scene class so the public offline entry points
 # (train.py / render.py / view.py, which still do `from scene import Scene`)
@@ -162,6 +163,11 @@ def _keyframe_to_camera(kf: Dict[str, Any], cam_id: int,
     cam.calib_height = height
     cam.image_width_input = img_w
     cam.image_height_input = img_h
+    # [T-M1, plan 12.8.23.1 item 4] stable physical-frame identity.  The online
+    # path previously exposed only `uid`, which is a per-process counter and moves
+    # between runs; `odom_header_ts` reached the keyframe dict (ros_bridge.py:256)
+    # but was never carried onto the camera.
+    attach_identity(cam, image_np=kf['image'], odom_header_ts=kf.get('odom_header_ts'))
     return cam
 
 
@@ -219,6 +225,9 @@ class CameraProvider:
         lidar_depth_max_dt: float = 0.3,
         recorder=None,
         frame_identity_probe=None,
+        frame_lifecycle=None,
+        iteration_ref=None,
+        evict_by_updates: bool = False,
     ):
         self.model_path     = model_path
         self.cameras_extent = 5.0           # updated live as cameras arrive
@@ -239,12 +248,24 @@ class CameraProvider:
         self._recorder = recorder
         # [T-S6-R3-Q0] diagnostic-only frame-identity recording (None = OFF)
         self._probe = frame_identity_probe
+        # [T-M1, plan 12.8.23.1 item 5] per-frame lifecycle recorder (None = OFF)
+        self._frame_lifecycle = frame_lifecycle
+        # The ingest thread runs beside the training loop, so lifecycle events are
+        # stamped with the training iteration through this shared holder.
+        self._iteration_ref = iteration_ref
+        # [T-M4, plan 12.8.23.4] window refresh policy: evict the best-trained frame
+        # instead of the oldest one.  Needs the lifecycle counts, so it silently
+        # stays FIFO when --frame_lifecycle_csv is not enabled.
+        self._evict_by_updates = bool(evict_by_updates) and self._frame_lifecycle is not None
 
         self._cameras_lock: threading.Lock = threading.Lock()
         # deque enforces the sliding window automatically when maxlen is set
         _maxlen = window_size if window_size > 0 else None
         self._train_cameras: deque = deque(maxlen=_maxlen)
         self._test_cameras:  list  = []          # kept forever (small subset)
+        # Every frame ever taken into the training window, evicted ones included
+        # (T-M1 history re-evaluation).  References only, no copies.
+        self._train_history: List[Any] = []
 
         self._cam_id_counter: int = 0
         self._total_ingested: int = 0
@@ -277,6 +298,33 @@ class CameraProvider:
         """Return all accumulated test cameras."""
         with self._cameras_lock:
             return list(self._test_cameras)
+
+    def get_history_train_cameras(self, scale: float = 1.0) -> List[Camera]:
+        """Every frame ever trained on, including those evicted from the window."""
+        return list(self._train_history)
+
+    def get_cameras_by_uids(self, uids) -> List[Camera]:
+        """Fixed review set, resolved over everything ingested so far.
+
+        Unlike replay, the live provider only knows frames that have already
+        arrived, so a requested uid that has not been ingested yet is simply
+        absent rather than scored against an untrained region.
+        """
+        wanted = [int(u) for u in uids]
+        by_uid = {}
+        for cam in list(self._train_history) + list(self._test_cameras):
+            by_uid.setdefault(int(getattr(cam, 'frame_uid', getattr(cam, 'uid', -1))), cam)
+        return [by_uid[u] for u in wanted if u in by_uid]
+
+    def _lf_iteration(self) -> int:
+        """Current training iteration for lifecycle stamps, -1 when unavailable."""
+        ref = self._iteration_ref
+        if ref is None:
+            return -1
+        try:
+            return int(ref[0])
+        except (IndexError, TypeError, ValueError):
+            return -1
 
     def has_cameras(self) -> bool:
         return len(self._train_cameras) > 0
@@ -457,8 +505,31 @@ class CameraProvider:
                     # fix applied to ReplayCameraProvider in replay_bridge.py).
                     if is_test_frame:
                         self._test_cameras.append(cam)
+                        if self._frame_lifecycle is not None:
+                            self._frame_lifecycle.note_holdout(cam, self._lf_iteration())
                     else:
+                        # The deque evicts silently once maxlen is hit, so capture
+                        # the outgoing frame first: window exit is one of the five
+                        # lifecycle events T-M1 has to report.
+                        maxlen = self._train_cameras.maxlen
+                        evicted = None
+                        if maxlen is not None and len(self._train_cameras) >= maxlen:
+                            if self._evict_by_updates:
+                                evicted = self._frame_lifecycle.most_updated(
+                                    list(self._train_cameras))
+                                if evicted is not None:
+                                    # Removing explicitly keeps the deque below maxlen
+                                    # so the incoming append cannot evict a second frame.
+                                    self._train_cameras.remove(evicted)
+                            else:
+                                evicted = self._train_cameras[0]
                         self._train_cameras.append(cam)
+                        self._train_history.append(cam)
+                        if self._frame_lifecycle is not None:
+                            _iter = self._lf_iteration()
+                            if evicted is not None:
+                                self._frame_lifecycle.note_exit(evicted, _iter, 'evicted')
+                            self._frame_lifecycle.note_entry(cam, _iter, 'train')
 
                     # Recompute scene radius estimate
                     self.cameras_extent = _estimate_cameras_extent(

@@ -13,6 +13,7 @@ from scene.gaussian_model import GaussianModel
 from scene.dataset_readers import BasicPointCloud
 from utils.camera_utils import Camera
 from scene.pose_filter_utils import rotation_geodesic_deg, pose_filter_decision
+from utils.image_identity import attach_identity
 
 
 class ReplayRecorder:
@@ -78,6 +79,10 @@ class ReplayRecorder:
                 'calib_height': np.int32(getattr(camera, 'calib_height', image_np.shape[0])),
                 'image_width_input': np.int32(getattr(camera, 'image_width_input', image_np.shape[1])),
                 'image_height_input': np.int32(getattr(camera, 'image_height_input', image_np.shape[0])),
+                # [T-M1, plan 12.8.23.1 item 4] stable identity carried into the NPZ
+                'image_md5': np.str_(getattr(camera, 'image_md5', '') or ''),
+                'odom_header_ts': np.float64(getattr(camera, 'odom_header_ts', float('nan'))),
+                'sync_delta_sec': np.float64(getattr(camera, 'sync_delta_sec', float('nan'))),
             }
             lidar_depth = getattr(camera, 'lidar_depth', None)
             if lidar_depth is not None:
@@ -248,6 +253,22 @@ def _keyframe_to_camera(record: Dict[str, Any], cam_id: int, replay_index: int =
     cam.lidar_depth_dt = float(record.get('lidar_depth_dt', float('inf')))
     cam.lidar_cloud_ts = float(record.get('lidar_cloud_ts', float('nan')))
     cam.lidar_query_ts = float(record.get('lidar_query_ts', float('nan')))
+    # [T-M1, plan 12.8.23.1 item 4] RGB MD5 + odometry-header passthrough.  Older
+    # recordings have no odom_header_ts, so it stays NaN instead of being faked
+    # from the image header; the MD5 is recomputed from the stored uint8 array,
+    # which is the same byte string the live probe hashed.
+    attach_identity(
+        cam,
+        image_np=img_np,
+        odom_header_ts=(float(record['odom_header_ts'])
+                        if 'odom_header_ts' in record and np.isfinite(float(record['odom_header_ts']))
+                        else None),
+    )
+    recorded_md5 = str(record['image_md5']) if 'image_md5' in record else ''
+    if recorded_md5 and recorded_md5 != cam.image_md5:
+        raise ValueError(
+            f'replay keyframe {record.get("frame_name", cam_id)}: stored image_md5 '
+            f'{recorded_md5} does not match the recomputed digest {cam.image_md5}')
     return cam
 
 
@@ -256,10 +277,21 @@ class ReplayCameraProvider:
                  max_keyframes: int = 0, start_keyframe: int = 0,
                  max_pose_step_m: float = 0.0, max_pose_rot_deg: float = 0.0,
                  min_pose_step_m: float = 0.0, min_pose_rot_deg: float = 0.0,
-                 ingest_every_n_iters: int = 0):
+                 ingest_every_n_iters: int = 0, frame_lifecycle=None,
+                 evict_by_updates: bool = False):
         self.model_path = replay_dir
         self._repeat = max(1, int(repeat))
         self.cameras_extent = 5.0
+        # [T-M1, plan 12.8.23.1 item 5] optional per-frame lifecycle recorder (None = OFF,
+        # in which case this class behaves exactly as before).
+        self._frame_lifecycle = frame_lifecycle
+        # [T-M4, plan 12.8.23.4] window refresh policy, mirrored here so the policy
+        # can be checked offline before it is spent on a live run.
+        self._evict_by_updates = bool(evict_by_updates) and frame_lifecycle is not None
+        # Every frame ever taken into the training set, including ones already
+        # evicted from the sliding window, so a final history re-evaluation has
+        # something to re-evaluate.  Holds references only.
+        self._train_history: List[Any] = []
         self._train_cameras: List[Camera] = []
         self._test_cameras: List[Camera] = []
         # Incremental sliding-window mode flags and state
@@ -342,6 +374,7 @@ class ReplayCameraProvider:
             static_train = [cam for i, cam in enumerate(train_slice) if not (test_every > 0 and (i + 1) % test_every == 0)]
             self._train_cameras = static_train * self._repeat
             self._test_cameras = static_test
+            self._train_history = list(static_train)
             # Same fix as the incremental branch above: extent must match the
             # slice actually trained on (train_slice), not the full sequence.
             self.cameras_extent = _estimate_cameras_extent(train_slice)
@@ -357,6 +390,27 @@ class ReplayCameraProvider:
 
     def get_test_cameras(self, scale: float = 1.0):
         return list(self._test_cameras)
+
+    def get_history_train_cameras(self, scale: float = 1.0):
+        """Every frame ever trained on, including those evicted from the window.
+
+        [T-M1, plan 12.8.23.1 item 5] The window snapshot answers "what fits right
+        now"; this answers "what did the map ever see", which is what the history
+        retention metric needs.  Evicted frames stay alive through ``_all_cameras``
+        in incremental mode, so this costs no extra memory.
+        """
+        return list(self._train_history)
+
+    def get_cameras_by_uids(self, uids):
+        """Fixed review set: the cameras with these frame_uids, in the given order.
+
+        Replay loads every keyframe up front, so a frame can be scored even when it
+        has not entered the window yet (or left it long ago).  That is what makes a
+        same-UID comparison across reset/prune phases possible at all.
+        """
+        wanted = [int(u) for u in uids]
+        by_uid = {int(c.frame_uid): c for c in self._all_cameras}
+        return [by_uid[u] for u in wanted if u in by_uid]
 
     def wait_for_first_frame(self, timeout: float = 30.0) -> bool:
         if self._ingest_every_n_iters > 0:
@@ -397,6 +451,8 @@ class ReplayCameraProvider:
                 # Divert this frame to the held-out test set instead of training
                 # on it, so test coverage never outruns actual ingestion progress.
                 self._test_cameras.append(cam)
+                if self._frame_lifecycle is not None:
+                    self._frame_lifecycle.note_holdout(cam, iteration)
                 print('[ReplayCameraProvider][S2.1] iter=%d test_holdout frame_%06d (cursor %d)'
                       % (iteration, replay_idx, replay_idx))
                 continue
@@ -418,8 +474,19 @@ class ReplayCameraProvider:
                 # dropped by filter; try the next frame in the same advance() call
                 continue
             if len(self._window) > 0 and len(self._window) >= self._window_size:
-                evicted = self._window[0]
+                evicted = None
+                if self._evict_by_updates:
+                    evicted = self._frame_lifecycle.most_updated(list(self._window))
+                    if evicted is not None:
+                        self._window.remove(evicted)
+                if evicted is None:
+                    evicted = self._window[0]
             self._window.append(cam)
+            self._train_history.append(cam)
+            if self._frame_lifecycle is not None:
+                if evicted is not None:
+                    self._frame_lifecycle.note_exit(evicted, iteration, 'evicted')
+                self._frame_lifecycle.note_entry(cam, iteration, 'train')
             self._prev_center = cur_center
             self._prev_w2c_R = cur_w2c_R
             # Recompute extent from the current window once it has enough frames.

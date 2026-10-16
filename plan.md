@@ -3280,3 +3280,121 @@ T-OR-3 完成后才裁定 Q1。届时 Q1 的证据包括：
 #### 12.8.22.6 状态
 
 **草案（2026-10-16），待用户冻结。** 建议先执行 T-M1（无行为变化），再按 T-M2 → T-M3 → T-M4 推进。§12.8.22.3 的位姿优化范围待用户裁定。
+
+**冻结（2026-10-16，用户指令「根据plan.md，完成T-M1到M4的代码修改和实验，并且提交git」）**：本节由草案转为已授权执行。§12.8.22.4 要求「每项单独预注册后执行」，故 T-M1–T-M4 的判据、臂、固定项与验收口径在 §12.8.23 逐项补写并先冻结；结果只追加到「执行状态」，不回改判据。§12.8.22.3 的位姿优化仍未裁定，T-M1–T-M4 一律不进入位姿优化路径。
+
+### 12.8.23 T-M1–T-M4 逐项预注册（2026-10-16 冻结，执行前写入）
+
+依据 §12.8.22.4「每项单独预注册后执行」。以下判据在看到本组数据之前写入并冻结；任何事后改动都必须登记为「事后改判据」并降级证据等级（参照 §12.8.21.7-R1a 的处理方式）。
+
+#### 12.8.23.0 共用材料与边界
+
+- **数据**：离线 replay 用 `output/s6/r3q0_ctl001/replay`（488 关键帧 + 点云，`manifest.jsonl` 已存在）；live 用同一 bag `Dynamic01.bag`，SHA256 `a32001be0f59e04b1822a3b57b2a082141525d45ce0653e2c091badf4363d7f0`。
+- **图像身份口径**：RGB MD5 统一用 `utils/prequential_eval.camera_image_md5()`（`(original_image*255).round()` 的 uint8 连续字节），它与 `utils/frame_identity_probe.image_md5(kf['image'])` 逐字节相同。跨运行配对**只按 MD5**，不按 UID、不按 header_ts（审计 §12.2：发布头时间不是物理图像身份）。
+- **冻结 UID 集**：
+  - `CAL21` ＝ `docs/stage6/s6_r3q1_calibration_pack/masks` 的 21 帧（uid 7, 31, 55, …, 463, 487），用于所有修法选择；
+  - `ACC40` ＝ `docs/stage6/s6_r3q1_acceptance_pack/masks` 的 40 帧，**不得用于任何臂选择**（§12.8.22.5），只允许作最终独立验收；
+  - `HIST-FROZEN` ＝ T-M1 首次运行时按 MD5 冻结的「已离窗历史帧」集合，写入 `docs/stage6/s6_tm1_uid_freeze.json`，供 T-M3/T-M4 的历史保持评测复用；一经冻结不再随臂变化。
+- **环境**：conda `gs_env`；离线入口以 `PYTHONPATH=scripts/audit_geom_gate/rostub` 满足 `import rospy`（审计与 T-OR 已验证离线路径不触碰 ROS 语义）；T-M4 live 用真实 ROS Noetic（`/opt/ros/noetic`）与已构建的 FAST-LIVO2（`FAST_LIVO2_ws/devel/lib/fast_livo`）。
+- **硬件**：单张 RTX 3060 Laptop 6GB。所有训练/评测**串行**执行，禁止并发；live 运行期间独占 GPU。
+- **口径纪律**：逐帧 PSNR 先逐帧算再取算术均值；pooled PSNR（先平均 MSE）另列，两者不混用（沿用审计 §3 口径）。
+
+#### 12.8.23.1 T-M1 预注册：测量入口（不改训练行为）
+
+**目标**：让「是否更好」可以在同一批图像上判断。只增加测量，不改变任何训练语义。
+
+**内容（全部进入生产代码，全部门控，默认 OFF）**：
+
+1. **全窗口评测** `--eval_full_window`：ON 时 train 侧评 `camera_provider.get_train_cameras()` 全量，取代 `range(5, 30, 5)` 五样本；五样本口径在窗口 < 30 帧时会重复评同一帧，故保留但不叫窗口均值。
+2. **逐帧输出** `--eval_frames_csv`：写 `eval_frames.csv`。列冻结为
+   `iteration,split,frame_uid,uid,replay_index,image_md5,header_ts,odom_header_ts,sync_delta_sec,psnr,ssim,lpips,l1,n_gaussians,n_window_at_eval`。
+3. **旧口径改名并分列**：`eval_log.csv` → `eval_log_5sample.csv`；`eval_log_full.csv` → `eval_log_5sample_metrics.csv`。全窗口口径另写 `eval_window_summary.csv`（schema 同 metrics 口径，另带 `mode` 列）。两套口径不同文件不同列，禁止互相填充。
+4. **身份透传**：`_keyframe_to_camera()` 的两份实现（在线 `scene/__init__.py:98`、离线 `replay_bridge.py:201`）都写入 `cam.image_md5 / cam.odom_header_ts / cam.sync_delta_sec / cam.frame_uid`（在线此前只有 `uid`，无 `frame_uid`）；`ReplayRecorder.save_keyframe()` 的 NPZ payload 增写同名字段。旧 NPZ 缺字段时：MD5 按图像数组现算、`odom_header_ts` 回退为 `header_ts`、`sync_delta_sec` 记 NaN，并如实登记为测量限制。
+5. **逐帧生命周期** `--frame_lifecycle_csv`：写 `frame_lifecycle.csv`。列冻结为
+   `frame_uid,image_md5,split,entry_iter,first_sel_iter,n_selections,n_updates,exit_iter,exit_reason,last_iter_seen`。
+   语义与 `scripts/research_psnr_live_probe.py` 对齐：`n_updates` 只计真正进入优化器步的迭代；`n_selections` 计被抽到的次数（含被 skip 的）；`entry_iter`/`exit_iter` 为 Provider 窗口入/逐出时刻（原生缓存栈可能在逐出后仍训练该帧，故 `last_iter_seen` 单独保存）；`first_sel_iter` 为该 MD5 首次被选中。
+
+**不得改变**：视角采样的 Python `random` 序列（`train_slam.py:2813–2854`）、torch RNG 消耗、`viewpoint_stack` 内容与弹出顺序、任何损失/增密/剔除/合并/重置的调用条件。评测只读地图，必须在 `gaussians_lock` 内完成且不得触发任何 `densify_*`。
+
+**验收（A1–A3 在执行任何修法之前测）**：
+
+- **A1 点数轨迹等价**：用 r3q1c 的冻结命令（5000 iter、`--replay_ingest_every_n_iters 8`、seed 0、所有 T-M1 门控 OFF）在改动前 HEAD 与改动后各跑一次，比较 `loss_log.csv` 的 `points` 列**逐行完全相同**。限制登记：loss 列受 GPU 非确定性影响（§12.8.21.11 已测同码重跑差约 1.2e-4），故不以 loss 列判路径等价；等价性由 `points` 列加上「默认 OFF 分支不进入任何新代码路径」的静态检查承担。
+- **A2 reload 往返一致**：训练内 `eval_frames.csv` 最后一次评测的逐帧 PSNR，与从最终 PLY reload 后对同批 MD5 重评的逐帧 PSNR，**逐帧绝对差 < 1e-4**（沿用审计 `roundtrip_verification.csv` 的容差）。
+- **A3 身份稳定与互斥**：两次运行中同一物理图像的 MD5→`frame_uid` 映射完全一致（不漂移）；`CAL21` 内 train MD5 与 test MD5 **交集为空**；test 帧 `n_updates == 0`。
+
+A1–A3 只证明测量入口正确，不构成任何修法有效的证据。
+
+#### 12.8.23.2 T-M2 预注册：统计生命周期修复（门控，默认 OFF）
+
+**目标**：让合并读到增密前的统计，让屏幕剪枝读到清零前的 `max_radii2D`（§12.8.22.1 的两条已核实事实）。
+
+**两个独立开关，默认都 OFF，分别消融，绝不一起打开后归因**（Planner 自我质疑：屏幕剪枝一旦生效等于新增剪枝源，可能剪得更多）。
+
+- `--merge_pre_densify_stats`：为合并维护独立的 `merge_grad_accum / merge_grad_denom`，随点位生命周期同步（`append_xyz` 补零、`prune_points` 同步切片、clone/split 的子点继承母点统计），清零时机由「增密后」改为「合并执行后」。`denom == 0`（无观测）的点**不得**当作稳定低梯度点——其所在体素组一律拒绝合并。
+- `--screen_prune_pre_densify_radii`：进入 `densify_and_prune()` 时快照 `max_radii2D`，快照随 clone/split/prune 同步变形，屏幕尺寸剪枝用该快照构造掩膜；`max_radii2D` 自身清零时机不变，保留原区间语义。
+- **索引长度校验**：FOV 合并接收增密前的 `visible_mask`（`train_slam.py:3430`），长度与当前点数不符时必须显式报错；现状是静默错索引。
+
+**单元测试**（`scripts/test_merge_stats_lifecycle.py`，判据冻结）：
+
+- U1 人为构造的高梯度体素组（组内 `merge_grad_accum/merge_grad_denom` 均值 > `merge_grad_threshold`）在开关 ON 时**不被合并**；开关 OFF 时被合并（复现缺陷）。
+- U2 无观测组（`denom == 0`）在开关 ON 时**不被合并**。
+- U3 经 `append_xyz` / `prune_points` / clone / split 后，`xyz_gradient_accum`、`denom`、`max_radii2D`、`merge_grad_accum`、`merge_grad_denom` 长度全部等于 `get_xyz.shape[0]`。
+- U4 `visible_mask` 长度与点数不符 → 抛出明确异常，不静默继续。
+- U5 两开关 OFF 时 `densify_and_prune()` 返回的计数字典与改动前逐键相等（默认行为不变）。
+
+**质量消融**（CAL21 全窗口口径，2 seed，4 臂）：`ctl`（两开关 OFF）、`mA`（只开合并统计）、`mB`（只开屏幕剪枝半径）、`nomerge`（`--merge_every 0`，质量参照，审计 §6 显示其 train SSIM 更高）。
+主指标：CAL21 全窗口 PSNR 中位数相对 `ctl` 的变化。淘汰线：`n_gaussians` 相对 `ctl` 增幅 ≥ 2 倍且质量未提升。
+通过口径：某开关判为「可采纳」须两 seed 的 CAL21 中位数变化同为非负，且不劣于 `nomerge` 参照；否则只登记「机制生效但质量不占优」。`mB` 必须同时上报 `n_prune_screen` 与「离窗→重评」回退幅度，因为它是新增剪枝源。
+
+#### 12.8.23.3 T-M3 预注册：固定同图像的重置/剪枝复核（review P1）
+
+**目标**：用 T-M1 入口在**同一批 UID** 的三个阶段重复评测，确认 R2 的收益是否真实，再裁定 `--opacity_reset_value` 默认值。
+
+- **阶段**（按透明度重置周期 `R = opt.opacity_reset_interval` 定位）：`pre_reset` ＝ R−1；`post_prune` ＝ 第一次 `size_threshold` 非 None 的 `densify_and_prune` 迭代 +1；`recovery` ＝ 该迭代 +300。三阶段各评 `CAL21` 全窗口同一批 MD5；逐原因剪枝计数取自 `prune_log.csv`（opacity / screen / world / union）。
+- **臂**：`reset001`（默认 0.01）、`reset01`（R2 的 0.1）；seed 0/1；共 4 次 replay。其余全部固定为 r3q1c 冻结命令（含 `--loop_dedup`、`--replay_holdout_cloud_mode exclude`）。
+- **主判据（冻结）**：按 MD5 配对的逐帧 ΔPSNR（`reset01 − reset001`）在三个阶段的中位数；**要求 `post_prune` 与 `recovery` 两阶段同号，且两个 seed 同号**，才判 R2 收益成立。
+- **默认值裁定**：仅当上条成立、且 `recovery` 阶段 CAL21 中位增益 ≥ 0.5 dB、且留出侧不下降时，才把 `--opacity_reset_value` 默认从 0.01 改为 0.1；否则默认值不动，0.1 只作实验参数（维持 §12.8.21.12 的约束）。
+- **限制登记**：replay 单序列、5000 iter；`ACC40` 不参与本任务任何选择；三阶段评测有 GPU 开销，须报测速窗口内吞吐 p10 是否被评测拖低。
+
+#### 12.8.23.4 T-M4 预注册：在线预算分配与历史保持（真实 live）
+
+**目标**：在真实在线条件下改善「离窗→重评」回退，同时不以吞吐和地图规模作代价。
+
+- **臂**（每次只改一项，全部默认 OFF 门控）：
+  - `ctl`：不加任何候选。
+  - `prio5`：欠训练新帧优先——帧入窗后前 `N=5` 次窗口选择强制取该帧（`--new_frame_priority_n 5`）。
+  - `hr10`：历史重放——每 10 次迭代取 1 次，从已离窗帧均匀抽取（`--history_replay_every 10`）。
+  - `wrefresh`：窗口刷新策略——窗口满时不再 FIFO 逐出最老帧，改为逐出「实际更新次数最多」的帧（`--window_evict_by_updates`），使欠训练帧在窗内停留更久。
+- **固定项（所有臂一致）**：`--opacity_reset_value 0.1`、`--size_prune_from_iter 3000`、深度项按生产默认开启、点云入口与采样不变、`window_size 32`、bag 以 `-r 1` 播放、先稳定 5 s 再测 145 s、以约 120 s 发布进度作主比较检查点、最终地图覆盖时刻另列。
+- **硬约束**：不得用延长总训练时间或扩大地图规模掩盖代价。比较只在同一发布进度检查点与同一最终覆盖时刻上进行。任何臂若吞吐 p10 低于同组 RGB 输入频率的 90%，登记为「不实时」，**即使质量更好也不采纳**。
+- **主指标**（按 MD5 配对）：同图像「入窗→离窗」增益、「离窗→重评」回退、近期留出、累计留出。**次指标**：吞吐中位/p10、高斯数、整卡显存峰值。
+- **通过口径**：候选判为有效须同时满足 (i) 两 seed 的「离窗→重评」回退幅度都小于 `ctl`，(ii) 「入窗→离窗」增益不下降，(iii) 吞吐 p10 与显存峰值不劣于 `ctl`。三者同时成立才提升为方法结论；否则登记为「单点改善、代价超线」。
+- **规模**：4 臂 × 2 seed ＝ 8 次 live 运行，顺序执行，运行之间等待 ROS 端口释放。产物 `output/s6/tm4_<arm>_s<seed>/`，日志与 manifest 归档 `docs/stage6/s6_tm4_<arm>_s<seed>_raw_results/`。
+- **限制登记**：live 位姿来自 FAST-LIVO2 实时输出，跨运行不可逐字节复现，配对只按 MD5；单一 Dynamic01 序列；发布头时间不是曝光真值（审计 §12.2）。
+
+#### 12.8.23.5 执行顺序与提交纪律
+
+T-M1 代码 → A1/A2/A3 → 提交；T-M2 代码 → U1–U5 → 消融 → 提交；T-M3 → 默认值裁定 → 提交；T-M4 代码 → 门控等价检查 → 8 次 live → 提交。每个提交只包含本次实际修改的文件；工作树中预先存在的无关改动（约 100 个文件的 `100644→100755` 权限变更、`docs/paper_evidence.md`、`docs/stage0/ros_topic_tf_contract.json`）不纳入任何提交。
+
+#### 12.8.23.6 执行状态（C coder 登记，原文判据不改）
+
+- **T-M1 完成，A1/A2/A3 全部通过（A1 按替代口径）**。交付报告
+  `docs/stage6/e_s6_tm1_measurement_entry_report.md`，汇总 `docs/stage6/s6_tm1_acceptance.json`，
+  复算入口 `scripts/s6_verify_tm1_acceptance.py`，单测 `scripts/test_frame_identity.py`（18 项全通过）。
+  关键数字：A2 逐帧 PSNR 往返绝对差 **最大 0.0**（488 帧全部配对）；A3 MD5→uid 与 2026-10-13 归档 uid map
+  **0 处漂移**，train 427 / test 61、交集 0、留出帧 `n_updates` 全 0；A1 采样序列 `view_uid` 500 行逐行相同。
+  **字面判据不可达已登记**：同码两跑的 `points` 列同样差 441/500 行，分叉点同为 iteration 600（第一次
+  `densify_and_prune`，早于 iteration 1000 的第一个评测迭代），故 A1 改由「采样序列相同 + 分叉签名与同码重跑一致 +
+  默认路径不产生新产物」判定。替代判据的合取形式是看到 spread 之后定形的，证据等级记为描述性，不参与任何臂选择。
+  两项测量缺口如实保留：旧 replay NPZ 无 `odom_header_ts` → `sync_delta_sec` 全 NaN；`--final_reeval` 跳过 LPIPS
+  （上游 `lpipsPyTorch.lpips()` 每次调用重建 VGG，约 1 s/帧）。
+- §12.8.23.1 之外补加的实现项（随同一提交入库）：`--eval_fixed_uids_csv` 固定审查集。审计 §8 第一步本就要求
+  「固定审查集与当前窗口集」并列，而 T-M3 的三阶段同 UID 重复评测在没有它时无法执行——窗口只有 32 帧，
+  `CAL21` 跨 uid 7…487，任一时刻的窗口只覆盖其中 1–2 帧。
+- **T-M2 代码与 U1–U5 完成**（消融结果另计）：两个独立门控默认 OFF；`scripts/test_merge_stats_lifecycle.py`
+  18 项全通过，其中两条为缺陷复现（门控 OFF 时高梯度组被合并、`n_prune_screen` 恒为 0）。
+- **T-M4 代码完成**（live 实验另计）：三处门控默认 OFF；短程 replay 冒烟确认各自生效——
+  `priority` 标记 45/60 行、`history` 34/60 行（窗口尚无离窗帧时自动回落普通采样，符合设计），
+  `--window_evict_by_updates` 下逐出序列由 FIFO 的 `0..6,8…` 变为跳过 6/7 的按更新数逐出。
+  因与 T-M1 同处 `train_slam.py` / `scene/__init__.py` / `replay_bridge.py` 且无法按 hunk 拆分，
+  这部分代码随 T-M1 提交入库（提交信息已注明）；T-M4 的验收仍按 §12.8.23.4 在 live 之后单独判定。

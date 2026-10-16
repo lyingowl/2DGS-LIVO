@@ -149,13 +149,11 @@ class PrequentialTracker:
 def camera_image_md5(cam) -> str:
     """MD5 of the uint8 image reconstructed from ``cam.original_image``.
 
-    ``original_image`` is float [0,1] built as uint8 / 255 by the providers, so
-    round(x*255) reproduces the same bytes as the probe's ``kf['image']`` MD5.
+    Delegates to the canonical implementation in :mod:`utils.image_identity` so the
+    prequential table, the frame-identity probe and production training all agree.
     """
-    import numpy as np
-    img = cam.original_image.detach().cpu().clamp(0.0, 1.0).permute(1, 2, 0).numpy()
-    arr = np.ascontiguousarray((img * 255.0).round().astype(np.uint8))
-    return hashlib.md5(arr.tobytes()).hexdigest()
+    from utils.image_identity import camera_image_md5 as _canonical
+    return _canonical(cam)
 
 
 def load_three_class_mask(path: str, height: int, width: int):

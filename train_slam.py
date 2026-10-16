@@ -142,6 +142,58 @@ _PRUNE_LOG_FIELDS = [
 ]
 
 
+class BudgetAllocator:
+    """T-M4 (plan.md 12.8.23.4) online iteration-budget candidates.
+
+    Both knobs default to 0, which reproduces the current sampling exactly, so a
+    run that passes neither flag behaves as before.
+
+    ``new_frame_priority_n``
+        Force the newest window frame that has been selected fewer than N times.
+        A frame that enters mid-run otherwise waits for the cached view stack to
+        cycle, so with a short budget it can leave the window with almost no
+        gradient of its own.
+    ``history_replay_every``
+        Once every M iterations sample uniformly from frames that already left the
+        window instead of training a window frame.  This is the only candidate
+        that consumes the RNG, and only while enabled.
+    """
+
+    def __init__(self, slam_args):
+        self.priority_n = int(getattr(slam_args, 'new_frame_priority_n', 0) or 0)
+        self.replay_every = int(getattr(slam_args, 'history_replay_every', 0) or 0)
+        self._selections = {}
+
+    @staticmethod
+    def _uid(cam):
+        return int(getattr(cam, 'frame_uid', getattr(cam, 'uid', -1)))
+
+    def note_selected(self, cam):
+        self._selections[self._uid(cam)] = self._selections.get(self._uid(cam), 0) + 1
+
+    def forced_index(self, stack):
+        """Position in ``stack`` of the newest frame still owed selections."""
+        if self.priority_n <= 0 or not stack:
+            return None
+        for position in range(len(stack) - 1, -1, -1):
+            if self._selections.get(self._uid(stack[position]), 0) < self.priority_n:
+                return position
+        return None
+
+    def history_camera(self, camera_provider, iteration):
+        """A frame that already left the window, or None when this is not a replay step."""
+        if self.replay_every <= 0 or iteration % self.replay_every != 0:
+            return None
+        if not hasattr(camera_provider, 'get_history_train_cameras'):
+            return None
+        window = {id(cam) for cam in camera_provider.get_train_cameras()}
+        outside = [cam for cam in camera_provider.get_history_train_cameras()
+                   if id(cam) not in window]
+        if not outside:
+            return None
+        return outside[randint(0, len(outside) - 1)]
+
+
 def _write_prune_log_row(path, row):
     """Append one densify/reset statistics row, writing the header on first write.
 
@@ -1621,6 +1673,79 @@ WALL_EVAL_FRAME_FIELDS = ('tag', 'iteration', 'split', 'uid', 'header_ts',
                           'psnr', 'ssim', 'lpips', 'n_gaussians')
 
 
+# [T-M1, plan 12.8.23.1 item 2] per-frame evaluation rows, keyed so cross-run
+# pairing can be done on the RGB digest instead of a per-process uid.
+EVAL_FRAME_FIELDS = ('phase', 'iteration', 'split', 'frame_uid', 'uid', 'replay_index',
+                     'image_md5', 'header_ts', 'odom_header_ts', 'sync_delta_sec',
+                     'psnr', 'ssim', 'lpips', 'l1', 'n_gaussians', 'n_window_at_eval')
+
+
+def _append_eval_frame_rows(csv_path, rows, iteration, phase, split, n_window, n_gaussians):
+    """Append one row per evaluated camera to eval_frames.csv (gated by the flag)."""
+    if not csv_path or not rows:
+        return
+    directory = os.path.dirname(csv_path) or "."
+    os.makedirs(directory, exist_ok=True)
+    write_header = not os.path.exists(csv_path)
+    with open(csv_path, 'a', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=list(EVAL_FRAME_FIELDS))
+        if write_header:
+            writer.writeheader()
+        for frame in rows:
+            cam = frame['cam']
+            writer.writerow({
+                'phase': phase,
+                'iteration': int(iteration),
+                'split': split,
+                'frame_uid': int(getattr(cam, 'frame_uid', getattr(cam, 'uid', -1))),
+                'uid': int(getattr(cam, 'uid', -1)),
+                'replay_index': int(getattr(cam, 'replay_index', -1)),
+                'image_md5': str(getattr(cam, 'image_md5', '') or ''),
+                'header_ts': float(getattr(cam, 'header_ts', float('nan'))),
+                'odom_header_ts': float(getattr(cam, 'odom_header_ts', float('nan'))),
+                'sync_delta_sec': float(getattr(cam, 'sync_delta_sec', float('nan'))),
+                'psnr': float(frame['psnr']),
+                'ssim': float(frame['ssim']),
+                'lpips': (float(frame['lpips'])
+                          if frame['lpips'] == frame['lpips'] else ''),
+                'l1': float(frame['l1']),
+                'n_gaussians': int(n_gaussians),
+                'n_window_at_eval': int(n_window),
+            })
+
+
+def _append_eval_window_row(csv_path, iteration, split, partition,
+                            l1, psnr, ssim_val, lpips_val, n_cameras, n_pixels):
+    """Append a full-window aggregate row (plan 12.8.23.1 item 3, new calibre).
+
+    Deliberately a different file from the 5-sample logs: averaging five
+    modulo-indexed samples of a window shorter than 30 frames re-scores the same
+    frame several times, so it is not a window mean.
+    """
+    if not csv_path:
+        return
+    directory = os.path.dirname(csv_path) or "."
+    os.makedirs(directory, exist_ok=True)
+    file_exists = os.path.exists(csv_path)
+    fieldnames = ['iteration', 'split', 'partition', 'l1', 'psnr', 'ssim', 'lpips',
+                  'n_cameras', 'n_pixels']
+    with open(csv_path, 'a', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        if not file_exists:
+            writer.writeheader()
+        writer.writerow({
+            'iteration': int(iteration),
+            'split': split,
+            'partition': partition,
+            'l1': float(l1),
+            'psnr': float(psnr),
+            'ssim': float(ssim_val),
+            'lpips': float(lpips_val),
+            'n_cameras': int(n_cameras),
+            'n_pixels': int(n_pixels),
+        })
+
+
 def _append_wall_eval_frame_row(csv_path, row):
     directory = os.path.dirname(csv_path) or "."
     os.makedirs(directory, exist_ok=True)
@@ -1678,6 +1803,13 @@ def training_report(
     wall_eval_tag=None,
     wall_eval_frames_path=None,
     wall_eval_fast=False,
+    eval_full_window=False,
+    eval_frames_path=None,
+    eval_window_path=None,
+    eval_phase='checkpoint',
+    eval_camera_sets=None,
+    eval_skip_lpips=False,
+    fixed_review_uids=None,
 ):
     # [T-S6-R3-F, plan.md 12.8.17] forgetting_strata_csv is None => flag OFF =>
     # no writer, no per-frame work, no file.  utils.forgetting_strata is imported
@@ -1701,16 +1833,46 @@ def training_report(
     test_cams  = camera_provider.get_test_cameras()    # ← 原 scene.getTestCameras()
 
     # 原来的 train 采样：range(5, 30, 5) 取余索引
-    # 若当前窗口内相机数不足 30，用 len(train_cams) 取余保证不越界
-    train_sample = [
-        train_cams[idx % len(train_cams)]
-        for idx in range(5, 30, 5)
-    ] if train_cams else []
+    # 若当前窗口内相机数不足 30，用 len(train_cams) 取余保证不越界。索引本身要保留：
+    # 全窗口口径下旧口径由同一批逐帧结果聚合得出，两列才不会互相漂移（plan 12.8.23.1）。
+    legacy_positions = ([idx % len(train_cams) for idx in range(5, 30, 5)]
+                        if train_cams else [])
 
-    validation_configs = (
-        {'name': 'test',  'cameras': test_cams},
-        {'name': 'train', 'cameras': train_sample},
-    )
+    if eval_camera_sets is not None:
+        # Final re-evaluation: caller-supplied sets (window / history / test), no
+        # legacy 5-sample rows because the notion of "sampled indices" is undefined.
+        validation_configs = [
+            {'name': str(s['split']), 'cameras': list(s['cameras']),
+             'legacy_positions': None,
+             'window_positions': list(range(len(s['cameras'])))}
+            for s in eval_camera_sets
+        ]
+    else:
+        if eval_full_window and train_cams:
+            train_group = {'name': 'train', 'cameras': list(train_cams),
+                           'legacy_positions': legacy_positions,
+                           'window_positions': list(range(len(train_cams)))}
+        else:
+            train_group = {'name': 'train',
+                           'cameras': [train_cams[i] for i in legacy_positions],
+                           'legacy_positions': list(range(len(legacy_positions))),
+                           'window_positions': None}
+        validation_configs = (
+            {'name': 'test', 'cameras': test_cams,
+             'legacy_positions': list(range(len(test_cams))),
+             'window_positions': list(range(len(test_cams)))},
+            train_group,
+        )
+        if fixed_review_uids and hasattr(camera_provider, 'get_cameras_by_uids'):
+            # [T-M1/T-M3, plan 12.8.23.3] a frozen review set has to be scored at
+            # every phase even when those frames left (or have not yet entered) the
+            # window, otherwise "the same batch of UIDs" is not one batch.
+            # Per-frame rows only: these numbers are not a window aggregate.
+            fixed_cams = camera_provider.get_cameras_by_uids(fixed_review_uids)
+            if fixed_cams:
+                validation_configs = validation_configs + (
+                    {'name': 'fixed_set', 'cameras': fixed_cams,
+                     'legacy_positions': None, 'window_positions': None},)
     if wall_eval_tag is not None and wall_eval_fast:
         # E-S6-R3 G4: test split only, no LPIPS, so the eval interrupts training briefly.
         validation_configs = validation_configs[:1]
@@ -1719,15 +1881,10 @@ def training_report(
         if not config['cameras']:
             continue
 
-        l1_test   = 0.0
-        psnr_test = 0.0
-        ssim_test = 0.0
-        lpips_test = 0.0
-        partition_metrics = {
-            'all': {'l1': 0.0, 'psnr': 0.0, 'ssim': 0.0, 'lpips': 0.0, 'n_pixels': 0},
-            'low': {'l1': 0.0, 'psnr': 0.0, 'ssim': 0.0, 'lpips': 0.0, 'n_pixels': 0},
-            'high': {'l1': 0.0, 'psnr': 0.0, 'ssim': 0.0, 'lpips': 0.0, 'n_pixels': 0},
-        }
+        # One entry per rendered camera.  Every aggregate written below is derived
+        # from these rows, so the 5-sample and full-window calibres share numbers
+        # instead of drifting apart.
+        frame_rows = []
 
         # ── [T-S6-R3-F, plan.md 12.8.17] forgetting-strata setup (gated) ──────
         # OFF (forgetting_strata_csv is None) => this whole block is skipped:
@@ -1828,7 +1985,11 @@ def training_report(
                     },
                     _fs_tools.FORGETTING_FRAME_FIELDS,
                 )
-            if wall_eval_tag is not None and wall_eval_fast:
+            if ((wall_eval_tag is not None and wall_eval_fast)
+                    or eval_skip_lpips):
+                # lpipsPyTorch rebuilds the VGG feature network on every call
+                # (~1 s/frame), so a whole-history re-evaluation opts out; PSNR and
+                # SSIM are the T-M1/T-M3/T-M4 criteria.
                 lpips_frame = float('nan')
             else:
                 lpips_frame = float(lpips_fn(image[None] * 2 - 1, gt_image[None] * 2 - 1,
@@ -1845,6 +2006,7 @@ def training_report(
                     'lpips': float(lpips_frame),
                     'n_gaussians': int(gaussians.get_xyz.shape[0]),
                 })
+            frame_parts = {}
             for partition_name, mask in [('all', torch.ones_like(residual_map, dtype=torch.bool)), ('low', low_mask), ('high', high_mask)]:
                 mask_float = mask.float().unsqueeze(0)
                 mask_sum = mask_float.sum()
@@ -1858,38 +2020,85 @@ def training_report(
                 # partition pixel fraction so pooled partition rows stay
                 # consistent with the legacy l1/psnr partition weighting.
                 frac = float(mask_sum / mask_float.numel())
-                partition_metrics[partition_name]['l1'] += l1_partition.mean().double().item()
-                partition_metrics[partition_name]['psnr'] += psnr_partition.mean().double().item()
-                partition_metrics[partition_name]['ssim'] += float(ssim_frame) * frac
-                partition_metrics[partition_name]['lpips'] += float(lpips_frame) * frac
-                partition_metrics[partition_name]['n_pixels'] += int(mask_sum.item())
+                frame_parts[partition_name] = {
+                    'l1': l1_partition.mean().double().item(),
+                    'psnr': psnr_partition.mean().double().item(),
+                    'ssim': float(ssim_frame) * frac,
+                    'lpips': float(lpips_frame) * frac,
+                    'n_pixels': int(mask_sum.item()),
+                }
 
-            l1_test   += l1_loss_fn(image, gt_image).mean().double()
-            psnr_test += psnr(image, gt_image).mean().double()
-            ssim_test += ssim_frame
-            lpips_test += lpips_frame
+            frame_rows.append({
+                'cam': viewpoint,
+                'l1': float(l1_loss_fn(image, gt_image).mean().double()),
+                'psnr': float(psnr(image, gt_image).mean().double()),
+                'ssim': ssim_frame,
+                'lpips': float(lpips_frame),
+                'parts': frame_parts,
+            })
 
-        n = len(config['cameras'])
-        psnr_test /= n
-        l1_test   /= n
-        ssim_test /= n
-        lpips_test /= n
-        if n > 0:
-            for partition_name, metrics in partition_metrics.items():
+        def _aggregate(positions):
+            """Sum per-camera values over ``positions`` in render order.
+
+            Reproduces the pre-T-M1 accumulation exactly: same values, same order,
+            same divisor (the number of sampled entries, duplicates included).
+            """
+            agg = {name: {'l1': 0.0, 'psnr': 0.0, 'ssim': 0.0, 'lpips': 0.0, 'n_pixels': 0}
+                   for name in ('all', 'low', 'high')}
+            for position in positions:
+                for name, values in frame_rows[position]['parts'].items():
+                    agg[name]['l1'] += values['l1']
+                    agg[name]['psnr'] += values['psnr']
+                    agg[name]['ssim'] += values['ssim']
+                    agg[name]['lpips'] += values['lpips']
+                    agg[name]['n_pixels'] += values['n_pixels']
+            n = max(1, len(positions))
+            return agg, n
+
+        n_rendered = max(1, len(frame_rows))
+        # The console/TensorBoard scalars stay on the whole-frame metrics, exactly
+        # as before T-M1; the CSV rows below stay on the partition-weighted ones.
+        l1_test    = sum(row['l1'] for row in frame_rows) / n_rendered
+        psnr_test  = sum(row['psnr'] for row in frame_rows) / n_rendered
+        ssim_test  = sum(row['ssim'] for row in frame_rows) / n_rendered
+        lpips_test = sum(row['lpips'] for row in frame_rows) / n_rendered
+
+        if config['legacy_positions'] is not None:
+            partition_metrics, n = _aggregate(config['legacy_positions'])
+            if n > 0:
+                for partition_name, metrics in partition_metrics.items():
+                    if metrics['n_pixels'] == 0:
+                        continue
+                    _append_eval_log_row(
+                        eval_log_path,
+                        iteration,
+                        config['name'],
+                        partition_name,
+                        metrics['l1'] / n,
+                        metrics['psnr'] / n,
+                        n,
+                        metrics['n_pixels'] // max(1, n),
+                    )
+                    _append_eval_log_full_row(
+                        eval_log_full_path,
+                        iteration,
+                        config['name'],
+                        partition_name,
+                        metrics['l1'] / n,
+                        metrics['psnr'] / n,
+                        metrics['ssim'] / n,
+                        metrics['lpips'] / n,
+                        n,
+                        metrics['n_pixels'] // max(1, n),
+                    )
+
+        if eval_window_path and config['window_positions']:
+            window_metrics, n = _aggregate(config['window_positions'])
+            for partition_name, metrics in window_metrics.items():
                 if metrics['n_pixels'] == 0:
                     continue
-                _append_eval_log_row(
-                    eval_log_path,
-                    iteration,
-                    config['name'],
-                    partition_name,
-                    metrics['l1'] / n,
-                    metrics['psnr'] / n,
-                    n,
-                    metrics['n_pixels'] // max(1, n),
-                )
-                _append_eval_log_full_row(
-                    eval_log_full_path,
+                _append_eval_window_row(
+                    eval_window_path,
                     iteration,
                     config['name'],
                     partition_name,
@@ -1900,6 +2109,12 @@ def training_report(
                     n,
                     metrics['n_pixels'] // max(1, n),
                 )
+
+        if eval_frames_path:
+            _append_eval_frame_rows(
+                eval_frames_path, frame_rows, iteration, eval_phase, config['name'],
+                len(train_cams), gaussians.get_xyz.shape[0])
+
         print(f"\n[ITER {iteration}] Evaluating {config['name']}: "
               f"L1 {l1_test:.5f}  PSNR {psnr_test:.3f}  "
               f"SSIM {ssim_test:.4f}  LPIPS {lpips_test:.4f}")
@@ -2128,10 +2343,50 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         rospy.loginfo('[pose_chain] imu_fastlivo: T_imu_lidar from %s =\n%s', _src, _T_imu_lidar)
 
     # ── [改动 3] 日志和输出目录（不变）──────────────────────────────────────
-    eval_log_path = os.path.join(dataset.model_path, "eval_log.csv")
-    # C-15.2-a: full metrics log (adds ssim/lpips columns); separate from the
-    # legacy eval_log.csv whose schema is only l1/psnr.
-    eval_log_full_path = os.path.join(dataset.model_path, "eval_log_full.csv")
+    # [T-M1, plan 12.8.23.1 item 3] the two legacy logs are named for what they
+    # actually sample: five modulo-indexed slots of the current window, not a
+    # window mean. The full-window calibre goes to its own files, never merged in.
+    eval_log_path = os.path.join(dataset.model_path, "eval_log_5sample.csv")
+    eval_log_full_path = os.path.join(dataset.model_path, "eval_log_5sample_metrics.csv")
+    eval_full_window = bool(getattr(slam_args, 'eval_full_window', False))
+    eval_window_path = (os.path.join(dataset.model_path, "eval_window_summary.csv")
+                        if eval_full_window else None)
+    eval_frames_path = (os.path.join(dataset.model_path, "eval_frames.csv")
+                        if bool(getattr(slam_args, 'eval_frames_csv', False)) else None)
+    frame_lifecycle = None
+    if bool(getattr(slam_args, 'frame_lifecycle_csv', False)):
+        from utils.frame_lifecycle import FrameLifecycle
+        frame_lifecycle = FrameLifecycle(
+            os.path.join(dataset.model_path, "frame_lifecycle.csv"),
+            run_id=str(getattr(slam_args, 'frame_lifecycle_run_id', '') or ''))
+    # Shared holder for the current training iteration.  It is created here (not
+    # next to the FPS logger) because the camera providers need it to stamp
+    # lifecycle events from their own ingest thread.
+    _iteration_ref = [0]
+    # [T-M1/T-M3, plan 12.8.23.3] frozen review set: one frame_uid per line, taken
+    # from a pack manifest so the same physical images are scored at every phase.
+    fixed_review_uids = []
+    _fixed_uid_csv = str(getattr(slam_args, 'eval_fixed_uids_csv', '') or '').strip()
+    if _fixed_uid_csv:
+        _fixed_uid_csv = os.path.abspath(_fixed_uid_csv)
+        if not os.path.isfile(_fixed_uid_csv):
+            raise SystemExit('[eval_fixed_uids_csv] not found: %s' % _fixed_uid_csv)
+        with open(_fixed_uid_csv, newline='') as f:
+            reader = csv.DictReader(f)
+            if not reader.fieldnames or 'uid' not in reader.fieldnames:
+                raise SystemExit('[eval_fixed_uids_csv] %s has no "uid" column'
+                                 % _fixed_uid_csv)
+            _seen = set()
+            for row in reader:
+                try:
+                    uid = int(float(row['uid']))
+                except (TypeError, ValueError):
+                    continue
+                if uid not in _seen:
+                    _seen.add(uid)
+                    fixed_review_uids.append(uid)
+        print('[T-M1] fixed review set: %d uids from %s'
+              % (len(fixed_review_uids), _fixed_uid_csv), flush=True)
     tb_writer = prepare_output_and_logger(dataset, slam_args=slam_args, opt=opt,
                                           calibration=calibration)
     verbose_slam_logs = bool(getattr(slam_args, 'verbose_slam_logs', False))
@@ -2250,6 +2505,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             max_pose_rot_deg=float(getattr(slam_args, 'max_pose_rot_deg', 0.0)),
             min_pose_step_m=float(getattr(slam_args, 'min_pose_step_m', 0.0)),
             min_pose_rot_deg=float(getattr(slam_args, 'min_pose_rot_deg', 0.0)),
+            frame_lifecycle=frame_lifecycle,
+            evict_by_updates=bool(getattr(slam_args, 'window_evict_by_updates', False)),
         )
         s1_r1_check_dir = getattr(slam_args, 's1_r1_check_dir', '')
         if s1_r1_check_dir:
@@ -2365,6 +2622,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             lidar_depth_max_dt=slam_args.lidar_depth_max_dt,
             recorder=recorder,
             frame_identity_probe=frame_identity_probe,
+            frame_lifecycle=frame_lifecycle,
+            iteration_ref=_iteration_ref,
+            evict_by_updates=bool(getattr(slam_args, 'window_evict_by_updates', False)),
         )
         camera_provider._bridge = bridge
         point_provider = PointCloudProvider(
@@ -2533,6 +2793,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             'robust_mask_ratio', 'dynamic_mask_ratio', 'dynamic_mask_threshold',
             'dynamic_mask_abs_threshold', 'residual_mean', 'residual_p90', 'residual_max',
             'points', 'visible_points', 'visible_ratio', 'skipped', 'skip_reason',
+            'budget_tag',
             'data_wait_sec', 'render_loss_sec', 'backward_sec', 'densify_merge_sec',
             'optimizer_step_sec', 'dynamic_prune_sec', 'iter_total_sec',
             'sub_raster_sec', 'sub_unpack_sec', 'sub_lidarprep_sec', 'sub_mask_sec',
@@ -2610,7 +2871,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         )
 
     # T-S6-0 (review §AW P1): periodic emitter records stalls as zero/low rate.
-    _iteration_ref = [first_iter]
+    _iteration_ref[0] = first_iter
     _last_dynvoxel_stamp = [0.0]
     metrics_logger = None
     if fps_log_interval_sec > 0:
@@ -2647,9 +2908,14 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             gaussians, camera_provider,
             render, (pipe, background),
             gaussians_lock,
-            eval_log_path=None,           # do not touch legacy eval_log.csv
+            eval_log_path=None,           # do not touch the 5-sample l1/psnr log
             eval_log_full_path=eval_log_full_path,
             forgetting_strata_csv=None,   # T-S6-R3-F: eval_only never stratifies
+            eval_full_window=eval_full_window,
+            eval_frames_path=eval_frames_path,
+            eval_window_path=eval_window_path,
+            eval_phase='reload',          # T-M1 A2: reload-side rows
+            eval_skip_lpips=bool(getattr(slam_args, 'eval_skip_lpips', False)),
         )
         print('[eval_only] done; exiting without training.', flush=True)
         return
@@ -2744,6 +3010,12 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     # densify -> merge bookkeeping
     densify_since_merge = 0
     mixed_batch_step = 0
+    # [T-M4, plan 12.8.23.4] iteration-budget candidates, both off by default.
+    budget_allocator = BudgetAllocator(slam_args)
+    if budget_allocator.priority_n > 0 or budget_allocator.replay_every > 0:
+        rospy.logwarn('[T-M4] budget allocator active: new_frame_priority_n=%d '
+                      'history_replay_every=%d',
+                      budget_allocator.priority_n, budget_allocator.replay_every)
 
     # ── [改动 14] 数据等待耗时累计 ─────────────────────────────────────────
     data_wait_accum_sec = 0.0
@@ -2810,7 +3082,20 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             gaussians.oneupSHdegree()
 
         # ── 视角采样：默认 recent-bias；可切换 mixed-batch 调度 ─────────────
-        if bool(getattr(slam_args, 'mixed_batch', False)) and len(viewpoint_stack) > 0:
+        # [T-M4, plan 12.8.23.4] the two budget candidates take precedence over the
+        # default sampler; with both knobs at 0 both helpers return None immediately
+        # and the chain below is exactly the pre-T-M4 path.
+        _budget_tag = ''
+        _forced_idx = budget_allocator.forced_index(viewpoint_stack)
+        _history_cam = (budget_allocator.history_camera(camera_provider, iteration)
+                        if budget_allocator.replay_every > 0 else None)
+        if _history_cam is not None:
+            viewpoint_cam = _history_cam
+            _budget_tag = 'history'
+        elif _forced_idx is not None:
+            viewpoint_cam = viewpoint_stack.pop(_forced_idx)
+            _budget_tag = 'priority'
+        elif bool(getattr(slam_args, 'mixed_batch', False)) and len(viewpoint_stack) > 0:
             period = max(1, int(getattr(slam_args, 'mixed_batch_period', 10)))
             latest_ratio = float(getattr(slam_args, 'mixed_latest_ratio', 0.6))
             covisible_ratio = float(getattr(slam_args, 'mixed_covisible_ratio', 0.2))
@@ -2852,6 +3137,12 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             viewpoint_cam = viewpoint_stack.pop(pick)
         else:
             viewpoint_cam = viewpoint_stack.pop(randint(0, len(viewpoint_stack) - 1))
+
+        # [T-M1, plan 12.8.23.1 item 5] counts every pick, including picks the
+        # visibility gate later skips; n_updates is recorded separately.
+        if frame_lifecycle is not None:
+            frame_lifecycle.note_selected(viewpoint_cam, iteration)
+        budget_allocator.note_selected(viewpoint_cam)
 
         # ── [T-S6-7b] sched: lr/SH-degree update + view sampling, ending at the lock ──
         if _ts_bd is not None:
@@ -3637,6 +3928,12 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 frontend_points, frontend_confidence, frontend_ages, stamp,
                 str(getattr(slam_args, 'dynamic_voxel_frame_id', '')).strip()))
 
+        # [T-M1, plan 12.8.23.1 item 5] an iteration only counts as an update when
+        # it reached the optimizer; a pick skipped by the visibility gate counts as
+        # a selection but not as an update.
+        if frame_lifecycle is not None and not skip_train_step:
+            frame_lifecycle.note_updated(viewpoint_cam, iteration)
+
         # ── torch.no_grad() 块：日志 / 保存（不需要持锁）────────────────────
         with torch.no_grad():
             if iteration % loss_log_interval == 0:
@@ -3685,6 +3982,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                     'visible_ratio': float(visible_ratio),
                     'skipped': int(skip_train_step),
                     'skip_reason': skip_reason,
+                    'budget_tag': _budget_tag,
                     # ── [改动 20] 新增分段计时字段 ───────────────────────────
                     'data_wait_sec': float(data_wait_this_iter),
                     'render_loss_sec': float(_t1 - _t0),
@@ -3773,6 +4071,11 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 wall_eval_tag=_wall_eval_tag,
                 wall_eval_frames_path=_wall_eval_frames_path,
                 wall_eval_fast=bool(getattr(slam_args, 'eval_wall_fast', False)),
+                eval_full_window=eval_full_window,
+                eval_frames_path=eval_frames_path,
+                eval_window_path=eval_window_path,
+                eval_phase='checkpoint',
+                fixed_review_uids=fixed_review_uids,
             )
             if _wall_eval_tag is not None:
                 print(f'[WALL_EVAL] tag={_wall_eval_tag} eval_dur={time.time() - _now:.2f}s',
@@ -3944,6 +4247,51 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     if fps_writer is not None:
         fps_csv.close()
     rospy.loginfo('[train_slam] Training loop ended.')
+
+    # ── [T-M1, plan 12.8.23.1 item 5] final re-evaluation of the same images ──
+    # Every frame the map ever trained on is scored again at the end of the run,
+    # so "gain while in window" and "regression after leaving it" are measurable on
+    # the same MD5.  Gated OFF by default; the providers are still alive here, so
+    # the window snapshot has not been shut down yet.
+    if bool(getattr(slam_args, 'final_reeval', False)) and eval_frames_path:
+        try:
+            history_cams = camera_provider.get_history_train_cameras()
+            test_cams = camera_provider.get_test_cameras()
+            camera_sets = []
+            if history_cams:
+                camera_sets.append({'split': 'train_history', 'cameras': history_cams})
+            if test_cams:
+                camera_sets.append({'split': 'test', 'cameras': test_cams})
+            if camera_sets:
+                training_report(
+                    None, iteration, torch.tensor(0.0, device='cuda'),
+                    torch.tensor(0.0, device='cuda'), l1_loss,
+                    0.0, [iteration],
+                    gaussians, camera_provider,
+                    render, (pipe, background),
+                    gaussians_lock,
+                    eval_log_path=None,
+                    eval_log_full_path=None,
+                    forgetting_strata_csv=None,
+                    eval_full_window=True,
+                    eval_frames_path=eval_frames_path,
+                    eval_window_path=None,
+                    eval_phase='final',
+                    eval_camera_sets=camera_sets,
+                    eval_skip_lpips=True,
+                )
+                rospy.loginfo('[T-M1] final re-evaluation done: history=%d test=%d at iter=%d',
+                              len(history_cams), len(test_cams), iteration)
+        except Exception as exc:
+            rospy.logwarn('[T-M1] final re-evaluation failed: %s', exc)
+
+    if frame_lifecycle is not None:
+        for _cam in camera_provider.get_train_cameras():
+            frame_lifecycle.note_in_window(_cam)
+        frame_lifecycle.flush()
+        rospy.loginfo('[T-M1] frame lifecycle written: %d frames -> %s',
+                      frame_lifecycle.n_frames(), frame_lifecycle.csv_path)
+
     if prequential_eval is not None:
         _pq_summary = prequential_eval.close(extra={
             'iterations_budget': int(opt.iterations),
@@ -4178,6 +4526,53 @@ if __name__ == "__main__":
                              '--opacity_reset_interval: the R3 arm turns resets off by pushing '
                              'opacity_reset_interval beyond the run, while §12.8.21.4 requires size '
                              'pruning to stay at iter>3000 in every arm.')
+    # ── [T-M1, plan.md §12.8.23.1] measurement entry (no training-behaviour change) ──
+    parser.add_argument('--eval_full_window', action='store_true', default=False,
+                        help='Evaluate every camera in the current training window at each '
+                             'test iteration instead of the five modulo-indexed samples, and '
+                             'write the aggregate to eval_window_summary.csv. The renamed '
+                             'eval_log_5sample*.csv columns keep the old calibre; the two are '
+                             'never merged. Sampling, RNG and every training-side decision are '
+                             'untouched.')
+    parser.add_argument('--eval_frames_csv', action='store_true', default=False,
+                        help='Write per-frame evaluation rows (keyed by RGB MD5) to '
+                             'eval_frames.csv in the model directory.')
+    parser.add_argument('--final_reeval', action='store_true', default=False,
+                        help='After the training loop, re-evaluate every frame the map ever '
+                             'trained on plus the hold-out set, and append those rows to '
+                             'eval_frames.csv with phase=final. Requires --eval_frames_csv. '
+                             'This is what makes the in-window gain and the post-eviction '
+                             'regression measurable on the same image.')
+    parser.add_argument('--frame_lifecycle_csv', action='store_true', default=False,
+                        help='Record per-frame window entry, first selection, selection and '
+                             'update counts, and window exit to frame_lifecycle.csv.')
+    parser.add_argument('--frame_lifecycle_run_id', type=str, default='',
+                        help='run_id column value for frame_lifecycle.csv.')
+    parser.add_argument('--eval_fixed_uids_csv', type=str, default='',
+                        help='CSV with a "uid" column naming a frozen review set (e.g. a '
+                             'calibration pack manifest). Those frames are re-scored at every '
+                             'test iteration as split=fixed_set, whether or not they are in the '
+                             'current window, which is what makes a same-UID comparison across '
+                             'the reset/prune phases possible. Costs one render + SSIM per '
+                             'listed frame per checkpoint.')
+    parser.add_argument('--eval_skip_lpips', action='store_true', default=False,
+                        help='Evaluate PSNR/SSIM/L1 only. lpipsPyTorch constructs a new '
+                             'VGG network per call (~1 s/frame), so re-evaluating several '
+                             'hundred frames costs minutes. Affects checkpoint/reload rows '
+                             'only; the in-loop phase=final rows already skip it.')
+    # ── [T-M4, plan.md §12.8.23.4] online iteration-budget candidates (one at a time) ──
+    parser.add_argument('--new_frame_priority_n', type=int, default=0,
+                        help='While a window frame has been selected fewer than this many '
+                             'times, sample it in preference to any older frame. 0 disables '
+                             'the branch entirely (default).')
+    parser.add_argument('--history_replay_every', type=int, default=0,
+                        help='Every Nth iteration, sample uniformly from frames that already '
+                             'left the window instead of training a window frame. 0 disables '
+                             '(default). This is the only sampler that consumes the RNG.')
+    parser.add_argument('--window_evict_by_updates', action='store_true', default=False,
+                        help='Evict the window frame with the most optimizer updates instead '
+                             'of the oldest one, so under-trained frames stay in the window '
+                             'longer. Requires --frame_lifecycle_csv (it supplies the counts).')
     parser.add_argument('--fps_log_interval_sec', type=float, default=5.0,
                         help='[T-S6-0, plan §12] Emit a rolling main-loop FPS line every N seconds '
                              '(0 disables). Also writes fps_log.csv and TensorBoard scalars.')

@@ -31,10 +31,12 @@ SCHEMA_VERSION = 1
 
 
 def image_md5(image_np) -> str:
-    """MD5 of the raw uint8 image bytes (physical-frame ground truth)."""
-    import numpy as np
-    arr = np.ascontiguousarray(image_np)
-    return hashlib.md5(arr.tobytes()).hexdigest()
+    """MD5 of the raw uint8 image bytes (physical-frame ground truth).
+
+    Delegates to the canonical implementation in :mod:`utils.image_identity`.
+    """
+    from utils.image_identity import image_md5_uint8
+    return image_md5_uint8(image_np)
 
 
 class FrameIdentityProbe:
