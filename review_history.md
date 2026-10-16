@@ -1914,3 +1914,81 @@ render/backward 方向应先解释 p90 而非只追求中位数：若慢步跟�
 **后续实现风险**：复用 screenspace buffer 会改变当前每迭代新叶子张量和 `retain_grad` 的生命周期语义。必须在独立预注册中验证 autograd 图不跨迭代累积、`viewspace_points.grad` 与 densification 的读取时点一致、动态点数变更时 buffer 尺寸和 mask 对齐，并做并发/异常测试和至少两次固定输入配对 run，报告质量、完整墙钟和尾延迟。不能把 O4b 归因数据当作收益证据，也不能只比较 `prep_zeros_alloc_ms`。
 
 **裁定**：O4b 诊断实现、数据与有限结论可接受；当前实际瓶颈定位到一个调用区间，尚未证明调用内部具体机制或任何优化收益。阶段 6/H6 不变，阶段 7 不解锁，不写入 `paper_evidence.md`。复核仅读取实现与原始产物并复算 O4b 报告，没有修改代码、计划或实验数据。
+
+## BP. E-S6-R3 Q0 独立审查与决策（2026-10-05）
+
+完整审查见 `docs/stage6/e_s6_r3_q0_review.md`。范围为工作树 `plan.md` §12.8/§12.8.9、Q0 `6bfe7d4`/`b5d5e68`/`8744db1`、四份探针 JSONL 与候选清单；不在本轮追认 O4c 自评。CPU 探针测试、比较 selftest、live/control 重算和语法检查均通过，限定负结果可接受；候选清单和统计口径需返工。
+
+**P1 留出错位**：CSV 选 0/8/16……，实际增量 replay 和全序列在线保留帧 test 是 7/15/23……；61 个候选匹配真实 split 为 0/61。NPZ 存在性和 SHA256 全通过，不能抵消 train/test 错误；Q1/Q2 必须先按选定 provider 与 manifest 重生集合，防止训练帧评估泄漏。
+
+**P1 原值/量化混淆**：比对 `_key()` 使用 round(ts,3)，报告推荐原值却称量化一致为精确一致。独立原值 live header 为 0/123，量化为 21/123；control 原值确为 340/340。最近匹配只遍历共同 MD5，100% 是条件精度，全部参考帧覆盖为 123/489 和 340/488。应修正表名、分母与容差统计，补原值回归测试。
+
+**P1 固定流不固定评测集合**：control test 交集 19/61，共同内容帧 split 漂移 48；live test 交集 1/61、split 漂移 30。采用 header 键只能解决该录制中查找帧的问题，不能保证 train/test、摄入预算和评测集合一致。推荐固定 keyframe manifest/offline replay，并复用稳定 replay_index/frame_uid；若仍走 ROS 回放需另设固定 heldout 相机/禁止训练摄入机制。缩小到 replay 必须由 Planner 记录结论范围变更，不能仍声称在线闭环质量贡献。
+
+sensor 实验只测 lidar_cloud_ts 代理，原始 RGB 源 stamp 仍未验证；MD5 在本样本中可辅助内容对齐，不是无条件物理事件 ID。探针和 NPZ 录制同步发生在摄入线程，本次低覆盖百分比限于启用诊断的路径；报告称 120 s 窗口却使用约 145 s 的全记录统计，也应更正。默认 OFF 仍有 flushed 列表行为改动，写失败保护不覆盖目录/hash 构造异常，零开销和全异常自禁用声明应限定。
+
+**决策建议**：有条件采纳固定 manifest 的 header/已有 replay id 路线；修正 split 后可先用 8–12 帧验证工具链，完整全序列指标须覆盖真实冻结 test 集；M-detector 可作首选 pilot，尚未运行且稀疏 LiDAR 标签不能直接当稠密 RGB 真值。人工校准/参数选择与验收须使用不同帧集，未知像素有效域和投影/时间/坐标契约需冻结；Grounded-SAM 只做辅助时也须登记完整来源。外部模型的上游版本/许可/硬件声明本轮未联网独立核查，不把它们升级为已确认事实。
+
+结论：Q0 采集与限定负结果可接受，当前候选清单不可验收；三项决策不能无条件按 coder 建议执行。已有原始文件足够完成主要修正，无须默认重跑 GPU。Q1/Q2/S 待用户裁定与 Planner 记录；H6 NOT PASSED、阶段 6 已关闭未通过、阶段 7 不解锁，本轮不更新 `paper_evidence.md`。仅修改审查文档，未修改实现、计划或实验原始产物。
+
+## BQ. Q0 W1–W4 返工复审（Reviewer，2026-10-07）
+
+本轮核对返工提交 `a2d29a6`、证据收口 `282300f`、修订后的 Q0 报告、候选清单/metadata/inventory、三份重算比对 JSON、探针区间统计和计划 §12.8.10。W1–W4 实质问题均已修正：增量 test candidates 为 frame_uid 7、15、…、487，逐帧 assertion=1；静态 slice 起点 456 的 4 帧也有断言；W2 将 raw exact、quantized equality 和 raw tolerance 分开并按全参考帧报告覆盖/no_frame/ambiguous/wrong；W3 明确全 JSONL 与 `[T1,T1+120s]` 的差异并降级 probe+recorder 开销声明；W4 提供互斥 calibration/acceptance role 提案。`test_frame_identity_probe.py` 与 compare selftest 通过，候选文件存在且逐个 SHA256 可核对。
+
+**P2：生成脚本的环境说明不准确。** `s6_gen_annotation_candidates.py` 虽用 CPU metadata stub 代替真实相机和 pose filter，但顶层仍导入 `replay_bridge`，继而导入 `scene`/`rospy`；普通无 ROS 解释器直接执行会在 import 阶段失败。应在报告和运行命令中写明 `gs_env + ROS Noetic` 前提，或延迟/隔离 ROS import 后再称 CPU-only。已生成产物不因此失效，但可复现入口目前不满足“无 ROS/GPU”的文字承诺。
+
+**P1：主路线变更后的范围需落账。** 用户已裁定永久留出改为序贯留出；当前 61 帧永久 test 清单和 role 划分只能作为诊断/标注候选，不能自动作为 Q1 主评测。Q1 必须预注册每次 run 的 uid→header 映射、先评测再纳入训练、评测检查点、训练预算和 mask 有效域；永久留出应作为并列诊断口径，不能混成同一个质量结论。固定 manifest/replay 可以作为受控路线，必须显式降低“在线闭环动态质量”的结论范围。
+
+**裁定**：W1–W4 返工在证据和统计口径上可接受；Q0 的 live 三键限定负结果可采纳。M-detector 仍只是未安装/未运行/未校准的候选，不能写为已验证检测器；稀疏未投影/遮挡/无深度像素不能默认算静态。Q1/Q2/S 只有在序贯路线的新预注册与用户决策完成后才能启动。H6/阶段 6/阶段 7不变，不入 `paper_evidence.md`。
+
+复核操作：独立检查返工 diff、候选规则和 metadata、重算 live/control 比对、核对 replay split；运行探针 selftest/compare selftest；普通解释器运行候选生成脚本复现 ROS import 前提；未修改代码、计划或实验产物，仅更新审查文档。
+
+## BR. E-S6-R3-Q1 序贯评测实现复审（Reviewer，2026-10-07）
+
+本轮核对 Q1 提交 `2a62990`、`e_s6_r3_q1_coder_delivery.md`、`utils/prequential_eval.py`、`train_slam.py` 挂点、顺序测试、M-detector 接口文档、calibration pack 和 smoke 原始产物。机制测试通过：tracker 能检测重复评测/先训后评，挂点位于 camera pop 后、训练 render 前，三类掩膜数学测试通过，uid map smoke 28/28，默认 OFF AST 测试通过。Q1 目前只有 200 iteration/32 frame/full-only smoke，正式 run、用户标注、M-detector 安装校准和三列真实指标均待执行；因此只能接受为实现交付。
+
+**P1：评测 map 快照与训练 map 之间存在并发窗口。** `_prequential_eval_fn()` 独立获取并释放 `gaussians_lock` 完成 render，主循环随后重新进入训练大锁。在线摄入线程可在两次锁之间完成 extend，训练 forward 可能使用与 prequential render 不同的 Gaussian map。顺序测试没有覆盖这个并发情形。若协议只要求选择事件先评测，需明确；若解释为训练前当前地图预测，应在同一锁快照中关联评测与训练，或记录 map epoch。
+
+**P1：`trained` 事件在实际优化前记账。** `PrequentialEvaluator.run()` 评测后直接 `note_trained()`，但主循环随后可能因 `skip_low_visibility_frames` 跳过 backward/optimizer。因此摘要的 `n_trained` 表示“被选为训练视角”，不一定是发生参数更新。应分出 selected/optimized 事件，或在训练分支确认未 skip 后再记 trained，并补测试。
+
+**P1：评测开销会改变在线摄入轨迹。** 每个首次 uid 增加一次 render 并持有 Gaussian 锁，可能改变 queue flush、低运动保留和后续 uid 集合。smoke 序贯 ON/OFF FPS 差 −2.55 Hz 已超过预算；正式验收必须以至少 60 s 对照报告 kept/drop/flush、评测次数、墙钟和训练迭代，不能仅以不修改 viewpoint_stack 推出调度不变。
+
+M-detector 文档只是接口冻结，不是检测证据。时间容差、body 坐标、z-buffer unknown 和缺失域定义可作为预注册输入；人工 calibration 与 acceptance 必须分离，unknown 不能默认 static。Q1 主质量路线应使用 prequential，永久 test 只作诊断对照。阶段 6/H6 不变，阶段 7 不解锁，不写 `paper_evidence.md`。
+
+复核操作：运行 `scripts/test_prequential_order.py`、探针/接口 selftest 和 `py_compile`，核对 smoke CSV、uid map、挂点代码和未完成项；未修改代码、计划或实验产物，仅更新审查入口与归档。
+
+## BS. E-S6-R3-Q1 最新交付独立复审（Reviewer，2026-10-08）
+
+本轮按工作树plan.md §12.8.12–12.8.13核对修复提交`021f06a`、正式交付`78dc9c6`、报告、脚本和live/replay/M-detector原始数据。完整证据及八项验收见 [Q1最新交付独立复审](docs/stage6/e_s6_r3_q1_review.md)。**B-1/B-2修复接受，B-3长窗口采集接受；Q1整体正式验收仍未通过。** 旧“只有smoke、未安装M-detector”状态已被真实交付覆盖，不能继续作为当前阻塞。
+
+主要新增P1为时间因果性和评测有效性。replay训练前合并所选整个时段2689帧带RGB点云（holdout_isolation=none），早期首用评测利用未来几何/颜色；camera随机首选也不是到达顺序预测，live有132/126次header倒退，427/421个摄入训练帧仅313/308个评测，须登记114/113个未评测原因。机制测试通过只证明已选择本uid先评后训。
+
+M-detector relay逆变换得到IMU/body点，mask pack却直接用LiDAR→camera外参，遗漏约5.1 cm的外参平移；跨run最近50 ms点云没有变换到参考RGB位姿。原始5078云/5077标签的pairing_ok=false未被转换器计数恒等式的true解决，内部空标签也不全在尾部；非251标签无条件静态化需检查类别契约。当前不能采纳“天然稀疏、已排除实现错误”。
+
+真实21帧mask独立复算发现膨胀有效域随半径变化。r=15变化共同域Recall/IoU=0.714604/0.681989；固定原始域为0.057968/0.057826；完整人工已知域为0.057124/0.056906（TP12492、FP836、FN206192）。报告71.5%只为条件域召回，不能证明动态区域大部分恢复。先修固定域统计和标签几何，再考虑SAM/进一步半径扫描。
+
+序贯427帧各自首用中位与周期永久留出17–61个不同帧的聚合值，评测时点/集合/预算/统计量不匹配；noreset和human test_every=0为探索偏差，不能据差<1 dB裁定遗忘不显著。reset对照可作受限工程诊断；反事实7暂不成立，原在线13 dB与Stage1差距也尚未可靠归因。Plan本身的到达/首选口径和两群体比较推断规则需要Planner修订。
+
+复算两次ON相对OFF的Δiter_ms=+2.6925/+2.2095 ms，均超预算；run002 |ΔFPS|=0.6超线，seed1共用seed0 OFF且摄入不同，只作描述性检查。实际depth_map_dur=0.4与冻结0.2不一致，须新配置版本/偏差登记。三列数值可复算、unknown未并入static、外部mask非循环、两seed产出和默认OFF门控可接受；mdet仅90/427帧有动态像素，全帧支持中位0、非零帧中位4，不能称每帧中位2–3。human21帧仅calibration，acceptance仍延后。
+
+本轮实际运行顺序/唯一性测试、mask pack selftest、十文件py_compile，复跑两套三列汇总并调用开销/uid函数复算live两run；独立检查header/hash、lidar、摄入覆盖、时间倒退和真实mask有效域。live有限lidar时间戳一致，run002 uid325两端NaN应登记例外，现有验证器未检查lidar。中间结果均写/tmp，未重跑ROS/GPU实验。只更新review.md、本归档及详细审查文档，将已被覆盖的历史摘要压缩为链接；未修改Plan/算法/原始数据。H6维持NOT PASSED，阶段6关闭未通过，阶段7不解锁，不入paper_evidence。
+
+## BT. Q1-R 返工与 T-S6-R3-F 分层诊断独立复审（Reviewer，2026-10-09）
+
+详细代码定位、反例和复算结果见 [独立复审报告](docs/stage6/e_s6_r3_q1r_f_review.md)。本轮核对 `plan.md` §12.8.14–§12.8.17、Coder 提交 `7b5e6d3`、`3d0e1db`、`b238d19` 及新增原始产物。
+
+**裁定：固定有效域更正、覆盖率数字、开销超线登记，以及 F 的门控实现/两 seed 数据采集可以接受；Q1 仍未通过，F 仍未形成可识别的遗忘因果结论。** F 两检查点均按冻结最小样本规则返回“无结论”：iter1000 near=4、mid=13、far=0，iter2000 near=4、mid=20、far=11。描述性近−远差值可以保留，但不能放宽阈值来选择 F-1。
+
+同一地图快照和统一统计量只消除了部分比较混淆。near/mid/far 是不同物理帧，视角难度、遮挡、动态内容、纹理和训练曝光量未控制；永久 test 帧也没有“最后一次被训练”的时间。因此远层较低不能直接归因遗忘，平层也不能证明不存在遗忘。F 报告将其称为“唯一有效路径/混淆已消除”过强，应降级为“固定 replay、全时段辅助初始化下的质量与帧龄分层关联”。
+
+T-Q1R-0 的回退逻辑修复了 `test_every=0` 时 exclude 静默 no-op：human 排除142/2689云，mdet排除2299/2689云。但剩余云仍是完整时间段一次性 bootstrap，不能消除未来辅助信息；mdet还排除了全部488个 mask uid而非仅prequential评分帧。human隔离前后dynamic中位变化为+0.136/+0.230 dB，报告“全部<0.2 dB”不准确；即使敏感性很小，也只能说明该共时排除操作影响小，不能证明泄漏不是驱动因素。
+
+T-Q1R-2 的外参修复未闭合。FAST-LIVO2 world点云已经经过 IMU 位姿链，新 relay 又将其按 LiDAR→IMU 外参转换一次；后处理再用 `T_lidar_camera @ inv(T_imu_lidar)`，实际构造点的相机坐标仍与权威链相差 **0.051088 m**。新版必填 `--fast-livo2-config` 未由 `s6_run_mdetector_replay.py` 透传，官方入口直接 exit=2；旧 mask/meta 仍未证明新链路实际运行。时间最近邻云也没有保存/应用参考RGB位姿做运动补偿。
+
+源配对改为 stem 集合比恒等式更好，但原始数据仍为 cloud_only=[5077]，78个空标签中77个在内部；非法同stem标签值42的独立输入被静默转成static0。应拒绝非9/251或置unknown，并逐条解释内部空洞。uid verifier只审计 probe 端是否有限，不比较 map 与 probe 的 LiDAR值；人为把一行加100秒仍 `complete=true`。run002已评分帧uid325缺失，228/247的额外声明也与直接训练帧核对不符。
+
+覆盖率脚本的摄入顺序 reversal=0，不等于首评选择顺序没有132/126次倒退；停顿区间内仍有32/41个train帧后来被评测，所以“停顿期间每帧都逐出”是过强表述。停顿与缺口重合支持主要机制候选，但114/113个缺口仍需逐帧分类。
+
+固定域复算与新JSON一致：r=15为TP307、FP13、FN4989、Recall0.057968、IoU0.057826。这里固定的是原始共同有效像素域（36982），不是完整人工已知域；IoU分母随FP变化，不能宣称所有指标分母恒定。完整人工域5.71%的数字仍只是文档引用，human unknown非零时的全帧分支也未明确排除。
+
+复核执行 `test_forgetting_strata.py`、`test_prequential_order.py`、mask selftest、十文件py_compile；重算F表、隔离三列、固定域和覆盖率，读取原始标签统计，执行实际relay算式/runner缺参/uid错配/非法标签反例。中间文件写入`/tmp/review_bt_*`，未重跑ROS/GPU、未修改Plan/算法/原始实验产物。结论：先修低成本代码和报告口径，再重新冻结可识别遗忘量与信息水位；不以凑样本、旧71.5%或当前F形态推动SAM、acceptance或阶段解锁。
