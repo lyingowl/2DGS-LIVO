@@ -4102,6 +4102,11 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 eval_phase='checkpoint',
                 fixed_review_uids=fixed_review_uids,
                 frame_lifecycle=frame_lifecycle,
+                # Was only wired into the --eval_only and --final_reeval calls, so the
+                # in-loop checkpoints kept paying lpipsPyTorch's per-call VGG rebuild
+                # (~1 s/frame).  Live wall checkpoints cannot afford that inside a
+                # 145 s measurement window.
+                eval_skip_lpips=bool(getattr(slam_args, 'eval_skip_lpips', False)),
             )
             if _wall_eval_tag is not None:
                 print(f'[WALL_EVAL] tag={_wall_eval_tag} eval_dur={time.time() - _now:.2f}s',
@@ -4549,9 +4554,14 @@ if __name__ == "__main__":
     parser.add_argument('--loss_log_interval', type=int, default=10,
                         help='Write one loss CSV row every N training iterations.')
     # ── [E-S6-R3/T-OR-1, plan.md §12.8.21.4-5] opacity reset / size prune gating ──
-    parser.add_argument('--opacity_reset_value', type=float, default=0.01,
-                        help='Opacity cap applied by reset_opacity(). Default 0.01 reproduces the '
-                             'pre-T-OR hardcoded value; the R2 arm raises it to 0.1.')
+    parser.add_argument('--opacity_reset_value', type=float, default=0.1,
+                        help='Opacity cap applied by reset_opacity(). [T-M3, plan.md §12.8.23.3] '
+                             'the default moved 0.01 -> 0.1 on fixed-UID evidence: a cap below '
+                             'opt.opacity_cull pushes every point under the cull threshold, so the '
+                             'next densify_and_prune removes 188215 of 246153 points -- three '
+                             'quarters of the map -- and the CAL21 paired median PSNR drops 6.0 dB '
+                             'without recovery. GaussianModel.reset_opacity() keeps its own 0.01 '
+                             'default so the offline train.py pipeline is unchanged.')
     parser.add_argument('--size_prune_from_iter', type=int, default=3000,
                         help='First iteration whose densify_and_prune cycle enables size pruning '
                              '(max_screen_size=20). Deliberately NOT derived from '
