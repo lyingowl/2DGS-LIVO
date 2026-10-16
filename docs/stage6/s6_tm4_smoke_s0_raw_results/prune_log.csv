@@ -1,0 +1,2 @@
+iteration,kind,n_before,n_clone,n_split,n_split_parents,n_prune_opacity,n_prune_screen,n_prune_world,n_prune_union,n_after,op_p5_before,op_p50_before,op_p95_before,op_p5_after,op_p50_after,op_p95_after,opacity_cull,size_threshold,reset_value
+600,densify_and_prune,29488,0,2592,1296,11334,0,0,11334,19450,0.006698213052004576,0.10000000149011612,0.744917631149292,0.06598658114671707,0.10000000149011612,0.9239080548286438,0.05,,

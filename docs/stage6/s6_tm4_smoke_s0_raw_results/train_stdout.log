@@ -1,0 +1,1303 @@
+Optimizing /home/zcyf/Project/2d-gaussian-splatting/output/s6/tm4_smoke_s0
+[INFO] [1792171322.568657, 0.000000]: [camera] fx, fy, cx, cy loaded from yaml:
+{'fx': 607.79772949218, 'fy': 607.83526613281, 'cx': 328.79772949218, 'cy': 245.53321838378, 'width': 640, 'height': 480, 'T_lidar_camera': array([[ 0.0722207, -0.997387 , -0.0020542, -0.0442358],
+       [ 0.521005 ,  0.039482 , -0.85264  , -0.411712 ],
+       [ 0.850493 ,  0.060508 ,  0.522494 ,  0.168568 ],
+       [ 0.       ,  0.       ,  0.       ,  1.       ]])}
+[INFO] [1792171322.569484, 0.000000]: [train_slam] Intrinsics loaded from yaml: fx=607.8 fy=607.8 cx=328.8 cy=245.5 w=640 h=480
+[WARN] [1792171322.570290, 0.000000]: [train_slam] Principal point offset detected: cx=328.80 cy=245.53 vs center=(320.00, 240.00). The calibrated offset will be encoded in the renderer and depth K.
+Output folder: /home/zcyf/Project/2d-gaussian-splatting/output/s6/tm4_smoke_s0
+[WARN] [1792171322.590505, 0.000000]: [T-S6-R3-Q0] frame-identity probe enabled -> /home/zcyf/Project/2d-gaussian-splatting/output/s6/tm4_smoke_s0/frame_identity_probe.jsonl
+[INFO] [1792171322.596680, 0.000000]: [camera] fx, fy, cx, cy loaded from yaml:
+{'fx': 607.79772949218, 'fy': 607.83526613281, 'cx': 328.79772949218, 'cy': 245.53321838378, 'width': 640, 'height': 480, 'T_lidar_camera': array([[ 0.0722207, -0.997387 , -0.0020542, -0.0442358],
+       [ 0.521005 ,  0.039482 , -0.85264  , -0.411712 ],
+       [ 0.850493 ,  0.060508 ,  0.522494 ,  0.168568 ],
+       [ 0.       ,  0.       ,  0.       ,  1.       ]])}
+[INFO] [1792171322.598557, 0.000000]: [train_slam] T_lidar_camera loaded from yaml:
+[[ 0.0722207 -0.997387  -0.0020542 -0.0442358]
+ [ 0.521005   0.039482  -0.85264   -0.411712 ]
+ [ 0.850493   0.060508   0.522494   0.168568 ]
+ [ 0.         0.         0.         1.       ]]
+[INFO] [1792171322.599806, 0.000000]: [calib] T_lidar_camera=
+[[ 0.0722207 -0.997387  -0.0020542 -0.0442358]
+ [ 0.521005   0.039482  -0.85264   -0.411712 ]
+ [ 0.850493   0.060508   0.522494   0.168568 ]
+ [ 0.         0.         0.         1.       ]]
+[INFO] [1792171322.605603, 0.000000]: GS-SLAM Bridge Initialized. image_topic=/rgb_img odom_topic=/aft_mapped_to_init cloud_topic=/cloud_registered
+[INFO] [1792171322.606685, 0.000000]: [SLAMDataBridge] time_alignment_mode=header time_offset_sec=0.000000
+[INFO] [1792171322.609983, 0.000000]: [CameraProvider] Started. window_size=32
+[INFO] [1792171322.611178, 0.000000]: [CameraProvider] max_keyframe_age_sec=4.000
+[INFO] [1792171322.612335, 0.000000]: [PointCloudProvider] Started. sampling=True voxel=0.050 near=1.00 mid=0.60 far=0.30 gray=0.50 gray_std=0.010
+[INFO] [1792171322.615346, 0.000000]: [train_slam] Waiting for first point cloud to bootstrap gaussians...
+[INFO] [1792171328.237219, 1732437229.753169]: [PointCloudProvider][PC_STATS] dq=1 saved=1 rec_err=0 tiny=0 samp_empty=0 ext_off=0 loss_skip=0 proc=0 qsize=0
+[INFO] [1792171328.239480, 1732437229.753169]: [PointCloudProvider] Sampled cloud: raw=1445 voxel=1445 final=542 gray=1445 extent=5.000 voxel_size=0.050
+[WARN] [1792171328.240355, 1732437229.753169]: [PointCloudProvider] Bootstrap normals: total=542 valid=483 zero=59 (if valid==0, normals missing from pointcloud topic → rotation init falls back to identity)
+[INFO] [1792171328.349044, 1732437229.863850]: [SLAMDataBridge] First image received: topic=/rgb_img width=320 height=240 encoding=bgr8 step=960 frame_id=
+[INFO] [1792171328.351784, 1732437229.863850]: [CameraProvider] keyframe queue=0 age=0.020 s recv_age=0.000 s mode=header
+Number of points at initialisation :  542
+[INFO] [1792171328.529617, 1732437230.045139]: [CameraProvider] First frame: image=320x240, calib=640x480, fx=303.90 fy=303.92 cx=164.40 cy=122.77, pose_mode=w2c
+[INFO] [1792171328.536948, 1732437230.045139]: [PointCloudProvider] Bootstrapped from 542 points (extent=5.00).
+[WARN] [1792171328.543092, 1732437230.055199]: [CameraProvider] Flushed 2 stale frames, keeping latest ts=1732437229.975
+[WARN] [1792171328.550087, 1732437230.065265]: [CameraProvider] Drop low-motion pose: step=0.012 m rot=0.13 deg (limits: 0.100 m / 5.00 deg).
+[INFO] [1792171328.584697, 1732437230.095431]: [train_slam] Gaussians bootstrapped. Waiting for first camera frame...
+[INFO] [1792171328.587481, 1732437230.095431]: [train_slam] Data flowing. Starting training loop.
+[INFO] [1792171328.589073, 1732437230.105488]: [train_slam] Effective calibration (observed input=320x240): scale=(0.5000, 0.5000) renderer fx=303.8989 fy=303.9176 cx=164.3989 cy=122.7666
+[INFO] [1792171328.593363, 1732437230.105488]: [train_slam] 使用标准 Adam（use_masked_adam=False）。
+[INFO] [1792171328.594818, 1732437230.105488]: [FPS] tracker enabled: interval=5.0s window=5.0s csv=/home/zcyf/Project/2d-gaussian-splatting/output/s6/tm4_smoke_s0/fps_log.csv (background periodic logger)
+[WARN] [1792171328.596105, 1732437230.105488]: [T-S6-R3-Q1] prequential evaluation enabled: mask_dir=<none: full-only> window=32 run_id=tm4_smoke_s0
+SLAM-2DGS Training: 0iter [00:00, ?iter/s][WARN] [1792171328.601155, 1732437230.115543]: [EXTEND] 16ms added=3158 total=3700
+[INFO] [1792171328.602027, 1732437230.115543]: [PointCloudProvider] Extended with 3158 new points (total ~3700).
+[WARN] [1792171328.786274, 1732437230.296710]: [dynamic_voxels] latency=0.453s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171328.808121, 1732437230.316742]: [EXTEND] 6ms added=655 total=4355
+[INFO] [1792171328.809097, 1732437230.316742]: [PointCloudProvider] Extended with 655 new points (total ~4355).
+[WARN] [1792171328.855129, 1732437230.367117]: [EXTEND] 9ms added=265 total=4620
+[INFO] [1792171328.856359, 1732437230.367117]: [PointCloudProvider] Extended with 265 new points (total ~4620).
+[INFO] [1792171329.051454, 1732437230.568329]: [CameraProvider] camera step=0.1077 m, rot=0.17 deg, extent=5.0000
+[WARN] [1792171329.056293, 1732437230.568329]: [EXTEND] 12ms added=1539 total=6159
+[INFO] [1792171329.058223, 1732437230.568329]: [PointCloudProvider] Extended with 1539 new points (total ~6159).
+[WARN] [1792171329.116885, 1732437230.628755]: [EXTEND] 8ms added=443 total=6602
+[INFO] [1792171329.118231, 1732437230.628755]: [PointCloudProvider] Extended with 443 new points (total ~6602).
+[WARN] [1792171329.169180, 1732437230.679114]: [EXTEND] 11ms added=194 total=6796
+[INFO] [1792171329.170346, 1732437230.679114]: [PointCloudProvider] Extended with 194 new points (total ~6796).
+[WARN] [1792171329.253794, 1732437230.769674]: [EXTEND] 9ms added=879 total=7675
+[INFO] [1792171329.255159, 1732437230.769674]: [PointCloudProvider] Extended with 879 new points (total ~7675).
+[WARN] [1792171329.309673, 1732437230.820018]: [EXTEND] 4ms added=295 total=7970
+[INFO] [1792171329.311185, 1732437230.820018]: [PointCloudProvider] Extended with 295 new points (total ~7970).
+SLAM-2DGS Training: 0iter [00:00, ?iter/s, Loss=0.20574, distort=0.00000, normal=0.00000, Points=7970]SLAM-2DGS Training: 10iter [00:00, 12.98iter/s, Loss=0.20574, distort=0.00000, normal=0.00000, Points=7970]/home/zcyf/anaconda3/envs/gs_env/lib/python3.9/site-packages/numpy/linalg/_linalg.py:2772: RuntimeWarning: overflow encountered in multiply
+  s = (x.conj() * x).real
+[WARN] [1792171329.374815, 1732437230.890429]: [EXTEND] 11ms added=138 total=8108
+[INFO] [1792171329.375990, 1732437230.890429]: [PointCloudProvider] Extended with 138 new points (total ~8108).
+[WARN] [1792171329.481700, 1732437230.991023]: [EXTEND] 9ms added=716 total=8824
+[INFO] [1792171329.483212, 1732437230.991023]: [PointCloudProvider] Extended with 716 new points (total ~8824).
+[WARN] [1792171329.534909, 1732437231.051429]: [EXTEND] 4ms added=178 total=9002
+[INFO] [1792171329.536661, 1732437231.051429]: [PointCloudProvider] Extended with 178 new points (total ~9002).
+[WARN] [1792171329.582487, 1732437231.091661]: [CameraProvider] Drop low-motion pose: step=0.074 m rot=0.32 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171329.587399, 1732437231.101688]: [EXTEND] 8ms added=99 total=9101
+[INFO] [1792171329.588506, 1732437231.101688]: [PointCloudProvider] Extended with 99 new points (total ~9101).
+[WARN] [1792171329.689823, 1732437231.202317]: [EXTEND] 8ms added=446 total=9547
+[INFO] [1792171329.690843, 1732437231.202317]: [PointCloudProvider] Extended with 446 new points (total ~9547).
+[WARN] [1792171329.758948, 1732437231.272771]: [EXTEND] 11ms added=115 total=9662
+[INFO] [1792171329.760216, 1732437231.272771]: [PointCloudProvider] Extended with 115 new points (total ~9662).
+[WARN] [1792171329.811843, 1732437231.323105]: [dynamic_voxels] latency=0.423s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171329.818144, 1732437231.333164]: [EXTEND] 7ms added=80 total=9742
+[INFO] [1792171329.819094, 1732437231.333164]: [PointCloudProvider] Extended with 80 new points (total ~9742).
+SLAM-2DGS Training: 10iter [00:01, 12.98iter/s, Loss=0.18105, distort=0.00000, normal=0.00000, Points=9742]SLAM-2DGS Training: 20iter [00:01, 15.64iter/s, Loss=0.18105, distort=0.00000, normal=0.00000, Points=9742][WARN] [1792171329.922918, 1732437231.433856]: [EXTEND] 9ms added=474 total=10216
+[INFO] [1792171329.924180, 1732437231.433856]: [PointCloudProvider] Extended with 474 new points (total ~10216).
+[WARN] [1792171329.988509, 1732437231.504336]: [EXTEND] 8ms added=168 total=10384
+[INFO] [1792171329.989877, 1732437231.504336]: [PointCloudProvider] Extended with 168 new points (total ~10384).
+[WARN] [1792171330.049366, 1732437231.564704]: [EXTEND] 6ms added=94 total=10478
+[INFO] [1792171330.050834, 1732437231.564704]: [PointCloudProvider] Extended with 94 new points (total ~10478).
+[WARN] [1792171330.162571, 1732437231.675381]: [EXTEND] 11ms added=382 total=10860
+[INFO] [1792171330.164069, 1732437231.675381]: [PointCloudProvider] Extended with 382 new points (total ~10860).
+[WARN] [1792171330.222423, 1732437231.735728]: [EXTEND] 4ms added=123 total=10983
+[INFO] [1792171330.223633, 1732437231.735728]: [PointCloudProvider] Extended with 123 new points (total ~10983).
+[WARN] [1792171330.284270, 1732437231.796098]: [EXTEND] 10ms added=59 total=11042
+[INFO] [1792171330.285442, 1732437231.796098]: [PointCloudProvider] Extended with 59 new points (total ~11042).
+[INFO] [1792171330.290191, 1732437231.806156]: [PointCloudProvider] Sampled cloud: raw=350 voxel=350 final=241 gray=55 extent=1.000 voxel_size=0.050
+[INFO] [1792171330.355417, 1732437231.866522]: [CameraProvider] keyframe queue=0 age=0.020 s recv_age=0.000 s mode=header
+[WARN] [1792171330.398737, 1732437231.906763]: [EXTEND] 7ms added=324 total=11366
+[INFO] [1792171330.399975, 1732437231.916812]: [PointCloudProvider] Extended with 324 new points (total ~11366).
+[WARN] [1792171330.468363, 1732437231.977229]: [EXTEND] 10ms added=152 total=11518
+[INFO] [1792171330.469455, 1732437231.977229]: [PointCloudProvider] Extended with 152 new points (total ~11518).
+SLAM-2DGS Training: 20iter [00:01, 15.64iter/s, Loss=0.17562, distort=0.00000, normal=0.00000, Points=11518]SLAM-2DGS Training: 30iter [00:01, 16.01iter/s, Loss=0.17562, distort=0.00000, normal=0.00000, Points=11518][WARN] [1792171330.526747, 1732437232.037542]: [EXTEND] 5ms added=59 total=11577
+[INFO] [1792171330.528145, 1732437232.037542]: [PointCloudProvider] Extended with 59 new points (total ~11577).
+[WARN] [1792171330.635388, 1732437232.148235]: [EXTEND] 6ms added=306 total=11883
+[INFO] [1792171330.636640, 1732437232.148235]: [PointCloudProvider] Extended with 306 new points (total ~11883).
+[WARN] [1792171330.659923, 1732437232.168389]: [CameraProvider] Drop low-motion pose: step=0.085 m rot=0.09 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171330.708278, 1732437232.218695]: [EXTEND] 5ms added=119 total=12002
+[INFO] [1792171330.709794, 1732437232.218695]: [PointCloudProvider] Extended with 119 new points (total ~12002).
+[WARN] [1792171330.771491, 1732437232.279014]: [EXTEND] 10ms added=30 total=12032
+[INFO] [1792171330.772595, 1732437232.289073]: [PointCloudProvider] Extended with 30 new points (total ~12032).
+[WARN] [1792171330.805923, 1732437232.319270]: [dynamic_voxels] latency=0.855s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171330.892282, 1732437232.399781]: [EXTEND] 11ms added=240 total=12272
+[INFO] [1792171330.894021, 1732437232.409842]: [PointCloudProvider] Extended with 240 new points (total ~12272).
+[WARN] [1792171330.957160, 1732437232.470166]: [EXTEND] 7ms added=105 total=12377
+[INFO] [1792171330.958615, 1732437232.470166]: [PointCloudProvider] Extended with 105 new points (total ~12377).
+[WARN] [1792171331.048417, 1732437232.560731]: [EXTEND] 6ms added=40 total=12417
+[INFO] [1792171331.050299, 1732437232.560731]: [PointCloudProvider] Extended with 40 new points (total ~12417).
+SLAM-2DGS Training: 30iter [00:02, 16.01iter/s, Loss=0.16350, distort=0.00000, normal=0.00000, Points=12417]SLAM-2DGS Training: 40iter [00:02, 16.30iter/s, Loss=0.16350, distort=0.00000, normal=0.00000, Points=12417][WARN] [1792171331.123074, 1732437232.631147]: [EXTEND] 5ms added=238 total=12655
+[INFO] [1792171331.124486, 1732437232.641206]: [PointCloudProvider] Extended with 238 new points (total ~12655).
+[WARN] [1792171331.193930, 1732437232.701552]: [EXTEND] 7ms added=135 total=12790
+[INFO] [1792171331.195330, 1732437232.711611]: [PointCloudProvider] Extended with 135 new points (total ~12790).
+[INFO] [1792171331.287258, 1732437232.802237]: [CameraProvider] camera step=0.1067 m, rot=0.33 deg, extent=1.0000
+[WARN] [1792171331.289684, 1732437232.802237]: [EXTEND] 6ms added=28 total=12818
+[INFO] [1792171331.290655, 1732437232.802237]: [PointCloudProvider] Extended with 28 new points (total ~12818).
+[WARN] [1792171331.366413, 1732437232.882706]: [EXTEND] 12ms added=198 total=13016
+[INFO] [1792171331.367709, 1732437232.882706]: [PointCloudProvider] Extended with 198 new points (total ~13016).
+[WARN] [1792171331.419493, 1732437232.932999]: [EXTEND] 5ms added=83 total=13099
+[INFO] [1792171331.420681, 1732437232.932999]: [PointCloudProvider] Extended with 83 new points (total ~13099).
+[WARN] [1792171331.514125, 1732437233.023491]: [EXTEND] 4ms added=17 total=13116
+[INFO] [1792171331.515547, 1732437233.023491]: [PointCloudProvider] Extended with 17 new points (total ~13116).
+[WARN] [1792171331.587607, 1732437233.103971]: [EXTEND] 9ms added=219 total=13335
+[INFO] [1792171331.588748, 1732437233.103971]: [PointCloudProvider] Extended with 219 new points (total ~13335).
+[WARN] [1792171331.660075, 1732437233.174440]: [CameraProvider] Drop low-motion pose: step=0.012 m rot=0.19 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171331.664321, 1732437233.174440]: [EXTEND] 12ms added=96 total=13431
+[INFO] [1792171331.665377, 1732437233.174440]: [PointCloudProvider] Extended with 96 new points (total ~13431).
+SLAM-2DGS Training: 40iter [00:03, 16.30iter/s, Loss=0.15951, distort=0.00000, normal=0.00000, Points=13431]SLAM-2DGS Training: 50iter [00:03, 16.68iter/s, Loss=0.15951, distort=0.00000, normal=0.00000, Points=13431][INFO] [1792171331.715278, 1732437233.224741]: [render] image min=0.149 max=0.781 mean=0.491
+[WARN] [1792171331.720384, 1732437233.234796]: [OVERLAY] valid_px=1820 depth=[1.27~11.13]m
+[WARN] [1792171331.720831, 1732437233.234796]: [EXTEND] 7ms added=16 total=13447
+[INFO] [1792171331.722399, 1732437233.234796]: [PointCloudProvider] Extended with 16 new points (total ~13447).
+[WARN] [1792171331.793560, 1732437233.305228]: [EXTEND] 9ms added=178 total=13625
+[INFO] [1792171331.795521, 1732437233.305228]: [PointCloudProvider] Extended with 178 new points (total ~13625).
+[WARN] [1792171331.854492, 1732437233.365607]: [dynamic_voxels] latency=0.573s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171331.864742, 1732437233.375667]: [EXTEND] 11ms added=74 total=13699
+[INFO] [1792171331.865888, 1732437233.375667]: [PointCloudProvider] Extended with 74 new points (total ~13699).
+[WARN] [1792171332.003393, 1732437233.516700]: [EXTEND] 9ms added=213 total=13912
+[INFO] [1792171332.004691, 1732437233.516700]: [PointCloudProvider] Extended with 213 new points (total ~13912).
+[WARN] [1792171332.074510, 1732437233.586941]: [EXTEND] 8ms added=68 total=13980
+[INFO] [1792171332.075978, 1732437233.586941]: [PointCloudProvider] Extended with 68 new points (total ~13980).
+[WARN] [1792171332.223660, 1732437233.737822]: [EXTEND] 4ms added=195 total=14175
+[INFO] [1792171332.224914, 1732437233.737822]: [PointCloudProvider] Extended with 195 new points (total ~14175).
+SLAM-2DGS Training: 50iter [00:03, 16.68iter/s, Loss=0.14914, distort=0.00000, normal=0.00000, Points=14175]SLAM-2DGS Training: 60iter [00:03, 16.80iter/s, Loss=0.14914, distort=0.00000, normal=0.00000, Points=14175][WARN] [1792171332.287880, 1732437233.798185]: [EXTEND] 9ms added=62 total=14237
+[INFO] [1792171332.289143, 1732437233.798185]: [PointCloudProvider] Extended with 62 new points (total ~14237).
+[INFO] [1792171332.297622, 1732437233.808243]: [PointCloudProvider] Sampled cloud: raw=850 voxel=850 final=287 gray=850 extent=1.000 voxel_size=0.050
+[INFO] [1792171332.353970, 1732437233.868607]: [CameraProvider] keyframe queue=0 age=0.020 s recv_age=0.000 s mode=header
+[WARN] [1792171332.403706, 1732437233.918923]: [EXTEND] 6ms added=182 total=14419
+[INFO] [1792171332.404936, 1732437233.918923]: [PointCloudProvider] Extended with 182 new points (total ~14419).
+[WARN] [1792171332.467415, 1732437233.979346]: [EXTEND] 10ms added=69 total=14488
+[INFO] [1792171332.468330, 1732437233.979346]: [PointCloudProvider] Extended with 69 new points (total ~14488).
+[WARN] [1792171332.583310, 1732437234.100019]: [EXTEND] 10ms added=194 total=14682
+[INFO] [1792171332.584568, 1732437234.100019]: [PointCloudProvider] Extended with 194 new points (total ~14682).
+[WARN] [1792171332.667726, 1732437234.180535]: [CameraProvider] Drop low-motion pose: step=0.067 m rot=0.24 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171332.672512, 1732437234.180535]: [EXTEND] 12ms added=51 total=14733
+[INFO] [1792171332.673568, 1732437234.190623]: [PointCloudProvider] Extended with 51 new points (total ~14733).
+[WARN] [1792171332.779148, 1732437234.291222]: [EXTEND] 7ms added=167 total=14900
+[INFO] [1792171332.780626, 1732437234.291222]: [PointCloudProvider] Extended with 167 new points (total ~14900).
+[WARN] [1792171332.853308, 1732437234.361648]: [EXTEND] 10ms added=64 total=14964
+[INFO] [1792171332.855384, 1732437234.371710]: [PointCloudProvider] Extended with 64 new points (total ~14964).
+[WARN] [1792171332.888530, 1732437234.401925]: [dynamic_voxels] latency=1.056s or voxel age exceeds front-end limit; publishing empty clear cloud.
+SLAM-2DGS Training: 60iter [00:04, 16.80iter/s, Loss=0.14631, distort=0.00000, normal=0.00000, Points=14964]SLAM-2DGS Training: 70iter [00:04, 16.67iter/s, Loss=0.14631, distort=0.00000, normal=0.00000, Points=14964][WARN] [1792171332.973494, 1732437234.482436]: [EXTEND] 8ms added=142 total=15106
+[INFO] [1792171332.974746, 1732437234.482436]: [PointCloudProvider] Extended with 142 new points (total ~15106).
+[WARN] [1792171333.044134, 1732437234.552804]: [EXTEND] 5ms added=60 total=15166
+[INFO] [1792171333.046120, 1732437234.562864]: [PointCloudProvider] Extended with 60 new points (total ~15166).
+[WARN] [1792171333.163126, 1732437234.673522]: [EXTEND] 10ms added=144 total=15310
+[INFO] [1792171333.164196, 1732437234.673522]: [PointCloudProvider] Extended with 144 new points (total ~15310).
+[WARN] [1792171333.224285, 1732437234.733876]: [EXTEND] 4ms added=50 total=15360
+[INFO] [1792171333.225581, 1732437234.733876]: [PointCloudProvider] Extended with 50 new points (total ~15360).
+[INFO] [1792171333.255404, 1732437234.764098]: [SLAMDataBridge][PC_STATS] recv=200 enq=200 drop_full=0 invalid=0 nofields=0 qsize=115
+[WARN] [1792171333.336316, 1732437234.844560]: [EXTEND] 5ms added=148 total=15508
+[INFO] [1792171333.337871, 1732437234.854625]: [PointCloudProvider] Extended with 148 new points (total ~15508).
+[WARN] [1792171333.402213, 1732437234.914977]: [EXTEND] 5ms added=49 total=15557
+[INFO] [1792171333.403440, 1732437234.914977]: [PointCloudProvider] Extended with 49 new points (total ~15557).
+SLAM-2DGS Training: 70iter [00:04, 16.67iter/s, Loss=0.14315, distort=0.00000, normal=0.00000, Points=15557]SLAM-2DGS Training: 80iter [00:04, 16.52iter/s, Loss=0.14315, distort=0.00000, normal=0.00000, Points=15557][WARN] [1792171333.512421, 1732437235.025643]: [EXTEND] 6ms added=127 total=15684
+[INFO] [1792171333.513957, 1732437235.025643]: [PointCloudProvider] Extended with 127 new points (total ~15684).
+[INFO] [1792171333.585900, 1732437235.096084]: [CameraProvider] camera step=0.1261 m, rot=0.39 deg, extent=1.0000
+[WARN] [1792171333.587109, 1732437235.096084]: [EXTEND] 11ms added=38 total=15722
+[INFO] [1792171333.588304, 1732437235.096084]: [PointCloudProvider] Extended with 38 new points (total ~15722).
+[INFO] [1792171333.595106, 1732437235.106144]: [FPS] source=periodic window=5.0s fps=16.20 iters=81/81 elapsed=5.00s iter_ms=60.8 data_wait_ms=0.0 points=15684 | voxel_update_hz=4.40 voxel_source_hz=2.20 expired=4383 cells=594
+[WARN] [1792171333.753506, 1732437235.267161]: [CameraProvider] Drop low-motion pose: step=0.031 m rot=0.19 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171333.755275, 1732437235.267161]: [EXTEND] 11ms added=132 total=15854
+[INFO] [1792171333.756260, 1732437235.267161]: [PointCloudProvider] Extended with 132 new points (total ~15854).
+[WARN] [1792171333.818715, 1732437235.327487]: [EXTEND] 4ms added=59 total=15913
+[INFO] [1792171333.819742, 1732437235.327487]: [PointCloudProvider] Extended with 59 new points (total ~15913).
+[WARN] [1792171333.902222, 1732437235.418015]: [dynamic_voxels] latency=0.744s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171333.988940, 1732437235.498464]: [EXTEND] 10ms added=118 total=16031
+[INFO] [1792171333.990173, 1732437235.498464]: [PointCloudProvider] Extended with 118 new points (total ~16031).
+[WARN] [1792171334.077560, 1732437235.589020]: [EXTEND] 10ms added=45 total=16076
+[INFO] [1792171334.078701, 1732437235.589020]: [PointCloudProvider] Extended with 45 new points (total ~16076).
+SLAM-2DGS Training: 80iter [00:05, 16.52iter/s, Loss=0.13851, distort=0.00000, normal=0.00000, Points=16076]SLAM-2DGS Training: 90iter [00:05, 16.50iter/s, Loss=0.13851, distort=0.00000, normal=0.00000, Points=16076][WARN] [1792171334.137812, 1732437235.649379]: [EXTEND] 5ms added=14 total=16090
+[INFO] [1792171334.139289, 1732437235.649379]: [PointCloudProvider] Extended with 14 new points (total ~16090).
+[WARN] [1792171334.221125, 1732437235.729856]: [EXTEND] 5ms added=116 total=16206
+[INFO] [1792171334.222378, 1732437235.729856]: [PointCloudProvider] Extended with 116 new points (total ~16206).
+[WARN] [1792171334.407128, 1732437235.921061]: [CameraProvider] Flushed 2 stale frames, keeping latest ts=1732437235.881
+[INFO] [1792171334.409866, 1732437235.921061]: [CameraProvider] keyframe queue=0 age=0.040 s recv_age=0.010 s mode=header
+[WARN] [1792171334.412886, 1732437235.921061]: [EXTEND] 12ms added=52 total=16258
+[INFO] [1792171334.414135, 1732437235.931119]: [PointCloudProvider] Extended with 52 new points (total ~16258).
+[INFO] [1792171334.417836, 1732437235.931119]: [PointCloudProvider] Sampled cloud: raw=1270 voxel=1270 final=481 gray=1270 extent=1.000 voxel_size=0.050
+[WARN] [1792171334.508562, 1732437236.021684]: [EXTEND] 5ms added=12 total=16270
+[INFO] [1792171334.509895, 1732437236.021684]: [PointCloudProvider] Extended with 12 new points (total ~16270).
+[WARN] [1792171334.589844, 1732437236.102237]: [EXTEND] 8ms added=96 total=16366
+[INFO] [1792171334.591073, 1732437236.102237]: [PointCloudProvider] Extended with 96 new points (total ~16366).
+[WARN] [1792171334.665564, 1732437236.182725]: [EXTEND] 13ms added=41 total=16407
+[INFO] [1792171334.666783, 1732437236.182725]: [PointCloudProvider] Extended with 41 new points (total ~16407).
+[WARN] [1792171334.758552, 1732437236.273254]: [CameraProvider] Drop low-motion pose: step=0.077 m rot=0.60 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171334.765058, 1732437236.273254]: [EXTEND] 14ms added=20 total=16427
+[INFO] [1792171334.765984, 1732437236.273254]: [PointCloudProvider] Extended with 20 new points (total ~16427).
+[WARN] [1792171334.850486, 1732437236.363825]: [EXTEND] 7ms added=94 total=16521
+[INFO] [1792171334.852534, 1732437236.363825]: [PointCloudProvider] Extended with 94 new points (total ~16521).
+SLAM-2DGS Training: 90iter [00:06, 16.50iter/s, Loss=0.13028, distort=0.00000, normal=0.00000, Points=16521]SLAM-2DGS Training: 100iter [00:06, 15.04iter/s, Loss=0.13028, distort=0.00000, normal=0.00000, Points=16521][INFO] [1792171334.913606, 1732437236.424230]: [render] image min=0.094 max=0.850 mean=0.516
+[WARN] [1792171334.917485, 1732437236.434287]: [OVERLAY] valid_px=1750 depth=[1.24~9.37]m
+[WARN] [1792171334.919123, 1732437236.434287]: [EXTEND] 9ms added=39 total=16560
+[INFO] [1792171334.919967, 1732437236.434287]: [PointCloudProvider] Extended with 39 new points (total ~16560).
+[WARN] [1792171334.958698, 1732437236.474472]: [dynamic_voxels] latency=1.399s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171335.022095, 1732437236.534831]: [EXTEND] 4ms added=15 total=16575
+[INFO] [1792171335.023308, 1732437236.534831]: [PointCloudProvider] Extended with 15 new points (total ~16575).
+[WARN] [1792171335.093189, 1732437236.605270]: [EXTEND] 6ms added=85 total=16660
+[INFO] [1792171335.094655, 1732437236.605270]: [PointCloudProvider] Extended with 85 new points (total ~16660).
+[WARN] [1792171335.162071, 1732437236.675681]: [EXTEND] 9ms added=29 total=16689
+[INFO] [1792171335.163414, 1732437236.675681]: [PointCloudProvider] Extended with 29 new points (total ~16689).
+[WARN] [1792171335.268676, 1732437236.776278]: [EXTEND] 11ms added=26 total=16715
+[INFO] [1792171335.269721, 1732437236.786336]: [PointCloudProvider] Extended with 26 new points (total ~16715).
+[WARN] [1792171335.343833, 1732437236.856818]: [EXTEND] 7ms added=99 total=16814
+[INFO] [1792171335.345442, 1732437236.856818]: [PointCloudProvider] Extended with 99 new points (total ~16814).
+[WARN] [1792171335.407365, 1732437236.917120]: [EXTEND] 4ms added=33 total=16847
+[INFO] [1792171335.408613, 1732437236.917120]: [PointCloudProvider] Extended with 33 new points (total ~16847).
+SLAM-2DGS Training: 100iter [00:06, 15.04iter/s, Loss=0.12874, distort=0.00000, normal=0.00000, Points=16847]SLAM-2DGS Training: 110iter [00:06, 15.53iter/s, Loss=0.12874, distort=0.00000, normal=0.00000, Points=16847][WARN] [1792171335.513378, 1732437237.027690]: [EXTEND] 6ms added=13 total=16860
+[INFO] [1792171335.514931, 1732437237.027690]: [PointCloudProvider] Extended with 13 new points (total ~16860).
+[WARN] [1792171335.591407, 1732437237.108145]: [EXTEND] 8ms added=98 total=16958
+[INFO] [1792171335.592651, 1732437237.108145]: [PointCloudProvider] Extended with 98 new points (total ~16958).
+[WARN] [1792171335.665418, 1732437237.178503]: [EXTEND] 10ms added=30 total=16988
+[INFO] [1792171335.666621, 1732437237.178503]: [PointCloudProvider] Extended with 30 new points (total ~16988).
+[WARN] [1792171335.773666, 1732437237.289211]: [CameraProvider] Drop low-motion pose: step=0.075 m rot=0.68 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171335.776683, 1732437237.289211]: [EXTEND] 10ms added=25 total=17013
+[INFO] [1792171335.778065, 1732437237.289211]: [PointCloudProvider] Extended with 25 new points (total ~17013).
+[INFO] [1792171335.784405, 1732437237.299258]: [CameraProvider] camera step=0.1003 m, rot=0.66 deg, extent=1.0000
+[WARN] [1792171335.852313, 1732437237.359640]: [EXTEND] 6ms added=95 total=17108
+[INFO] [1792171335.854269, 1732437237.369746]: [PointCloudProvider] Extended with 95 new points (total ~17108).
+[WARN] [1792171335.915275, 1732437237.430127]: [EXTEND] 6ms added=30 total=17138
+[INFO] [1792171335.916615, 1732437237.430127]: [PointCloudProvider] Extended with 30 new points (total ~17138).
+[WARN] [1792171336.011117, 1732437237.520728]: [dynamic_voxels] latency=1.620s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171336.017649, 1732437237.530785]: [EXTEND] 7ms added=23 total=17161
+[INFO] [1792171336.018788, 1732437237.530785]: [PointCloudProvider] Extended with 23 new points (total ~17161).
+[WARN] [1792171336.092325, 1732437237.601207]: [EXTEND] 10ms added=100 total=17261
+[INFO] [1792171336.094237, 1732437237.611255]: [PointCloudProvider] Extended with 100 new points (total ~17261).
+SLAM-2DGS Training: 110iter [00:07, 15.53iter/s, Loss=0.12027, distort=0.00000, normal=0.00000, Points=17261]SLAM-2DGS Training: 120iter [00:07, 15.43iter/s, Loss=0.12027, distort=0.00000, normal=0.00000, Points=17261][WARN] [1792171336.172624, 1732437237.681686]: [EXTEND] 12ms added=30 total=17291
+[INFO] [1792171336.174044, 1732437237.681686]: [PointCloudProvider] Extended with 30 new points (total ~17291).
+[WARN] [1792171336.232061, 1732437237.742083]: [EXTEND] 5ms added=16 total=17307
+[INFO] [1792171336.233420, 1732437237.742083]: [PointCloudProvider] Extended with 16 new points (total ~17307).
+[WARN] [1792171336.357819, 1732437237.872941]: [EXTEND] 9ms added=76 total=17383
+[INFO] [1792171336.359433, 1732437237.872941]: [PointCloudProvider] Extended with 76 new points (total ~17383).
+[WARN] [1792171336.419536, 1732437237.933376]: [EXTEND] 4ms added=21 total=17404
+[INFO] [1792171336.420991, 1732437237.933376]: [PointCloudProvider] Extended with 21 new points (total ~17404).
+[INFO] [1792171336.424496, 1732437237.933376]: [PointCloudProvider] Sampled cloud: raw=1343 voxel=1343 final=508 gray=1343 extent=1.000 voxel_size=0.050
+[INFO] [1792171336.462812, 1732437237.974480]: [CameraProvider] keyframe queue=0 age=0.031 s recv_age=0.010 s mode=header
+[WARN] [1792171336.511737, 1732437238.024977]: [EXTEND] 9ms added=14 total=17418
+[INFO] [1792171336.513382, 1732437238.024977]: [PointCloudProvider] Extended with 14 new points (total ~17418).
+[WARN] [1792171336.640486, 1732437238.156335]: [EXTEND] 7ms added=93 total=17511
+[INFO] [1792171336.642483, 1732437238.156335]: [PointCloudProvider] Extended with 93 new points (total ~17511).
+[WARN] [1792171336.733088, 1732437238.247345]: [EXTEND] 11ms added=22 total=17533
+[INFO] [1792171336.734452, 1732437238.247345]: [PointCloudProvider] Extended with 22 new points (total ~17533).
+[WARN] [1792171336.807937, 1732437238.317828]: [CameraProvider] Drop low-motion pose: step=0.046 m rot=0.05 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171336.818424, 1732437238.328047]: [EXTEND] 11ms added=9 total=17542
+[INFO] [1792171336.820333, 1732437238.328047]: [PointCloudProvider] Extended with 9 new points (total ~17542).
+SLAM-2DGS Training: 120iter [00:08, 15.43iter/s, Loss=0.12560, distort=0.00000, normal=0.00000, Points=17542]SLAM-2DGS Training: 130iter [00:08, 15.07iter/s, Loss=0.12560, distort=0.00000, normal=0.00000, Points=17542]
+[WALL_EVAL] tag=wall8 elapsed=8.06s iter=130
+[WARN] [1792171336.977132, 1732437238.491949]: [CameraProvider] Flushed 2 stale frames, keeping latest ts=1732437238.482
+[WARN] [1792171337.001168, 1732437238.512066]: [EXTEND] 55ms added=101 total=17643
+[INFO] [1792171337.005492, 1732437238.522122]: [PointCloudProvider] Extended with 101 new points (total ~17643).
+[WARN] [1792171337.058619, 1732437238.572444]: [EXTEND] 23ms added=18 total=17661
+[INFO] [1792171337.065162, 1732437238.582503]: [PointCloudProvider] Extended with 18 new points (total ~17661).
+[WARN] [1792171337.120370, 1732437238.633881]: [EXTEND] 5ms added=5 total=17666
+[INFO] [1792171337.121758, 1732437238.633881]: [PointCloudProvider] Extended with 5 new points (total ~17666).
+[WARN] [1792171337.235282, 1732437238.744688]: [EXTEND] 15ms added=76 total=17742
+[INFO] [1792171337.236857, 1732437238.744688]: [PointCloudProvider] Extended with 76 new points (total ~17742).
+[WARN] [1792171337.274074, 1732437238.784929]: [EXTEND] 9ms added=21 total=17763
+[INFO] [1792171337.275378, 1732437238.784929]: [PointCloudProvider] Extended with 21 new points (total ~17763).
+[WARN] [1792171337.306896, 1732437238.815107]: [EXTEND] 12ms added=7 total=17770
+[INFO] [1792171337.308615, 1732437238.825165]: [PointCloudProvider] Extended with 7 new points (total ~17770).
+[WARN] [1792171337.416173, 1732437238.925779]: [EXTEND] 9ms added=93 total=17863
+[INFO] [1792171337.417408, 1732437238.925779]: [PointCloudProvider] Extended with 93 new points (total ~17863).
+[WARN] [1792171337.470323, 1732437238.986143]: [EXTEND] 19ms added=16 total=17879
+[INFO] [1792171337.471398, 1732437238.986143]: [PointCloudProvider] Extended with 16 new points (total ~17879).
+[WARN] [1792171337.564425, 1732437239.076775]: [EXTEND] 68ms added=29 total=17908
+[INFO] [1792171337.565951, 1732437239.076775]: [PointCloudProvider] Extended with 29 new points (total ~17908).
+[WARN] [1792171337.649156, 1732437239.157305]: [EXTEND] 8ms added=68 total=17976
+[INFO] [1792171337.650900, 1732437239.167363]: [PointCloudProvider] Extended with 68 new points (total ~17976).
+[WARN] [1792171337.699155, 1732437239.207601]: [EXTEND] 18ms added=25 total=18001
+[INFO] [1792171337.700512, 1732437239.217659]: [PointCloudProvider] Extended with 25 new points (total ~18001).
+[WARN] [1792171337.817122, 1732437239.328339]: [CameraProvider] Drop low-motion pose: step=0.093 m rot=0.20 deg (limits: 0.100 m / 5.00 deg).
+[INFO] [1792171337.833554, 1732437239.348456]: [CameraProvider] camera step=0.1148 m, rot=0.35 deg, extent=1.0000
+[WARN] [1792171337.839235, 1732437239.348456]: [EXTEND] 67ms added=91 total=18092
+[INFO] [1792171337.840876, 1732437239.348456]: [PointCloudProvider] Extended with 91 new points (total ~18092).
+
+[ITER 130] Evaluating test: L1 0.09100  PSNR 18.454  SSIM 0.6087  LPIPS nan
+[WARN] [1792171337.924596, 1732437239.439014]: [EXTEND] 35ms added=17 total=18109
+[INFO] [1792171337.926120, 1732437239.439014]: [PointCloudProvider] Extended with 17 new points (total ~18109).
+[WARN] [1792171337.988487, 1732437239.499383]: [EXTEND] 11ms added=92 total=18201
+[INFO] [1792171337.989710, 1732437239.499383]: [PointCloudProvider] Extended with 92 new points (total ~18201).
+[WARN] [1792171338.037936, 1732437239.549686]: [EXTEND] 18ms added=26 total=18227
+[INFO] [1792171338.039384, 1732437239.549686]: [PointCloudProvider] Extended with 26 new points (total ~18227).
+[WARN] [1792171338.147472, 1732437239.660504]: [EXTEND] 80ms added=35 total=18262
+[INFO] [1792171338.148977, 1732437239.660504]: [PointCloudProvider] Extended with 35 new points (total ~18262).
+[WARN] [1792171338.246848, 1732437239.761103]: [EXTEND] 10ms added=58 total=18320
+[INFO] [1792171338.248209, 1732437239.761103]: [PointCloudProvider] Extended with 58 new points (total ~18320).
+[WARN] [1792171338.294668, 1732437239.811372]: [EXTEND] 13ms added=11 total=18331
+[INFO] [1792171338.295791, 1732437239.811372]: [PointCloudProvider] Extended with 11 new points (total ~18331).
+[WARN] [1792171338.336801, 1732437239.851613]: [EXTEND] 6ms added=19 total=18350
+[INFO] [1792171338.338140, 1732437239.851613]: [PointCloudProvider] Extended with 19 new points (total ~18350).
+[WARN] [1792171338.462910, 1732437239.972341]: [EXTEND] 51ms added=82 total=18432
+[INFO] [1792171338.465882, 1732437239.982400]: [PointCloudProvider] Extended with 82 new points (total ~18432).
+[INFO] [1792171338.473709, 1732437239.982400]: [CameraProvider] keyframe queue=0 age=0.020 s recv_age=0.010 s mode=header
+[INFO] [1792171338.478305, 1732437239.992570]: [PointCloudProvider] Sampled cloud: raw=1763 voxel=1763 final=1228 gray=319 extent=1.000 voxel_size=0.050
+[WARN] [1792171338.555300, 1732437240.063025]: [EXTEND] 48ms added=21 total=18453
+[INFO] [1792171338.556907, 1732437240.073092]: [PointCloudProvider] Extended with 21 new points (total ~18453).
+[INFO] [1792171338.598894, 1732437240.113331]: [FPS] source=periodic window=5.0s fps=9.60 iters=48/129 elapsed=5.00s iter_ms=66.5 data_wait_ms=0.0 points=17533 | voxel_update_hz=1.00 voxel_source_hz=0.80 expired=5947 cells=530
+[WARN] [1792171338.605191, 1732437240.113331]: [EXTEND] 22ms added=8 total=18461
+[INFO] [1792171338.606463, 1732437240.123395]: [PointCloudProvider] Extended with 8 new points (total ~18461).
+[WARN] [1792171338.680837, 1732437240.193846]: [EXTEND] 15ms added=82 total=18543
+[INFO] [1792171338.682487, 1732437240.193846]: [PointCloudProvider] Extended with 82 new points (total ~18543).
+[WARN] [1792171338.779728, 1732437240.294494]: [EXTEND] 73ms added=9 total=18552
+[INFO] [1792171338.783893, 1732437240.294494]: [PointCloudProvider] Extended with 9 new points (total ~18552).
+[WARN] [1792171338.814288, 1732437240.324667]: [EXTEND] 4ms added=10 total=18562
+[INFO] [1792171338.815513, 1732437240.324667]: [PointCloudProvider] Extended with 10 new points (total ~18562).
+[WARN] [1792171338.864230, 1732437240.374957]: [CameraProvider] Drop low-motion pose: step=0.016 m rot=0.40 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171338.920722, 1732437240.435306]: [EXTEND] 11ms added=66 total=18628
+[INFO] [1792171338.922079, 1732437240.435306]: [PointCloudProvider] Extended with 66 new points (total ~18628).
+[WARN] [1792171338.972379, 1732437240.485590]: [EXTEND] 9ms added=15 total=18643
+[INFO] [1792171338.973577, 1732437240.485590]: [PointCloudProvider] Extended with 15 new points (total ~18643).
+[WARN] [1792171339.084962, 1732437240.596289]: [EXTEND] 82ms added=14 total=18657
+[INFO] [1792171339.088266, 1732437240.596289]: [PointCloudProvider] Extended with 14 new points (total ~18657).
+[WARN] [1792171339.195724, 1732437240.706956]: [EXTEND] 13ms added=61 total=18718
+[INFO] [1792171339.196870, 1732437240.706956]: [PointCloudProvider] Extended with 61 new points (total ~18718).
+[WARN] [1792171339.234606, 1732437240.747193]: [EXTEND] 8ms added=11 total=18729
+[INFO] [1792171339.235797, 1732437240.747193]: [PointCloudProvider] Extended with 11 new points (total ~18729).
+[WARN] [1792171339.277247, 1732437240.787425]: [CameraProvider] Flushed 1 stale frames, keeping latest ts=1732437240.767
+[WARN] [1792171339.286785, 1732437240.797489]: [EXTEND] 17ms added=10 total=18739
+[INFO] [1792171339.287991, 1732437240.797489]: [PointCloudProvider] Extended with 10 new points (total ~18739).
+[WARN] [1792171339.423087, 1732437240.938302]: [EXTEND] 29ms added=65 total=18804
+[INFO] [1792171339.424488, 1732437240.938302]: [PointCloudProvider] Extended with 65 new points (total ~18804).
+[WARN] [1792171339.468125, 1732437240.978546]: [EXTEND] 7ms added=3 total=18807
+[INFO] [1792171339.469007, 1732437240.978546]: [PointCloudProvider] Extended with 3 new points (total ~18807).
+[WARN] [1792171339.526652, 1732437241.038911]: [EXTEND] 7ms added=10 total=18817
+[INFO] [1792171339.527881, 1732437241.038911]: [PointCloudProvider] Extended with 10 new points (total ~18817).
+[WARN] [1792171339.582535, 1732437241.099189]: [EXTEND] 13ms added=71 total=18888
+[INFO] [1792171339.583513, 1732437241.099189]: [PointCloudProvider] Extended with 71 new points (total ~18888).
+[WARN] [1792171339.618232, 1732437241.129359]: [EXTEND] 6ms added=10 total=18898
+[INFO] [1792171339.619338, 1732437241.129359]: [PointCloudProvider] Extended with 10 new points (total ~18898).
+[WARN] [1792171339.668498, 1732437241.179653]: [EXTEND] 11ms added=5 total=18903
+[INFO] [1792171339.669420, 1732437241.179653]: [PointCloudProvider] Extended with 5 new points (total ~18903).
+[WARN] [1792171339.720090, 1732437241.229950]: [EXTEND] 6ms added=49 total=18952
+[INFO] [1792171339.721529, 1732437241.229950]: [PointCloudProvider] Extended with 49 new points (total ~18952).
+[WARN] [1792171339.767070, 1732437241.280234]: [EXTEND] 12ms added=5 total=18957
+[INFO] [1792171339.768091, 1732437241.280234]: [PointCloudProvider] Extended with 5 new points (total ~18957).
+[WARN] [1792171339.803716, 1732437241.320480]: [EXTEND] 4ms added=3 total=18960
+[INFO] [1792171339.805018, 1732437241.320480]: [PointCloudProvider] Extended with 3 new points (total ~18960).
+[WARN] [1792171340.011217, 1732437241.521722]: [CameraProvider] Drop low-motion pose: step=0.030 m rot=0.65 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171340.016844, 1732437241.531779]: [EXTEND] 17ms added=64 total=19024
+[INFO] [1792171340.018094, 1732437241.531779]: [PointCloudProvider] Extended with 64 new points (total ~19024).
+[WARN] [1792171340.061041, 1732437241.572024]: [EXTEND] 11ms added=10 total=19034
+[INFO] [1792171340.062279, 1732437241.572024]: [PointCloudProvider] Extended with 10 new points (total ~19034).
+[INFO] [1792171340.073911, 1732437241.582082]: [CameraProvider] camera step=0.1141 m, rot=2.95 deg, extent=1.0127
+[WARN] [1792171340.132707, 1732437241.642437]: [EXTEND] 12ms added=52 total=19086
+[INFO] [1792171340.133819, 1732437241.642437]: [PointCloudProvider] Extended with 52 new points (total ~19086).
+[WARN] [1792171340.180532, 1732437241.692756]: [EXTEND] 9ms added=7 total=19093
+[INFO] [1792171340.182206, 1732437241.692756]: [PointCloudProvider] Extended with 7 new points (total ~19093).
+[WARN] [1792171340.242808, 1732437241.753142]: [EXTEND] 9ms added=62 total=19155
+[INFO] [1792171340.244401, 1732437241.753142]: [PointCloudProvider] Extended with 62 new points (total ~19155).
+[WARN] [1792171340.289696, 1732437241.803522]: [EXTEND] 9ms added=13 total=19168
+[INFO] [1792171340.290748, 1732437241.803522]: [PointCloudProvider] Extended with 13 new points (total ~19168).
+[WARN] [1792171340.325564, 1732437241.833725]: [EXTEND] 5ms added=7 total=19175
+[INFO] [1792171340.327128, 1732437241.843785]: [PointCloudProvider] Extended with 7 new points (total ~19175).
+[WARN] [1792171340.387725, 1732437241.904443]: [EXTEND] 12ms added=42 total=19217
+[INFO] [1792171340.388942, 1732437241.904443]: [PointCloudProvider] Extended with 42 new points (total ~19217).
+[WARN] [1792171340.433290, 1732437241.944669]: [EXTEND] 7ms added=7 total=19224
+[INFO] [1792171340.434637, 1732437241.944669]: [PointCloudProvider] Extended with 7 new points (total ~19224).
+[INFO] [1792171340.471274, 1732437241.984898]: [CameraProvider] keyframe queue=0 age=0.020 s recv_age=0.010 s mode=header
+[WARN] [1792171340.472711, 1732437241.984898]: [EXTEND] 7ms added=2 total=19226
+[INFO] [1792171340.473718, 1732437241.984898]: [PointCloudProvider] Extended with 2 new points (total ~19226).
+
+[ITER 130] Evaluating train: L1 0.12258  PSNR 16.205  SSIM 0.5918  LPIPS nan
+[WALL_EVAL] tag=wall8 eval_dur=3.62s
+[INFO] [1792171340.482758, 1732437241.994960]: [PointCloudProvider] Sampled cloud: raw=8091 voxel=8091 final=3063 gray=8091 extent=1.013 voxel_size=0.050
+[WARN] [1792171340.572828, 1732437242.085527]: [dynamic_voxels] latency=4.776s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171340.585338, 1732437242.095580]: [EXTEND] 14ms added=59 total=19285
+[INFO] [1792171340.586318, 1732437242.095580]: [PointCloudProvider] Extended with 59 new points (total ~19285).
+[WARN] [1792171340.670233, 1732437242.186117]: [EXTEND] 9ms added=10 total=19295
+[INFO] [1792171340.671110, 1732437242.186117]: [PointCloudProvider] Extended with 10 new points (total ~19295).
+[WARN] [1792171340.850196, 1732437242.367299]: [EXTEND] 4ms added=64 total=19359
+[INFO] [1792171340.851462, 1732437242.367299]: [PointCloudProvider] Extended with 64 new points (total ~19359).
+[WARN] [1792171340.923834, 1732437242.437724]: [EXTEND] 5ms added=19 total=19378
+[INFO] [1792171340.926378, 1732437242.437724]: [PointCloudProvider] Extended with 19 new points (total ~19378).
+[WARN] [1792171341.094779, 1732437242.608765]: [CameraProvider] Drop low-motion pose: step=0.083 m rot=2.77 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171341.098855, 1732437242.608765]: [EXTEND] 10ms added=60 total=19438
+[INFO] [1792171341.099845, 1732437242.608765]: [PointCloudProvider] Extended with 60 new points (total ~19438).
+SLAM-2DGS Training: 130iter [00:12, 15.07iter/s, Loss=0.17610, distort=0.00000, normal=0.00000, Points=19438]SLAM-2DGS Training: 140iter [00:12,  5.67iter/s, Loss=0.17610, distort=0.00000, normal=0.00000, Points=19438][WARN] [1792171341.179606, 1732437242.689241]: [EXTEND] 11ms added=9 total=19447
+[INFO] [1792171341.180434, 1732437242.689241]: [PointCloudProvider] Extended with 9 new points (total ~19447).
+[WARN] [1792171341.348946, 1732437242.860424]: [EXTEND] 5ms added=54 total=19501
+[INFO] [1792171341.350430, 1732437242.860424]: [PointCloudProvider] Extended with 54 new points (total ~19501).
+[WARN] [1792171341.418750, 1732437242.930832]: [EXTEND] 4ms added=17 total=19518
+[INFO] [1792171341.420095, 1732437242.930832]: [PointCloudProvider] Extended with 17 new points (total ~19518).
+[WARN] [1792171341.547695, 1732437243.061599]: [EXTEND] 10ms added=58 total=19576
+[INFO] [1792171341.549453, 1732437243.061599]: [PointCloudProvider] Extended with 58 new points (total ~19576).
+[WARN] [1792171341.590968, 1732437243.101872]: [dynamic_voxels] latency=5.521s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171341.622445, 1732437243.132046]: [EXTEND] 5ms added=10 total=19586
+[INFO] [1792171341.623698, 1732437243.132046]: [PointCloudProvider] Extended with 10 new points (total ~19586).
+[WARN] [1792171341.747827, 1732437243.262857]: [EXTEND] 5ms added=41 total=19627
+[INFO] [1792171341.749244, 1732437243.262857]: [PointCloudProvider] Extended with 41 new points (total ~19627).
+SLAM-2DGS Training: 140iter [00:13,  5.67iter/s, Loss=0.17470, distort=0.00000, normal=0.00000, Points=19627]SLAM-2DGS Training: 150iter [00:13,  7.00iter/s, Loss=0.17470, distort=0.00000, normal=0.00000, Points=19627][INFO] [1792171341.825752, 1732437243.333306]: [render] image min=0.062 max=0.890 mean=0.489
+[WARN] [1792171341.830285, 1732437243.343366]: [OVERLAY] valid_px=190 depth=[1.09~5.89]m
+[WARN] [1792171341.834020, 1732437243.343366]: [EXTEND] 12ms added=9 total=19636
+[INFO] [1792171341.834926, 1732437243.343366]: [PointCloudProvider] Extended with 9 new points (total ~19636).
+[WARN] [1792171341.981822, 1732437243.494506]: [EXTEND] 11ms added=71 total=19707
+[INFO] [1792171341.982911, 1732437243.494506]: [PointCloudProvider] Extended with 71 new points (total ~19707).
+[WARN] [1792171342.052912, 1732437243.564895]: [EXTEND] 4ms added=7 total=19714
+[INFO] [1792171342.054491, 1732437243.564895]: [PointCloudProvider] Extended with 7 new points (total ~19714).
+[INFO] [1792171342.074466, 1732437243.584953]: [CameraProvider] camera step=0.1304 m, rot=4.02 deg, extent=1.0091
+[WARN] [1792171342.191195, 1732437243.705676]: [CameraProvider] Drop low-motion pose: step=0.011 m rot=0.43 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171342.195837, 1732437243.705676]: [EXTEND] 10ms added=51 total=19765
+[INFO] [1792171342.196833, 1732437243.705676]: [PointCloudProvider] Extended with 51 new points (total ~19765).
+[WARN] [1792171342.277940, 1732437243.786141]: [EXTEND] 10ms added=11 total=19776
+[INFO] [1792171342.279179, 1732437243.796199]: [PointCloudProvider] Extended with 11 new points (total ~19776).
+[WARN] [1792171342.416617, 1732437243.926958]: [EXTEND] 6ms added=72 total=19848
+[INFO] [1792171342.417912, 1732437243.926958]: [PointCloudProvider] Extended with 72 new points (total ~19848).
+[INFO] [1792171342.483860, 1732437243.997399]: [CameraProvider] keyframe queue=0 age=0.050 s recv_age=0.030 s mode=header
+[WARN] [1792171342.491820, 1732437244.007455]: [EXTEND] 10ms added=11 total=19859
+[INFO] [1792171342.493019, 1732437244.007455]: [PointCloudProvider] Extended with 11 new points (total ~19859).
+[INFO] [1792171342.496440, 1732437244.007455]: [PointCloudProvider] Sampled cloud: raw=641 voxel=641 final=259 gray=641 extent=1.004 voxel_size=0.050
+SLAM-2DGS Training: 150iter [00:13,  7.00iter/s, Loss=0.20265, distort=0.00000, normal=0.00000, Points=19859]SLAM-2DGS Training: 160iter [00:13,  8.24iter/s, Loss=0.20265, distort=0.00000, normal=0.00000, Points=19859][WARN] [1792171342.618094, 1732437244.128170]: [EXTEND] 7ms added=47 total=19906
+[INFO] [1792171342.619215, 1732437244.128170]: [PointCloudProvider] Extended with 47 new points (total ~19906).
+[WARN] [1792171342.660392, 1732437244.168401]: [dynamic_voxels] latency=2.596s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171342.693780, 1732437244.208649]: [EXTEND] 9ms added=18 total=19924
+[INFO] [1792171342.695080, 1732437244.208649]: [PointCloudProvider] Extended with 18 new points (total ~19924).
+[WARN] [1792171342.824157, 1732437244.339524]: [EXTEND] 7ms added=66 total=19990
+[INFO] [1792171342.825591, 1732437244.339524]: [PointCloudProvider] Extended with 66 new points (total ~19990).
+[WARN] [1792171342.891952, 1732437244.399872]: [EXTEND] 7ms added=11 total=20001
+[INFO] [1792171342.893526, 1732437244.410003]: [PointCloudProvider] Extended with 11 new points (total ~20001).
+[WARN] [1792171343.024239, 1732437244.540772]: [EXTEND] 12ms added=83 total=20084
+[INFO] [1792171343.025752, 1732437244.540772]: [PointCloudProvider] Extended with 83 new points (total ~20084).
+[WARN] [1792171343.096112, 1732437244.611175]: [EXTEND] 8ms added=10 total=20094
+[INFO] [1792171343.097194, 1732437244.611175]: [PointCloudProvider] Extended with 10 new points (total ~20094).
+SLAM-2DGS Training: 160iter [00:14,  8.24iter/s, Loss=0.13905, distort=0.00000, normal=0.00000, Points=20094]SLAM-2DGS Training: 170iter [00:14,  9.62iter/s, Loss=0.13905, distort=0.00000, normal=0.00000, Points=20094][INFO] [1792171343.262576, 1732437244.772131]: [SLAMDataBridge][PC_STATS] recv=600 enq=600 drop_full=0 invalid=0 nofields=0 qsize=337
+[WARN] [1792171343.266123, 1732437244.782193]: [CameraProvider] Drop low-motion pose: step=0.059 m rot=1.91 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171343.270631, 1732437244.782193]: [EXTEND] 12ms added=78 total=20172
+[INFO] [1792171343.271685, 1732437244.782193]: [PointCloudProvider] Extended with 78 new points (total ~20172).
+[INFO] [1792171343.274343, 1732437244.782193]: [PointCloudProvider][PC_STATS] dq=264 saved=264 rec_err=0 tiny=15 samp_empty=0 ext_off=0 loss_skip=0 proc=248 qsize=337
+[WARN] [1792171343.342693, 1732437244.852657]: [EXTEND] 5ms added=10 total=20182
+[INFO] [1792171343.344226, 1732437244.852657]: [PointCloudProvider] Extended with 10 new points (total ~20182).
+[WARN] [1792171343.507770, 1732437245.023640]: [EXTEND] 6ms added=97 total=20279
+[INFO] [1792171343.508800, 1732437245.023640]: [PointCloudProvider] Extended with 97 new points (total ~20279).
+[WARN] [1792171343.584558, 1732437245.094072]: [EXTEND] 13ms added=8 total=20287
+[INFO] [1792171343.585866, 1732437245.094072]: [PointCloudProvider] Extended with 8 new points (total ~20287).
+[INFO] [1792171343.600991, 1732437245.114155]: [FPS] source=periodic window=5.0s fps=9.40 iters=47/176 elapsed=5.00s iter_ms=143.5 data_wait_ms=0.0 points=20279 | voxel_update_hz=0.80 voxel_source_hz=0.80 expired=7102 cells=285
+[WARN] [1792171343.687691, 1732437245.204903]: [dynamic_voxels] latency=1.902s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171343.695079, 1732437245.204903]: [EXTEND] 10ms added=5 total=20292
+[INFO] [1792171343.696753, 1732437245.204903]: [PointCloudProvider] Extended with 5 new points (total ~20292).
+[WARN] [1792171343.783928, 1732437245.295437]: [EXTEND] 9ms added=48 total=20340
+[INFO] [1792171343.785096, 1732437245.295437]: [PointCloudProvider] Extended with 48 new points (total ~20340).
+SLAM-2DGS Training: 170iter [00:15,  9.62iter/s, Loss=0.15826, distort=0.00000, normal=0.00000, Points=20340]SLAM-2DGS Training: 180iter [00:15, 10.73iter/s, Loss=0.15826, distort=0.00000, normal=0.00000, Points=20340][WARN] [1792171343.864866, 1732437245.375960]: [EXTEND] 12ms added=16 total=20356
+[INFO] [1792171343.866649, 1732437245.375960]: [PointCloudProvider] Extended with 16 new points (total ~20356).
+[WARN] [1792171343.985003, 1732437245.496768]: [EXTEND] 9ms added=15 total=20371
+[INFO] [1792171343.985919, 1732437245.496768]: [PointCloudProvider] Extended with 15 new points (total ~20371).
+[WARN] [1792171344.088474, 1732437245.597376]: [EXTEND] 12ms added=89 total=20460
+[INFO] [1792171344.089612, 1732437245.597376]: [PointCloudProvider] Extended with 89 new points (total ~20460).
+[WARN] [1792171344.170840, 1732437245.687906]: [EXTEND] 10ms added=19 total=20479
+[INFO] [1792171344.171920, 1732437245.687906]: [PointCloudProvider] Extended with 19 new points (total ~20479).
+[WARN] [1792171344.280397, 1732437245.788500]: [CameraProvider] Drop low-motion pose: step=0.095 m rot=3.28 deg (limits: 0.100 m / 5.00 deg).
+[INFO] [1792171344.285064, 1732437245.798558]: [CameraProvider] camera step=0.1349 m, rot=4.27 deg, extent=1.0111
+[WARN] [1792171344.285655, 1732437245.798558]: [EXTEND] 12ms added=9 total=20488
+[INFO] [1792171344.286813, 1732437245.798558]: [PointCloudProvider] Extended with 9 new points (total ~20488).
+[WARN] [1792171344.375702, 1732437245.889094]: [EXTEND] 8ms added=49 total=20537
+[INFO] [1792171344.376941, 1732437245.889094]: [PointCloudProvider] Extended with 49 new points (total ~20537).
+[WARN] [1792171344.451040, 1732437245.959498]: [EXTEND] 10ms added=16 total=20553
+[INFO] [1792171344.452703, 1732437245.969561]: [PointCloudProvider] Extended with 16 new points (total ~20553).
+[INFO] [1792171344.497761, 1732437246.009833]: [PointCloudProvider] Sampled cloud: raw=170 voxel=170 final=138 gray=10 extent=1.008 voxel_size=0.050
+[INFO] [1792171344.566288, 1732437246.080240]: [CameraProvider] keyframe queue=0 age=0.030 s recv_age=0.020 s mode=header
+SLAM-2DGS Training: 180iter [00:15, 10.73iter/s, Loss=0.16724, distort=0.00000, normal=0.00000, Points=20553]SLAM-2DGS Training: 190iter [00:15, 11.54iter/s, Loss=0.16724, distort=0.00000, normal=0.00000, Points=20553][WARN] [1792171344.574455, 1732437246.090351]: [EXTEND] 10ms added=23 total=20576
+[INFO] [1792171344.575492, 1732437246.090351]: [PointCloudProvider] Extended with 23 new points (total ~20576).
+[WARN] [1792171344.651512, 1732437246.160782]: [EXTEND] 4ms added=101 total=20677
+[INFO] [1792171344.653135, 1732437246.160782]: [PointCloudProvider] Extended with 101 new points (total ~20677).
+[WARN] [1792171344.720915, 1732437246.231174]: [dynamic_voxels] latency=1.741s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171344.728886, 1732437246.241238]: [EXTEND] 8ms added=15 total=20692
+[INFO] [1792171344.730094, 1732437246.241238]: [PointCloudProvider] Extended with 15 new points (total ~20692).
+
+[WALL_EVAL] tag=wall16 elapsed=16.00s iter=194
+[WARN] [1792171344.827519, 1732437246.341819]: [EXTEND] 5ms added=25 total=20717
+[INFO] [1792171344.828766, 1732437246.341819]: [PointCloudProvider] Extended with 25 new points (total ~20717).
+[WARN] [1792171344.925157, 1732437246.432361]: [EXTEND] 35ms added=68 total=20785
+[INFO] [1792171344.927271, 1732437246.442422]: [PointCloudProvider] Extended with 68 new points (total ~20785).
+[WARN] [1792171344.983945, 1732437246.492683]: [EXTEND] 16ms added=8 total=20793
+[INFO] [1792171344.984974, 1732437246.492683]: [PointCloudProvider] Extended with 8 new points (total ~20793).
+[WARN] [1792171345.025677, 1732437246.532932]: [EXTEND] 11ms added=12 total=20805
+[INFO] [1792171345.027225, 1732437246.543001]: [PointCloudProvider] Extended with 12 new points (total ~20805).
+[WARN] [1792171345.158523, 1732437246.673974]: [CameraProvider] Flushed 1 stale frames, keeping latest ts=1732437246.664
+[WARN] [1792171345.162370, 1732437246.673974]: [EXTEND] 70ms added=57 total=20862
+[INFO] [1792171345.163576, 1732437246.673974]: [PointCloudProvider] Extended with 57 new points (total ~20862).
+[WARN] [1792171345.241581, 1732437246.754542]: [EXTEND] 37ms added=10 total=20872
+[INFO] [1792171345.243983, 1732437246.754542]: [PointCloudProvider] Extended with 10 new points (total ~20872).
+[WARN] [1792171345.294721, 1732437246.804838]: [CameraProvider] Drop low-motion pose: step=0.021 m rot=0.92 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171345.298998, 1732437246.814899]: [EXTEND] 24ms added=7 total=20879
+[INFO] [1792171345.299866, 1732437246.814899]: [PointCloudProvider] Extended with 7 new points (total ~20879).
+[WARN] [1792171345.372511, 1732437246.885307]: [EXTEND] 13ms added=56 total=20935
+[INFO] [1792171345.373632, 1732437246.885307]: [PointCloudProvider] Extended with 56 new points (total ~20935).
+[WARN] [1792171345.470040, 1732437246.985961]: [EXTEND] 74ms added=6 total=20941
+[INFO] [1792171345.471742, 1732437246.985961]: [PointCloudProvider] Extended with 6 new points (total ~20941).
+[WARN] [1792171345.506113, 1732437247.016135]: [EXTEND] 10ms added=8 total=20949
+[INFO] [1792171345.507384, 1732437247.016135]: [PointCloudProvider] Extended with 8 new points (total ~20949).
+[WARN] [1792171345.607948, 1732437247.116700]: [EXTEND] 14ms added=48 total=20997
+[INFO] [1792171345.609351, 1732437247.126714]: [PointCloudProvider] Extended with 48 new points (total ~20997).
+[WARN] [1792171345.653993, 1732437247.166921]: [EXTEND] 6ms added=6 total=21003
+[INFO] [1792171345.656342, 1732437247.166921]: [PointCloudProvider] Extended with 6 new points (total ~21003).
+[WARN] [1792171345.695441, 1732437247.207150]: [EXTEND] 12ms added=8 total=21011
+[INFO] [1792171345.696699, 1732437247.207150]: [PointCloudProvider] Extended with 8 new points (total ~21011).
+[WARN] [1792171345.805242, 1732437247.317772]: [EXTEND] 61ms added=61 total=21072
+[INFO] [1792171345.806680, 1732437247.317772]: [PointCloudProvider] Extended with 61 new points (total ~21072).
+[WARN] [1792171345.833137, 1732437247.347976]: [EXTEND] 4ms added=8 total=21080
+[INFO] [1792171345.834416, 1732437247.347976]: [PointCloudProvider] Extended with 8 new points (total ~21080).
+[WARN] [1792171345.910281, 1732437247.418440]: [EXTEND] 44ms added=4 total=21084
+[INFO] [1792171345.911859, 1732437247.428503]: [PointCloudProvider] Extended with 4 new points (total ~21084).
+[WARN] [1792171345.991291, 1732437247.498930]: [EXTEND] 15ms added=61 total=21145
+[INFO] [1792171345.992975, 1732437247.508989]: [PointCloudProvider] Extended with 61 new points (total ~21145).
+[WARN] [1792171346.032449, 1732437247.549225]: [EXTEND] 14ms added=6 total=21151
+[INFO] [1792171346.033921, 1732437247.549225]: [PointCloudProvider] Extended with 6 new points (total ~21151).
+[WARN] [1792171346.142973, 1732437247.659902]: [EXTEND] 78ms added=4 total=21155
+[INFO] [1792171346.148328, 1732437247.659902]: [PointCloudProvider] Extended with 4 new points (total ~21155).
+[WARN] [1792171346.254707, 1732437247.770567]: [EXTEND] 52ms added=66 total=21221
+[INFO] [1792171346.258201, 1732437247.770567]: [PointCloudProvider] Extended with 66 new points (total ~21221).
+[WARN] [1792171346.301866, 1732437247.810801]: [CameraProvider] Drop low-motion pose: step=0.020 m rot=0.57 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171346.310274, 1732437247.820876]: [EXTEND] 10ms added=14 total=21235
+[INFO] [1792171346.311599, 1732437247.820876]: [PointCloudProvider] Extended with 14 new points (total ~21235).
+[WARN] [1792171346.342629, 1732437247.851042]: [EXTEND] 9ms added=1 total=21236
+[INFO] [1792171346.344463, 1732437247.861101]: [PointCloudProvider] Extended with 1 new points (total ~21236).
+[WARN] [1792171346.474195, 1732437247.981774]: [EXTEND] 54ms added=41 total=21277
+[INFO] [1792171346.476756, 1732437247.991838]: [PointCloudProvider] Extended with 41 new points (total ~21277).
+[WARN] [1792171346.506885, 1732437248.022007]: [EXTEND] 5ms added=13 total=21290
+[INFO] [1792171346.508272, 1732437248.022007]: [PointCloudProvider] Extended with 13 new points (total ~21290).
+[INFO] [1792171346.512340, 1732437248.022007]: [PointCloudProvider] Sampled cloud: raw=1287 voxel=1287 final=503 gray=1287 extent=1.012 voxel_size=0.050
+
+[ITER 194] Evaluating test: L1 0.12935  PSNR 15.730  SSIM 0.5688  LPIPS nan
+[WARN] [1792171346.547618, 1732437248.062378]: [EXTEND] 9ms added=13 total=21303
+[INFO] [1792171346.549008, 1732437248.062378]: [PointCloudProvider] Extended with 13 new points (total ~21303).
+[INFO] [1792171346.585255, 1732437248.092551]: [CameraProvider] keyframe queue=0 age=0.020 s recv_age=0.020 s mode=header
+[INFO] [1792171346.601186, 1732437248.112671]: [CameraProvider] camera step=0.1255 m, rot=2.07 deg, extent=1.0122
+[WARN] [1792171346.645992, 1732437248.162938]: [EXTEND] 7ms added=42 total=21345
+[INFO] [1792171346.647312, 1732437248.162938]: [PointCloudProvider] Extended with 42 new points (total ~21345).
+[WARN] [1792171346.702154, 1732437248.213275]: [EXTEND] 14ms added=6 total=21351
+[INFO] [1792171346.703458, 1732437248.213275]: [PointCloudProvider] Extended with 6 new points (total ~21351).
+[WARN] [1792171346.821045, 1732437248.334076]: [EXTEND] 61ms added=74 total=21425
+[INFO] [1792171346.825880, 1732437248.334076]: [PointCloudProvider] Extended with 74 new points (total ~21425).
+[WARN] [1792171346.866811, 1732437248.374476]: [EXTEND] 10ms added=8 total=21433
+[INFO] [1792171346.868073, 1732437248.384534]: [PointCloudProvider] Extended with 8 new points (total ~21433).
+[WARN] [1792171346.992837, 1732437248.505270]: [EXTEND] 11ms added=66 total=21499
+[INFO] [1792171346.994212, 1732437248.505270]: [PointCloudProvider] Extended with 66 new points (total ~21499).
+[WARN] [1792171347.040253, 1732437248.555571]: [EXTEND] 21ms added=10 total=21509
+[INFO] [1792171347.042104, 1732437248.555571]: [PointCloudProvider] Extended with 10 new points (total ~21509).
+[WARN] [1792171347.170618, 1732437248.686379]: [EXTEND] 24ms added=80 total=21589
+[INFO] [1792171347.171655, 1732437248.686379]: [PointCloudProvider] Extended with 80 new points (total ~21589).
+[WARN] [1792171347.252165, 1732437248.766847]: [EXTEND] 47ms added=3 total=21592
+[INFO] [1792171347.254804, 1732437248.766847]: [PointCloudProvider] Extended with 3 new points (total ~21592).
+[WARN] [1792171347.323418, 1732437248.837349]: [EXTEND] 6ms added=64 total=21656
+[INFO] [1792171347.324977, 1732437248.837349]: [PointCloudProvider] Extended with 64 new points (total ~21656).
+[WARN] [1792171347.375840, 1732437248.887658]: [EXTEND] 16ms added=2 total=21658
+[INFO] [1792171347.377465, 1732437248.887658]: [PointCloudProvider] Extended with 2 new points (total ~21658).
+[WARN] [1792171347.418402, 1732437248.927900]: [CameraProvider] Drop low-motion pose: step=0.042 m rot=0.97 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171347.499814, 1732437249.008374]: [EXTEND] 36ms added=9 total=21667
+[INFO] [1792171347.501197, 1732437249.018437]: [PointCloudProvider] Extended with 9 new points (total ~21667).
+[WARN] [1792171347.600222, 1732437249.108995]: [EXTEND] 40ms added=60 total=21727
+[INFO] [1792171347.601496, 1732437249.108995]: [PointCloudProvider] Extended with 60 new points (total ~21727).
+[WARN] [1792171347.648420, 1732437249.159301]: [EXTEND] 16ms added=12 total=21739
+[INFO] [1792171347.649953, 1732437249.159301]: [PointCloudProvider] Extended with 12 new points (total ~21739).
+[WARN] [1792171347.702228, 1732437249.209606]: [EXTEND] 23ms added=9 total=21748
+[INFO] [1792171347.703933, 1732437249.219667]: [PointCloudProvider] Extended with 9 new points (total ~21748).
+[WARN] [1792171347.851002, 1732437249.360458]: [EXTEND] 26ms added=58 total=21806
+[INFO] [1792171347.852561, 1732437249.360458]: [PointCloudProvider] Extended with 58 new points (total ~21806).
+[WARN] [1792171348.065749, 1732437249.581739]: [CameraProvider] Flushed 2 stale frames, keeping latest ts=1732437249.481
+[WARN] [1792171348.086086, 1732437249.601877]: [EXTEND] 192ms added=5 total=21811
+[INFO] [1792171348.087249, 1732437249.601877]: [PointCloudProvider] Extended with 5 new points (total ~21811).
+[WARN] [1792171348.135513, 1732437249.652173]: [EXTEND] 17ms added=10 total=21821
+[INFO] [1792171348.136953, 1732437249.652173]: [PointCloudProvider] Extended with 10 new points (total ~21821).
+[WARN] [1792171348.205784, 1732437249.722590]: [EXTEND] 13ms added=55 total=21876
+[INFO] [1792171348.207302, 1732437249.722590]: [PointCloudProvider] Extended with 55 new points (total ~21876).
+[WARN] [1792171348.327287, 1732437249.843388]: [EXTEND] 23ms added=13 total=21889
+[INFO] [1792171348.328727, 1732437249.843388]: [PointCloudProvider] Extended with 13 new points (total ~21889).
+[WARN] [1792171348.382276, 1732437249.893655]: [EXTEND] 11ms added=9 total=21898
+[INFO] [1792171348.383450, 1732437249.893655]: [PointCloudProvider] Extended with 9 new points (total ~21898).
+[WARN] [1792171348.464674, 1732437249.974136]: [CameraProvider] Drop low-motion pose: step=0.025 m rot=0.30 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171348.470662, 1732437249.984166]: [EXTEND] 13ms added=66 total=21964
+[INFO] [1792171348.471679, 1732437249.984166]: [PointCloudProvider] Extended with 66 new points (total ~21964).
+[WARN] [1792171348.510333, 1732437250.024377]: [EXTEND] 8ms added=4 total=21968
+[INFO] [1792171348.511747, 1732437250.024377]: [PointCloudProvider] Extended with 4 new points (total ~21968).
+[INFO] [1792171348.515745, 1732437250.024377]: [PointCloudProvider] Sampled cloud: raw=1351 voxel=1351 final=501 gray=1351 extent=1.000 voxel_size=0.050
+[WARN] [1792171348.551725, 1732437250.064608]: [EXTEND] 9ms added=6 total=21974
+[INFO] [1792171348.553539, 1732437250.064608]: [PointCloudProvider] Extended with 6 new points (total ~21974).
+[INFO] [1792171348.605913, 1732437250.115067]: [FPS] source=periodic window=5.0s fps=3.40 iters=17/193 elapsed=5.00s iter_ms=70.4 data_wait_ms=0.0 points=20692 | voxel_update_hz=0.20 voxel_source_hz=0.20 expired=7350 cells=297
+[WARN] [1792171348.621013, 1732437250.135183]: [EXTEND] 7ms added=55 total=22029
+[INFO] [1792171348.622201, 1732437250.135183]: [PointCloudProvider] Extended with 55 new points (total ~22029).
+[INFO] [1792171348.658678, 1732437250.175417]: [CameraProvider] keyframe queue=0 age=0.020 s recv_age=0.000 s mode=header
+[INFO] [1792171348.669056, 1732437250.185471]: [CameraProvider] camera step=0.1049 m, rot=0.36 deg, extent=1.0000
+[WARN] [1792171348.669380, 1732437250.185471]: [EXTEND] 14ms added=7 total=22036
+[INFO] [1792171348.670680, 1732437250.185471]: [PointCloudProvider] Extended with 7 new points (total ~22036).
+[WARN] [1792171348.706365, 1732437250.215650]: [EXTEND] 6ms added=4 total=22040
+[INFO] [1792171348.707648, 1732437250.215650]: [PointCloudProvider] Extended with 4 new points (total ~22040).
+[WARN] [1792171348.783833, 1732437250.296094]: [EXTEND] 14ms added=58 total=22098
+[INFO] [1792171348.785654, 1732437250.296094]: [PointCloudProvider] Extended with 58 new points (total ~22098).
+[WARN] [1792171348.824033, 1732437250.336344]: [EXTEND] 6ms added=12 total=22110
+[INFO] [1792171348.825413, 1732437250.336344]: [PointCloudProvider] Extended with 12 new points (total ~22110).
+[WARN] [1792171348.862361, 1732437250.376648]: [EXTEND] 7ms added=3 total=22113
+[INFO] [1792171348.863550, 1732437250.376648]: [PointCloudProvider] Extended with 3 new points (total ~22113).
+[WARN] [1792171348.914604, 1732437250.426836]: [EXTEND] 7ms added=49 total=22162
+[INFO] [1792171348.915849, 1732437250.426836]: [PointCloudProvider] Extended with 49 new points (total ~22162).
+[WARN] [1792171348.957548, 1732437250.467079]: [EXTEND] 9ms added=6 total=22168
+[INFO] [1792171348.959459, 1732437250.467079]: [PointCloudProvider] Extended with 6 new points (total ~22168).
+[WARN] [1792171348.996992, 1732437250.507261]: [EXTEND] 5ms added=11 total=22179
+[INFO] [1792171348.998256, 1732437250.507261]: [PointCloudProvider] Extended with 11 new points (total ~22179).
+[WARN] [1792171349.068618, 1732437250.577645]: [EXTEND] 12ms added=58 total=22237
+[INFO] [1792171349.069783, 1732437250.577645]: [PointCloudProvider] Extended with 58 new points (total ~22237).
+[WARN] [1792171349.113519, 1732437250.627936]: [EXTEND] 6ms added=12 total=22249
+[INFO] [1792171349.114778, 1732437250.627936]: [PointCloudProvider] Extended with 12 new points (total ~22249).
+[WARN] [1792171349.157545, 1732437250.668139]: [EXTEND] 9ms added=11 total=22260
+[INFO] [1792171349.158901, 1732437250.668139]: [PointCloudProvider] Extended with 11 new points (total ~22260).
+[WARN] [1792171349.210144, 1732437250.718429]: [EXTEND] 8ms added=66 total=22326
+[INFO] [1792171349.211491, 1732437250.728494]: [PointCloudProvider] Extended with 66 new points (total ~22326).
+[WARN] [1792171349.261379, 1732437250.768736]: [EXTEND] 13ms added=12 total=22338
+[INFO] [1792171349.262772, 1732437250.778795]: [PointCloudProvider] Extended with 12 new points (total ~22338).
+[WARN] [1792171349.305699, 1732437250.819040]: [EXTEND] 6ms added=12 total=22350
+[INFO] [1792171349.306859, 1732437250.819040]: [PointCloudProvider] Extended with 12 new points (total ~22350).
+[WARN] [1792171349.376675, 1732437250.889446]: [EXTEND] 11ms added=72 total=22422
+[INFO] [1792171349.377910, 1732437250.889446]: [PointCloudProvider] Extended with 72 new points (total ~22422).
+[WARN] [1792171349.414217, 1732437250.929698]: [EXTEND] 6ms added=6 total=22428
+[INFO] [1792171349.415390, 1732437250.929698]: [PointCloudProvider] Extended with 6 new points (total ~22428).
+[WARN] [1792171349.462989, 1732437250.980016]: [EXTEND] 11ms added=14 total=22442
+[WARN] [1792171349.463909, 1732437250.980016]: [CameraProvider] Drop low-motion pose: step=0.079 m rot=2.37 deg (limits: 0.100 m / 5.00 deg).
+[INFO] [1792171349.464516, 1732437250.980016]: [PointCloudProvider] Extended with 14 new points (total ~22442).
+
+[ITER 194] Evaluating train: L1 0.15297  PSNR 14.421  SSIM 0.5662  LPIPS nan
+[WALL_EVAL] tag=wall16 eval_dur=4.71s
+[WARN] [1792171349.517959, 1732437251.030385]: [EXTEND] 11ms added=50 total=22492
+[INFO] [1792171349.519119, 1732437251.030385]: [PointCloudProvider] Extended with 50 new points (total ~22492).
+[WARN] [1792171349.593758, 1732437251.110873]: [dynamic_voxels] latency=6.610s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171349.600037, 1732437251.110873]: [EXTEND] 7ms added=11 total=22503
+[INFO] [1792171349.601185, 1732437251.110873]: [PointCloudProvider] Extended with 11 new points (total ~22503).
+[WARN] [1792171349.732443, 1732437251.241740]: [EXTEND] 4ms added=16 total=22519
+[INFO] [1792171349.733635, 1732437251.241740]: [PointCloudProvider] Extended with 16 new points (total ~22519).
+[WARN] [1792171349.820350, 1732437251.332281]: [EXTEND] 8ms added=54 total=22573
+[INFO] [1792171349.821590, 1732437251.332281]: [PointCloudProvider] Extended with 54 new points (total ~22573).
+[WARN] [1792171349.897628, 1732437251.412769]: [EXTEND] 9ms added=13 total=22586
+[INFO] [1792171349.898799, 1732437251.412769]: [PointCloudProvider] Extended with 13 new points (total ~22586).
+SLAM-2DGS Training: 190iter [00:21, 11.54iter/s, Loss=0.20569, distort=0.00000, normal=0.00000, Points=22586]SLAM-2DGS Training: 200iter [00:21,  4.48iter/s, Loss=0.20569, distort=0.00000, normal=0.00000, Points=22586][INFO] [1792171349.978879, 1732437251.493253]: [render] image min=0.099 max=0.781 mean=0.460
+[WARN] [1792171349.983109, 1732437251.493253]: [EXTEND] 13ms added=6 total=22592
+[INFO] [1792171349.984344, 1732437251.493253]: [PointCloudProvider] Extended with 6 new points (total ~22592).
+[WARN] [1792171349.984781, 1732437251.493253]: [OVERLAY] valid_px=1861 depth=[1.29~9.01]m
+[WARN] [1792171350.119255, 1732437251.634126]: [EXTEND] 7ms added=58 total=22650
+[INFO] [1792171350.120467, 1732437251.634126]: [PointCloudProvider] Extended with 58 new points (total ~22650).
+[WARN] [1792171350.198410, 1732437251.714559]: [EXTEND] 6ms added=5 total=22655
+[INFO] [1792171350.199604, 1732437251.714559]: [PointCloudProvider] Extended with 5 new points (total ~22655).
+[WARN] [1792171350.311274, 1732437251.825192]: [EXTEND] 8ms added=7 total=22662
+[INFO] [1792171350.312590, 1732437251.825192]: [PointCloudProvider] Extended with 7 new points (total ~22662).
+[WARN] [1792171350.404704, 1732437251.915720]: [EXTEND] 11ms added=52 total=22714
+[INFO] [1792171350.406484, 1732437251.915720]: [PointCloudProvider] Extended with 52 new points (total ~22714).
+[WARN] [1792171350.477986, 1732437251.986149]: [CameraProvider] Drop low-motion pose: step=0.063 m rot=1.24 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171350.484233, 1732437251.996208]: [EXTEND] 13ms added=13 total=22727
+[INFO] [1792171350.485305, 1732437251.996208]: [PointCloudProvider] Extended with 13 new points (total ~22727).
+[WARN] [1792171350.555416, 1732437252.066640]: [EXTEND] 5ms added=2 total=22729
+[INFO] [1792171350.557103, 1732437252.066640]: [PointCloudProvider] Extended with 2 new points (total ~22729).
+[INFO] [1792171350.561987, 1732437252.076700]: [PointCloudProvider] Sampled cloud: raw=248 voxel=248 final=172 gray=9 extent=1.000 voxel_size=0.050
+[WARN] [1792171350.600337, 1732437252.116925]: [dynamic_voxels] latency=6.862s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[INFO] [1792171350.683749, 1732437252.197402]: [CameraProvider] keyframe queue=0 age=0.050 s recv_age=0.040 s mode=header
+SLAM-2DGS Training: 200iter [00:22,  4.48iter/s, Loss=0.18895, distort=0.00000, normal=0.00000, Points=22729]SLAM-2DGS Training: 210iter [00:22,  5.64iter/s, Loss=0.18895, distort=0.00000, normal=0.00000, Points=22729][WARN] [1792171350.688449, 1732437252.197402]: [SLAMDataBridge] pointcloud_queue full (max=500). Dropped cloud ts=1732437252.167237 count=1052. stats=recv=896 enq=895 drop_full=1 invalid=0 nofields=0
+[WARN] [1792171350.696764, 1732437252.207467]: [EXTEND] 14ms added=68 total=22797
+[INFO] [1792171350.697707, 1732437252.207467]: [PointCloudProvider] Extended with 68 new points (total ~22797).
+[WARN] [1792171350.778101, 1732437252.287923]: [EXTEND] 11ms added=8 total=22805
+[INFO] [1792171350.778590, 1732437252.287923]: [CameraProvider] camera step=0.1142 m, rot=2.09 deg, extent=1.0000
+[INFO] [1792171350.779367, 1732437252.287923]: [PointCloudProvider] Extended with 8 new points (total ~22805).
+[WARN] [1792171350.854736, 1732437252.368409]: [EXTEND] 6ms added=3 total=22808
+[INFO] [1792171350.856833, 1732437252.368409]: [PointCloudProvider] Extended with 3 new points (total ~22808).
+[WARN] [1792171350.993219, 1732437252.509306]: [EXTEND] 12ms added=80 total=22888
+[INFO] [1792171350.994316, 1732437252.509306]: [PointCloudProvider] Extended with 80 new points (total ~22888).
+[WARN] [1792171351.086945, 1732437252.599867]: [EXTEND] 10ms added=14 total=22902
+[INFO] [1792171351.088514, 1732437252.599867]: [PointCloudProvider] Extended with 14 new points (total ~22902).
+[WARN] [1792171351.181548, 1732437252.690456]: [EXTEND] 7ms added=4 total=22906
+[INFO] [1792171351.182644, 1732437252.690456]: [PointCloudProvider] Extended with 4 new points (total ~22906).
+[WARN] [1792171351.229042, 1732437252.740723]: [PointCloudProvider] Skipping extend: EMA loss 0.2542 > threshold 0.2500. Pending=0
+[WARN] [1792171351.320930, 1732437252.831260]: [EXTEND] 6ms added=77 total=22983
+[INFO] [1792171351.322286, 1732437252.831260]: [PointCloudProvider] Extended with 77 new points (total ~22983).
+[WARN] [1792171351.401268, 1732437252.911761]: [EXTEND] 5ms added=13 total=22996
+[INFO] [1792171351.402373, 1732437252.911761]: [PointCloudProvider] Extended with 13 new points (total ~22996).
+SLAM-2DGS Training: 210iter [00:22,  5.64iter/s, Loss=0.24567, distort=0.00000, normal=0.00000, Points=22996]SLAM-2DGS Training: 220iter [00:22,  6.80iter/s, Loss=0.24567, distort=0.00000, normal=0.00000, Points=22996][WARN] [1792171351.534760, 1732437253.042554]: [CameraProvider] Drop low-motion pose: step=0.030 m rot=0.64 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171351.540834, 1732437253.052609]: [EXTEND] 10ms added=8 total=23004
+[INFO] [1792171351.542314, 1732437253.052609]: [PointCloudProvider] Extended with 8 new points (total ~23004).
+[WARN] [1792171351.671485, 1732437253.183385]: [EXTEND] 9ms added=109 total=23113
+[INFO] [1792171351.672811, 1732437253.183385]: [PointCloudProvider] Extended with 109 new points (total ~23113).
+[WARN] [1792171351.746041, 1732437253.253754]: [dynamic_voxels] latency=1.459s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171351.756848, 1732437253.273875]: [EXTEND] 12ms added=14 total=23127
+[INFO] [1792171351.758381, 1732437253.273875]: [PointCloudProvider] Extended with 14 new points (total ~23127).
+[WARN] [1792171351.986183, 1732437253.495205]: [EXTEND] 9ms added=101 total=23228
+[INFO] [1792171351.987068, 1732437253.495205]: [PointCloudProvider] Extended with 101 new points (total ~23228).
+[WARN] [1792171352.090322, 1732437253.605836]: [EXTEND] 11ms added=10 total=23238
+[INFO] [1792171352.091780, 1732437253.605836]: [PointCloudProvider] Extended with 10 new points (total ~23238).
+[WARN] [1792171352.261042, 1732437253.776930]: [EXTEND] 11ms added=115 total=23353
+[INFO] [1792171352.262848, 1732437253.776930]: [PointCloudProvider] Extended with 115 new points (total ~23353).
+SLAM-2DGS Training: 220iter [00:23,  6.80iter/s, Loss=0.20952, distort=0.00000, normal=0.00000, Points=23353]SLAM-2DGS Training: 230iter [00:23,  7.72iter/s, Loss=0.20952, distort=0.00000, normal=0.00000, Points=23353][WARN] [1792171352.343828, 1732437253.857339]: [EXTEND] 9ms added=9 total=23362
+[INFO] [1792171352.345563, 1732437253.857339]: [PointCloudProvider] Extended with 9 new points (total ~23362).
+[WARN] [1792171352.489984, 1732437253.998207]: [EXTEND] 8ms added=124 total=23486
+[INFO] [1792171352.491401, 1732437254.008269]: [PointCloudProvider] Extended with 124 new points (total ~23486).
+[WARN] [1792171352.532937, 1732437254.048519]: [SLAMDataBridge] Empty/invalid pointcloud: point_step=48 data_len=0 width=0 height=1
+[WARN] [1792171352.568253, 1732437254.078697]: [CameraProvider] Drop low-motion pose: step=0.073 m rot=1.90 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171352.571900, 1732437254.088755]: [EXTEND] 10ms added=5 total=23491
+[INFO] [1792171352.572874, 1732437254.088755]: [PointCloudProvider] Extended with 5 new points (total ~23491).
+[INFO] [1792171352.576910, 1732437254.088755]: [PointCloudProvider] Sampled cloud: raw=1282 voxel=1282 final=496 gray=1282 extent=1.000 voxel_size=0.050
+[WARN] [1792171352.686235, 1732437254.199384]: [EXTEND] 7ms added=11 total=23502
+[INFO] [1792171352.687577, 1732437254.199384]: [PointCloudProvider] Extended with 11 new points (total ~23502).
+[INFO] [1792171352.699365, 1732437254.209442]: [CameraProvider] keyframe queue=0 age=0.030 s recv_age=0.020 s mode=header
+[WARN] [1792171352.784435, 1732437254.300019]: [dynamic_voxels] latency=2.193s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171352.794291, 1732437254.310083]: [EXTEND] 12ms added=106 total=23608
+[INFO] [1792171352.795396, 1732437254.310083]: [PointCloudProvider] Extended with 106 new points (total ~23608).
+[WARN] [1792171352.878569, 1732437254.390583]: [EXTEND] 9ms added=14 total=23622
+[INFO] [1792171352.879806, 1732437254.390583]: [PointCloudProvider] Extended with 14 new points (total ~23622).
+[WARN] [1792171352.958918, 1732437254.471048]: [EXTEND] 4ms added=7 total=23629
+[INFO] [1792171352.960451, 1732437254.471048]: [PointCloudProvider] Extended with 7 new points (total ~23629).
+[INFO] [1792171352.978566, 1732437254.491171]: [CameraProvider] camera step=0.1261 m, rot=3.74 deg, extent=1.0000
+SLAM-2DGS Training: 230iter [00:24,  7.72iter/s, Loss=0.19064, distort=0.00000, normal=0.00000, Points=23629]SLAM-2DGS Training: 240iter [00:24,  8.81iter/s, Loss=0.19064, distort=0.00000, normal=0.00000, Points=23629][WARN] [1792171353.108346, 1732437254.621992]: [EXTEND] 13ms added=107 total=23736
+[INFO] [1792171353.109607, 1732437254.621992]: [PointCloudProvider] Extended with 107 new points (total ~23736).
+[WARN] [1792171353.188494, 1732437254.702533]: [EXTEND] 9ms added=12 total=23748
+[INFO] [1792171353.189841, 1732437254.702533]: [PointCloudProvider] Extended with 12 new points (total ~23748).
+[INFO] [1792171353.269325, 1732437254.783082]: [SLAMDataBridge][PC_STATS] recv=1000 enq=929 drop_full=68 invalid=3 nofields=0 qsize=500
+[WARN] [1792171353.276343, 1732437254.793137]: [EXTEND] 12ms added=18 total=23766
+[INFO] [1792171353.277841, 1732437254.793137]: [PointCloudProvider] Extended with 18 new points (total ~23766).
+[WARN] [1792171353.415013, 1732437254.923975]: [EXTEND] 8ms added=92 total=23858
+[INFO] [1792171353.416262, 1732437254.923975]: [PointCloudProvider] Extended with 92 new points (total ~23858).
+[WARN] [1792171353.493668, 1732437255.004522]: [EXTEND] 6ms added=12 total=23870
+[INFO] [1792171353.495015, 1732437255.004522]: [PointCloudProvider] Extended with 12 new points (total ~23870).
+[WARN] [1792171353.571473, 1732437255.085133]: [CameraProvider] Drop low-motion pose: step=0.081 m rot=3.07 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171353.576670, 1732437255.085133]: [EXTEND] 13ms added=8 total=23878
+[INFO] [1792171353.578276, 1732437255.095191]: [PointCloudProvider] Extended with 8 new points (total ~23878).
+[INFO] [1792171353.615708, 1732437255.125373]: [FPS] source=periodic window=5.0s fps=10.60 iters=53/246 elapsed=5.00s iter_ms=164.3 data_wait_ms=0.0 points=23870 | voxel_update_hz=1.20 voxel_source_hz=1.20 expired=8337 cells=152
+[WARN] [1792171353.708257, 1732437255.215907]: [EXTEND] 6ms added=95 total=23973
+[INFO] [1792171353.709367, 1732437255.225965]: [PointCloudProvider] Extended with 95 new points (total ~23973).
+[WARN] [1792171353.745915, 1732437255.256154]: [dynamic_voxels] latency=0.775s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171353.780352, 1732437255.296397]: [EXTEND] 10ms added=10 total=23983
+[INFO] [1792171353.781350, 1732437255.296397]: [PointCloudProvider] Extended with 10 new points (total ~23983).
+SLAM-2DGS Training: 240iter [00:25,  8.81iter/s, Loss=0.22454, distort=0.00000, normal=0.00000, Points=23983]SLAM-2DGS Training: 250iter [00:25,  9.79iter/s, Loss=0.22454, distort=0.00000, normal=0.00000, Points=23983][INFO] [1792171353.855171, 1732437255.366862]: [render] image min=0.090 max=0.774 mean=0.465
+[WARN] [1792171353.863106, 1732437255.376922]: [OVERLAY] valid_px=1165 depth=[1.28~5.02]m
+[WARN] [1792171353.866521, 1732437255.376922]: [EXTEND] 15ms added=24 total=24007
+[INFO] [1792171353.867855, 1732437255.376922]: [PointCloudProvider] Extended with 24 new points (total ~24007).
+[WARN] [1792171353.998641, 1732437255.507675]: [EXTEND] 10ms added=108 total=24115
+[INFO] [1792171353.999801, 1732437255.507675]: [PointCloudProvider] Extended with 108 new points (total ~24115).
+[WARN] [1792171354.078159, 1732437255.588142]: [EXTEND] 9ms added=7 total=24122
+[INFO] [1792171354.079298, 1732437255.588142]: [PointCloudProvider] Extended with 7 new points (total ~24122).
+[WARN] [1792171354.152448, 1732437255.668581]: [EXTEND] 6ms added=21 total=24143
+[INFO] [1792171354.154023, 1732437255.668581]: [PointCloudProvider] Extended with 21 new points (total ~24143).
+[WARN] [1792171354.294015, 1732437255.809405]: [EXTEND] 11ms added=85 total=24228
+[INFO] [1792171354.295073, 1732437255.809405]: [PointCloudProvider] Extended with 85 new points (total ~24228).
+[WARN] [1792171354.375557, 1732437255.889852]: [EXTEND] 9ms added=8 total=24236
+[INFO] [1792171354.376792, 1732437255.889852]: [PointCloudProvider] Extended with 8 new points (total ~24236).
+[WARN] [1792171354.452427, 1732437255.960290]: [EXTEND] 5ms added=23 total=24259
+[INFO] [1792171354.453801, 1732437255.970384]: [PointCloudProvider] Extended with 23 new points (total ~24259).
+[WARN] [1792171354.535636, 1732437256.050820]: [SLAMDataBridge] Empty/invalid pointcloud: point_step=48 data_len=0 width=0 height=1
+SLAM-2DGS Training: 250iter [00:25,  9.79iter/s, Loss=0.16917, distort=0.00000, normal=0.00000, Points=24259]SLAM-2DGS Training: 260iter [00:25, 10.72iter/s, Loss=0.16917, distort=0.00000, normal=0.00000, Points=24259][WARN] [1792171354.581992, 1732437256.091057]: [CameraProvider] Drop low-motion pose: step=0.029 m rot=1.71 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171354.586278, 1732437256.101118]: [EXTEND] 11ms added=110 total=24369
+[INFO] [1792171354.587125, 1732437256.101118]: [PointCloudProvider] Extended with 110 new points (total ~24369).
+[INFO] [1792171354.591026, 1732437256.101118]: [PointCloudProvider] Sampled cloud: raw=1070 voxel=1070 final=718 gray=182 extent=1.000 voxel_size=0.050
+[WARN] [1792171354.658301, 1732437256.171505]: [EXTEND] 6ms added=9 total=24378
+[INFO] [1792171354.659678, 1732437256.171505]: [PointCloudProvider] Extended with 9 new points (total ~24378).
+[WARN] [1792171354.729721, 1732437256.241916]: [EXTEND] 4ms added=9 total=24387
+[INFO] [1792171354.731005, 1732437256.241916]: [PointCloudProvider] Extended with 9 new points (total ~24387).
+[INFO] [1792171354.773493, 1732437256.282194]: [CameraProvider] keyframe queue=0 age=0.030 s recv_age=0.000 s mode=header
+[WARN] [1792171354.781743, 1732437256.292311]: [dynamic_voxels] latency=1.519s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171354.886106, 1732437256.403006]: [EXTEND] 8ms added=80 total=24467
+[INFO] [1792171354.887337, 1732437256.403006]: [PointCloudProvider] Extended with 80 new points (total ~24467).
+[WARN] [1792171354.966491, 1732437256.483528]: [EXTEND] 11ms added=15 total=24482
+[INFO] [1792171354.967474, 1732437256.483528]: [PointCloudProvider] Extended with 15 new points (total ~24482).
+[WARN] [1792171355.044164, 1732437256.553951]: [EXTEND] 7ms added=17 total=24499
+[INFO] [1792171355.045975, 1732437256.553951]: [PointCloudProvider] Extended with 17 new points (total ~24499).
+[WARN] [1792171355.183724, 1732437256.695033]: [EXTEND] 10ms added=103 total=24602
+[INFO] [1792171355.184816, 1732437256.695033]: [PointCloudProvider] Extended with 103 new points (total ~24602).
+[INFO] [1792171355.185147, 1732437256.695033]: [CameraProvider] camera step=0.1019 m, rot=3.02 deg, extent=1.0000
+[WARN] [1792171355.272697, 1732437256.785566]: [EXTEND] 8ms added=6 total=24608
+[INFO] [1792171355.273812, 1732437256.785566]: [PointCloudProvider] Extended with 6 new points (total ~24608).
+SLAM-2DGS Training: 260iter [00:26, 10.72iter/s, Loss=0.20610, distort=0.00000, normal=0.00000, Points=24608]SLAM-2DGS Training: 270iter [00:26, 11.37iter/s, Loss=0.20610, distort=0.00000, normal=0.00000, Points=24608][WARN] [1792171355.338046, 1732437256.845920]: [EXTEND] 6ms added=17 total=24625
+[INFO] [1792171355.339759, 1732437256.855983]: [PointCloudProvider] Extended with 17 new points (total ~24625).
+[WARN] [1792171355.474051, 1732437256.986820]: [EXTEND] 10ms added=82 total=24707
+[INFO] [1792171355.475260, 1732437256.986820]: [PointCloudProvider] Extended with 82 new points (total ~24707).
+[WARN] [1792171355.550668, 1732437257.067251]: [EXTEND] 4ms added=8 total=24715
+[INFO] [1792171355.552080, 1732437257.067251]: [PointCloudProvider] Extended with 8 new points (total ~24715).
+[WARN] [1792171355.587880, 1732437257.097429]: [CameraProvider] Drop low-motion pose: step=0.025 m rot=1.21 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171355.617231, 1732437257.127611]: [EXTEND] 4ms added=4 total=24719
+[INFO] [1792171355.618468, 1732437257.127611]: [PointCloudProvider] Extended with 4 new points (total ~24719).
+[WARN] [1792171355.733412, 1732437257.248375]: [EXTEND] 6ms added=67 total=24786
+[INFO] [1792171355.734755, 1732437257.248375]: [PointCloudProvider] Extended with 67 new points (total ~24786).
+[WARN] [1792171355.766031, 1732437257.278557]: [SLAMDataBridge] pointcloud_queue full (max=500). Dropped cloud ts=1732437257.278557 count=1404. stats=recv=1100 enq=964 drop_full=119 invalid=17 nofields=0
+[WARN] [1792171355.797848, 1732437257.308667]: [EXTEND] 6ms added=4 total=24790
+[INFO] [1792171355.798907, 1732437257.308667]: [PointCloudProvider] Extended with 4 new points (total ~24790).
+[WARN] [1792171355.876389, 1732437257.389171]: [dynamic_voxels] latency=2.576s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171355.887084, 1732437257.399231]: [EXTEND] 12ms added=7 total=24797
+[INFO] [1792171355.887893, 1732437257.399231]: [PointCloudProvider] Extended with 7 new points (total ~24797).
+SLAM-2DGS Training: 270iter [00:27, 11.37iter/s, Loss=0.18490, distort=0.00000, normal=0.00000, Points=24797]SLAM-2DGS Training: 280iter [00:27, 12.27iter/s, Loss=0.18490, distort=0.00000, normal=0.00000, Points=24797][WARN] [1792171356.006320, 1732437257.519961]: [EXTEND] 11ms added=49 total=24846
+[INFO] [1792171356.007712, 1732437257.519961]: [PointCloudProvider] Extended with 49 new points (total ~24846).
+[WARN] [1792171356.080516, 1732437257.590389]: [EXTEND] 10ms added=5 total=24851
+[INFO] [1792171356.081918, 1732437257.590389]: [PointCloudProvider] Extended with 5 new points (total ~24851).
+[WARN] [1792171356.152152, 1732437257.660810]: [EXTEND] 4ms added=11 total=24862
+[INFO] [1792171356.153730, 1732437257.670870]: [PointCloudProvider] Extended with 11 new points (total ~24862).
+[WARN] [1792171356.289241, 1732437257.801611]: [EXTEND] 9ms added=83 total=24945
+[INFO] [1792171356.290907, 1732437257.801611]: [PointCloudProvider] Extended with 83 new points (total ~24945).
+[WARN] [1792171356.357335, 1732437257.872030]: [EXTEND] 4ms added=8 total=24953
+[INFO] [1792171356.358958, 1732437257.872030]: [PointCloudProvider] Extended with 8 new points (total ~24953).
+[WARN] [1792171356.434399, 1732437257.942460]: [EXTEND] 5ms added=5 total=24958
+[INFO] [1792171356.435640, 1732437257.952517]: [PointCloudProvider] Extended with 5 new points (total ~24958).
+[WARN] [1792171356.546363, 1732437258.053236]: [SLAMDataBridge] Empty/invalid pointcloud: point_step=48 data_len=0 width=0 height=1
+[WARN] [1792171356.575499, 1732437258.083411]: [EXTEND] 10ms added=65 total=25023
+[INFO] [1792171356.576921, 1732437258.093484]: [PointCloudProvider] Extended with 65 new points (total ~25023).
+[WARN] [1792171356.644736, 1732437258.153912]: [EXTEND] 6ms added=6 total=25029
+[INFO] [1792171356.646040, 1732437258.153912]: [PointCloudProvider] Extended with 6 new points (total ~25029).
+[INFO] [1792171356.650531, 1732437258.163966]: [PointCloudProvider] Sampled cloud: raw=2082 voxel=2082 final=770 gray=2082 extent=1.000 voxel_size=0.050
+SLAM-2DGS Training: 280iter [00:28, 12.27iter/s, Loss=0.17071, distort=0.00000, normal=0.00000, Points=25029]SLAM-2DGS Training: 290iter [00:28, 12.78iter/s, Loss=0.17071, distort=0.00000, normal=0.00000, Points=25029][WARN] [1792171356.706800, 1732437258.214265]: [CameraProvider] Drop low-motion pose: step=0.076 m rot=2.80 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171356.712186, 1732437258.224359]: [EXTEND] 9ms added=5 total=25034
+[INFO] [1792171356.713143, 1732437258.224359]: [PointCloudProvider] Extended with 5 new points (total ~25034).
+[INFO] [1792171356.771507, 1732437258.284770]: [CameraProvider] keyframe queue=0 age=0.000 s recv_age=0.000 s mode=header
+[WARN] [1792171356.836973, 1732437258.345132]: [EXTEND] 5ms added=60 total=25094
+[INFO] [1792171356.838472, 1732437258.355190]: [PointCloudProvider] Extended with 60 new points (total ~25094).
+[WARN] [1792171356.898202, 1732437258.405498]: [dynamic_voxels] latency=1.107s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171356.907767, 1732437258.415555]: [EXTEND] 10ms added=6 total=25100
+[INFO] [1792171356.909170, 1732437258.425617]: [PointCloudProvider] Extended with 6 new points (total ~25100).
+[WARN] [1792171356.984197, 1732437258.496041]: [EXTEND] 9ms added=7 total=25107
+[INFO] [1792171356.985198, 1732437258.496041]: [PointCloudProvider] Extended with 7 new points (total ~25107).
+[WARN] [1792171357.104299, 1732437258.616734]: [EXTEND] 7ms added=50 total=25157
+[INFO] [1792171357.105632, 1732437258.616734]: [PointCloudProvider] Extended with 50 new points (total ~25157).
+[WARN] [1792171357.177536, 1732437258.687140]: [EXTEND] 9ms added=2 total=25159
+[INFO] [1792171357.178736, 1732437258.687140]: [PointCloudProvider] Extended with 2 new points (total ~25159).
+[WARN] [1792171357.251273, 1732437258.767615]: [EXTEND] 4ms added=5 total=25164
+[INFO] [1792171357.252799, 1732437258.767615]: [PointCloudProvider] Extended with 5 new points (total ~25164).
+[INFO] [1792171357.269437, 1732437258.777675]: [CameraProvider] camera step=0.1171 m, rot=4.54 deg, extent=1.0000
+SLAM-2DGS Training: 290iter [00:28, 12.78iter/s, Loss=0.19816, distort=0.00000, normal=0.00000, Points=25164]SLAM-2DGS Training: 300iter [00:28, 13.31iter/s, Loss=0.19816, distort=0.00000, normal=0.00000, Points=25164][INFO] [1792171357.387721, 1732437258.898406]: [render] image min=0.060 max=0.874 mean=0.421
+[WARN] [1792171357.394088, 1732437258.908468]: [OVERLAY] valid_px=85 depth=[1.30~1.80]m
+[WARN] [1792171357.394652, 1732437258.908468]: [EXTEND] 14ms added=37 total=25201
+[INFO] [1792171357.396224, 1732437258.908468]: [PointCloudProvider] Extended with 37 new points (total ~25201).
+[WARN] [1792171357.474797, 1732437258.989027]: [EXTEND] 8ms added=1 total=25202
+[INFO] [1792171357.475678, 1732437258.989027]: [PointCloudProvider] Extended with 1 new points (total ~25202).
+[WARN] [1792171357.537945, 1732437259.049388]: [EXTEND] 4ms added=9 total=25211
+[INFO] [1792171357.539804, 1732437259.049388]: [PointCloudProvider] Extended with 9 new points (total ~25211).
+[WARN] [1792171357.667688, 1732437259.180187]: [EXTEND] 11ms added=45 total=25256
+[INFO] [1792171357.668848, 1732437259.180187]: [PointCloudProvider] Extended with 45 new points (total ~25256).
+[WARN] [1792171357.732484, 1732437259.240578]: [EXTEND] 4ms added=6 total=25262
+[INFO] [1792171357.733927, 1732437259.250635]: [PointCloudProvider] Extended with 6 new points (total ~25262).
+[WARN] [1792171357.759685, 1732437259.270766]: [CameraProvider] Drop low-motion pose: step=0.061 m rot=2.13 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171357.801067, 1732437259.311007]: [EXTEND] 4ms added=8 total=25270
+[INFO] [1792171357.802439, 1732437259.311007]: [PointCloudProvider] Extended with 8 new points (total ~25270).
+[WARN] [1792171357.912878, 1732437259.421700]: [EXTEND] 6ms added=49 total=25319
+[INFO] [1792171357.914176, 1732437259.421700]: [PointCloudProvider] Extended with 49 new points (total ~25319).
+[WARN] [1792171357.982752, 1732437259.492135]: [dynamic_voxels] latency=2.183s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171357.992145, 1732437259.502192]: [EXTEND] 11ms added=3 total=25322
+[INFO] [1792171357.993456, 1732437259.502192]: [PointCloudProvider] Extended with 3 new points (total ~25322).
+SLAM-2DGS Training: 300iter [00:29, 13.31iter/s, Loss=0.18541, distort=0.00000, normal=0.00000, Points=25322]SLAM-2DGS Training: 310iter [00:29, 13.71iter/s, Loss=0.18541, distort=0.00000, normal=0.00000, Points=25322][WARN] [1792171358.068666, 1732437259.582738]: [EXTEND] 10ms added=7 total=25329
+[INFO] [1792171358.069731, 1732437259.582738]: [PointCloudProvider] Extended with 7 new points (total ~25329).
+[WARN] [1792171358.192300, 1732437259.703513]: [EXTEND] 11ms added=33 total=25362
+[INFO] [1792171358.193693, 1732437259.703513]: [PointCloudProvider] Extended with 33 new points (total ~25362).
+[WARN] [1792171358.272082, 1732437259.783997]: [EXTEND] 9ms added=7 total=25369
+[INFO] [1792171358.273757, 1732437259.783997]: [PointCloudProvider] Extended with 7 new points (total ~25369).
+[INFO] [1792171358.278033, 1732437259.794062]: [PointCloudProvider][PC_STATS] dq=501 saved=501 rec_err=0 tiny=19 samp_empty=0 ext_off=0 loss_skip=2 proc=479 qsize=499
+[WARN] [1792171358.334093, 1732437259.844369]: [EXTEND] 4ms added=2 total=25371
+[INFO] [1792171358.335815, 1732437259.844369]: [PointCloudProvider] Extended with 2 new points (total ~25371).
+[WARN] [1792171358.457709, 1732437259.965094]: [EXTEND] 10ms added=49 total=25420
+[INFO] [1792171358.458968, 1732437259.975158]: [PointCloudProvider] Extended with 49 new points (total ~25420).
+[WARN] [1792171358.530812, 1732437260.045560]: [EXTEND] 4ms added=2 total=25422
+[INFO] [1792171358.532101, 1732437260.045560]: [PointCloudProvider] Extended with 2 new points (total ~25422).
+[WARN] [1792171358.603683, 1732437260.115985]: [EXTEND] 6ms added=6 total=25428
+[INFO] [1792171358.605031, 1732437260.115985]: [PointCloudProvider] Extended with 6 new points (total ~25428).
+[INFO] [1792171358.617795, 1732437260.126048]: [FPS] source=periodic window=5.0s fps=14.40 iters=72/318 elapsed=5.00s iter_ms=69.3 data_wait_ms=0.0 points=25422 | voxel_update_hz=1.00 voxel_source_hz=1.00 expired=9420 cells=451
+[INFO] [1792171358.661454, 1732437260.176296]: [PointCloudProvider] Sampled cloud: raw=7544 voxel=7544 final=2925 gray=7544 extent=1.000 voxel_size=0.050
+SLAM-2DGS Training: 310iter [00:30, 13.71iter/s, Loss=0.20828, distort=0.00000, normal=0.00000, Points=25428]SLAM-2DGS Training: 320iter [00:30, 14.11iter/s, Loss=0.20828, distort=0.00000, normal=0.00000, Points=25428][WARN] [1792171358.728133, 1732437260.236682]: [EXTEND] 7ms added=44 total=25472
+[INFO] [1792171358.729447, 1732437260.246768]: [PointCloudProvider] Extended with 44 new points (total ~25472).
+[WARN] [1792171358.792121, 1732437260.307087]: [CameraProvider] Drop low-motion pose: step=0.065 m rot=0.15 deg (limits: 0.100 m / 5.00 deg).
+[INFO] [1792171358.794604, 1732437260.307087]: [CameraProvider] keyframe queue=0 age=0.030 s recv_age=0.020 s mode=header
+[WARN] [1792171358.797820, 1732437260.307087]: [EXTEND] 8ms added=5 total=25477
+[INFO] [1792171358.798516, 1732437260.307087]: [PointCloudProvider] Extended with 5 new points (total ~25477).
+[WARN] [1792171358.870674, 1732437260.387549]: [EXTEND] 10ms added=11 total=25488
+[INFO] [1792171358.871904, 1732437260.387549]: [PointCloudProvider] Extended with 11 new points (total ~25488).
+[WARN] [1792171358.995210, 1732437260.508329]: [EXTEND] 10ms added=35 total=25523
+[INFO] [1792171358.996294, 1732437260.508329]: [PointCloudProvider] Extended with 35 new points (total ~25523).
+[WARN] [1792171359.062032, 1732437260.578757]: [dynamic_voxels] latency=1.187s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171359.072177, 1732437260.588827]: [EXTEND] 11ms added=4 total=25527
+[INFO] [1792171359.073891, 1732437260.588827]: [PointCloudProvider] Extended with 4 new points (total ~25527).
+[WARN] [1792171359.136092, 1732437260.649185]: [EXTEND] 4ms added=9 total=25536
+[INFO] [1792171359.137667, 1732437260.649185]: [PointCloudProvider] Extended with 9 new points (total ~25536).
+[WARN] [1792171359.256011, 1732437260.769874]: [EXTEND] 9ms added=37 total=25573
+[INFO] [1792171359.257294, 1732437260.769874]: [PointCloudProvider] Extended with 37 new points (total ~25573).
+[WARN] [1792171359.327115, 1732437260.840258]: [EXTEND] 4ms added=7 total=25580
+[INFO] [1792171359.328254, 1732437260.840258]: [PointCloudProvider] Extended with 7 new points (total ~25580).
+[INFO] [1792171359.390370, 1732437260.900557]: [CameraProvider] camera step=0.1080 m, rot=0.22 deg, extent=1.0000
+SLAM-2DGS Training: 320iter [00:30, 14.11iter/s, Loss=0.16608, distort=0.00000, normal=0.00000, Points=25580]SLAM-2DGS Training: 330iter [00:30, 14.35iter/s, Loss=0.16608, distort=0.00000, normal=0.00000, Points=25580][WARN] [1792171359.396694, 1732437260.910616]: [EXTEND] 8ms added=4 total=25584
+[INFO] [1792171359.397860, 1732437260.910616]: [PointCloudProvider] Extended with 4 new points (total ~25584).
+[WARN] [1792171359.512031, 1732437261.021318]: [EXTEND] 5ms added=67 total=25651
+[INFO] [1792171359.513187, 1732437261.021318]: [PointCloudProvider] Extended with 67 new points (total ~25651).
+[WARN] [1792171359.585640, 1732437261.101799]: [EXTEND] 8ms added=3 total=25654
+[INFO] [1792171359.586730, 1732437261.101799]: [PointCloudProvider] Extended with 3 new points (total ~25654).
+[WARN] [1792171359.667377, 1732437261.182326]: [EXTEND] 9ms added=7 total=25661
+[INFO] [1792171359.668310, 1732437261.182326]: [PointCloudProvider] Extended with 7 new points (total ~25661).
+[WARN] [1792171359.791064, 1732437261.303106]: [EXTEND] 12ms added=53 total=25714
+[INFO] [1792171359.792244, 1732437261.303106]: [PointCloudProvider] Extended with 53 new points (total ~25714).
+[WARN] [1792171359.865762, 1732437261.373600]: [EXTEND] 11ms added=4 total=25718
+[INFO] [1792171359.866881, 1732437261.383649]: [PointCloudProvider] Extended with 4 new points (total ~25718).
+[WARN] [1792171359.880303, 1732437261.393706]: [CameraProvider] Drop low-motion pose: step=0.034 m rot=0.54 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171359.952422, 1732437261.464145]: [EXTEND] 8ms added=15 total=25733
+[INFO] [1792171359.953872, 1732437261.464145]: [PointCloudProvider] Extended with 15 new points (total ~25733).
+SLAM-2DGS Training: 330iter [00:31, 14.35iter/s, Loss=0.17759, distort=0.00000, normal=0.00000, Points=25733]SLAM-2DGS Training: 340iter [00:31, 14.37iter/s, Loss=0.17759, distort=0.00000, normal=0.00000, Points=25733][WARN] [1792171360.095201, 1732437261.605035]: [EXTEND] 13ms added=55 total=25788
+[INFO] [1792171360.096445, 1732437261.605035]: [PointCloudProvider] Extended with 55 new points (total ~25788).
+[WARN] [1792171360.166743, 1732437261.675448]: [dynamic_voxels] latency=2.294s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171360.240371, 1732437261.755938]: [EXTEND] 7ms added=9 total=25797
+[INFO] [1792171360.241987, 1732437261.755938]: [PointCloudProvider] Extended with 9 new points (total ~25797).
+[WARN] [1792171360.367158, 1732437261.876775]: [EXTEND] 13ms added=44 total=25841
+[INFO] [1792171360.368250, 1732437261.876775]: [PointCloudProvider] Extended with 44 new points (total ~25841).
+[WARN] [1792171360.425645, 1732437261.937120]: [EXTEND] 3ms added=1 total=25842
+[INFO] [1792171360.426773, 1732437261.937120]: [PointCloudProvider] Extended with 1 new points (total ~25842).
+[WARN] [1792171360.492674, 1732437262.007483]: [EXTEND] 9ms added=7 total=25849
+[INFO] [1792171360.493947, 1732437262.007483]: [PointCloudProvider] Extended with 7 new points (total ~25849).
+[WARN] [1792171360.600884, 1732437262.118122]: [EXTEND] 9ms added=49 total=25898
+[INFO] [1792171360.601967, 1732437262.118122]: [PointCloudProvider] Extended with 49 new points (total ~25898).
+[WARN] [1792171360.675867, 1732437262.188514]: [EXTEND] 9ms added=2 total=25900
+[INFO] [1792171360.677042, 1732437262.188514]: [PointCloudProvider] Extended with 2 new points (total ~25900).
+[INFO] [1792171360.681024, 1732437262.188514]: [PointCloudProvider] Sampled cloud: raw=2209 voxel=2209 final=847 gray=2209 extent=1.034 voxel_size=0.050
+SLAM-2DGS Training: 340iter [00:32, 14.37iter/s, Loss=0.22513, distort=0.00000, normal=0.00000, Points=25900]SLAM-2DGS Training: 350iter [00:32, 14.57iter/s, Loss=0.22513, distort=0.00000, normal=0.00000, Points=25900][INFO] [1792171360.751552, 1732437262.258924]: [render] image min=0.229 max=0.565 mean=0.488
+[WARN] [1792171360.757643, 1732437262.268990]: [OVERLAY] valid_px=1209 depth=[1.29~9.73]m
+[WARN] [1792171360.761059, 1732437262.268990]: [EXTEND] 13ms added=5 total=25905
+[INFO] [1792171360.762458, 1732437262.279052]: [PointCloudProvider] Extended with 5 new points (total ~25905).
+[INFO] [1792171360.886792, 1732437262.399845]: [CameraProvider] keyframe queue=0 age=0.040 s recv_age=0.040 s mode=header
+[WARN] [1792171360.889757, 1732437262.399845]: [SLAMDataBridge] pointcloud_queue full (max=500). Dropped cloud ts=1732437262.369630 count=7199. stats=recv=1303 enq=1039 drop_full=235 invalid=29 nofields=0
+[WARN] [1792171360.893076, 1732437262.409929]: [CameraProvider] Drop low-motion pose: step=0.012 m rot=0.05 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171360.898108, 1732437262.409929]: [EXTEND] 13ms added=34 total=25939
+[INFO] [1792171360.899075, 1732437262.409929]: [PointCloudProvider] Extended with 34 new points (total ~25939).
+[WARN] [1792171360.963741, 1732437262.480365]: [EXTEND] 10ms added=3 total=25942
+[INFO] [1792171360.964834, 1732437262.480365]: [PointCloudProvider] Extended with 3 new points (total ~25942).
+[WARN] [1792171361.023857, 1732437262.540717]: [EXTEND] 5ms added=8 total=25950
+[INFO] [1792171361.025161, 1732437262.540717]: [PointCloudProvider] Extended with 8 new points (total ~25950).
+[WARN] [1792171361.137501, 1732437262.651361]: [EXTEND] 6ms added=48 total=25998
+[INFO] [1792171361.139137, 1732437262.651361]: [PointCloudProvider] Extended with 48 new points (total ~25998).
+[WARN] [1792171361.193378, 1732437262.701657]: [dynamic_voxels] latency=1.338s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171361.199452, 1732437262.711716]: [EXTEND] 8ms added=4 total=26002
+[INFO] [1792171361.200430, 1732437262.711716]: [PointCloudProvider] Extended with 4 new points (total ~26002).
+[WARN] [1792171361.277185, 1732437262.792193]: [EXTEND] 10ms added=14 total=26016
+[INFO] [1792171361.278394, 1732437262.792193]: [PointCloudProvider] Extended with 14 new points (total ~26016).
+SLAM-2DGS Training: 350iter [00:32, 14.57iter/s, Loss=0.18126, distort=0.00000, normal=0.00000, Points=26016]SLAM-2DGS Training: 360iter [00:32, 14.86iter/s, Loss=0.18126, distort=0.00000, normal=0.00000, Points=26016][WARN] [1792171361.410600, 1732437262.923064]: [EXTEND] 25ms added=58 total=26074
+[INFO] [1792171361.411714, 1732437262.923064]: [PointCloudProvider] Extended with 58 new points (total ~26074).
+[WARN] [1792171361.483500, 1732437262.993489]: [EXTEND] 9ms added=1 total=26075
+[INFO] [1792171361.484377, 1732437262.993489]: [PointCloudProvider] Extended with 1 new points (total ~26075).
+[INFO] [1792171361.563523, 1732437263.074009]: [CameraProvider] camera step=0.1251 m, rot=1.44 deg, extent=1.0438
+[WARN] [1792171361.565997, 1732437263.074009]: [EXTEND] 14ms added=17 total=26092
+[INFO] [1792171361.567107, 1732437263.084068]: [PointCloudProvider] Extended with 17 new points (total ~26092).
+[WARN] [1792171361.685795, 1732437263.194860]: [EXTEND] 11ms added=42 total=26134
+[INFO] [1792171361.686828, 1732437263.194860]: [PointCloudProvider] Extended with 42 new points (total ~26134).
+[WARN] [1792171361.767758, 1732437263.275362]: [EXTEND] 8ms added=3 total=26137
+[INFO] [1792171361.768764, 1732437263.285420]: [PointCloudProvider] Extended with 3 new points (total ~26137).
+[WARN] [1792171361.831218, 1732437263.345782]: [EXTEND] 4ms added=13 total=26150
+[INFO] [1792171361.832816, 1732437263.345782]: [PointCloudProvider] Extended with 13 new points (total ~26150).
+[WARN] [1792171361.965004, 1732437263.476629]: [CameraProvider] Drop low-motion pose: step=0.039 m rot=0.61 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171361.968726, 1732437263.476629]: [EXTEND] 11ms added=59 total=26209
+[INFO] [1792171361.969769, 1732437263.486658]: [PointCloudProvider] Extended with 59 new points (total ~26209).
+[WARN] [1792171362.035234, 1732437263.547009]: [EXTEND] 4ms added=1 total=26210
+[INFO] [1792171362.036689, 1732437263.547009]: [PointCloudProvider] Extended with 1 new points (total ~26210).
+SLAM-2DGS Training: 360iter [00:33, 14.86iter/s, Loss=0.17466, distort=0.00000, normal=0.00000, Points=26210]SLAM-2DGS Training: 370iter [00:33, 14.64iter/s, Loss=0.17466, distort=0.00000, normal=0.00000, Points=26210][WARN] [1792171362.101358, 1732437263.617420]: [EXTEND] 6ms added=8 total=26218
+[INFO] [1792171362.102578, 1732437263.617420]: [PointCloudProvider] Extended with 8 new points (total ~26218).
+[WARN] [1792171362.217737, 1732437263.728136]: [EXTEND] 9ms added=48 total=26266
+[INFO] [1792171362.219403, 1732437263.728136]: [PointCloudProvider] Extended with 48 new points (total ~26266).
+[WARN] [1792171362.282504, 1732437263.798580]: [dynamic_voxels] latency=2.193s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171362.293151, 1732437263.808636]: [EXTEND] 11ms added=4 total=26270
+[INFO] [1792171362.294764, 1732437263.808636]: [PointCloudProvider] Extended with 4 new points (total ~26270).
+[WARN] [1792171362.374413, 1732437263.889145]: [EXTEND] 9ms added=13 total=26283
+[INFO] [1792171362.375625, 1732437263.889145]: [PointCloudProvider] Extended with 13 new points (total ~26283).
+[WARN] [1792171362.493018, 1732437264.009859]: [EXTEND] 12ms added=55 total=26338
+[INFO] [1792171362.493980, 1732437264.009859]: [PointCloudProvider] Extended with 55 new points (total ~26338).
+[WARN] [1792171362.566821, 1732437264.080338]: [EXTEND] 7ms added=1 total=26339
+[INFO] [1792171362.567676, 1732437264.080338]: [PointCloudProvider] Extended with 1 new points (total ~26339).
+[WARN] [1792171362.625235, 1732437264.140798]: [EXTEND] 4ms added=8 total=26347
+[INFO] [1792171362.626556, 1732437264.140798]: [PointCloudProvider] Extended with 8 new points (total ~26347).
+[WARN] [1792171362.691051, 1732437264.201152]: [PointCloudProvider] Skipping extend: EMA loss 0.2532 > threshold 0.2500. Pending=191
+SLAM-2DGS Training: 370iter [00:34, 14.64iter/s, Loss=0.25322, distort=0.00000, normal=0.00000, Points=26347]SLAM-2DGS Training: 380iter [00:34, 15.24iter/s, Loss=0.25322, distort=0.00000, normal=0.00000, Points=26347][INFO] [1792171362.699359, 1732437264.211211]: [PointCloudProvider] Sampled cloud: raw=1153 voxel=1153 final=781 gray=204 extent=1.060 voxel_size=0.050
+[WARN] [1792171362.773639, 1732437264.281692]: [EXTEND] 10ms added=5 total=26352
+[INFO] [1792171362.774757, 1732437264.291752]: [PointCloudProvider] Extended with 5 new points (total ~26352).
+[WARN] [1792171362.907731, 1732437264.422546]: [EXTEND] 6ms added=73 total=26425
+[INFO] [1792171362.909158, 1732437264.422546]: [PointCloudProvider] Extended with 73 new points (total ~26425).
+[INFO] [1792171362.968603, 1732437264.482941]: [CameraProvider] keyframe queue=0 age=0.040 s recv_age=0.040 s mode=header
+[WARN] [1792171362.974632, 1732437264.482941]: [EXTEND] 9ms added=1 total=26426
+[WARN] [1792171362.975268, 1732437264.482941]: [CameraProvider] Drop low-motion pose: step=0.069 m rot=1.54 deg (limits: 0.100 m / 5.00 deg).
+[INFO] [1792171362.976166, 1732437264.493069]: [PointCloudProvider] Extended with 1 new points (total ~26426).
+[WARN] [1792171363.037999, 1732437264.553431]: [EXTEND] 5ms added=11 total=26437
+[INFO] [1792171363.039642, 1732437264.553431]: [PointCloudProvider] Extended with 11 new points (total ~26437).
+[WARN] [1792171363.154589, 1732437264.664125]: [EXTEND] 7ms added=44 total=26481
+[INFO] [1792171363.156420, 1732437264.664125]: [PointCloudProvider] Extended with 44 new points (total ~26481).
+[WARN] [1792171363.216685, 1732437264.724523]: [EXTEND] 4ms added=5 total=26486
+[INFO] [1792171363.218448, 1732437264.734618]: [PointCloudProvider] Extended with 5 new points (total ~26486).
+SLAM-2DGS Training: 380iter [00:34, 15.24iter/s, Loss=0.20508, distort=0.00000, normal=0.00000, Points=26486]SLAM-2DGS Training: 390iter [00:34, 15.96iter/s, Loss=0.20508, distort=0.00000, normal=0.00000, Points=26486][WARN] [1792171363.302962, 1732437264.815116]: [dynamic_voxels] latency=1.137s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171363.309551, 1732437264.825173]: [EXTEND] 7ms added=16 total=26502
+[INFO] [1792171363.311186, 1732437264.825173]: [PointCloudProvider] Extended with 16 new points (total ~26502).
+[WARN] [1792171363.395339, 1732437264.905670]: [EXTEND] 11ms added=53 total=26555
+[INFO] [1792171363.396576, 1732437264.905670]: [PointCloudProvider] Extended with 53 new points (total ~26555).
+[WARN] [1792171363.475676, 1732437264.986140]: [EXTEND] 11ms added=4 total=26559
+[INFO] [1792171363.476924, 1732437264.986140]: [PointCloudProvider] Extended with 4 new points (total ~26559).
+[WARN] [1792171363.585470, 1732437265.096772]: [EXTEND] 8ms added=47 total=26606
+[INFO] [1792171363.586620, 1732437265.096772]: [PointCloudProvider] Extended with 47 new points (total ~26606).
+[INFO] [1792171363.652750, 1732437265.126946]: [FPS] source=periodic window=5.0s fps=15.40 iters=77/396 elapsed=5.00s iter_ms=64.2 data_wait_ms=0.0 points=26606 | voxel_update_hz=0.80 voxel_source_hz=0.80 expired=10867 cells=91
+[INFO] [1792171363.776895, 1732437265.287859]: [CameraProvider] camera step=0.1259 m, rot=2.52 deg, extent=1.0614
+[WARN] [1792171363.777631, 1732437265.287859]: [EXTEND] 9ms added=62 total=26668
+[INFO] [1792171363.778641, 1732437265.287859]: [PointCloudProvider] Extended with 62 new points (total ~26668).
+[WARN] [1792171363.832834, 1732437265.348263]: [EXTEND] 4ms added=4 total=26672
+[INFO] [1792171363.834920, 1732437265.348263]: [PointCloudProvider] Extended with 4 new points (total ~26672).
+[WARN] [1792171364.011304, 1732437265.519478]: [CameraProvider] Drop low-motion pose: step=0.010 m rot=0.21 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171364.013895, 1732437265.529542]: [CameraProvider] Flushed 2 stale frames, keeping latest ts=1732437265.469
+SLAM-2DGS Training: 390iter [00:35, 15.96iter/s, Loss=0.17569, distort=0.00000, normal=0.00000, Points=26672]SLAM-2DGS Training: 400iter [00:35, 14.96iter/s, Loss=0.17569, distort=0.00000, normal=0.00000, Points=26672][INFO] [1792171364.018056, 1732437265.529542]: [render] image min=0.345 max=0.658 mean=0.529
+[WARN] [1792171364.021537, 1732437265.529542]: [OVERLAY] valid_px=1078 depth=[1.27~4.67]m
+[WARN] [1792171364.025234, 1732437265.539604]: [EXTEND] 15ms added=20 total=26692
+[INFO] [1792171364.026673, 1732437265.539604]: [PointCloudProvider] Extended with 20 new points (total ~26692).
+[WARN] [1792171364.147713, 1732437265.660357]: [EXTEND] 7ms added=46 total=26738
+[INFO] [1792171364.149287, 1732437265.660357]: [PointCloudProvider] Extended with 46 new points (total ~26738).
+[WARN] [1792171364.218461, 1732437265.730827]: [EXTEND] 4ms added=3 total=26741
+[INFO] [1792171364.220225, 1732437265.730827]: [PointCloudProvider] Extended with 3 new points (total ~26741).
+[WARN] [1792171364.300393, 1732437265.811314]: [EXTEND] 10ms added=17 total=26758
+[INFO] [1792171364.301716, 1732437265.811314]: [PointCloudProvider] Extended with 17 new points (total ~26758).
+[WARN] [1792171364.325750, 1732437265.841501]: [dynamic_voxels] latency=2.194s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171364.411701, 1732437265.921938]: [EXTEND] 11ms added=42 total=26800
+[INFO] [1792171364.412978, 1732437265.921938]: [PointCloudProvider] Extended with 42 new points (total ~26800).
+[WARN] [1792171364.476632, 1732437265.992341]: [EXTEND] 7ms added=1 total=26801
+[INFO] [1792171364.477712, 1732437265.992341]: [PointCloudProvider] Extended with 1 new points (total ~26801).
+[WARN] [1792171364.535793, 1732437266.052689]: [EXTEND] 6ms added=10 total=26811
+[INFO] [1792171364.537458, 1732437266.052689]: [PointCloudProvider] Extended with 10 new points (total ~26811).
+SLAM-2DGS Training: 400iter [00:36, 14.96iter/s, Loss=0.23324, distort=0.00000, normal=0.00000, Points=26811]SLAM-2DGS Training: 410iter [00:36, 15.32iter/s, Loss=0.23324, distort=0.00000, normal=0.00000, Points=26811][WARN] [1792171364.637540, 1732437266.153291]: [EXTEND] 8ms added=48 total=26859
+[INFO] [1792171364.639320, 1732437266.153291]: [PointCloudProvider] Extended with 48 new points (total ~26859).
+[WARN] [1792171364.702973, 1732437266.213657]: [EXTEND] 3ms added=3 total=26862
+[INFO] [1792171364.704308, 1732437266.213657]: [PointCloudProvider] Extended with 3 new points (total ~26862).
+[INFO] [1792171364.711618, 1732437266.223716]: [PointCloudProvider] Sampled cloud: raw=1944 voxel=1944 final=742 gray=1944 extent=1.061 voxel_size=0.050
+[WARN] [1792171364.777880, 1732437266.294107]: [EXTEND] 11ms added=20 total=26882
+[INFO] [1792171364.779032, 1732437266.294107]: [PointCloudProvider] Extended with 20 new points (total ~26882).
+[WARN] [1792171364.830183, 1732437266.344393]: [PointCloudProvider] Skipping extend: EMA loss 0.2516 > threshold 0.2500. Pending=194
+[WARN] [1792171364.894403, 1732437266.404906]: [EXTEND] 5ms added=5 total=26887
+[INFO] [1792171364.895571, 1732437266.404906]: [PointCloudProvider] Extended with 5 new points (total ~26887).
+[WARN] [1792171364.960074, 1732437266.475324]: [EXTEND] 10ms added=9 total=26896
+[INFO] [1792171364.961456, 1732437266.475324]: [PointCloudProvider] Extended with 9 new points (total ~26896).
+[INFO] [1792171365.063987, 1732437266.575963]: [CameraProvider] keyframe queue=0 age=0.030 s recv_age=0.000 s mode=header
+[WARN] [1792171365.068118, 1732437266.575963]: [CameraProvider] Drop low-motion pose: step=0.071 m rot=1.52 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171365.076512, 1732437266.586021]: [EXTEND] 14ms added=62 total=26958
+[INFO] [1792171365.077563, 1732437266.586021]: [PointCloudProvider] Extended with 62 new points (total ~26958).
+[WARN] [1792171365.141362, 1732437266.656344]: [EXTEND] 7ms added=3 total=26961
+[INFO] [1792171365.142674, 1732437266.656344]: [PointCloudProvider] Extended with 3 new points (total ~26961).
+SLAM-2DGS Training: 410iter [00:36, 15.32iter/s, Loss=0.22597, distort=0.00000, normal=0.00000, Points=26961]SLAM-2DGS Training: 420iter [00:36, 15.95iter/s, Loss=0.22597, distort=0.00000, normal=0.00000, Points=26961][WARN] [1792171365.205658, 1732437266.716714]: [EXTEND] 8ms added=9 total=26970
+[INFO] [1792171365.207458, 1732437266.716714]: [PointCloudProvider] Extended with 9 new points (total ~26970).
+[WARN] [1792171365.323051, 1732437266.837478]: [EXTEND] 4ms added=1 total=26971
+[INFO] [1792171365.324637, 1732437266.837478]: [PointCloudProvider] Extended with 1 new points (total ~26971).
+[WARN] [1792171365.382674, 1732437266.897839]: [dynamic_voxels] latency=1.288s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171365.391402, 1732437266.907898]: [EXTEND] 11ms added=5 total=26976
+[INFO] [1792171365.392625, 1732437266.907898]: [PointCloudProvider] Extended with 5 new points (total ~26976).
+[WARN] [1792171365.500069, 1732437267.008527]: [EXTEND] 8ms added=66 total=27042
+[INFO] [1792171365.501077, 1732437267.008527]: [PointCloudProvider] Extended with 66 new points (total ~27042).
+[WARN] [1792171365.569653, 1732437267.078954]: [EXTEND] 9ms added=1 total=27043
+[INFO] [1792171365.570685, 1732437267.078954]: [PointCloudProvider] Extended with 1 new points (total ~27043).
+[WARN] [1792171365.624639, 1732437267.139331]: [EXTEND] 5ms added=8 total=27051
+[INFO] [1792171365.625936, 1732437267.139331]: [PointCloudProvider] Extended with 8 new points (total ~27051).
+SLAM-2DGS Training: 420iter [00:37, 15.95iter/s, Loss=0.20089, distort=0.00000, normal=0.00000, Points=27051]SLAM-2DGS Training: 430iter [00:37, 16.77iter/s, Loss=0.20089, distort=0.00000, normal=0.00000, Points=27051][WARN] [1792171365.726879, 1732437267.239945]: [EXTEND] 6ms added=81 total=27132
+[INFO] [1792171365.728250, 1732437267.239945]: [PointCloudProvider] Extended with 81 new points (total ~27132).
+[WARN] [1792171365.794577, 1732437267.310383]: [EXTEND] 6ms added=2 total=27134
+[INFO] [1792171365.795477, 1732437267.310383]: [PointCloudProvider] Extended with 2 new points (total ~27134).
+[WARN] [1792171365.870557, 1732437267.380885]: [EXTEND] 10ms added=13 total=27147
+[INFO] [1792171365.871635, 1732437267.380885]: [PointCloudProvider] Extended with 13 new points (total ~27147).
+[INFO] [1792171365.873276, 1732437267.380885]: [CameraProvider] camera step=0.1250 m, rot=0.84 deg, extent=1.0632
+[WARN] [1792171365.995306, 1732437267.511807]: [SLAMDataBridge] pointcloud_queue full (max=500). Dropped cloud ts=1732437267.471582 count=1164. stats=recv=1508 enq=1123 drop_full=356 invalid=29 nofields=0
+[WARN] [1792171366.003073, 1732437267.511807]: [EXTEND] 12ms added=70 total=27217
+[INFO] [1792171366.004135, 1732437267.511807]: [PointCloudProvider] Extended with 70 new points (total ~27217).
+[WARN] [1792171366.079549, 1732437267.592284]: [CameraProvider] Drop low-motion pose: step=0.066 m rot=0.79 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171366.082970, 1732437267.592284]: [EXTEND] 10ms added=3 total=27220
+[INFO] [1792171366.083996, 1732437267.592284]: [PointCloudProvider] Extended with 3 new points (total ~27220).
+[WARN] [1792171366.161343, 1732437267.672814]: [EXTEND] 11ms added=8 total=27228
+[INFO] [1792171366.162794, 1732437267.672814]: [PointCloudProvider] Extended with 8 new points (total ~27228).
+[WARN] [1792171366.274565, 1732437267.783454]: [EXTEND] 12ms added=76 total=27304
+[INFO] [1792171366.275591, 1732437267.783454]: [PointCloudProvider] Extended with 76 new points (total ~27304).
+[WARN] [1792171366.331521, 1732437267.843831]: [EXTEND] 4ms added=1 total=27305
+[INFO] [1792171366.332794, 1732437267.843831]: [PointCloudProvider] Extended with 1 new points (total ~27305).
+[WARN] [1792171366.392414, 1732437267.904198]: [dynamic_voxels] latency=2.294s or voxel age exceeds front-end limit; publishing empty clear cloud.
+SLAM-2DGS Training: 430iter [00:37, 16.77iter/s, Loss=0.23594, distort=0.00000, normal=0.00000, Points=27305]SLAM-2DGS Training: 440iter [00:37, 16.15iter/s, Loss=0.23594, distort=0.00000, normal=0.00000, Points=27305][WARN] [1792171366.399697, 1732437267.914256]: [EXTEND] 9ms added=5 total=27310
+[INFO] [1792171366.400752, 1732437267.914256]: [PointCloudProvider] Extended with 5 new points (total ~27310).
+[WARN] [1792171366.507119, 1732437268.014944]: [EXTEND] 7ms added=59 total=27369
+[INFO] [1792171366.508275, 1732437268.025007]: [PointCloudProvider] Extended with 59 new points (total ~27369).
+[WARN] [1792171366.620482, 1732437268.135662]: [EXTEND] 5ms added=9 total=27378
+[INFO] [1792171366.621859, 1732437268.135662]: [PointCloudProvider] Extended with 9 new points (total ~27378).
+[INFO] [1792171366.715488, 1732437268.226207]: [PointCloudProvider] Sampled cloud: raw=2383 voxel=2383 final=886 gray=2383 extent=1.048 voxel_size=0.050
+[WARN] [1792171366.773646, 1732437268.286657]: [EXTEND] 10ms added=13 total=27391
+[INFO] [1792171366.774845, 1732437268.286657]: [PointCloudProvider] Extended with 13 new points (total ~27391).
+SLAM-2DGS Training: 440iter [00:38, 16.15iter/s, Loss=0.28533, distort=0.00000, normal=0.00000, Points=27391]SLAM-2DGS Training: 450iter [00:38, 17.76iter/s, Loss=0.28533, distort=0.00000, normal=0.00000, Points=27391][INFO] [1792171366.828947, 1732437268.336818]: [render] image min=0.173 max=0.579 mean=0.426
+[WARN] [1792171366.834023, 1732437268.346875]: [PointCloudProvider] Skipping extend: EMA loss 0.2853 > threshold 0.2500. Pending=0
+[WARN] [1792171366.835708, 1732437268.346875]: [OVERLAY] valid_px=1130 depth=[0.97~6.68]m
+[WARN] [1792171366.982298, 1732437268.497837]: [EXTEND] 10ms added=102 total=27493
+[INFO] [1792171366.983398, 1732437268.497837]: [PointCloudProvider] Extended with 102 new points (total ~27493).
+[WARN] [1792171367.043807, 1732437268.558212]: [EXTEND] 4ms added=2 total=27495
+[INFO] [1792171367.045146, 1732437268.558212]: [PointCloudProvider] Extended with 2 new points (total ~27495).
+[INFO] [1792171367.064034, 1732437268.578334]: [CameraProvider] keyframe queue=0 age=0.010 s recv_age=0.000 s mode=header
+[WARN] [1792171367.108512, 1732437268.618563]: [EXTEND] 8ms added=34 total=27529
+[INFO] [1792171367.109798, 1732437268.618563]: [PointCloudProvider] Extended with 34 new points (total ~27529).
+[WARN] [1792171367.159283, 1732437268.668828]: [CameraProvider] Drop low-motion pose: step=0.012 m rot=0.43 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171367.228870, 1732437268.739255]: [EXTEND] 3ms added=1 total=27530
+[INFO] [1792171367.230296, 1732437268.739255]: [PointCloudProvider] Extended with 1 new points (total ~27530).
+SLAM-2DGS Training: 450iter [00:38, 17.76iter/s, Loss=0.22797, distort=0.00000, normal=0.00000, Points=27530]SLAM-2DGS Training: 460iter [00:38, 18.85iter/s, Loss=0.22797, distort=0.00000, normal=0.00000, Points=27530][WARN] [1792171367.370517, 1732437268.880134]: [EXTEND] 10ms added=60 total=27590
+[INFO] [1792171367.372175, 1732437268.880134]: [PointCloudProvider] Extended with 60 new points (total ~27590).
+[WARN] [1792171367.397466, 1732437268.910310]: [dynamic_voxels] latency=1.268s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171367.492872, 1732437269.000953]: [EXTEND] 11ms added=55 total=27645
+[INFO] [1792171367.493905, 1732437269.011010]: [PointCloudProvider] Extended with 55 new points (total ~27645).
+[WARN] [1792171367.607081, 1732437269.121682]: [EXTEND] 14ms added=42 total=27687
+[INFO] [1792171367.608215, 1732437269.121682]: [PointCloudProvider] Extended with 42 new points (total ~27687).
+[WARN] [1792171367.681089, 1732437269.192062]: [EXTEND] 9ms added=4 total=27691
+[INFO] [1792171367.682107, 1732437269.192062]: [PointCloudProvider] Extended with 4 new points (total ~27691).
+[WARN] [1792171367.746993, 1732437269.262467]: [EXTEND] 8ms added=36 total=27727
+[INFO] [1792171367.748549, 1732437269.262467]: [PointCloudProvider] Extended with 36 new points (total ~27727).
+[WARN] [1792171367.853620, 1732437269.363084]: [EXTEND] 7ms added=55 total=27782
+[INFO] [1792171367.855333, 1732437269.363084]: [PointCloudProvider] Extended with 55 new points (total ~27782).
+SLAM-2DGS Training: 460iter [00:39, 18.85iter/s, Loss=0.19522, distort=0.00000, normal=0.00000, Points=27782]SLAM-2DGS Training: 470iter [00:39, 17.85iter/s, Loss=0.19522, distort=0.00000, normal=0.00000, Points=27782][WARN] [1792171367.914607, 1732437269.423475]: [EXTEND] 4ms added=1 total=27783
+[INFO] [1792171367.915808, 1732437269.423475]: [PointCloudProvider] Extended with 1 new points (total ~27783).
+[WARN] [1792171367.984654, 1732437269.493902]: [EXTEND] 10ms added=36 total=27819
+[INFO] [1792171367.985924, 1732437269.493902]: [PointCloudProvider] Extended with 36 new points (total ~27819).
+[WARN] [1792171368.122105, 1732437269.634866]: [EXTEND] 6ms added=34 total=27853
+[INFO] [1792171368.123471, 1732437269.634866]: [PointCloudProvider] Extended with 34 new points (total ~27853).
+[INFO] [1792171368.159567, 1732437269.675092]: [CameraProvider] camera step=0.1145 m, rot=3.74 deg, extent=1.0337
+SLAM-2DGS Training: 470iter [00:39, 17.85iter/s, Loss=0.26581, distort=0.00000, normal=0.00000, Points=27853]SLAM-2DGS Training: 480iter [00:39, 20.44iter/s, Loss=0.26581, distort=0.00000, normal=0.00000, Points=27853][INFO] [1792171368.253735, 1732437269.765553]: [SLAMDataBridge][PC_STATS] recv=1600 enq=1170 drop_full=401 invalid=29 nofields=0 qsize=499
+[WARN] [1792171368.258990, 1732437269.775609]: [CameraProvider] Drop low-motion pose: step=0.014 m rot=0.35 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171368.408837, 1732437269.916455]: [dynamic_voxels] latency=0.553s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171368.512334, 1732437270.027218]: [EXTEND] 7ms added=119 total=27972
+[INFO] [1792171368.513516, 1732437270.027218]: [PointCloudProvider] Extended with 119 new points (total ~27972).
+SLAM-2DGS Training: 480iter [00:39, 20.44iter/s, Loss=0.21557, distort=0.00000, normal=0.00000, Points=27972]SLAM-2DGS Training: 490iter [00:39, 22.55iter/s, Loss=0.21557, distort=0.00000, normal=0.00000, Points=27972][WARN] [1792171368.577183, 1732437270.087562]: [EXTEND] 9ms added=2 total=27974
+[INFO] [1792171368.578148, 1732437270.087562]: [PointCloudProvider] Extended with 2 new points (total ~27974).
+[WARN] [1792171368.643325, 1732437270.157989]: [EXTEND] 7ms added=42 total=28016
+[INFO] [1792171368.645135, 1732437270.157989]: [PointCloudProvider] Extended with 42 new points (total ~28016).
+[INFO] [1792171368.657310, 1732437270.168048]: [FPS] source=periodic window=5.0s fps=19.00 iters=95/491 elapsed=5.00s iter_ms=52.0 data_wait_ms=0.0 points=27974 | voxel_update_hz=1.40 voxel_source_hz=1.20 expired=11374 cells=109
+[WARN] [1792171368.768696, 1732437270.278713]: [EXTEND] 10ms added=88 total=28104
+[INFO] [1792171368.770278, 1732437270.278713]: [PointCloudProvider] Extended with 88 new points (total ~28104).
+[INFO] [1792171368.774809, 1732437270.288773]: [PointCloudProvider] Sampled cloud: raw=761 voxel=761 final=543 gray=83 extent=1.023 voxel_size=0.050
+[WARN] [1792171368.829948, 1732437270.339069]: [EXTEND] 3ms added=4 total=28108
+[INFO] [1792171368.831195, 1732437270.339069]: [PointCloudProvider] Extended with 4 new points (total ~28108).
+[WARN] [1792171368.933479, 1732437270.443565]: [EXTEND] 15ms added=22 total=28130
+[INFO] [1792171368.934850, 1732437270.443565]: [PointCloudProvider] Extended with 22 new points (total ~28130).
+[WARN] [1792171369.029377, 1732437270.544200]: [EXTEND] 5ms added=77 total=28207
+[INFO] [1792171369.031176, 1732437270.544200]: [PointCloudProvider] Extended with 77 new points (total ~28207).
+[WARN] [1792171369.094438, 1732437270.604591]: [EXTEND] 4ms added=3 total=28210
+[INFO] [1792171369.095708, 1732437270.604591]: [PointCloudProvider] Extended with 3 new points (total ~28210).
+[INFO] [1792171369.160143, 1732437270.675051]: [CameraProvider] keyframe queue=0 age=0.030 s recv_age=0.010 s mode=header
+[WARN] [1792171369.166121, 1732437270.675051]: [EXTEND] 10ms added=10 total=28220
+[INFO] [1792171369.166996, 1732437270.675051]: [PointCloudProvider] Extended with 10 new points (total ~28220).
+[WARN] [1792171369.324018, 1732437270.836034]: [CameraProvider] Drop low-motion pose: step=0.093 m rot=2.13 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171369.329788, 1732437270.846093]: [EXTEND] 24ms added=75 total=28295
+[INFO] [1792171369.331864, 1732437270.846093]: [PointCloudProvider] Extended with 75 new points (total ~28295).
+[WARN] [1792171369.377970, 1732437270.886349]: [EXTEND] 8ms added=3 total=28298
+[INFO] [1792171369.379247, 1732437270.896407]: [PointCloudProvider] Extended with 3 new points (total ~28298).
+SLAM-2DGS Training: 490iter [00:40, 22.55iter/s, Loss=0.23696, distort=0.00000, normal=0.00000, Points=28298]SLAM-2DGS Training: 500iter [00:40, 17.46iter/s, Loss=0.23696, distort=0.00000, normal=0.00000, Points=28298][INFO] [1792171369.447544, 1732437270.956908]: [render] image min=0.082 max=0.713 mean=0.360
+[WARN] [1792171369.456117, 1732437270.966962]: [OVERLAY] valid_px=856 depth=[0.86~7.14]m
+[WARN] [1792171369.456914, 1732437270.966962]: [EXTEND] 47ms added=21 total=28319
+[INFO] [1792171369.459020, 1732437270.966962]: [PointCloudProvider] Extended with 21 new points (total ~28319).
+[WARN] [1792171369.482062, 1732437270.997207]: [dynamic_voxels] latency=1.634s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171369.545866, 1732437271.057524]: [EXTEND] 5ms added=60 total=28379
+[INFO] [1792171369.547352, 1732437271.057524]: [PointCloudProvider] Extended with 60 new points (total ~28379).
+[WARN] [1792171369.581710, 1732437271.097752]: [PointCloudProvider] Skipping extend: EMA loss 0.2512 > threshold 0.2500. Pending=0
+SLAM-2DGS Training: 500iter [00:41, 17.46iter/s, Loss=0.27609, distort=0.00000, normal=0.00000, Points=28379]SLAM-2DGS Training: 510iter [00:41, 20.35iter/s, Loss=0.27609, distort=0.00000, normal=0.00000, Points=28379][WARN] [1792171369.982697, 1732437271.490229]: [EXTEND] 8ms added=68 total=28447
+[INFO] [1792171369.984010, 1732437271.500288]: [PointCloudProvider] Extended with 68 new points (total ~28447).
+[WARN] [1792171370.034926, 1732437271.550653]: [EXTEND] 3ms added=1 total=28448
+[INFO] [1792171370.036660, 1732437271.550653]: [PointCloudProvider] Extended with 1 new points (total ~28448).
+SLAM-2DGS Training: 510iter [00:41, 20.35iter/s, Loss=0.27244, distort=0.00000, normal=0.00000, Points=28448]SLAM-2DGS Training: 520iter [00:41, 22.82iter/s, Loss=0.27244, distort=0.00000, normal=0.00000, Points=28448][INFO] [1792171370.173196, 1732437271.681395]: [CameraProvider] camera step=0.1028 m, rot=2.25 deg, extent=1.0146
+[WARN] [1792171370.174571, 1732437271.691455]: [EXTEND] 13ms added=58 total=28506
+[INFO] [1792171370.175242, 1732437271.691455]: [PointCloudProvider] Extended with 58 new points (total ~28506).
+[WARN] [1792171370.229879, 1732437271.741747]: [EXTEND] 3ms added=4 total=28510
+[INFO] [1792171370.230946, 1732437271.741747]: [PointCloudProvider] Extended with 4 new points (total ~28510).
+[WARN] [1792171370.300440, 1732437271.812182]: [EXTEND] 6ms added=9 total=28519
+[INFO] [1792171370.301860, 1732437271.812182]: [PointCloudProvider] Extended with 9 new points (total ~28519).
+[WARN] [1792171370.400432, 1732437271.912753]: [CameraProvider] Drop low-motion pose: step=0.061 m rot=1.24 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171370.410631, 1732437271.922817]: [EXTEND] 11ms added=44 total=28563
+[INFO] [1792171370.411797, 1732437271.922817]: [PointCloudProvider] Extended with 44 new points (total ~28563).
+[WARN] [1792171370.505060, 1732437272.013387]: [EXTEND] 5ms added=8 total=28571
+[INFO] [1792171370.506490, 1732437272.023447]: [PointCloudProvider] Extended with 8 new points (total ~28571).
+[WARN] [1792171370.526394, 1732437272.043589]: [dynamic_voxels] latency=2.067s or voxel age exceeds front-end limit; publishing empty clear cloud.
+SLAM-2DGS Training: 520iter [00:42, 22.82iter/s, Loss=0.24117, distort=0.00000, normal=0.00000, Points=28571]SLAM-2DGS Training: 530iter [00:42, 21.38iter/s, Loss=0.24117, distort=0.00000, normal=0.00000, Points=28571][WARN] [1792171370.605782, 1732437272.114033]: [EXTEND] 10ms added=58 total=28629
+[INFO] [1792171370.607151, 1732437272.124092]: [PointCloudProvider] Extended with 58 new points (total ~28629).
+[WARN] [1792171370.692553, 1732437272.204551]: [EXTEND] 5ms added=12 total=28641
+[INFO] [1792171370.693748, 1732437272.204551]: [PointCloudProvider] Extended with 12 new points (total ~28641).
+[WARN] [1792171370.793819, 1732437272.305176]: [EXTEND] 9ms added=44 total=28685
+[INFO] [1792171370.794806, 1732437272.305176]: [PointCloudProvider] Extended with 44 new points (total ~28685).
+[INFO] [1792171370.798186, 1732437272.315235]: [PointCloudProvider] Sampled cloud: raw=763 voxel=763 final=501 gray=173 extent=1.000 voxel_size=0.050
+[WARN] [1792171370.864450, 1732437272.375581]: [EXTEND] 9ms added=4 total=28689
+[INFO] [1792171370.865627, 1732437272.375581]: [PointCloudProvider] Extended with 4 new points (total ~28689).
+[WARN] [1792171370.961638, 1732437272.476199]: [EXTEND] 13ms added=9 total=28698
+[INFO] [1792171370.962626, 1732437272.476199]: [PointCloudProvider] Extended with 9 new points (total ~28698).
+[WARN] [1792171371.064603, 1732437272.576755]: [SLAMDataBridge] pointcloud_queue full (max=500). Dropped cloud ts=1732437272.566714 count=4225. stats=recv=1713 enq=1232 drop_full=452 invalid=29 nofields=0
+[WARN] [1792171371.067429, 1732437272.576755]: [EXTEND] 8ms added=1 total=28699
+[INFO] [1792171371.068460, 1732437272.576755]: [PointCloudProvider] Extended with 1 new points (total ~28699).
+SLAM-2DGS Training: 530iter [00:42, 21.38iter/s, Loss=0.26653, distort=0.00000, normal=0.00000, Points=28699]SLAM-2DGS Training: 540iter [00:42, 21.00iter/s, Loss=0.26653, distort=0.00000, normal=0.00000, Points=28699][INFO] [1792171371.171139, 1732437272.687312]: [CameraProvider] keyframe queue=0 age=0.010 s recv_age=0.010 s mode=header
+SLAM-2DGS Training: 540iter [00:42, 21.00iter/s, Loss=0.26520, distort=0.00000, normal=0.00000, Points=28699]SLAM-2DGS Training: 550iter [00:42, 24.49iter/s, Loss=0.26520, distort=0.00000, normal=0.00000, Points=28699][INFO] [1792171371.346849, 1732437272.858361]: [render] image min=0.143 max=0.705 mean=0.444
+[WARN] [1792171371.427758, 1732437272.938950]: [EXTEND] 4ms added=29 total=28728
+[INFO] [1792171371.428972, 1732437272.938950]: [PointCloudProvider] Extended with 29 new points (total ~28728).
+[WARN] [1792171371.482131, 1732437272.999306]: [CameraProvider] Drop low-motion pose: step=0.036 m rot=0.62 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171371.559727, 1732437273.069721]: [EXTEND] 9ms added=3 total=28731
+[INFO] [1792171371.560853, 1732437273.069721]: [PointCloudProvider] Extended with 3 new points (total ~28731).
+[WARN] [1792171371.581947, 1732437273.089844]: [dynamic_voxels] latency=0.946s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171371.605939, 1732437273.120030]: [PointCloudProvider] Skipping extend: EMA loss 0.2727 > threshold 0.2500. Pending=0
+[WARN] [1792171371.722319, 1732437273.230758]: [EXTEND] 6ms added=60 total=28791
+[INFO] [1792171371.723596, 1732437273.240777]: [PointCloudProvider] Extended with 60 new points (total ~28791).
+SLAM-2DGS Training: 550iter [00:43, 24.49iter/s, Loss=0.20715, distort=0.00000, normal=0.00000, Points=28791]SLAM-2DGS Training: 560iter [00:43, 24.51iter/s, Loss=0.20715, distort=0.00000, normal=0.00000, Points=28791][WARN] [1792171371.825957, 1732437273.341436]: [EXTEND] 5ms added=53 total=28844
+[INFO] [1792171371.826988, 1732437273.341436]: [PointCloudProvider] Extended with 53 new points (total ~28844).
+[WARN] [1792171371.883117, 1732437273.391763]: [EXTEND] 6ms added=1 total=28845
+[INFO] [1792171371.883928, 1732437273.391763]: [PointCloudProvider] Extended with 1 new points (total ~28845).
+[WARN] [1792171371.943458, 1732437273.452122]: [EXTEND] 5ms added=51 total=28896
+[INFO] [1792171371.944801, 1732437273.452122]: [PointCloudProvider] Extended with 51 new points (total ~28896).
+[WARN] [1792171372.046072, 1732437273.562808]: [EXTEND] 5ms added=53 total=28949
+[INFO] [1792171372.047512, 1732437273.562808]: [PointCloudProvider] Extended with 53 new points (total ~28949).
+[WARN] [1792171372.106314, 1732437273.623152]: [EXTEND] 4ms added=1 total=28950
+[INFO] [1792171372.107651, 1732437273.623152]: [PointCloudProvider] Extended with 1 new points (total ~28950).
+[WARN] [1792171372.172512, 1732437273.683486]: [EXTEND] 12ms added=26 total=28976
+[INFO] [1792171372.174102, 1732437273.683486]: [PointCloudProvider] Extended with 26 new points (total ~28976).
+[INFO] [1792171372.268957, 1732437273.784099]: [CameraProvider] camera step=0.1011 m, rot=0.81 deg, extent=1.0000
+[WARN] [1792171372.273577, 1732437273.784099]: [EXTEND] 11ms added=55 total=29031
+[INFO] [1792171372.274751, 1732437273.784099]: [PointCloudProvider] Extended with 55 new points (total ~29031).
+SLAM-2DGS Training: 560iter [00:43, 24.51iter/s, Loss=0.23852, distort=0.00000, normal=0.00000, Points=29031]SLAM-2DGS Training: 570iter [00:43, 21.54iter/s, Loss=0.23852, distort=0.00000, normal=0.00000, Points=29031][WARN] [1792171372.428181, 1732437273.945201]: [EXTEND] 4ms added=26 total=29057
+[INFO] [1792171372.429486, 1732437273.945201]: [PointCloudProvider] Extended with 26 new points (total ~29057).
+[WARN] [1792171372.544288, 1732437274.055852]: [EXTEND] 6ms added=57 total=29114
+[INFO] [1792171372.545658, 1732437274.055852]: [PointCloudProvider] Extended with 57 new points (total ~29114).
+[WARN] [1792171372.560009, 1732437274.075972]: [CameraProvider] Drop low-motion pose: step=0.025 m rot=0.09 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171372.595001, 1732437274.106151]: [dynamic_voxels] latency=1.157s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171372.710882, 1732437274.226952]: [EXTEND] 4ms added=4 total=29118
+[INFO] [1792171372.712128, 1732437274.226952]: [PointCloudProvider] Extended with 4 new points (total ~29118).
+[WARN] [1792171372.777247, 1732437274.287319]: [EXTEND] 11ms added=25 total=29143
+[INFO] [1792171372.778185, 1732437274.287319]: [PointCloudProvider] Extended with 25 new points (total ~29143).
+SLAM-2DGS Training: 570iter [00:44, 21.54iter/s, Loss=0.26777, distort=0.00000, normal=0.00000, Points=29143]SLAM-2DGS Training: 580iter [00:44, 21.74iter/s, Loss=0.26777, distort=0.00000, normal=0.00000, Points=29143][INFO] [1792171372.807507, 1732437274.317497]: [PointCloudProvider] Sampled cloud: raw=8339 voxel=8339 final=3093 gray=8339 extent=1.000 voxel_size=0.050
+[WARN] [1792171372.897346, 1732437274.408097]: [EXTEND] 9ms added=77 total=29220
+[INFO] [1792171372.898392, 1732437274.408097]: [PointCloudProvider] Extended with 77 new points (total ~29220).
+[WARN] [1792171372.990336, 1732437274.498537]: [EXTEND] 10ms added=22 total=29242
+[INFO] [1792171372.991544, 1732437274.508594]: [PointCloudProvider] Extended with 22 new points (total ~29242).
+[INFO] [1792171373.201876, 1732437274.709867]: [CameraProvider] keyframe queue=0 age=0.060 s recv_age=0.030 s mode=header
+[WARN] [1792171373.212348, 1732437274.719930]: [EXTEND] 12ms added=101 total=29343
+[INFO] [1792171373.213524, 1732437274.729993]: [PointCloudProvider] Extended with 101 new points (total ~29343).
+SLAM-2DGS Training: 580iter [00:44, 21.74iter/s, Loss=0.22307, distort=0.00000, normal=0.00000, Points=29343]SLAM-2DGS Training: 590iter [00:44, 21.23iter/s, Loss=0.22307, distort=0.00000, normal=0.00000, Points=29343][INFO] [1792171373.295592, 1732437274.810495]: [PointCloudProvider][PC_STATS] dq=789 saved=789 rec_err=0 tiny=24 samp_empty=0 ext_off=0 loss_skip=78 proc=686 qsize=500
+[WARN] [1792171373.363957, 1732437274.880987]: [EXTEND] 8ms added=10 total=29353
+[INFO] [1792171373.365929, 1732437274.880987]: [PointCloudProvider] Extended with 10 new points (total ~29353).
+[WARN] [1792171373.505753, 1732437275.021798]: [EXTEND] 9ms added=12 total=29365
+[INFO] [1792171373.507156, 1732437275.021798]: [PointCloudProvider] Extended with 12 new points (total ~29365).
+[WARN] [1792171373.604576, 1732437275.112363]: [CameraProvider] Drop low-motion pose: step=0.012 m rot=0.39 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171373.613450, 1732437275.122431]: [EXTEND] 11ms added=117 total=29482
+[INFO] [1792171373.615123, 1732437275.122431]: [PointCloudProvider] Extended with 117 new points (total ~29482).
+[WARN] [1792171373.640034, 1732437275.152622]: [PointCloudProvider] Skipping extend: EMA loss 0.2532 > threshold 0.2500. Pending=0
+[WARN] [1792171373.640510, 1732437275.152622]: [dynamic_voxels] latency=1.771s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[INFO] [1792171373.659084, 1732437275.172743]: [FPS] source=periodic window=5.0s fps=21.40 iters=107/598 elapsed=5.00s iter_ms=46.8 data_wait_ms=0.0 points=29482 | voxel_update_hz=1.40 voxel_source_hz=1.20 expired=11688 cells=142
+[WARN] [1792171373.711446, 1732437275.223070]: [EXTEND] 3ms added=6 total=29488
+[INFO] [1792171373.712776, 1732437275.223070]: [PointCloudProvider] Extended with 6 new points (total ~29488).
+[INFO] [1792171373.755433, 1732437275.263324]: [densify] cameras_extent=1.0000, points=29488, iter=600
+SLAM-2DGS Training: 590iter [00:45, 21.23iter/s, Loss=0.21578, distort=0.00000, normal=0.00000, Points=19450]SLAM-2DGS Training: 600iter [00:45, 21.00iter/s, Loss=0.21578, distort=0.00000, normal=0.00000, Points=19450][INFO] [1792171373.783304, 1732437275.293566]: [render] image min=0.444 max=0.665 mean=0.613
+[WARN] [1792171373.786819, 1732437275.303650]: [OVERLAY] valid_px=736 depth=[1.22~3.33]m
+[WARN] [1792171373.858092, 1732437275.374067]: [EXTEND] 9ms added=921 total=20371
+[INFO] [1792171373.859475, 1732437275.374067]: [PointCloudProvider] Extended with 921 new points (total ~20371).
+[WARN] [1792171373.907550, 1732437275.424385]: [EXTEND] 5ms added=58 total=20429
+[INFO] [1792171373.908868, 1732437275.424385]: [PointCloudProvider] Extended with 58 new points (total ~20429).
+[WARN] [1792171373.966532, 1732437275.474717]: [EXTEND] 10ms added=140 total=20569
+[INFO] [1792171373.967677, 1732437275.484811]: [PointCloudProvider] Extended with 140 new points (total ~20569).
+[WARN] [1792171374.070730, 1732437275.585514]: [EXTEND] 12ms added=448 total=21017
+[INFO] [1792171374.072039, 1732437275.585514]: [PointCloudProvider] Extended with 448 new points (total ~21017).
+[WARN] [1792171374.126436, 1732437275.635807]: [EXTEND] 5ms added=27 total=21044
+[INFO] [1792171374.127622, 1732437275.635807]: [PointCloudProvider] Extended with 27 new points (total ~21044).
+[WARN] [1792171374.182794, 1732437275.696173]: [EXTEND] 10ms added=74 total=21118
+[INFO] [1792171374.183728, 1732437275.696173]: [PointCloudProvider] Extended with 74 new points (total ~21118).
+[INFO] [1792171374.271831, 1732437275.786752]: [CameraProvider] camera step=0.1075 m, rot=3.42 deg, extent=1.0000
+[WARN] [1792171374.276489, 1732437275.786752]: [EXTEND] 9ms added=302 total=21420
+[INFO] [1792171374.277547, 1732437275.786752]: [PointCloudProvider] Extended with 302 new points (total ~21420).
+SLAM-2DGS Training: 600iter [00:45, 21.00iter/s, Loss=0.24767, distort=0.00000, normal=0.00000, Points=21420]SLAM-2DGS Training: 610iter [00:45, 20.20iter/s, Loss=0.24767, distort=0.00000, normal=0.00000, Points=21420][WARN] [1792171374.325669, 1732437275.837029]: [EXTEND] 7ms added=17 total=21437
+[INFO] [1792171374.326844, 1732437275.837029]: [PointCloudProvider] Extended with 17 new points (total ~21437).
+[WARN] [1792171374.387282, 1732437275.897386]: [EXTEND] 12ms added=45 total=21482
+[INFO] [1792171374.388678, 1732437275.897386]: [PointCloudProvider] Extended with 45 new points (total ~21482).
+[WARN] [1792171374.482811, 1732437275.998019]: [EXTEND] 12ms added=260 total=21742
+[INFO] [1792171374.484361, 1732437275.998019]: [PointCloudProvider] Extended with 260 new points (total ~21742).
+[WARN] [1792171374.625502, 1732437276.139044]: [EXTEND] 4ms added=12 total=21754
+[INFO] [1792171374.626861, 1732437276.139044]: [PointCloudProvider] Extended with 12 new points (total ~21754).
+[WARN] [1792171374.673885, 1732437276.189313]: [dynamic_voxels] latency=1.188s or voxel age exceeds front-end limit; publishing empty clear cloud.
+[WARN] [1792171374.680986, 1732437276.189313]: [CameraProvider] Drop low-motion pose: step=0.014 m rot=0.40 deg (limits: 0.100 m / 5.00 deg).
+[WARN] [1792171374.682730, 1732437276.199371]: [EXTEND] 11ms added=24 total=21778
+[INFO] [1792171374.683825, 1732437276.199371]: [PointCloudProvider] Extended with 24 new points (total ~21778).
+SLAM-2DGS Training: 610iter [00:46, 20.20iter/s, Loss=0.22637, distort=0.00000, normal=0.00000, Points=21778]SLAM-2DGS Training: 620iter [00:46, 21.64iter/s, Loss=0.22637, distort=0.00000, normal=0.00000, Points=21778][WARN] [1792171374.802260, 1732437276.310049]: [EXTEND] 9ms added=29 total=21807
+[INFO] [1792171374.803597, 1732437276.320112]: [PointCloudProvider] Extended with 29 new points (total ~21807).
+[INFO] [1792171374.806566, 1732437276.320112]: [PointCloudProvider] Sampled cloud: raw=339 voxel=339 final=239 gray=45 extent=1.000 voxel_size=0.050
+[WARN] [1792171374.898206, 1732437276.410739]: [EXTEND] 9ms added=238 total=22045
+[INFO] [1792171374.899229, 1732437276.410739]: [PointCloudProvider] Extended with 238 new points (total ~22045).
+[WARN] [1792171374.948958, 1732437276.461022]: [EXTEND] 6ms added=4 total=22049
+[INFO] [1792171374.950553, 1732437276.461022]: [PointCloudProvider] Extended with 4 new points (total ~22049).
+[WARN] [1792171375.010825, 1732437276.521395]: [EXTEND] 10ms added=19 total=22068
+[INFO] [1792171375.011958, 1732437276.521395]: [PointCloudProvider] Extended with 19 new points (total ~22068).
+
+CondaError: KeyboardInterrupt
+
+SLAM-2DGS Training: 620iter [00:47, 13.18iter/s, Loss=0.22637, distort=0.00000, normal=0.00000, Points=21778]
+[INFO] [1792171375.628825, 1732437276.521395]: [FPS] source=final window=5.0s fps=19.60 iters=98/628 elapsed=5.00s iter_ms=51.0 data_wait_ms=0.0 points=22068 | voxel_update_hz=1.20 voxel_source_hz=1.00 expired=11791 cells=109
+[INFO] [1792171375.631651, 1732437276.521395]: [FPS] final: window=5.0s fps=19.40 iters=97/628 elapsed=5.00s iter_ms=51.2 data_wait_ms=0.0 points=22068 | voxel_update_hz=1.20 voxel_source_hz=1.00 expired=11791 cells=109
+[INFO] [1792171375.632671, 1732437276.521395]: [train_slam] Training loop ended.
+
+[ITER 628] Evaluating train_history: L1 0.14922  PSNR 14.425  SSIM 0.5393  LPIPS nan
+
+[ITER 628] Evaluating test: L1 0.15333  PSNR 14.307  SSIM 0.5327  LPIPS nan
+[INFO] [1792171377.262232, 1732437276.521395]: [T-M1] final re-evaluation done: history=133 test=18 at iter=628
+[INFO] [1792171377.264564, 1732437276.521395]: [T-M1] frame lifecycle written: 151 frames -> /home/zcyf/Project/2d-gaussian-splatting/output/s6/tm4_smoke_s0/frame_lifecycle.csv
+[INFO] [1792171377.265884, 1732437276.521395]: [T-S6-R3-Q1] prequential closed: evaluated=127 selected=127 optimized=127 skipped=0 budget=30000 completed=628
+
+Training complete.
