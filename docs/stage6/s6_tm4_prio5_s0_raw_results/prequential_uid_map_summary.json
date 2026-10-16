@@ -1,0 +1,20 @@
+{
+  "all_first_events_are_eval": true,
+  "completed_iterations": 2140,
+  "duplicate_evaluations": [],
+  "iterations_budget": 30000,
+  "mask_dir": "",
+  "mask_missing_policy": "error",
+  "n_evaluated": 492,
+  "n_evaluated_events": 492,
+  "n_events": 4772,
+  "n_optimized": 492,
+  "n_selected": 492,
+  "n_skipped": 0,
+  "order_violations": [],
+  "per_keyframe_budget": "one render evaluation per keyframe, first use",
+  "run_id": "tm4_prio5_s0",
+  "schema": 1,
+  "wall_sec": 173.09574246406555,
+  "window_size": 32
+}

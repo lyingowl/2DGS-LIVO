@@ -1,0 +1,68 @@
+{
+  "hz_render": {
+    "cmd": "source /opt/ros/noetic/setup.bash && timeout 60.0 rostopic hz /slam_2dgs/render",
+    "start": 1792171880.8090518,
+    "end": 1792172025.9057558,
+    "rc": 124
+  },
+  "hz_render_gt": {
+    "cmd": "source /opt/ros/noetic/setup.bash && timeout 60.0 rostopic hz /slam_2dgs/render_gt",
+    "start": 1792171880.8109982,
+    "end": 1792172025.9058034,
+    "rc": 124
+  },
+  "hz_lidar_overlay": {
+    "cmd": "source /opt/ros/noetic/setup.bash && timeout 60.0 rostopic hz /slam_2dgs/lidar_overlay",
+    "start": 1792171880.8140986,
+    "end": 1792172025.905841,
+    "rc": 124
+  },
+  "hz_dynamic_voxels": {
+    "cmd": "source /opt/ros/noetic/setup.bash && timeout 60.0 rostopic hz /slam_2dgs/dynamic_voxels",
+    "start": 1792171880.8163009,
+    "end": 1792172025.9058807,
+    "rc": 124
+  },
+  "stamp_render": {
+    "cmd": "source /opt/ros/noetic/setup.bash && timeout 45.0 rostopic echo -n 10 /slam_2dgs/render/header",
+    "start": 1792171880.8180692,
+    "end": 1792172025.9059193,
+    "rc": 0
+  },
+  "stamp_render_gt": {
+    "cmd": "source /opt/ros/noetic/setup.bash && timeout 45.0 rostopic echo -n 10 /slam_2dgs/render_gt/header",
+    "start": 1792171880.8198853,
+    "end": 1792172025.90596,
+    "rc": 0
+  },
+  "stamp_lidar_overlay": {
+    "cmd": "source /opt/ros/noetic/setup.bash && timeout 45.0 rostopic echo -n 10 /slam_2dgs/lidar_overlay/header",
+    "start": 1792171880.8224669,
+    "end": 1792172025.9059987,
+    "rc": 0
+  },
+  "stamp_dynamic_voxels": {
+    "cmd": "source /opt/ros/noetic/setup.bash && timeout 45.0 rostopic echo -n 10 /slam_2dgs/dynamic_voxels/header",
+    "start": 1792171880.8247855,
+    "end": 1792172025.9060392,
+    "rc": 0
+  },
+  "tf": {
+    "cmd": "source /opt/ros/noetic/setup.bash && timeout 15 rostopic echo -n 40 /tf",
+    "start": 1792171880.8273962,
+    "end": 1792172025.9060767,
+    "rc": 0
+  },
+  "gpu": {
+    "cmd": "timeout 175 nvidia-smi --query-gpu=timestamp,memory.used --format=csv -l 1",
+    "start": 1792171880.830231,
+    "end": 1792172027.9062488,
+    "rc": "killed"
+  },
+  "gpu_util": {
+    "cmd": "timeout 175 nvidia-smi --query-gpu=timestamp,utilization.gpu,utilization.memory,memory.used --format=csv -l 1",
+    "start": 1792171880.83352,
+    "end": 1792172032.9063673,
+    "rc": "killed"
+  }
+}

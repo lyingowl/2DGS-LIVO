@@ -1,0 +1,248 @@
+=== /slam_2dgs/render ===
+seq: 1
+stamp: 
+  secs: 1732437239
+  nsecs: 313627903
+frame_id: ''
+---
+seq: 2
+stamp: 
+  secs: 1732437242
+  nsecs: 633737349
+frame_id: ''
+---
+seq: 3
+stamp: 
+  secs: 1732437245
+  nsecs: 812869989
+frame_id: ''
+---
+seq: 4
+stamp: 
+  secs: 1732437249
+  nsecs: 334501585
+frame_id: ''
+---
+seq: 5
+stamp: 
+  secs: 1732437252
+  nsecs: 785993725
+frame_id: ''
+---
+seq: 6
+stamp: 
+  secs: 1732437256
+  nsecs: 387442533
+frame_id: ''
+---
+seq: 7
+stamp: 
+  secs: 1732437259
+  nsecs: 707908730
+frame_id: ''
+---
+seq: 8
+stamp: 
+  secs: 1732437268
+  nsecs:  89058051
+frame_id: ''
+---
+seq: 9
+stamp: 
+  secs: 1732437270
+  nsecs: 111862653
+frame_id: ''
+---
+seq: 10
+stamp: 
+  secs: 1732437271
+  nsecs: 943035292
+frame_id: ''
+---
+
+=== /slam_2dgs/render_gt ===
+seq: 1
+stamp: 
+  secs: 1732437239
+  nsecs: 313627903
+frame_id: ''
+---
+seq: 2
+stamp: 
+  secs: 1732437242
+  nsecs: 633737349
+frame_id: ''
+---
+seq: 3
+stamp: 
+  secs: 1732437245
+  nsecs: 812869989
+frame_id: ''
+---
+seq: 4
+stamp: 
+  secs: 1732437249
+  nsecs: 334501585
+frame_id: ''
+---
+seq: 5
+stamp: 
+  secs: 1732437252
+  nsecs: 785993725
+frame_id: ''
+---
+seq: 6
+stamp: 
+  secs: 1732437256
+  nsecs: 387442533
+frame_id: ''
+---
+seq: 7
+stamp: 
+  secs: 1732437259
+  nsecs: 707908730
+frame_id: ''
+---
+seq: 8
+stamp: 
+  secs: 1732437268
+  nsecs:  89058051
+frame_id: ''
+---
+seq: 9
+stamp: 
+  secs: 1732437270
+  nsecs: 111862653
+frame_id: ''
+---
+seq: 10
+stamp: 
+  secs: 1732437271
+  nsecs: 943035292
+frame_id: ''
+---
+
+=== /slam_2dgs/lidar_overlay ===
+seq: 1
+stamp: 
+  secs: 1732437239
+  nsecs: 313627903
+frame_id: ''
+---
+seq: 2
+stamp: 
+  secs: 1732437242
+  nsecs: 633737349
+frame_id: ''
+---
+seq: 3
+stamp: 
+  secs: 1732437245
+  nsecs: 812869989
+frame_id: ''
+---
+seq: 4
+stamp: 
+  secs: 1732437249
+  nsecs: 334501585
+frame_id: ''
+---
+seq: 5
+stamp: 
+  secs: 1732437252
+  nsecs: 785993725
+frame_id: ''
+---
+seq: 6
+stamp: 
+  secs: 1732437256
+  nsecs: 387442533
+frame_id: ''
+---
+seq: 7
+stamp: 
+  secs: 1732437259
+  nsecs: 707908730
+frame_id: ''
+---
+seq: 8
+stamp: 
+  secs: 1732437268
+  nsecs:  89058051
+frame_id: ''
+---
+seq: 9
+stamp: 
+  secs: 1732437270
+  nsecs: 111862653
+frame_id: ''
+---
+seq: 10
+stamp: 
+  secs: 1732437271
+  nsecs: 943035292
+frame_id: ''
+---
+
+=== /slam_2dgs/dynamic_voxels ===
+seq: 1
+stamp: 
+  secs: 1732437237
+  nsecs: 552789211
+frame_id: "camera_init"
+---
+seq: 2
+stamp: 
+  secs: 1732437237
+  nsecs: 593039751
+frame_id: "camera_init"
+---
+seq: 3
+stamp: 
+  secs: 1732437237
+  nsecs: 653484821
+frame_id: "camera_init"
+---
+seq: 4
+stamp: 
+  secs: 1732437237
+  nsecs: 734021425
+frame_id: "camera_init"
+---
+seq: 5
+stamp: 
+  secs: 1732437237
+  nsecs: 814537763
+frame_id: "camera_init"
+---
+seq: 6
+stamp: 
+  secs: 1732437237
+  nsecs: 844683647
+frame_id: "camera_init"
+---
+seq: 7
+stamp: 
+  secs: 1732437237
+  nsecs: 915099382
+frame_id: "camera_init"
+---
+seq: 8
+stamp: 
+  secs: 1732437237
+  nsecs: 995580434
+frame_id: "camera_init"
+---
+seq: 9
+stamp: 
+  secs: 1732437238
+  nsecs:  55943012
+frame_id: "camera_init"
+---
+seq: 10
+stamp: 
+  secs: 1732437238
+  nsecs: 126389026
+frame_id: "camera_init"
+---
+

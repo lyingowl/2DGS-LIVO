@@ -17,6 +17,15 @@
 # refuses to start otherwise, and runs strictly one arm at a time on the 6 GB card.
 set -u
 cd /home/zcyf/Project/2d-gaussian-splatting
+# ROS first, conda second: train_slam.py is started with `conda run -n gs_env python`,
+# which inherits this shell's PYTHONPATH, and rospy only lives in
+# /opt/ros/noetic/lib/python3/dist-packages.  Sourcing ROS after conda activate would
+# also put /opt/ros/noetic/bin ahead of the env's python.
+# ROS's own profile script reads ROS_DISTRO before setting it, so `set -u` has to be
+# lifted for the duration of the source.
+set +u
+source /opt/ros/noetic/setup.bash
+set -u
 source /home/zcyf/anaconda3/etc/profile.d/conda.sh
 conda activate gs_env
 

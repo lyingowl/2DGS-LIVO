@@ -110,10 +110,12 @@ def realtime(fps_rows, t_start, measure_sec):
     iterations/s with frames/s, which are not the same unit, so the pass/fail is
     taken from the bridge counters instead: a full keyframe_queue means the trainer
     fell behind the sensor, and that is exactly what "not real time" means here.
+    The counters also give the input rate itself (offered per second), which replaces
+    the rostopic-hz capture: this runner only samples the /slam_2dgs/* output topics.
 
     fps_log carries cumulative offered / enqueued / dropped totals; the delta across
-    the window gives the consumed fraction.  Returns (ratio, dropped, offered) with
-    ratio None when the run has no counters (replay, or a pre-T-M4 log).
+    the window gives the consumed fraction.  Returns a dict with ratio None when the
+    run has no counters (replay, or a pre-T-M4 log).
     """
     def tot(row, key):
         try:
@@ -125,15 +127,21 @@ def realtime(fps_rows, t_start, measure_sec):
               and r.get('wall_time') and float(r['wall_time']) >= (t_start or 0)]
     if measure_sec:
         inside = [r for r in inside if float(r['wall_time']) <= t_start + measure_sec]
-    first = next((r for r in inside if tot(r, 'kf_offered_total') is not None), None)
-    last = next((r for r in reversed(inside) if tot(r, 'kf_dropped_total') is not None), None)
-    if not first or not last:
-        return None, 0, 0
+    counted = [r for r in inside if tot(r, 'kf_offered_total') is not None]
+    empty = {'ratio': None, 'dropped': 0, 'offered': 0, 'elapsed_sec': 0.0,
+             'offered_hz': None}
+    if len(counted) < 2:
+        return dict(empty)
+    first, last = counted[0], counted[-1]
     offered = tot(last, 'kf_offered_total') - tot(first, 'kf_offered_total')
     dropped = tot(last, 'kf_dropped_total') - tot(first, 'kf_dropped_total')
+    elapsed = max(0.0, float(last['wall_time']) - float(first['wall_time']))
+    out = {'ratio': (1.0 - dropped / offered) if offered > 0 else None,
+           'dropped': dropped, 'offered': offered, 'elapsed_sec': elapsed,
+           'offered_hz': (offered / elapsed) if elapsed > 0 else None}
     if offered <= 0:
-        return None, dropped, offered
-    return 1.0 - (dropped / offered), dropped, offered
+        return dict(empty, elapsed_sec=elapsed)
+    return out
 
 
 def frame_values(run_dir):
@@ -256,8 +264,7 @@ def main():
         pvals = [entry['frames'][m] for m in pair]
         med_of = lambda vals, key: (statistics.median([v[key] for v in vals])
                                     if vals else None)
-        ratio, dropped, offered = realtime(entry['fps_rows'], entry['t1'],
-                                           entry['measure_sec'])
+        rt = realtime(entry['fps_rows'], entry['t1'], entry['measure_sec'])
         summary = {
             'run_id': entry['run_id'],
             'train_extra_args': entry['train_extra_args'],
@@ -270,14 +277,15 @@ def main():
             'throughput_median': entry['throughput_median'],
             'throughput_p10': entry['throughput_p10'],
             'throughput_samples': entry['throughput_samples'],
-            'rgb_input_hz': entry['rgb_input_hz'],
-            'kf_offered_in_window': offered,
-            'kf_dropped_in_window': dropped,
-            'kf_consumed_fraction': ratio,
+            'rgb_input_hz': rt['offered_hz'] or entry['rgb_input_hz'],
+            'kf_offered_in_window': rt['offered'],
+            'kf_dropped_in_window': rt['dropped'],
+            'kf_consumed_fraction': rt['ratio'],
+            'kf_window_sec': rt['elapsed_sec'],
             'vram_peak_mib': entry['vram_peak_mib'],
             'peak_points': entry['peak_points'],
         }
-        if ratio is None:
+        if rt['ratio'] is None:
             # No counters (replay, or a run started before the bridge counters):
             # fall back to the plan's literal wording and flag it as degraded.
             summary['realtime_ok'] = None
@@ -285,7 +293,7 @@ def main():
                 None if entry['throughput_p10'] is None or not entry['rgb_input_hz']
                 else entry['throughput_p10'] >= 0.9 * entry['rgb_input_hz'])
         else:
-            summary['realtime_ok'] = ratio >= 0.90
+            summary['realtime_ok'] = rt['ratio'] >= 0.90
             summary['realtime_fallback'] = None
         report['arms'].setdefault(arm, {})[str(seed)] = summary
 
@@ -332,6 +340,44 @@ def main():
         }
     report['verdicts'] = verdicts
 
+    # ---- post-hoc descriptive pairing -------------------------------------------
+    # The formal statistic above pools one MD5 set across all four arms AND both
+    # seeds, which is the strictest denominator I pre-registered; live keyframe
+    # acceptance differs between runs, so it collapsed to a handful of frames.
+    # Pairing inside the seed instead (which is how 12.8.23.4 words the rule --
+    # "in both seeds", each seed against its own ctl) keeps 40-80 frames.  This
+    # denominator was chosen AFTER seeing the formal result, so it is descriptive
+    # only and cannot flip an adoption decision.
+    post = {}
+    for seed_s in ('0', '1'):
+        by_arm = {}
+        for arm in ARMS:
+            entry = per.get((arm, int(seed_s)))
+            if entry:
+                by_arm[arm] = {m: v for m, v in entry['frames'].items()
+                               if 'retention_proxy' in v}
+        if 'ctl' not in by_arm or len(by_arm) < 2:
+            continue
+        shared = set.intersection(*[set(v) for v in by_arm.values()])
+        rows = {}
+        for arm, frames in by_arm.items():
+            vals = [frames[m]['retention_proxy'] for m in sorted(shared)]
+            rows[arm] = {'n': len(vals),
+                         'retention_median': (statistics.median(vals) if vals else None)}
+        ctl_med = rows['ctl']['retention_median']
+        post[seed_s] = {
+            'n_common_frames': len(shared),
+            'per_arm': rows,
+            'delta_vs_ctl': {arm: (rows[arm]['retention_median'] - ctl_med)
+                             for arm in rows if arm != 'ctl' and ctl_med is not None},
+        }
+    report['post_hoc_per_seed_pairing'] = {
+        'evidence_level': 'descriptive',
+        'why': ('denominator chosen after seeing the formal pooled result; it can '
+                'inform the next experiment but cannot adopt an arm'),
+        'per_seed': post,
+    }
+
     os.makedirs(os.path.dirname(args.out) or '.', exist_ok=True)
     with open(args.out, 'w') as f:
         json.dump(report, f, indent=2, sort_keys=True)
@@ -359,6 +405,11 @@ def main():
     print()
     for arm, v in verdicts.items():
         print('%-8s adopt=%s  per-seed=%s' % (arm, v['adopt'], v['per_seed']))
+    print('\npost-hoc per-seed pairing (descriptive, cannot adopt):')
+    for seed_s, d in report['post_hoc_per_seed_pairing']['per_seed'].items():
+        print('  seed %s  n=%d  ctl=%.3f  %s' % (
+            seed_s, d['n_common_frames'], d['per_arm']['ctl']['retention_median'],
+            '  '.join('%s %+.3f' % (arm, dv) for arm, dv in d['delta_vs_ctl'].items())))
     print('\n-> %s' % args.out)
     return 0
 

@@ -1,0 +1,322 @@
+{
+  "arms": {
+    "ctl": {
+      "0": {
+        "gain_median": 0.914520263671875,
+        "kf_consumed_fraction": 1.0,
+        "kf_dropped_in_window": 0,
+        "kf_offered_in_window": 2788,
+        "kf_window_sec": 140.29016399383545,
+        "n_updates_median": 4.0,
+        "peak_points": 55550,
+        "primary_median": 0.5356708765029907,
+        "realtime_fallback": null,
+        "realtime_ok": true,
+        "regression_median": 0.43490028381347656,
+        "retention_proxy_median": 0.5356708765029907,
+        "rgb_input_hz": 19.87309673486809,
+        "run_id": "tm4_ctl_s0",
+        "throughput_median": 14.0,
+        "throughput_p10": 0.0,
+        "throughput_samples": 29,
+        "train_extra_args": "--opacity_reset_value 0.1 --eval_frames_csv --eval_full_window --eval_skip_lpips --final_reeval --frame_lifecycle_csv  --frame_lifecycle_run_id tm4_ctl_s0",
+        "vram_peak_mib": 2205
+      },
+      "1": {
+        "gain_median": 1.858928918838501,
+        "kf_consumed_fraction": 1.0,
+        "kf_dropped_in_window": 0,
+        "kf_offered_in_window": 2795,
+        "kf_window_sec": 140.45906949043274,
+        "n_updates_median": 5.0,
+        "peak_points": 57023,
+        "primary_median": 0.7797904014587402,
+        "realtime_fallback": null,
+        "realtime_ok": true,
+        "regression_median": 1.60040283203125,
+        "retention_proxy_median": 0.7797904014587402,
+        "rgb_input_hz": 19.89903542818486,
+        "run_id": "tm4_ctl_s1",
+        "throughput_median": 14.4,
+        "throughput_p10": 0.0,
+        "throughput_samples": 29,
+        "train_extra_args": "--opacity_reset_value 0.1 --eval_frames_csv --eval_full_window --eval_skip_lpips --final_reeval --frame_lifecycle_csv  --frame_lifecycle_run_id tm4_ctl_s1",
+        "vram_peak_mib": 2107
+      }
+    },
+    "hr10": {
+      "0": {
+        "gain_median": 0.8022229671478271,
+        "kf_consumed_fraction": 1.0,
+        "kf_dropped_in_window": 0,
+        "kf_offered_in_window": 2791,
+        "kf_window_sec": 140.436949968338,
+        "n_updates_median": 4.0,
+        "peak_points": 84439,
+        "primary_median": 1.3146315813064575,
+        "realtime_fallback": null,
+        "realtime_ok": true,
+        "regression_median": 1.6838703155517578,
+        "retention_proxy_median": 1.3146315813064575,
+        "rgb_input_hz": 19.873687093241774,
+        "run_id": "tm4_hr10_s0",
+        "throughput_median": 13.2,
+        "throughput_p10": 0.2,
+        "throughput_samples": 29,
+        "train_extra_args": "--opacity_reset_value 0.1 --eval_frames_csv --eval_full_window --eval_skip_lpips --final_reeval --frame_lifecycle_csv --history_replay_every 10 --frame_lifecycle_run_id tm4_hr10_s0",
+        "vram_peak_mib": 2272
+      },
+      "1": {
+        "gain_median": 0.9556076526641846,
+        "kf_consumed_fraction": 1.0,
+        "kf_dropped_in_window": 0,
+        "kf_offered_in_window": 2797,
+        "kf_window_sec": 140.57355427742004,
+        "n_updates_median": 4.0,
+        "peak_points": 88907,
+        "primary_median": 0.3441612720489502,
+        "realtime_fallback": null,
+        "realtime_ok": true,
+        "regression_median": 0.9720745086669922,
+        "retention_proxy_median": 0.3441612720489502,
+        "rgb_input_hz": 19.897056842428253,
+        "run_id": "tm4_hr10_s1",
+        "throughput_median": 13.4,
+        "throughput_p10": 0.0,
+        "throughput_samples": 29,
+        "train_extra_args": "--opacity_reset_value 0.1 --eval_frames_csv --eval_full_window --eval_skip_lpips --final_reeval --frame_lifecycle_csv --history_replay_every 10 --frame_lifecycle_run_id tm4_hr10_s1",
+        "vram_peak_mib": 2222
+      }
+    },
+    "prio5": {
+      "0": {
+        "gain_median": -0.2140333652496338,
+        "kf_consumed_fraction": 1.0,
+        "kf_dropped_in_window": 0,
+        "kf_offered_in_window": 2793,
+        "kf_window_sec": 140.3026511669159,
+        "n_updates_median": 5.0,
+        "peak_points": 52462,
+        "primary_median": -0.6123323440551758,
+        "realtime_fallback": null,
+        "realtime_ok": true,
+        "regression_median": 1.1101531982421875,
+        "retention_proxy_median": -0.6123323440551758,
+        "rgb_input_hz": 19.906965241000407,
+        "run_id": "tm4_prio5_s0",
+        "throughput_median": 14.4,
+        "throughput_p10": 0.2,
+        "throughput_samples": 29,
+        "train_extra_args": "--opacity_reset_value 0.1 --eval_frames_csv --eval_full_window --eval_skip_lpips --final_reeval --frame_lifecycle_csv --new_frame_priority_n 5 --frame_lifecycle_run_id tm4_prio5_s0",
+        "vram_peak_mib": 2401
+      },
+      "1": {
+        "gain_median": 2.190777063369751,
+        "kf_consumed_fraction": 1.0,
+        "kf_dropped_in_window": 0,
+        "kf_offered_in_window": 2799,
+        "kf_window_sec": 140.61442255973816,
+        "n_updates_median": 4.5,
+        "peak_points": 53120,
+        "primary_median": -0.35158562660217285,
+        "realtime_fallback": null,
+        "realtime_ok": true,
+        "regression_median": -0.22144126892089844,
+        "retention_proxy_median": -0.35158562660217285,
+        "rgb_input_hz": 19.90549723881192,
+        "run_id": "tm4_prio5_s1",
+        "throughput_median": 14.6,
+        "throughput_p10": 0.0,
+        "throughput_samples": 29,
+        "train_extra_args": "--opacity_reset_value 0.1 --eval_frames_csv --eval_full_window --eval_skip_lpips --final_reeval --frame_lifecycle_csv --new_frame_priority_n 5 --frame_lifecycle_run_id tm4_prio5_s1",
+        "vram_peak_mib": 2212
+      }
+    },
+    "wrefresh": {
+      "0": {
+        "gain_median": 0.6639316082000732,
+        "kf_consumed_fraction": 1.0,
+        "kf_dropped_in_window": 0,
+        "kf_offered_in_window": 2792,
+        "kf_window_sec": 140.53408694267273,
+        "n_updates_median": 5.0,
+        "peak_points": 55758,
+        "primary_median": 0.5012855529785156,
+        "realtime_fallback": null,
+        "realtime_ok": true,
+        "regression_median": 1.422403335571289,
+        "retention_proxy_median": 0.5012855529785156,
+        "rgb_input_hz": 19.867066138473042,
+        "run_id": "tm4_wrefresh_s0",
+        "throughput_median": 13.8,
+        "throughput_p10": 0.0,
+        "throughput_samples": 29,
+        "train_extra_args": "--opacity_reset_value 0.1 --eval_frames_csv --eval_full_window --eval_skip_lpips --final_reeval --frame_lifecycle_csv --window_evict_by_updates --frame_lifecycle_run_id tm4_wrefresh_s0",
+        "vram_peak_mib": 2358
+      },
+      "1": {
+        "gain_median": 1.2060651779174805,
+        "kf_consumed_fraction": 1.0,
+        "kf_dropped_in_window": 0,
+        "kf_offered_in_window": 2795,
+        "kf_window_sec": 140.4611577987671,
+        "n_updates_median": 5.0,
+        "peak_points": 54175,
+        "primary_median": 1.9364906549453735,
+        "realtime_fallback": null,
+        "realtime_ok": true,
+        "regression_median": 0.8744068145751953,
+        "retention_proxy_median": 1.9364906549453735,
+        "rgb_input_hz": 19.898739578982266,
+        "run_id": "tm4_wrefresh_s1",
+        "throughput_median": 13.8,
+        "throughput_p10": 0.0,
+        "throughput_samples": 29,
+        "train_extra_args": "--opacity_reset_value 0.1 --eval_frames_csv --eval_full_window --eval_skip_lpips --final_reeval --frame_lifecycle_csv --window_evict_by_updates --frame_lifecycle_run_id tm4_wrefresh_s1",
+        "vram_peak_mib": 2080
+      }
+    }
+  },
+  "min_triple_for_pass": 20,
+  "n_pair_frames": 24,
+  "n_triple_frames": 1,
+  "note": "triple = images with v_first (prequential), a wall checkpoint inside their window (v_exit) and the post-loop score (v_final), in all four arms and both seeds; pair = v_first + v_final only",
+  "post_hoc_per_seed_pairing": {
+    "evidence_level": "descriptive",
+    "per_seed": {
+      "0": {
+        "delta_vs_ctl": {
+          "hr10": 0.6352753639221191,
+          "prio5": -0.28149092197418213,
+          "wrefresh": -0.6545771360397339
+        },
+        "n_common_frames": 78,
+        "per_arm": {
+          "ctl": {
+            "n": 78,
+            "retention_median": -0.49022042751312256
+          },
+          "hr10": {
+            "n": 78,
+            "retention_median": 0.14505493640899658
+          },
+          "prio5": {
+            "n": 78,
+            "retention_median": -0.7717113494873047
+          },
+          "wrefresh": {
+            "n": 78,
+            "retention_median": -1.1447975635528564
+          }
+        }
+      },
+      "1": {
+        "delta_vs_ctl": {
+          "hr10": -0.7103561162948608,
+          "prio5": -0.8749346733093262,
+          "wrefresh": -0.010027527809143066
+        },
+        "n_common_frames": 42,
+        "per_arm": {
+          "ctl": {
+            "n": 42,
+            "retention_median": 0.9053665399551392
+          },
+          "hr10": {
+            "n": 42,
+            "retention_median": 0.19501042366027832
+          },
+          "prio5": {
+            "n": 42,
+            "retention_median": 0.03043186664581299
+          },
+          "wrefresh": {
+            "n": 42,
+            "retention_median": 0.8953390121459961
+          }
+        }
+      }
+    },
+    "why": "denominator chosen after seeing the formal pooled result; it can inform the next experiment but cannot adopt an arm"
+  },
+  "primary_statistic": "retention_proxy",
+  "realtime_gate": "1 - dropped/offered keyframes >= 0.90 (bridge counters) \u2014 the plan's literal \"p10 it/s vs RGB Hz\" is a unit mismatch, so it is reported but not used to fail an arm",
+  "substituted_primary": true,
+  "verdicts": {
+    "hr10": {
+      "adopt": false,
+      "per_seed": {
+        "0": {
+          "gain_not_below_ctl": false,
+          "not_worse_than_ctl": true,
+          "p10_not_worse_than_ctl": true,
+          "primary": "retention_proxy",
+          "primary_minus_ctl": 0.7789607048034668,
+          "realtime_ok": true,
+          "regression_better_than_ctl": true,
+          "vram_not_worse_than_ctl": false
+        },
+        "1": {
+          "gain_not_below_ctl": false,
+          "not_worse_than_ctl": false,
+          "p10_not_worse_than_ctl": true,
+          "primary": "retention_proxy",
+          "primary_minus_ctl": -0.43562912940979004,
+          "realtime_ok": true,
+          "regression_better_than_ctl": false,
+          "vram_not_worse_than_ctl": false
+        }
+      }
+    },
+    "prio5": {
+      "adopt": false,
+      "per_seed": {
+        "0": {
+          "gain_not_below_ctl": false,
+          "not_worse_than_ctl": false,
+          "p10_not_worse_than_ctl": true,
+          "primary": "retention_proxy",
+          "primary_minus_ctl": -1.1480032205581665,
+          "realtime_ok": true,
+          "regression_better_than_ctl": true,
+          "vram_not_worse_than_ctl": false
+        },
+        "1": {
+          "gain_not_below_ctl": true,
+          "not_worse_than_ctl": false,
+          "p10_not_worse_than_ctl": true,
+          "primary": "retention_proxy",
+          "primary_minus_ctl": -1.131376028060913,
+          "realtime_ok": true,
+          "regression_better_than_ctl": false,
+          "vram_not_worse_than_ctl": false
+        }
+      }
+    },
+    "wrefresh": {
+      "adopt": false,
+      "per_seed": {
+        "0": {
+          "gain_not_below_ctl": false,
+          "not_worse_than_ctl": false,
+          "p10_not_worse_than_ctl": true,
+          "primary": "retention_proxy",
+          "primary_minus_ctl": -0.0343853235244751,
+          "realtime_ok": true,
+          "regression_better_than_ctl": true,
+          "vram_not_worse_than_ctl": false
+        },
+        "1": {
+          "gain_not_below_ctl": false,
+          "not_worse_than_ctl": true,
+          "p10_not_worse_than_ctl": true,
+          "primary": "retention_proxy",
+          "primary_minus_ctl": 1.1567002534866333,
+          "realtime_ok": true,
+          "regression_better_than_ctl": false,
+          "vram_not_worse_than_ctl": true
+        }
+      }
+    }
+  }
+}

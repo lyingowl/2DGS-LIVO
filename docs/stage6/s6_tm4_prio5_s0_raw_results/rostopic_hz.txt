@@ -1,0 +1,352 @@
+=== /slam_2dgs/render ===
+WARNING: may be using simulated time
+subscribed to [/slam_2dgs/render]
+no new messages
+no new messages
+no new messages
+no new messages
+average rate: 0.318
+	min: 3.149s max: 3.149s std dev: 0.00000s window: 2
+no new messages
+no new messages
+no new messages
+average rate: 0.312
+	min: 3.149s max: 3.270s std dev: 0.06041s window: 3
+no new messages
+no new messages
+average rate: 0.306
+	min: 3.149s max: 3.381s std dev: 0.09453s window: 4
+no new messages
+no new messages
+average rate: 0.303
+	min: 3.149s max: 3.391s std dev: 0.09787s window: 5
+no new messages
+no new messages
+no new messages
+average rate: 0.301
+	min: 3.149s max: 3.441s std dev: 0.10461s window: 6
+no new messages
+no new messages
+average rate: 0.297
+	min: 3.149s max: 3.562s std dev: 0.12964s window: 7
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+average rate: 0.244
+	min: 3.149s max: 8.542s std dev: 1.81543s window: 8
+no new messages
+average rate: 0.261
+	min: 1.952s max: 8.542s std dev: 1.84141s window: 9
+no new messages
+average rate: 0.276
+	min: 1.872s max: 8.542s std dev: 1.84257s window: 10
+average rate: 0.291
+	min: 1.842s max: 8.542s std dev: 1.82741s window: 11
+no new messages
+no new messages
+average rate: 0.299
+	min: 1.842s max: 8.542s std dev: 1.76618s window: 12
+no new messages
+average rate: 0.308
+	min: 1.842s max: 8.542s std dev: 1.72515s window: 13
+no new messages
+no new messages
+no new messages
+average rate: 0.306
+	min: 1.842s max: 8.542s std dev: 1.65934s window: 14
+no new messages
+no new messages
+average rate: 0.302
+	min: 1.842s max: 8.542s std dev: 1.60709s window: 15
+no new messages
+no new messages
+no new messages
+average rate: 0.302
+	min: 1.842s max: 8.542s std dev: 1.55263s window: 16
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+
+=== /slam_2dgs/render_gt ===
+WARNING: may be using simulated time
+subscribed to [/slam_2dgs/render_gt]
+no new messages
+no new messages
+no new messages
+no new messages
+average rate: 0.318
+	min: 3.149s max: 3.149s std dev: 0.00000s window: 2
+no new messages
+no new messages
+no new messages
+average rate: 0.312
+	min: 3.149s max: 3.270s std dev: 0.06041s window: 3
+no new messages
+no new messages
+average rate: 0.306
+	min: 3.149s max: 3.381s std dev: 0.09453s window: 4
+no new messages
+no new messages
+average rate: 0.303
+	min: 3.149s max: 3.391s std dev: 0.09787s window: 5
+no new messages
+no new messages
+no new messages
+average rate: 0.301
+	min: 3.149s max: 3.441s std dev: 0.10461s window: 6
+no new messages
+no new messages
+average rate: 0.297
+	min: 3.149s max: 3.562s std dev: 0.12964s window: 7
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+average rate: 0.244
+	min: 3.149s max: 8.542s std dev: 1.81543s window: 8
+no new messages
+average rate: 0.261
+	min: 1.952s max: 8.542s std dev: 1.84141s window: 9
+no new messages
+average rate: 0.276
+	min: 1.872s max: 8.542s std dev: 1.84257s window: 10
+average rate: 0.291
+	min: 1.842s max: 8.542s std dev: 1.82741s window: 11
+no new messages
+no new messages
+average rate: 0.299
+	min: 1.842s max: 8.542s std dev: 1.76618s window: 12
+no new messages
+average rate: 0.308
+	min: 1.842s max: 8.542s std dev: 1.72515s window: 13
+no new messages
+no new messages
+no new messages
+average rate: 0.306
+	min: 1.842s max: 8.542s std dev: 1.65934s window: 14
+no new messages
+no new messages
+average rate: 0.302
+	min: 1.842s max: 8.542s std dev: 1.60709s window: 15
+no new messages
+no new messages
+no new messages
+average rate: 0.302
+	min: 1.842s max: 8.542s std dev: 1.55263s window: 16
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+
+=== /slam_2dgs/lidar_overlay ===
+WARNING: may be using simulated time
+subscribed to [/slam_2dgs/lidar_overlay]
+no new messages
+no new messages
+no new messages
+no new messages
+average rate: 0.318
+	min: 3.149s max: 3.149s std dev: 0.00000s window: 2
+no new messages
+no new messages
+average rate: 0.312
+	min: 3.149s max: 3.270s std dev: 0.06041s window: 3
+no new messages
+no new messages
+no new messages
+average rate: 0.306
+	min: 3.149s max: 3.381s std dev: 0.09453s window: 4
+no new messages
+no new messages
+average rate: 0.303
+	min: 3.149s max: 3.391s std dev: 0.09787s window: 5
+no new messages
+no new messages
+no new messages
+average rate: 0.301
+	min: 3.149s max: 3.441s std dev: 0.10461s window: 6
+no new messages
+no new messages
+average rate: 0.297
+	min: 3.149s max: 3.562s std dev: 0.12964s window: 7
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+average rate: 0.244
+	min: 3.149s max: 8.542s std dev: 1.81543s window: 8
+no new messages
+average rate: 0.261
+	min: 1.952s max: 8.542s std dev: 1.84141s window: 9
+no new messages
+average rate: 0.276
+	min: 1.872s max: 8.542s std dev: 1.84257s window: 10
+average rate: 0.291
+	min: 1.842s max: 8.542s std dev: 1.82741s window: 11
+no new messages
+no new messages
+average rate: 0.299
+	min: 1.842s max: 8.542s std dev: 1.76618s window: 12
+no new messages
+average rate: 0.308
+	min: 1.842s max: 8.542s std dev: 1.72515s window: 13
+no new messages
+no new messages
+no new messages
+average rate: 0.306
+	min: 1.842s max: 8.542s std dev: 1.65934s window: 14
+no new messages
+no new messages
+average rate: 0.302
+	min: 1.842s max: 8.542s std dev: 1.60709s window: 15
+no new messages
+no new messages
+no new messages
+average rate: 0.302
+	min: 1.842s max: 8.542s std dev: 1.55263s window: 16
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+
+=== /slam_2dgs/dynamic_voxels ===
+WARNING: may be using simulated time
+subscribed to [/slam_2dgs/dynamic_voxels]
+average rate: 15.526
+	min: 0.030s max: 0.101s std dev: 0.01972s window: 16
+average rate: 16.142
+	min: 0.030s max: 0.101s std dev: 0.01833s window: 33
+average rate: 16.051
+	min: 0.030s max: 0.101s std dev: 0.01731s window: 48
+average rate: 15.811
+	min: 0.030s max: 0.101s std dev: 0.01769s window: 64
+average rate: 15.861
+	min: 0.030s max: 0.101s std dev: 0.01787s window: 80
+average rate: 15.895
+	min: 0.030s max: 0.111s std dev: 0.01958s window: 96
+average rate: 15.753
+	min: 0.030s max: 0.111s std dev: 0.02001s window: 111
+average rate: 15.626
+	min: 0.030s max: 0.111s std dev: 0.02069s window: 126
+average rate: 15.633
+	min: 0.030s max: 0.111s std dev: 0.02051s window: 141
+average rate: 15.475
+	min: 0.030s max: 0.111s std dev: 0.02060s window: 155
+average rate: 15.409
+	min: 0.030s max: 0.111s std dev: 0.02085s window: 170
+average rate: 15.258
+	min: 0.030s max: 0.111s std dev: 0.02111s window: 184
+average rate: 15.142
+	min: 0.030s max: 0.121s std dev: 0.02156s window: 198
+average rate: 15.119
+	min: 0.030s max: 0.121s std dev: 0.02141s window: 212
+average rate: 15.208
+	min: 0.030s max: 0.121s std dev: 0.02147s window: 229
+average rate: 15.180
+	min: 0.030s max: 0.121s std dev: 0.02129s window: 244
+average rate: 15.132
+	min: 0.030s max: 0.121s std dev: 0.02140s window: 258
+average rate: 15.128
+	min: 0.030s max: 0.131s std dev: 0.02166s window: 273
+average rate: 15.064
+	min: 0.030s max: 0.131s std dev: 0.02209s window: 287
+average rate: 14.956
+	min: 0.030s max: 0.191s std dev: 0.02309s window: 300
+average rate: 14.920
+	min: 0.030s max: 0.191s std dev: 0.02332s window: 314
+average rate: 14.947
+	min: 0.030s max: 0.191s std dev: 0.02336s window: 329
+average rate: 14.950
+	min: 0.030s max: 0.191s std dev: 0.02326s window: 342
+no new messages
+no new messages
+no new messages
+no new messages
+average rate: 12.241
+	min: 0.030s max: 5.161s std dev: 0.27566s window: 344
+average rate: 12.307
+	min: 0.030s max: 5.161s std dev: 0.27026s window: 358
+average rate: 12.390
+	min: 0.030s max: 5.161s std dev: 0.26517s window: 372
+average rate: 12.722
+	min: 0.020s max: 5.161s std dev: 0.25757s window: 395
+average rate: 12.904
+	min: 0.020s max: 5.161s std dev: 0.25172s window: 414
+average rate: 13.298
+	min: 0.010s max: 5.161s std dev: 0.24438s window: 440
+average rate: 13.816
+	min: 0.010s max: 5.161s std dev: 0.23648s window: 471
+average rate: 14.259
+	min: 0.010s max: 5.161s std dev: 0.22973s window: 500
+average rate: 14.595
+	min: 0.010s max: 5.161s std dev: 0.22415s window: 526
+average rate: 14.692
+	min: 0.010s max: 5.161s std dev: 0.22024s window: 545
+average rate: 14.950
+	min: 0.010s max: 5.161s std dev: 0.21566s window: 569
+average rate: 15.190
+	min: 0.010s max: 5.161s std dev: 0.21118s window: 594
+average rate: 15.244
+	min: 0.010s max: 5.161s std dev: 0.20826s window: 611
+average rate: 15.474
+	min: 0.010s max: 5.161s std dev: 0.20440s window: 635
+average rate: 15.433
+	min: 0.010s max: 5.161s std dev: 0.20221s window: 649
+average rate: 15.448
+	min: 0.010s max: 5.161s std dev: 0.19982s window: 665
+average rate: 15.339
+	min: 0.010s max: 5.161s std dev: 0.19838s window: 675
+average rate: 15.258
+	min: 0.010s max: 5.161s std dev: 0.19655s window: 688
+average rate: 15.238
+	min: 0.010s max: 5.161s std dev: 0.19461s window: 702
+average rate: 15.143
+	min: 0.010s max: 5.161s std dev: 0.19320s window: 713
+average rate: 15.114
+	min: 0.010s max: 5.161s std dev: 0.19134s window: 727
+average rate: 15.143
+	min: 0.010s max: 5.161s std dev: 0.18931s window: 743
+average rate: 15.107
+	min: 0.010s max: 5.161s std dev: 0.18769s window: 756
+average rate: 15.091
+	min: 0.010s max: 5.161s std dev: 0.18590s window: 771
+average rate: 15.085
+	min: 0.010s max: 5.161s std dev: 0.18416s window: 786
+average rate: 15.032
+	min: 0.010s max: 5.161s std dev: 0.18326s window: 794
+no new messages
+no new messages
+no new messages
+no new messages
+no new messages
+average rate: 13.510
+	min: 0.010s max: 6.067s std dev: 0.28027s window: 798
+average rate: 13.540
+	min: 0.010s max: 6.067s std dev: 0.27889s window: 806
+

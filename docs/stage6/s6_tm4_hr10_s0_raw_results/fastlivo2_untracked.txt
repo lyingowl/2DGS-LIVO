@@ -1,0 +1,694 @@
+== config/camera_oak_D_s2.yaml ==
+cam_model: Pinhole
+cam_width: 1280      # 【已修改】原图宽度
+cam_height: 720      # 【已修改】原图高度
+scale: 0.5           # 【建议】缩小一半处理，提高速度
+
+cam_fx: 639.771057
+cam_fy: 639.048950
+cam_cx: 654.342102
+cam_cy: 368.674011
+
+cam_d0: -0.05409859
+cam_d1: 0.06634149
+cam_d2: -0.00056051
+cam_d3: 0.00056958
+
+sha256: 3ba25fd85a4c6694f46ba5e2d8b2c3d934a24e750dfb606a62f93e0bba04b374
+
+== config/camera_pinhole_m3dgr.yaml ==
+cam_model: Pinhole
+cam_width: 640
+cam_height: 480
+scale: 0.5
+cam_fx: 607.79772949218
+cam_fy: 607.83526613281
+cam_cx: 328.79772949218
+cam_cy: 245.53321838378
+cam_d0: 0.0
+cam_d1: 0.0
+cam_d2: 0.0
+cam_d3: 0.0
+sha256: a6e08f2e0bedd55378d9b91ede3f80b395379b421f5db9cdbbf3b701a1d1451d
+
+== config/camera_pinhole_realsense.yaml ==
+cam_model: Pinhole
+cam_width: 1280      # 【已修改】原图宽度
+cam_height: 720      # 【已修改】原图高度
+scale: 0.5           # 【建议】缩小一半处理，提高速度
+
+cam_fx: 639.771057
+cam_fy: 639.048950
+cam_cx: 654.342102
+cam_cy: 368.674011
+
+cam_d0: -0.05409859
+cam_d1: 0.06634149
+cam_d2: -0.00056051
+cam_d3: 0.00056958
+
+sha256: 3ba25fd85a4c6694f46ba5e2d8b2c3d934a24e750dfb606a62f93e0bba04b374
+
+== config/m3dgr_mid360.yaml ==
+common:
+  img_topic: "/camera/color/image_raw"
+  lid_topic: "/livox/mid360/lidar"
+  imu_topic: "/livox/mid360/imu"
+  img_en: 1
+  lidar_en: 1
+  ros_driver_bug_fix: false
+
+extrin_calib:
+  extrinsic_T: [ -0.011, -0.02329, 0.04412 ]
+  extrinsic_R: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+  # LidarToCamera 
+  Rcl: [0.0722207,  -0.997387, -0.0020542,
+        0.521005,   0.039482,  -0.85264,
+        0.850493,  0.060508,   0.522494] 
+  Pcl: [-0.0442358, -0.411712, 0.168568]
+
+time_offset: 
+  imu_time_offset: 0.0
+  img_time_offset: 0.1
+  exposure_time_init: 0.0
+
+preprocess:
+  point_filter_num: 1
+  filter_size_surf: 0.1
+  lidar_type: 1 # Livox Avia LiDAR
+  scan_line: 4
+  blind: 0.8
+
+vio:
+  max_iterations: 5
+  outlier_threshold: 1000 # 78 100 156 #100 200 500 700 infinite
+  img_point_cov: 100 # 100 1000 
+  patch_size: 8
+  patch_pyrimid_level: 4
+  normal_en: true
+  raycast_en: false
+  inverse_composition_en: false
+  exposure_estimate_en: true
+  inv_expo_cov: 0.1
+
+imu:
+  imu_en: true
+  imu_int_frame: 30
+  acc_cov: 0.5 # 0.2
+  gyr_cov: 0.3 # 0.5
+  b_acc_cov: 0.0001 # 0.1
+  b_gyr_cov: 0.0001 # 0.1
+
+lio:
+  max_iterations: 5
+  dept_err: 0.02
+  beam_err: 0.05
+  min_eigen_value: 0.0025 # 0.005
+  voxel_size: 0.5
+  max_layer: 2
+  max_points_num: 50
+  layer_init_num: [5, 5, 5, 5, 5]
+
+local_map:  
+  map_sliding_en: false
+  half_map_size: 100
+  sliding_thresh: 8
+
+uav:
+  imu_rate_odom: false
+  gravity_align_en: false
+
+publish:
+  dense_map_en: false
+  pub_effect_point_en: false 
+  pub_plane_en: false
+  pub_scan_num: 1
+  blind_rgb_points: 0.0
+
+evo:
+  seq_name: "CBD_Building_01"
+  pose_output_en: false
+
+pcd_save:
+  pcd_save_en: false
+  colmap_output_en: false # need to set interval = -1
+  filter_size_pcd: 0.15
+  interval: -1
+  # how many LiDAR frames saved in each pcd file;
+  # -1 : all frames will be saved in ONE pcd file, may lead to memory crash when having too much frames.
+
+sha256: 85c8dde1f243db34b9a943ecf5997fbabe7a8b8ab42777a22126528bff7d1bf4
+
+== config/oak_D_s2_mid360.yaml ==
+common:
+  img_topic: "/oak/rgb/image_raw"
+  lid_topic: "/livox/lidar"
+  imu_topic: "/livox/imu"
+  img_en: 1
+  lidar_en: 1
+  ros_driver_bug_fix: false
+
+extrin_calib:
+  extrinsic_T: [ -0.011, -0.02329, 0.04412 ]
+  extrinsic_R: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+  # LidarToCamera 
+  Rcl: [ 0.0,   0.7660,  0.6428,
+        -1.0,   0.0,     0.0,
+         0.0,  -0.6428,  0.7660 ] 
+  Pcl: [ 0.0719, -0.0233, -0.0104 ]
+
+time_offset: 
+  imu_time_offset: 0.0
+  img_time_offset: 0.1
+  exposure_time_init: 0.0
+
+preprocess:
+  point_filter_num: 1
+  filter_size_surf: 0.1
+  lidar_type: 1 # Livox Avia LiDAR
+  scan_line: 4
+  blind: 0.5
+
+vio:
+  max_iterations: 5
+  outlier_threshold: 1000 # 78 100 156 #100 200 500 700 infinite
+  img_point_cov: 100 # 100 1000 
+  patch_size: 8
+  patch_pyrimid_level: 4
+  normal_en: true
+  raycast_en: false
+  inverse_composition_en: false
+  exposure_estimate_en: true
+  inv_expo_cov: 0.1
+
+imu:
+  imu_en: true
+  imu_int_frame: 30
+  acc_cov: 0.5 # 0.2
+  gyr_cov: 0.3 # 0.5
+  b_acc_cov: 0.0001 # 0.1
+  b_gyr_cov: 0.0001 # 0.1
+
+lio:
+  max_iterations: 5
+  dept_err: 0.02
+  beam_err: 0.05
+  min_eigen_value: 0.0025 # 0.005
+  voxel_size: 0.5
+  max_layer: 2
+  max_points_num: 50
+  layer_init_num: [5, 5, 5, 5, 5]
+
+local_map:  
+  map_sliding_en: false
+  half_map_size: 100
+  sliding_thresh: 8
+
+uav:
+  imu_rate_odom: false
+  gravity_align_en: false
+
+publish:
+  dense_map_en: false
+  pub_effect_point_en: false 
+  pub_plane_en: false
+  pub_scan_num: 1
+  blind_rgb_points: 0.0
+
+evo:
+  seq_name: "CBD_Building_01"
+  pose_output_en: false
+
+pcd_save:
+  pcd_save_en: false
+  colmap_output_en: false # need to set interval = -1
+  filter_size_pcd: 0.15
+  interval: -1
+  # how many LiDAR frames saved in each pcd file;
+  # -1 : all frames will be saved in ONE pcd file, may lead to memory crash when having too much frames.
+
+sha256: 90415650bb932b7ac115be31df3ea42a1a2bbdd8672b0625fb89ed88ac4ebf88
+
+== config/realsense_mid360.yaml ==
+common:
+  img_topic: "/camera/color/image_raw"
+  lid_topic: "/livox/lidar"
+  imu_topic: "/livox/imu"
+  img_en: 1
+  lidar_en: 1
+  ros_driver_bug_fix: false
+
+extrin_calib:
+  extrinsic_T: [ -0.011, -0.02329, 0.04412 ]
+  extrinsic_R: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+  # LidarToCamera 
+  Rcl: [0.0722207,  -0.997387, -0.0020542,
+        0.521005,   0.039482,  -0.85264,
+        0.850493,  0.060508,   0.522494] 
+  Pcl: [-0.0442358, -0.411712, 0.168568]
+
+time_offset: 
+  imu_time_offset: 0.0
+  img_time_offset: 0.1
+  exposure_time_init: 0.0
+
+preprocess:
+  point_filter_num: 1
+  filter_size_surf: 0.1
+  lidar_type: 1 # Livox Avia LiDAR
+  scan_line: 4
+  blind: 0.8
+
+vio:
+  max_iterations: 5
+  outlier_threshold: 1000 # 78 100 156 #100 200 500 700 infinite
+  img_point_cov: 100 # 100 1000 
+  patch_size: 8
+  patch_pyrimid_level: 4
+  normal_en: true
+  raycast_en: false
+  inverse_composition_en: false
+  exposure_estimate_en: true
+  inv_expo_cov: 0.1
+
+imu:
+  imu_en: true
+  imu_int_frame: 30
+  acc_cov: 0.5 # 0.2
+  gyr_cov: 0.3 # 0.5
+  b_acc_cov: 0.0001 # 0.1
+  b_gyr_cov: 0.0001 # 0.1
+
+lio:
+  max_iterations: 5
+  dept_err: 0.02
+  beam_err: 0.05
+  min_eigen_value: 0.0025 # 0.005
+  voxel_size: 0.5
+  max_layer: 2
+  max_points_num: 50
+  layer_init_num: [5, 5, 5, 5, 5]
+
+local_map:  
+  map_sliding_en: false
+  half_map_size: 100
+  sliding_thresh: 8
+
+uav:
+  imu_rate_odom: false
+  gravity_align_en: true
+
+publish:
+  dense_map_en: false
+  pub_effect_point_en: false 
+  pub_plane_en: false
+  pub_scan_num: 1
+  blind_rgb_points: 0.0
+
+evo:
+  seq_name: "CBD_Building_01"
+  pose_output_en: false
+
+pcd_save:
+  pcd_save_en: false
+  colmap_output_en: false # need to set interval = -1
+  filter_size_pcd: 0.15
+  interval: -1
+  # how many LiDAR frames saved in each pcd file;
+  # -1 : all frames will be saved in ONE pcd file, may lead to memory crash when having too much frames.
+
+sha256: 4ab745c335c9b1ad1f6425dcfc3291456416b70780ce05cb3dd2c2775ff3a722
+
+== datasets/Dynamic01.bag ==
+(binary or missing)
+
+== datasets/Occlusion01.bag ==
+(binary or missing)
+
+== datasets/Varying-illu01.bag ==
+(binary or missing)
+
+== inspect_.pointcloud_fields.py ==
+#!/usr/bin/env python3
+"""
+点云字段检查工具 - 先运行这个脚本查看实际的字段结构
+"""
+import rospy
+from sensor_msgs.msg import PointCloud2
+import sensor_msgs.point_cloud2 as pc2
+
+class PointCloudInspector:
+    def __init__(self):
+        rospy.init_node('pointcloud_inspector', anonymous=True)
+        
+        print("\n" + "="*60)
+        print("🔍 PointCloud2 字段检查器")
+        print("="*60)
+        print("正在监听话题: /cloud_registered_normals")
+        print("等待第一个消息...\n")
+        
+        self.received = False
+        self.sub = rospy.Subscriber("/cloud_registered_normals", PointCloud2, self.callback, queue_size=1)
+    
+    def callback(self, msg):
+        if self.received:
+            return
+        
+        self.received = True
+        
+        print("\n" + "="*60)
+        print("📦 收到PointCloud2消息!")
+        print("="*60)
+        
+        # 基本信息
+        print(f"\n[基本信息]")
+        print(f"  点数: {msg.width * msg.height}")
+        print(f"  宽度: {msg.width}")
+        print(f"  高度: {msg.height}")
+        print(f"  点步长: {msg.point_step} 字节")
+        print(f"  行步长: {msg.row_step} 字节")
+        print(f"  是否有序: {'是' if msg.is_dense else '否'}")
+        print(f"  是否大端: {'是' if msg.is_bigendian else '否'}")
+        
+        # 字段信息
+        print(f"\n[字段详情] (共{len(msg.fields)}个字段)")
+        print("-" * 60)
+        
+        for i, field in enumerate(msg.fields):
+            dtype_map = {
+                1: 'INT8',
+                2: 'UINT8', 
+                3: 'INT16',
+                4: 'UINT16',
+                5: 'INT32',
+                6: 'UINT32',
+                7: 'FLOAT32',
+                8: 'FLOAT64'
+            }
+            
+            dtype_str = dtype_map.get(field.datatype, f'UNKNOWN({field.datatype})')
+            
+            print(f"  [{i}] {field.name:15s} | "
+                  f"类型: {dtype_str:10s} | "
+                  f"偏移: {field.offset:3d} | "
+                  f"计数: {field.count}")
+        
+        print("-" * 60)
+        
+        # 尝试读取前10个点的数据
+        print(f"\n[数据采样] (前10个点)")
+        print("-" * 60)
+        
+        field_names = [f.name for f in msg.fields]
+        
+        try:
+            gen = pc2.read_points(msg, field_names=field_names, skip_nans=True)
+            points = []
+            for i, point in enumerate(gen):
+                if i >= 10:
+                    break
+                points.append(point)
+            
+            if len(points) > 0:
+                # 显示第一个点的所有字段值
+                print(f"\n第一个点的数据:")
+                for field_name, value in zip(field_names, points[0]):
+                    # 特殊处理RGB字段
+                    if field_name == 'rgb' or field_name == 'rgba':
+                        # 尝试解析为颜色
+                        try:
+                            import struct
+                            if isinstance(value, float):
+                                rgb_int = struct.unpack('I', struct.pack('f', value))[0]
+                                r = (rgb_int >> 16) & 0xFF
+                                g = (rgb_int >> 8) & 0xFF
+                                b = rgb_int & 0xFF
+                                print(f"  {field_name:15s}: {value} -> RGB({r},{g},{b})")
+                            else:
+                                print(f"  {field_name:15s}: {value} (类型:{type(value)})")
+                        except:
+                            print(f"  {field_name:15s}: {value} (解析失败)")
+                    else:
+                        print(f"  {field_name:15s}: {value}")
+                
+                # 统计信息
+                print(f"\n成功读取 {len(points)} 个点")
+                
+                # 检查是否有RGB相关字段
+                has_rgb = any(name in ['rgb', 'rgba', 'r', 'g', 'b'] for name in field_names)
+                has_intensity = 'intensity' in field_names
+                has_normal = all(name in field_names for name in ['normal_x', 'normal_y', 'normal_z'])
+                
+                print(f"\n[字段检查结果]")
+                print(f"  ✅ 有RGB字段: {'是' if has_rgb else '否'}")
+                print(f"  ✅ 有Intensity字段: {'是' if has_intensity else '否'}")
+                print(f"  ✅ 有法线字段: {'是' if has_normal else '否'}")
+                
+                if not has_rgb and not has_intensity:
+                    print(f"\n  ⚠️  警告: 点云没有颜色信息!")
+                    print(f"  建议: 使用 /rgb_img 话题的图像进行投影上色")
+                
+        except Exception as e:
+            print(f"读取数据失败: {e}")
+            import traceback
+            traceback.print_exc()
+        
+        print("\n" + "="*60)
+        print("检查完成! 按 Ctrl+C 退出")
+        print("="*60 + "\n")
+        
+        # 退出
+        rospy.signal_shutdown("Inspection complete")
+
+if __name__ == '__main__':
+    try:
+        inspector = PointCloudInspector()
+        rospy.spin()
+    except rospy.ROSInterruptException:
+        pass
+sha256: db2458d939ca670328cdbd0f082988fdcb071acc848cdf13247a58bc81cdad0d
+
+== launch/mapping_m3dgr_mid360.launch ==
+<launch>
+<!-- Launch file for Livox AVIA LiDAR -->
+    <node name="image_transport_1" pkg="image_transport" type="republish" args="compressed in:=/camera/color/image_raw raw out:=/camera/color/image_raw" />
+
+	<arg name="rviz" default="true" />
+
+	<rosparam command="load" file="$(find fast_livo)/config/m3dgr_mid360.yaml" />
+
+	<node pkg="fast_livo" type="fastlivo_mapping" name="laserMapping" output="screen">
+		<rosparam file="$(find fast_livo)/config/camera_pinhole_m3dgr.yaml" />
+	</node>
+	
+	<group if="$(arg rviz)">
+		<node launch-prefix="nice" pkg="rviz" type="rviz" name="rviz" args="-d $(find fast_livo)/rviz_cfg/fast_livo2.rviz" />
+	</group>
+	
+	<node pkg="image_transport" type="republish" name="republish" args="compressed in:=/left_camera/image raw out:=/left_camera/image" output="screen" respawn="true"/>
+
+launch-prefix="gdb -ex run --args"
+launch-prefix="valgrind --leak-check=full"
+</launch> 	
+
+sha256: 4370d78084f08281ae90bedaa9c0b05841e4b6c45bed6fe81d406cf982452c34
+
+== launch/mapping_m3dgr_mid360_dense.launch ==
+<launch>
+<!-- Dense variant of mapping_m3dgr_mid360.launch (2026-10-11, M-detector appendix live path): identical except publish/dense_map_en=true -->
+    <node name="image_transport_1" pkg="image_transport" type="republish" args="compressed in:=/camera/color/image_raw raw out:=/camera/color/image_raw" />
+
+	<arg name="rviz" default="true" />
+
+	<rosparam command="load" file="$(find fast_livo)/config/m3dgr_mid360.yaml" />
+	<!-- dense override: LIVMapper uses a global NodeHandle (main.cpp:6), so publish/dense_map_en resolves to /publish/dense_map_en; must sit at launch top level after the yaml load -->
+	<param name="publish/dense_map_en" type="bool" value="true"/>
+
+	<node pkg="fast_livo" type="fastlivo_mapping" name="laserMapping" output="screen">
+		<rosparam file="$(find fast_livo)/config/camera_pinhole_m3dgr.yaml" />
+	</node>
+	
+	<group if="$(arg rviz)">
+		<node launch-prefix="nice" pkg="rviz" type="rviz" name="rviz" args="-d $(find fast_livo)/rviz_cfg/fast_livo2.rviz" />
+	</group>
+	
+	<node pkg="image_transport" type="republish" name="republish" args="compressed in:=/left_camera/image raw out:=/left_camera/image" output="screen" respawn="true"/>
+
+launch-prefix="gdb -ex run --args"
+launch-prefix="valgrind --leak-check=full"
+</launch> 	
+
+sha256: 9259b0d0989fab05b78ef3bb720c382c2f93f495b0cc72a09b77e089fc34abf4
+
+== launch/mapping_oakDs2_mid360.launch ==
+<launch>
+<!-- Launch file for Livox AVIA LiDAR -->
+    <node name="image_transport_1" pkg="image_transport" type="republish" args="compressed in:=/camera/color/image_raw raw out:=/oak/rgb/image_raw" />
+
+	<arg name="rviz" default="true" />
+
+	<rosparam command="load" file="$(find fast_livo)/config/oak_D_s2_mid360.yaml" />
+
+	<node pkg="fast_livo" type="fastlivo_mapping" name="laserMapping" output="screen">
+		<rosparam file="$(find fast_livo)/config/camera_oak_D_s2.yaml" />
+	</node>
+	
+	<group if="$(arg rviz)">
+		<node launch-prefix="nice" pkg="rviz" type="rviz" name="rviz" args="-d $(find fast_livo)/rviz_cfg/fast_livo2.rviz" />
+	</group>
+	
+	<node pkg="image_transport" type="republish" name="republish" args="compressed in:=/left_camera/image raw out:=/left_camera/image" output="screen" respawn="true"/>
+
+launch-prefix="gdb -ex run --args"
+launch-prefix="valgrind --leak-check=full"
+</launch> 	
+
+sha256: d51f42ccd8276d7c3168d2c25ba680e8e161179334317ecd5260d1deb867475a
+
+== launch/mapping_realsense_mid360.launch ==
+<launch>
+<!-- Launch file for Livox AVIA LiDAR -->
+    <node name="image_transport_1" pkg="image_transport" type="republish" args="compressed in:=/camera/color/image_raw raw out:=/camera/color/image_raw" />
+
+	<arg name="rviz" default="true" />
+
+	<rosparam command="load" file="$(find fast_livo)/config/realsense_mid360.yaml" />
+
+	<node pkg="fast_livo" type="fastlivo_mapping" name="laserMapping" output="screen">
+		<rosparam file="$(find fast_livo)/config/camera_pinhole_realsense.yaml" />
+	</node>
+	
+	<group if="$(arg rviz)">
+		<node launch-prefix="nice" pkg="rviz" type="rviz" name="rviz" args="-d $(find fast_livo)/rviz_cfg/fast_livo2.rviz" />
+	</group>
+	
+	<node pkg="image_transport" type="republish" name="republish" args="compressed in:=/left_camera/image raw out:=/left_camera/image" output="screen" respawn="true"/>
+
+launch-prefix="gdb -ex run --args"
+launch-prefix="valgrind --leak-check=full"
+</launch> 	
+
+sha256: daa2361e8701e33d6095c3ec72c606d1fa01a8ac6773ecb52776f374cc4ad71a
+
+== scripts/oak_ros1_driver.py ==
+#!/usr/bin/env python3
+import rospy
+import depthai as dai
+import cv2
+import numpy as np
+from sensor_msgs.msg import Image, CameraInfo
+from cv_bridge import CvBridge # 直接使用官方桥接库
+
+def run_oak_driver():
+    rospy.init_node('oak_driver_native')
+    
+    # 话题发布者
+    pub_img = rospy.Publisher('/oak/rgb/image_raw', Image, queue_size=10)
+    pub_info = rospy.Publisher('/oak/rgb/camera_info', CameraInfo, queue_size=10)
+    
+    bridge = CvBridge()
+    
+    # --- FAST-LIVO2 推荐分辨率 ---
+    # OAK S2 原生 1080P (1920x1080) -> Scale 1/3 -> 640x360
+    # 这个分辨率跑 SLAM 性价比最高
+    TARGET_W = 640
+    TARGET_H = 360
+    FPS = 30
+
+    # --- OAK-D Pipeline 配置 ---
+    pipeline = dai.Pipeline()
+
+    cam_rgb = pipeline.create(dai.node.ColorCamera)
+    cam_rgb.setBoardSocket(dai.CameraBoardSocket.CAM_A)
+    cam_rgb.setResolution(dai.ColorCameraProperties.SensorResolution.THE_1080_P)
+    
+    # ISP 缩放
+    cam_rgb.setIspScale(1, 3) 
+    
+    cam_rgb.setInterleaved(False)
+    cam_rgb.setColorOrder(dai.ColorCameraProperties.ColorOrder.BGR)
+    cam_rgb.setFps(FPS)
+
+    xout_rgb = pipeline.create(dai.node.XLinkOut)
+    xout_rgb.setStreamName("rgb")
+    cam_rgb.video.link(xout_rgb.input)
+
+    # --- 启动设备 ---
+    try:
+        with dai.Device(pipeline) as device:
+            q_rgb = device.getOutputQueue(name="rgb", maxSize=4, blocking=False)
+            
+            # --- 自动读取内参并打印 (用于 YAML 配置) ---
+            try:
+                calibData = device.readCalibration()
+                # 获取缩放后的内参
+                intrinsics = calibData.getCameraIntrinsics(dai.CameraBoardSocket.CAM_A, TARGET_W, TARGET_H)
+                dist_coeffs = calibData.getDistortionCoefficients(dai.CameraBoardSocket.CAM_A)
+                dist_coeffs = [float(x) for x in dist_coeffs]
+                
+                fx, fy = intrinsics[0][0], intrinsics[1][1]
+                cx, cy = intrinsics[0][2], intrinsics[1][2]
+
+                print("\n" + "="*50)
+                print(f"\033[92m[自动标定数据读取成功]\033[0m")
+                print("请将以下参数填入 FAST-LIVO2 的 yaml 文件 (camera 部分):")
+                print(f"  img_width: {TARGET_W}")
+                print(f"  img_height: {TARGET_H}")
+                print(f"  intrinsics: [{fx:.4f}, {fy:.4f}, {cx:.4f}, {cy:.4f}]")
+                print(f"  distortion_coeffs: {dist_coeffs[:4]}")
+                print("="*50 + "\n")
+
+            except Exception as e:
+                rospy.logerr(f"无法读取内参: {e}")
+                intrinsics = [[500, 0, 320], [0, 500, 240], [0, 0, 1]]
+                dist_coeffs = [0]*5
+
+            rospy.loginfo(f"OAK-D S2 Native Driver Started @ {TARGET_W}x{TARGET_H}")
+
+            while not rospy.is_shutdown():
+                in_rgb = q_rgb.tryGet()
+                
+                if in_rgb is not None:
+                    timestamp = rospy.Time.now()
+                    frame_id = "oak_rgb_optical_frame"
+
+                    # 1. 获取图像
+                    frame = in_rgb.getCvFrame() 
+                    
+                    # 2. 使用 CvBridge 转换 (标准做法)
+                    img_msg = bridge.cv2_to_imgmsg(frame, encoding="bgr8")
+                    img_msg.header.stamp = timestamp
+                    img_msg.header.frame_id = frame_id
+                    
+                    # 3. 构建 CameraInfo
+                    info_msg = CameraInfo()
+                    info_msg.header = img_msg.header
+                    info_msg.height = TARGET_H
+                    info_msg.width = TARGET_W
+                    info_msg.distortion_model = "plumb_bob"
+                    info_msg.D = dist_coeffs
+                    info_msg.K = np.array(intrinsics).flatten().tolist()
+                    info_msg.R = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+                    # P 矩阵 (K 扩展一列 0)
+                    P = np.zeros((3, 4))
+                    P[:3, :3] = intrinsics
+                    info_msg.P = P.flatten().tolist()
+
+                    # 4. 发布
+                    pub_img.publish(img_msg)
+                    pub_info.publish(info_msg)
+    
+    except RuntimeError as e:
+        rospy.logerr(f"无法找到设备: {e}")
+        rospy.logerr("请检查: 1.USB权限(udev rules) 2.是否插在USB3.0接口")
+
+if __name__ == '__main__':
+    try:
+        run_oak_driver()
+    except rospy.ROSInterruptException:
+        pass
+sha256: f54a796bb77d465111f0ee3bc93a1eb039457f6954caf16f62149e6c658918ff
+
+== "src/LIVMapper\357\274\210\345\244\215\344\273\266\357\274\211.cpp" ==
+(binary or missing)
+
