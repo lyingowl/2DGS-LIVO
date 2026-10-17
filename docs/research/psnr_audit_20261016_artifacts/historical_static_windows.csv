@@ -1,0 +1,9 @@
+window,seed,iteration,train_sample_psnr,train_sample_n,test_psnr,test_n,source
+W-C,0,1000,20.41318359375,5,20.250906467437744,4,output/S1_1_static_baseline/W-C_seed0/eval_log.csv
+W-C,1,1000,20.368917846679686,5,20.16711664199829,4,output/S1_1_static_baseline/W-C_seed1/eval_log.csv
+W-C,2,1000,20.717994689941406,5,20.28826904296875,4,output/S1_1_static_baseline/W-C_seed2/eval_log.csv
+W-D,0,1000,19.128571701049804,5,17.30064582824707,4,output/S1_1_static_baseline/W-D_seed0/eval_log.csv
+W-D,1,1000,19.104278564453125,5,17.226829767227173,4,output/S1_1_static_baseline/W-D_seed1/eval_log.csv
+W-D,2,1000,19.054826736450195,5,17.09432339668274,4,output/S1_1_static_baseline/W-D_seed2/eval_log.csv
+W-D,4,1000,18.755981063842775,5,17.107301712036133,4,output/S1_1_static_baseline/W-D_seed4/eval_log.csv
+W-D,5,1000,18.96321678161621,5,17.31559681892395,4,output/S1_1_static_baseline/W-D_seed5/eval_log.csv

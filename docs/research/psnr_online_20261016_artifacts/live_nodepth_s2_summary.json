@@ -1,0 +1,88 @@
+{
+  "accepted": 566,
+  "render_calls": 3830,
+  "updates": 3830,
+  "quality_seconds": 10.191921717196237,
+  "probes": [
+    {
+      "phase": "source_15",
+      "n": 30,
+      "source_sec": 15.596017122268677,
+      "elapsed_sec": 0.342891567008337,
+      "render_call": 173
+    },
+    {
+      "phase": "source_30",
+      "n": 45,
+      "source_sec": 30.109192848205566,
+      "elapsed_sec": 0.4046998890116811,
+      "render_call": 408
+    },
+    {
+      "phase": "source_60",
+      "n": 56,
+      "source_sec": 60.12191462516785,
+      "elapsed_sec": 0.42838755500270054,
+      "render_call": 1055
+    },
+    {
+      "phase": "source_90",
+      "n": 67,
+      "source_sec": 90.82763767242432,
+      "elapsed_sec": 0.5448826780193485,
+      "render_call": 1844
+    },
+    {
+      "phase": "source_120",
+      "n": 76,
+      "source_sec": 120.00001645088196,
+      "elapsed_sec": 0.7356751969782636,
+      "render_call": 2572
+    },
+    {
+      "phase": "final",
+      "n": 566,
+      "source_sec": 165.53538036346436,
+      "elapsed_sec": 2.7064142159943003,
+      "render_call": 3830
+    }
+  ],
+  "protocol_file": "output/research_psnr_online_20261016/protocol.json",
+  "train_argv": [
+    "-s",
+    "dummy",
+    "-m",
+    "/home/zcyf/Project/2d-gaussian-splatting/output/s6/psnr_live_nodepth_s2",
+    "--calib_yaml",
+    "config/pinhole_m3dgr.yaml",
+    "--dynamic_mask_from_residual",
+    "--dynamic_mask_from_depth",
+    "--dynamic_mask_fuse",
+    "and",
+    "--dynamic_voxel_frame_id",
+    "camera_init",
+    "--publish_dynamic_voxels",
+    "--fps_log_interval_sec",
+    "5",
+    "--fps_window_sec",
+    "5",
+    "--record_replay_dir",
+    "replay",
+    "--test_iterations",
+    "999999999",
+    "--seed",
+    "2",
+    "--test_every",
+    "0",
+    "--window_size",
+    "32",
+    "--opacity_reset_value",
+    "0.1",
+    "--save_iterations",
+    "999999999",
+    "--loss_plot_interval",
+    "0",
+    "--disable_lidar_depth_loss"
+  ],
+  "holdout_update_violations": []
+}

@@ -1,0 +1,386 @@
+[
+  {
+    "run": "tm4_ctl_s0",
+    "measurement_wall_start": 1792171466.6136484,
+    "measurement_wall_end": 1792171611.6136484,
+    "probe_window_accepted": 495,
+    "probe_window_flushed": 59,
+    "probe_window_drops": {
+      "low_motion": 2325
+    },
+    "sampled_offered": 2788,
+    "sampled_queue_full_drops": 0,
+    "sampled_elapsed": 140.29016399383545,
+    "evicted": 465,
+    "trained_after_exit": 309,
+    "at_exit_update_median": 3,
+    "at_exit_update_mean": 3.6021505376344085,
+    "final_update_median_on_evicted": 4,
+    "final_update_mean_on_evicted": 4.266666666666667,
+    "eviction_adjacent_uid_inversions": 0,
+    "wall_phase_model_ranges": {
+      "wall30": [
+        25899,
+        27021,
+        29
+      ],
+      "wall60": [
+        32291,
+        35103,
+        39
+      ],
+      "wall90": [
+        38755,
+        40365,
+        39
+      ],
+      "wall120": [
+        46007,
+        47779,
+        55
+      ]
+    },
+    "final_header_max": 1732437395.3770626,
+    "p10_coder": 0.0,
+    "p10_nearest_rank": 0.2,
+    "p10_linear": 0.3600000000000001,
+    "optimized_outcomes": 2021,
+    "lifecycle_updates": 2021
+  },
+  {
+    "run": "tm4_ctl_s1",
+    "measurement_wall_start": 1792172294.6708245,
+    "measurement_wall_end": 1792172439.6708245,
+    "probe_window_accepted": 493,
+    "probe_window_flushed": 68,
+    "probe_window_drops": {
+      "low_motion": 2324
+    },
+    "sampled_offered": 2795,
+    "sampled_queue_full_drops": 0,
+    "sampled_elapsed": 140.45906949043274,
+    "evicted": 464,
+    "trained_after_exit": 309,
+    "at_exit_update_median": 4.0,
+    "at_exit_update_mean": 4.068965517241379,
+    "final_update_median_on_evicted": 4.0,
+    "final_update_mean_on_evicted": 4.734913793103448,
+    "eviction_adjacent_uid_inversions": 0,
+    "wall_phase_model_ranges": {
+      "wall30": [
+        17878,
+        20583,
+        32
+      ],
+      "wall60": [
+        30425,
+        33143,
+        40
+      ],
+      "wall90": [
+        39396,
+        40757,
+        43
+      ],
+      "wall120": [
+        45347,
+        47265,
+        58
+      ]
+    },
+    "final_header_max": 1732437395.3516424,
+    "p10_coder": 0.0,
+    "p10_nearest_rank": 0.6,
+    "p10_linear": 1.08,
+    "optimized_outcomes": 2238,
+    "lifecycle_updates": 2238
+  },
+  {
+    "run": "tm4_prio5_s0",
+    "measurement_wall_start": 1792171673.8176196,
+    "measurement_wall_end": 1792171818.8176196,
+    "probe_window_accepted": 498,
+    "probe_window_flushed": 75,
+    "probe_window_drops": {
+      "low_motion": 2315
+    },
+    "sampled_offered": 2793,
+    "sampled_queue_full_drops": 0,
+    "sampled_elapsed": 140.3026511669159,
+    "evicted": 466,
+    "trained_after_exit": 350,
+    "at_exit_update_median": 4.0,
+    "at_exit_update_mean": 3.725321888412017,
+    "final_update_median_on_evicted": 4.0,
+    "final_update_mean_on_evicted": 4.476394849785407,
+    "eviction_adjacent_uid_inversions": 0,
+    "wall_phase_model_ranges": {
+      "wall30": [
+        25791,
+        26826,
+        31
+      ],
+      "wall60": [
+        30802,
+        33668,
+        39
+      ],
+      "wall90": [
+        38409,
+        39758,
+        40
+      ],
+      "wall120": [
+        42583,
+        44531,
+        52
+      ]
+    },
+    "final_header_max": 1732437395.2758074,
+    "p10_coder": 0.2,
+    "p10_nearest_rank": 0.2,
+    "p10_linear": 0.52,
+    "optimized_outcomes": 2140,
+    "lifecycle_updates": 2140
+  },
+  {
+    "run": "tm4_prio5_s1",
+    "measurement_wall_start": 1792172501.8587916,
+    "measurement_wall_end": 1792172646.8587916,
+    "probe_window_accepted": 499,
+    "probe_window_flushed": 52,
+    "probe_window_drops": {
+      "low_motion": 2334
+    },
+    "sampled_offered": 2799,
+    "sampled_queue_full_drops": 0,
+    "sampled_elapsed": 140.61442255973816,
+    "evicted": 467,
+    "trained_after_exit": 346,
+    "at_exit_update_median": 4,
+    "at_exit_update_mean": 3.828693790149893,
+    "final_update_median_on_evicted": 4,
+    "final_update_mean_on_evicted": 4.569593147751606,
+    "eviction_adjacent_uid_inversions": 0,
+    "wall_phase_model_ranges": {
+      "wall30": [
+        26002,
+        27116,
+        30
+      ],
+      "wall60": [
+        31276,
+        34074,
+        38
+      ],
+      "wall90": [
+        38283,
+        39639,
+        42
+      ],
+      "wall120": [
+        44880,
+        46425,
+        54
+      ]
+    },
+    "final_header_max": 1732437395.3733373,
+    "p10_coder": 0.0,
+    "p10_nearest_rank": 0.2,
+    "p10_linear": 0.52,
+    "optimized_outcomes": 2182,
+    "lifecycle_updates": 2182
+  },
+  {
+    "run": "tm4_hr10_s0",
+    "measurement_wall_start": 1792171880.8056123,
+    "measurement_wall_end": 1792172025.8056123,
+    "probe_window_accepted": 497,
+    "probe_window_flushed": 91,
+    "probe_window_drops": {
+      "low_motion": 2294
+    },
+    "sampled_offered": 2791,
+    "sampled_queue_full_drops": 0,
+    "sampled_elapsed": 140.436949968338,
+    "evicted": 465,
+    "trained_after_exit": 329,
+    "at_exit_update_median": 3,
+    "at_exit_update_mean": 3.0193548387096776,
+    "final_update_median_on_evicted": 3,
+    "final_update_mean_on_evicted": 4.004301075268817,
+    "eviction_adjacent_uid_inversions": 0,
+    "wall_phase_model_ranges": {
+      "wall30": [
+        25610,
+        26608,
+        31
+      ],
+      "wall60": [
+        30906,
+        34121,
+        43
+      ],
+      "wall90": [
+        42344,
+        44022,
+        43
+      ],
+      "wall120": [
+        58190,
+        60485,
+        55
+      ]
+    },
+    "final_header_max": 1732437395.3423235,
+    "p10_coder": 0.2,
+    "p10_nearest_rank": 0.4,
+    "p10_linear": 0.4,
+    "optimized_outcomes": 1884,
+    "lifecycle_updates": 1884
+  },
+  {
+    "run": "tm4_hr10_s1",
+    "measurement_wall_start": 1792172708.7536263,
+    "measurement_wall_end": 1792172853.7536263,
+    "probe_window_accepted": 498,
+    "probe_window_flushed": 84,
+    "probe_window_drops": {
+      "low_motion": 2299
+    },
+    "sampled_offered": 2797,
+    "sampled_queue_full_drops": 0,
+    "sampled_elapsed": 140.57355427742004,
+    "evicted": 466,
+    "trained_after_exit": 332,
+    "at_exit_update_median": 3.0,
+    "at_exit_update_mean": 3.0257510729613735,
+    "final_update_median_on_evicted": 4.0,
+    "final_update_mean_on_evicted": 4.032188841201717,
+    "eviction_adjacent_uid_inversions": 0,
+    "wall_phase_model_ranges": {
+      "wall30": [
+        25975,
+        27034,
+        31
+      ],
+      "wall60": [
+        30105,
+        33572,
+        37
+      ],
+      "wall90": [
+        41317,
+        43169,
+        40
+      ],
+      "wall120": [
+        56526,
+        58832,
+        53
+      ]
+    },
+    "final_header_max": 1732437395.4511795,
+    "p10_coder": 0.0,
+    "p10_nearest_rank": 0.0,
+    "p10_linear": 0.0,
+    "optimized_outcomes": 1906,
+    "lifecycle_updates": 1906
+  },
+  {
+    "run": "tm4_wrefresh_s0",
+    "measurement_wall_start": 1792172087.7736495,
+    "measurement_wall_end": 1792172232.7736495,
+    "probe_window_accepted": 496,
+    "probe_window_flushed": 61,
+    "probe_window_drops": {
+      "low_motion": 2322
+    },
+    "sampled_offered": 2792,
+    "sampled_queue_full_drops": 0,
+    "sampled_elapsed": 140.53408694267273,
+    "evicted": 455,
+    "trained_after_exit": 210,
+    "at_exit_update_median": 4,
+    "at_exit_update_mean": 3.876923076923077,
+    "final_update_median_on_evicted": 4,
+    "final_update_mean_on_evicted": 4.338461538461538,
+    "eviction_adjacent_uid_inversions": 84,
+    "wall_phase_model_ranges": {
+      "wall30": [
+        25735,
+        26817,
+        33
+      ],
+      "wall60": [
+        30912,
+        34048,
+        38
+      ],
+      "wall90": [
+        37765,
+        39285,
+        38
+      ],
+      "wall120": [
+        44807,
+        46543,
+        53
+      ]
+    },
+    "final_header_max": 1732437395.3732617,
+    "p10_coder": 0.0,
+    "p10_nearest_rank": 0.2,
+    "p10_linear": 0.3600000000000001,
+    "optimized_outcomes": 2016,
+    "lifecycle_updates": 2016
+  },
+  {
+    "run": "tm4_wrefresh_s1",
+    "measurement_wall_start": 1792172916.333652,
+    "measurement_wall_end": 1792173061.333652,
+    "probe_window_accepted": 496,
+    "probe_window_flushed": 65,
+    "probe_window_drops": {
+      "low_motion": 2323
+    },
+    "sampled_offered": 2795,
+    "sampled_queue_full_drops": 0,
+    "sampled_elapsed": 140.4611577987671,
+    "evicted": 451,
+    "trained_after_exit": 238,
+    "at_exit_update_median": 3,
+    "at_exit_update_mean": 3.8625277161862526,
+    "final_update_median_on_evicted": 4,
+    "final_update_mean_on_evicted": 4.390243902439025,
+    "eviction_adjacent_uid_inversions": 79,
+    "wall_phase_model_ranges": {
+      "wall30": [
+        25732,
+        26797,
+        29
+      ],
+      "wall60": [
+        31965,
+        34941,
+        38
+      ],
+      "wall90": [
+        39083,
+        40600,
+        42
+      ],
+      "wall120": [
+        44982,
+        47002,
+        56
+      ]
+    },
+    "final_header_max": 1732437395.350791,
+    "p10_coder": 0.0,
+    "p10_nearest_rank": 0.0,
+    "p10_linear": 0.3200000000000001,
+    "optimized_outcomes": 2024,
+    "lifecycle_updates": 2024
+  }
+]

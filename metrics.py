@@ -18,7 +18,9 @@ from utils.loss_utils import ssim
 from lpipsPyTorch import lpips
 import json
 from tqdm import tqdm
-from utils.image_utils import psnr
+from utils.rgb_metrics import metric_record, aggregate_records
+from types import SimpleNamespace
+from utils.image_identity import camera_image_md5
 from argparse import ArgumentParser
 
 def readImages(renders_dir, gt_dir):
@@ -66,10 +68,14 @@ def evaluate(model_paths):
                 ssims = []
                 psnrs = []
                 lpipss = []
+                rgb_records = []
 
                 for idx in tqdm(range(len(renders)), desc="Metric evaluation progress"):
                     ssims.append(ssim(renders[idx], gts[idx]))
-                    psnrs.append(psnr(renders[idx], gts[idx]))
+                    record = metric_record(renders[idx][0], gts[idx][0],
+                                           image_md5=camera_image_md5(SimpleNamespace(original_image=gts[idx][0])))
+                    rgb_records.append(record)
+                    psnrs.append(record['psnr'])
                     lpipss.append(lpips(renders[idx], gts[idx], net_type='vgg'))
 
                 print("  SSIM : {:>12.7f}".format(torch.tensor(ssims).mean(), ".5"))
@@ -78,10 +84,12 @@ def evaluate(model_paths):
                 print("")
 
                 full_dict[scene_dir][method].update({"SSIM": torch.tensor(ssims).mean().item(),
-                                                        "PSNR": torch.tensor(psnrs).mean().item(),
+                                                        "PSNR": aggregate_records(rgb_records)["psnr_mean"],
+                                                        "RGB_metric_summary": aggregate_records(rgb_records),
                                                         "LPIPS": torch.tensor(lpipss).mean().item()})
+                per_view_dict[scene_dir][method]["RGB_metric_records"] = dict(zip(image_names, rgb_records))
                 per_view_dict[scene_dir][method].update({"SSIM": {name: ssim for ssim, name in zip(torch.tensor(ssims).tolist(), image_names)},
-                                                            "PSNR": {name: psnr for psnr, name in zip(torch.tensor(psnrs).tolist(), image_names)},
+                                                            "PSNR": dict(zip(image_names, psnrs)),
                                                             "LPIPS": {name: lp for lp, name in zip(torch.tensor(lpipss).tolist(), image_names)}})
 
             with open(scene_dir + "/results.json", 'w') as fp:

@@ -1,4 +1,5 @@
 import json
+from contextlib import nullcontext
 import os
 import threading
 import math
@@ -90,6 +91,9 @@ class ReplayRecorder:
                     payload['lidar_depth'] = lidar_depth.detach().cpu().numpy().astype(np.float32)
                 else:
                     payload['lidar_depth'] = np.asarray(lidar_depth, dtype=np.float32)
+            if getattr(camera, 'input_provenance', None) is not None:
+                from utils.tmr_boundary import provenance_of
+                payload['input_provenance'] = np.array(json.dumps(provenance_of(camera)))
             np.savez_compressed(path, **payload)
             self._append_manifest({'type': 'keyframe', 'idx': idx, 'path': str(path.relative_to(self.replay_dir))})
 
@@ -107,6 +111,9 @@ class ReplayRecorder:
                 'header_ts': np.float64(pc_data.get('header_ts', pc_data.get('ts', 0.0))),
                 'recv_ts': np.float64(pc_data.get('recv_ts', pc_data.get('ts', 0.0))),
             }
+            if pc_data.get('input_provenance') is not None:
+                from utils.tmr_boundary import provenance_of
+                payload['input_provenance'] = np.array(json.dumps(provenance_of(pc_data)))
             np.savez_compressed(path, **payload)
             self._append_manifest({'type': 'pointcloud', 'idx': idx, 'path': str(path.relative_to(self.replay_dir))})
 
@@ -232,6 +239,7 @@ def _keyframe_to_camera(record: Dict[str, Any], cam_id: int, replay_index: int =
         uid=cam_id,
     )
     cam.ts = float(record.get('ts', 0.0))
+    cam.input_provenance = record.get('input_provenance')
     cam.header_ts = float(record.get('header_ts', cam.ts))
     cam.recv_ts = float(record.get('recv_ts', cam.ts))
     cam.replay_index = int(cam_id if replay_index is None else replay_index)
@@ -278,7 +286,9 @@ class ReplayCameraProvider:
                  max_pose_step_m: float = 0.0, max_pose_rot_deg: float = 0.0,
                  min_pose_step_m: float = 0.0, min_pose_rot_deg: float = 0.0,
                  ingest_every_n_iters: int = 0, frame_lifecycle=None,
-                 evict_by_updates: bool = False):
+                 evict_by_updates: bool = False, history_enabled=False,
+                 history_directory=None, history_include_depth=False, r3_probe=None):
+        self._r3_probe = r3_probe
         self.model_path = replay_dir
         self._repeat = max(1, int(repeat))
         self.cameras_extent = 5.0
@@ -288,10 +298,14 @@ class ReplayCameraProvider:
         # [T-M4, plan 12.8.23.4] window refresh policy, mirrored here so the policy
         # can be checked offline before it is spent on a live run.
         self._evict_by_updates = bool(evict_by_updates) and frame_lifecycle is not None
-        # Every frame ever taken into the training set, including ones already
-        # evicted from the sliding window, so a final history re-evaluation has
-        # something to re-evaluate.  Holds references only.
-        self._train_history: List[Any] = []
+        # R1 gates the newly-added historical ownership. The pre-existing eager
+        # _all_cameras replay source is unchanged and remains a documented limit.
+        self._history = None
+        if history_enabled:
+            from utils.camera_history import CameraHistory
+            self._history = CameraHistory(
+                history_directory or os.path.join(replay_dir, 'camera_history'),
+                include_depth=history_include_depth)
         self._train_cameras: List[Camera] = []
         self._test_cameras: List[Camera] = []
         # Incremental sliding-window mode flags and state
@@ -364,6 +378,11 @@ class ReplayCameraProvider:
             # scale regimes (measured up to ~7x apart on real replay data for
             # small windows), so use the same local-window extent estimator here.
             initial_window = cameras[:window_size] if window_size > 0 else cameras
+            if self._r3_probe is not None:
+                # This initial extent is bootstrap input too. Unobserved/future
+                # poses must not contribute even before the first advance().
+                initial_window = [cam for cam in initial_window
+                                  if self._r3_probe.ledger.classify('rgb', cam)['status'] == 'admitted']
             self.cameras_extent = _estimate_cameras_extent(initial_window)
         else:
             # Static snapshot mode. Hold out test frames from within the same
@@ -372,9 +391,28 @@ class ReplayCameraProvider:
             train_slice = cameras[-window_size:] if window_size > 0 else cameras
             static_test = [cam for i, cam in enumerate(train_slice) if test_every > 0 and (i + 1) % test_every == 0]
             static_train = [cam for i, cam in enumerate(train_slice) if not (test_every > 0 and (i + 1) % test_every == 0)]
+            if self._r3_probe is not None:
+                # Freeze the original source split before boundary filtering;
+                # rejecting a frame never shifts a later train/test identity.
+                static_train = [cam for cam in static_train if self._r3_probe.ledger.admit('rgb', cam)]
+                static_test = [cam for cam in static_test if self._r3_probe.ledger.admit('rgb', cam)]
+                accepted = {id(cam) for cam in static_train + static_test}
+                train_slice = [cam for cam in train_slice if id(cam) in accepted]
             self._train_cameras = static_train * self._repeat
             self._test_cameras = static_test
-            self._train_history = list(static_train)
+            if self._r3_probe is not None:
+                with self._r3_probe.map_lock:
+                    for cam in static_train:
+                        self._r3_probe.accept_camera(cam, 'train')
+                        if self._frame_lifecycle is not None:
+                            self._frame_lifecycle.note_entry(cam, 0, 'train')
+                    for cam in static_test:
+                        self._r3_probe.accept_camera(cam, 'test')
+                        if self._frame_lifecycle is not None:
+                            self._frame_lifecycle.note_holdout(cam, 0)
+            if self._history is not None:
+                for cam in static_train:
+                    self._history.add(cam, 'train')
             # Same fix as the incremental branch above: extent must match the
             # slice actually trained on (train_slice), not the full sequence.
             self.cameras_extent = _estimate_cameras_extent(train_slice)
@@ -392,14 +430,17 @@ class ReplayCameraProvider:
         return list(self._test_cameras)
 
     def get_history_train_cameras(self, scale: float = 1.0):
-        """Every frame ever trained on, including those evicted from the window.
+        if self._history is None:
+            raise RuntimeError('full replay history was not enabled')
+        from utils.camera_history import CameraHistoryView
+        return CameraHistoryView(self._history)
 
-        [T-M1, plan 12.8.23.1 item 5] The window snapshot answers "what fits right
-        now"; this answers "what did the map ever see", which is what the history
-        retention metric needs.  Evicted frames stay alive through ``_all_cameras``
-        in incremental mode, so this costs no extra memory.
-        """
-        return list(self._train_history)
+    def sample_history_train_camera(self, randint):
+        if self._history is None:
+            raise RuntimeError('history replay requires complete disk history')
+        exclude = tuple(self._history.uid(c) for c in self.get_train_cameras())
+        uid = self._history.sample_uid(exclude, randint)
+        return self._history.camera(uid) if uid is not None else None
 
     def get_cameras_by_uids(self, uids):
         """Fixed review set: the cameras with these frame_uids, in the given order.
@@ -420,6 +461,11 @@ class ReplayCameraProvider:
         return len(self._train_cameras) > 0
 
     def advance(self, iteration: int):
+        probe = getattr(self, '_r3_probe', None)
+        with (probe.map_lock if probe is not None else nullcontext()):
+            return self._advance_locked(iteration)
+
+    def _advance_locked(self, iteration: int):
         """Incremental sliding-window ingest. No-op in static mode.
 
         Every ``ingest_every_n_iters`` training iterations, feed the next replay
@@ -447,10 +493,17 @@ class ReplayCameraProvider:
             cam = self._all_cameras[self._replay_cursor]
             replay_idx = self._replay_cursor
             self._replay_cursor += 1
+            if self._r3_probe is not None and not self._r3_probe.offer('rgb', cam):
+                if self._r3_probe.ledger.classify('rgb',cam)['status'] == 'future':
+                    self._replay_cursor -= 1
+                    return None
+                continue
             if self._test_every > 0 and (replay_idx + 1) % self._test_every == 0:
                 # Divert this frame to the held-out test set instead of training
                 # on it, so test coverage never outruns actual ingestion progress.
                 self._test_cameras.append(cam)
+                if self._r3_probe is not None:
+                    self._r3_probe.accept_camera(cam, 'test')
                 if self._frame_lifecycle is not None:
                     self._frame_lifecycle.note_holdout(cam, iteration)
                 print('[ReplayCameraProvider][S2.1] iter=%d test_holdout frame_%06d (cursor %d)'
@@ -482,7 +535,10 @@ class ReplayCameraProvider:
                 if evicted is None:
                     evicted = self._window[0]
             self._window.append(cam)
-            self._train_history.append(cam)
+            if self._r3_probe is not None:
+                self._r3_probe.accept_camera(cam, 'train')
+            if self._history is not None:
+                self._history.add(cam, 'train')
             if self._frame_lifecycle is not None:
                 if evicted is not None:
                     self._frame_lifecycle.note_exit(evicted, iteration, 'evicted')
@@ -500,22 +556,28 @@ class ReplayCameraProvider:
         return None
 
     def shutdown(self):
-        return None
+        if self._history is not None:
+            self._history.close()
 
 
 class ReplayPointCloudProvider:
     def __init__(self, replay_dir: str, gaussians: GaussianModel, gaussians_lock: threading.Lock, cameras_extent_fn, opt, slam_args=None,
                  max_pointclouds: int = 0, start_pointcloud: int = 0, skip_bootstrap: bool = False,
-                 prequential_mode: bool = False, first_camera_ts: float = None):
+                 prequential_mode: bool = False, first_camera_ts: float = None,
+                 model_initialized: bool = False):
+        self._r3_probe = getattr(gaussians, '_r3_probe', getattr(slam_args, '_r3_probe', None))
         self.gaussians = gaussians
         self._lock = gaussians_lock
         self._cameras_extent_fn = cameras_extent_fn
         self._opt = opt
-        self._initialized = False
+        self._initialized = bool(model_initialized)
+        self._model_initialized = bool(model_initialized)
+        self._enable_online_extend = not bool(getattr(slam_args, "freeze_map_after_bootstrap", False))
         self._skip_bootstrap = bool(skip_bootstrap)
         self._prequential_mode = bool(prequential_mode)
         self._first_camera_ts = first_camera_ts
         self._pending_clouds = []
+        self._r3_deferred_clouds = []
         self._last_advance_ts = first_camera_ts if first_camera_ts is not None else 0.0
         self._slam_args = slam_args
         self._load(replay_dir, slam_args, max_pointclouds, start_pointcloud)
@@ -621,6 +683,18 @@ class ReplayPointCloudProvider:
             self._initialized = True
             return
 
+        if self._r3_probe is not None:
+            safe = []
+            with self._r3_probe.map_lock:
+                for cloud in clouds:
+                    if self._r3_probe.ledger.classify('cloud', cloud)['status'] == 'admitted':
+                        safe.append(cloud)
+                    elif self._r3_probe.ledger.classify('cloud',cloud)['status'] == 'future':
+                        self._r3_deferred_clouds.append(cloud)
+                    else:
+                        self._r3_probe.ledger.admit('cloud', cloud)
+            clouds = safe
+
         # [Q1-prequential] Split clouds: bootstrap only uses clouds before first camera.
         if self._prequential_mode and self._first_camera_ts is not None:
             bootstrap_clouds = [c for c in clouds if float(c.get('ts', float('nan'))) <= self._first_camera_ts]
@@ -637,6 +711,10 @@ class ReplayPointCloudProvider:
                   'will extend on first advance.')
             self._initialized = True
             return
+
+        if self._r3_probe is not None:
+            with self._r3_probe.map_lock:
+                clouds = [c for c in clouds if self._r3_probe.ledger.admit('cloud', c)]
 
         xyz = np.concatenate([np.asarray(c['xyz'], dtype=np.float32) for c in clouds], axis=0)
         rgb = np.concatenate([np.asarray(c['rgb'], dtype=np.float32) for c in clouds], axis=0)
@@ -667,12 +745,45 @@ class ReplayPointCloudProvider:
             self._initialized = True
             return
 
+        if self._model_initialized:
+            # Resume uses normal append/dedup/freeze semantics, preserving the
+            # restored parameters, Adam state and cycle statistics.
+            if self._enable_online_extend:
+                self._extend_sampled(xyz, rgb, normals, extent)
+            return
+
         with self._lock:
             pcd = BasicPointCloud(points=xyz.astype(np.float32), colors=rgb.astype(np.float32), normals=normals.astype(np.float32))
             scale_multiplier = float(getattr(slam_args, 'init_scale_multiplier', 1.0) if slam_args is not None else 1.0)
             self.gaussians.create_from_pcd(pcd, extent, scale_multiplier=scale_multiplier)
             self.gaussians.training_setup(slam_args if slam_args is not None else self._opt)
             self._initialized = True
+
+    def r3_retry_deferred(self):
+        probe = self._r3_probe
+        if probe is None or not self._r3_deferred_clouds:
+            return
+        with self._lock:
+            while self._r3_deferred_clouds:
+                cloud = self._r3_deferred_clouds[0]
+                if (self._prequential_mode and probe.ledger.classify('cloud',cloud)['status'] == 'admitted'
+                        and float(cloud.get('ts',float('inf'))) > self._last_advance_ts):
+                    return
+                if not probe.offer('cloud',cloud):
+                    return
+                self._r3_deferred_clouds.pop(0)
+                xyz,rgb,normals = (np.asarray(cloud[key],dtype=np.float32) for key in ('xyz','rgb','normals'))
+                extent=float(self._cameras_extent_fn())
+                xyz,rgb,normals=self._sample_pointcloud(xyz,rgb,normals,extent,slam_args=self._slam_args)
+                if not len(xyz):
+                    continue
+                if self.gaussians.get_xyz.numel()==0:
+                    pcd=BasicPointCloud(points=xyz,colors=rgb,normals=normals)
+                    self.gaussians.create_from_pcd(pcd,extent)
+                    self.gaussians.training_setup(self._slam_args if self._slam_args is not None else self._opt)
+                    self._initialized=True
+                elif self._enable_online_extend:
+                    self._extend_sampled(xyz,rgb,normals,extent)
 
     def is_initialized(self) -> bool:
         return self._initialized
@@ -681,12 +792,14 @@ class ReplayPointCloudProvider:
         return self._initialized
 
     def advance(self, current_frame_ts: float):
+        self._last_advance_ts = current_frame_ts
         """Prequential point cloud ingestion: extend map with clouds up to current_frame_ts.
 
         Only active when prequential_mode=True. Called by ReplayCameraProvider.advance()
         after each new frame is ingested into the training window.
         """
-        if not self._prequential_mode or not self._pending_clouds:
+        if (self._skip_bootstrap or not self._enable_online_extend
+                or not self._prequential_mode or not self._pending_clouds):
             return
         if not self._initialized:
             return
@@ -705,6 +818,11 @@ class ReplayPointCloudProvider:
             return
 
         self._pending_clouds = remaining
+        if self._r3_probe is not None:
+            with self._r3_probe.map_lock:
+                to_ingest = [c for c in to_ingest if self._r3_probe.ledger.admit('cloud', c)]
+            if not to_ingest:
+                return
         xyz = np.concatenate([np.asarray(c['xyz'], dtype=np.float32) for c in to_ingest], axis=0)
         rgb = np.concatenate([np.asarray(c['rgb'], dtype=np.float32) for c in to_ingest], axis=0)
         normals = np.concatenate([np.asarray(c['normals'], dtype=np.float32) for c in to_ingest], axis=0)
@@ -719,6 +837,10 @@ class ReplayPointCloudProvider:
         if len(xyz) == 0:
             return
 
+        self._extend_sampled(xyz, rgb, normals, extent)
+
+    def _extend_sampled(self, xyz, rgb, normals, extent):
+        """Append to an initialized map without resetting optimizer/cycle state."""
         # Deduplicate and extend (simplified version of PointCloudProvider._extend)
         with self._lock:
             existing_xyz = self.gaussians.get_xyz.detach().cpu().numpy()
@@ -734,15 +856,11 @@ class ReplayPointCloudProvider:
                 normals=new_nrm.astype(np.float32),
             )
 
-            if hasattr(self.gaussians, 'extend_xyz'):
-                # Use the same training_setup_args that bootstrap used
-                training_args = self._slam_args if self._slam_args is not None else self._opt
-                self.gaussians.extend_xyz(pcd_new, extent, training_args)
-                print(f'[ReplayPointCloudProvider.advance] Extended with {len(new_xyz)} new points '
-                      f'(total {self.gaussians.get_xyz.shape[0]})')
-            else:
-                print('[ReplayPointCloudProvider.advance] WARNING: extend_xyz not found, '
-                      'skipping new points')
+            # Use the same training_setup_args that bootstrap used
+            training_args = self._slam_args if self._slam_args is not None else self._opt
+            self.gaussians.extend_xyz(pcd_new, extent, training_args)
+            print(f'[ReplayPointCloudProvider.advance] Extended with {len(new_xyz)} new points '
+                  f'(total {self.gaussians.get_xyz.shape[0]})')
 
     def _simple_deduplicate(self, existing: np.ndarray, incoming: np.ndarray,
                            rgb: np.ndarray, normals: np.ndarray, dedup_radius: float = 0.05):

@@ -277,7 +277,7 @@ def test_three_column_math():
     assert m['n_static_pixels'] == 4, m
     assert m['n_dynamic_pixels'] == 4, m
     assert m['n_unknown_pixels'] == 8, m
-    assert m['psnr_static'] == float('inf'), m  # perfect static, unknown excluded
+    assert m['psnr_static'] == 120.0, m  # perfect static, unknown excluded
     assert abs(m['psnr_dynamic'] - 0.0) < 1e-6, m
     assert m['psnr_full'] is not None and m['mask_found'] == 1, m
 

@@ -1,0 +1,82 @@
+{
+  "schema": "tmr-kf-stop-run-errata-review-v1",
+  "date": "2026-10-22",
+  "errata_closed": true,
+  "report_with_errata_usable": true,
+  "usable_scope": "Read original run report together with this errata for the already-reviewed constrained mechanism/endpoint result only; not for realtime/service pass, quality gain, or AUX adoption.",
+  "receipt_reconciliation_resolved": false,
+  "scope": {
+    "only_requested_errata_checked": true,
+    "mechanism_or_preparation_review_reopened": false,
+    "cpu_test_run": false,
+    "ros_or_gpu_run": false,
+    "source_or_attempt_modified": false,
+    "old_report_or_review_modified": false,
+    "git_commit": false
+  },
+  "corrections": {
+    "handshake_counts": {
+      "status": "closed",
+      "prefix_records": 8,
+      "post_prefix_release": "11710/11710",
+      "published_indices": "0..11717",
+      "published_total_including_prefix": 11718,
+      "phase": "complete",
+      "released": true,
+      "failure": null,
+      "train_rc": 0,
+      "publisher_rc": 0,
+      "prohibited_claim": "Do not report release and published total as both 11718."
+    },
+    "optimizer_completion_counts": {
+      "status": "documented_with_unknown_preserved",
+      "stop_gate_and_sync_completed": 438,
+      "r4_optimizer_completed_stage": 434,
+      "service_window_completed_steps": 419,
+      "warmup_before_service_window": 15,
+      "supported_relation": "419 = 434 - 15",
+      "sync_without_r4_completed_stage": 4,
+      "iterations": [1000, 1100, 1300, 1400],
+      "missing_stage_reason": "unknown; unresolved receipt reconciliation",
+      "counts_merged": false,
+      "endpoint_legality_changed": false,
+      "service_pass_claimed": false
+    },
+    "unchanged_negative_boundaries": {
+      "r4_transport_drop": "953/2656",
+      "bridge_queue_full_drops": 1801,
+      "drop_cohorts_merged": false,
+      "dynamic_voxel_latency_warning_count": 113,
+      "dynamic_voxel_latency_seconds_approx": [60242617, 60242629],
+      "empty_clear_clouds": true,
+      "latency_root_cause": "unresolved",
+      "positive_dynamic_voxel_publication": "not evidenced",
+      "realtime_service": "failed or insufficient",
+      "paired_quality_comparison": "none",
+      "aux_quality_effect": "not established"
+    }
+  },
+  "immutability_checks": {
+    "errata_hashes_entries": "8/8 verified",
+    "original_report_hash_unchanged": true,
+    "original_review_markdown_hash_unchanged": true,
+    "original_review_json_hash_unchanged": true,
+    "original_delivery_hash_unchanged": true,
+    "original_hash_manifest_hash_unchanged": true,
+    "attempt_inventory": "109/109 files and hashes match; actual file set unchanged",
+    "named_source_hashes": "9/9 match",
+    "consumed_source_hashes": "16/16 match",
+    "input_hashes": "6/6 match",
+    "no_source_patch_bytes": 0,
+    "freeze_anchor_sha256": "e75e9927b596e51c9e4a761c79d333a549be5ba1152f22383063f90ba6b4c2d4",
+    "r2_task_patch_sha256": "1dd20f9814799e6c6d3e9360c8079efb48bc886cd4270dd2ea096db7b850129e"
+  },
+  "old_artifact_hashes": {
+    "original_report": "e113d9afb6c5ad07f0348bad2f7c1dd0089a9128eb83c3a042ef274ceeb981dd",
+    "original_review_markdown": "a3958816ceeac351e66a4053a90aab5d56bc7cbaab8ca56221a1c00da635868b",
+    "original_review_json": "c53de39144cb6b40a1bbdd96eb601deefa5235495c9a06873bfa95755a73703c",
+    "original_delivery": "32ce4719bccce8108118f71ac5d00b16513d7d7f87e55c2b2e5ed747b501688d",
+    "original_hashes_sha256": "a74fc1bcf5e7c31189ef0ff819c47bd6f13e93adca85d3b2fd2602a7e2dc3e4b"
+  },
+  "stop": true
+}

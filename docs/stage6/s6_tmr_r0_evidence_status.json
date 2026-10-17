@@ -1,0 +1,1069 @@
+{
+  "classification_policy": {
+    "rerenderable_not_rerendered": "model artifact exists but versioned scores require explicit later rendering",
+    "retained_legacy": "existing same-entry legacy result within reviewer accepted scope; never relabelled rgb_sse_v1",
+    "unrecoverable": "available scalar-only records cannot recover missing event/model/statistics; no algebraic conversion",
+    "unverified": "missing measurement or engineering prerequisite, no pass inferred"
+  },
+  "date": "2026-10-18",
+  "metric_version": "rgb_sse_v1",
+  "r0_validation": {
+    "corrected_cpu_regression": {
+      "bytes": 22887,
+      "exists": true,
+      "path": "output/s6/tmr_r0_delivery/test_results.json",
+      "sha256": "7bc3e23d58a77f9e0abdbdd6281c2e176af4dc5d002ffd338423d70fd6e64245"
+    },
+    "earlier_gpu_numerical_probe": {
+      "bytes": 22687,
+      "exists": true,
+      "path": "output/s6/tmr_r0_delivery/test_results_gpu.json",
+      "sha256": "7f37d9bb00f2a275157a313ed22f3c5c702d67bc0ecd772889c6a4702ba05c03"
+    },
+    "gpu_scope": "RGB metric implementation unchanged by p10 correction; earlier nearest-rank test is superseded by corrected CPU linear test"
+  },
+  "required_followups": [
+    "R1 resource lifecycle",
+    "R2 statistics contracts",
+    "R3 direct exit, immutable snapshots, event ordering and information watermarks",
+    "R4 service event accounting and PLY roundtrip"
+  ],
+  "schema": "tmr_r0_evidence_status_v1",
+  "scope": "R0 only; no training, no retrospective promotion, no change to H6/Q1/stage status",
+  "source_review": [
+    {
+      "bytes": 30310,
+      "exists": true,
+      "path": "review.md",
+      "sha256": "90379cb01792d1817490ec616131ad85b232f5b716ec74be505f6769dedc1da3"
+    },
+    {
+      "bytes": 15716,
+      "exists": true,
+      "path": "docs/stage6/e_s6_tm1_tm4_review_20261017.md",
+      "sha256": "653a13991238cfe1c1a27616e3ff8c47c8cfaa4a40a0ece1f77a20c5c229054c"
+    },
+    {
+      "bytes": 169,
+      "exists": true,
+      "path": "docs/stage6/tm_review_20261017/metric_counterexample.json",
+      "sha256": "955f67ef3dd2c2b953ded4a2cf9ba83826b2ef288a4ae3b3511474f824528c1a"
+    },
+    {
+      "bytes": 426,
+      "exists": true,
+      "path": "docs/stage6/tm_review_20261017/a3_counterexample.json",
+      "sha256": "d05a75552cda3e374dbcdd0c4594c55b663e150fe4e9d5912a9930f744765184"
+    },
+    {
+      "bytes": 867,
+      "exists": true,
+      "path": "docs/stage6/tm_review_20261017/adoption_counterexample.json",
+      "sha256": "175b02dab0710e8a25e5664bd8d59b81986aa79479d48a132cdba20db2d79d97"
+    }
+  ],
+  "tm1": {
+    "A1": {
+      "evidence": {
+        "bytes": 2550,
+        "exists": true,
+        "path": "output/s6/tmr_r0_delivery/tm1_reanalysis.json",
+        "sha256": "5ecae47366f2067203070ffa379ce6ddadae2d7c3dd22f17aed6ce038407a00a"
+      },
+      "fallback": "descriptive_only",
+      "reason": "original point trajectories differ; fallback does not establish default-OFF resource equivalence",
+      "status": "failed_original_criterion"
+    },
+    "A2": {
+      "PLY_roundtrip": "unverified_R4",
+      "checkpoint_exists": true,
+      "frames_compared": 488,
+      "max_abs_psnr_error": 0.0,
+      "metric": "legacy mean-channel-dB on CHW; not rgb_sse_v1",
+      "new_metric_recovery": "rerenderable_not_rerendered",
+      "status": "retained_legacy_checkpoint_roundtrip"
+    },
+    "A3": {
+      "archive_split_policy": "archived prequential UID map supplies identities from another run, not the current split assignment",
+      "errors": [],
+      "frames_in_lifecycle": 488,
+      "holdout_frames_with_updates": 0,
+      "leaked_md5": [],
+      "mapping_compared_archived": 488,
+      "mapping_compared_reload": 488,
+      "missing": [
+        "missing artifact: /home/zcyf/Project/2d-gaussian-splatting/output/s6/tm1_meas_s0/prequential_outcomes.csv"
+      ],
+      "optimization_events": 0,
+      "pass": false,
+      "raw_lifecycle_rows": 488,
+      "retained_observation": "427 train / 61 test; raw split sets disjoint and lifecycle test updates zero; exact optimizer-event reconciliation missing",
+      "status": "insufficient",
+      "test_frames": 61,
+      "train_frames": 427,
+      "train_test_intersection": 0
+    }
+  },
+  "tm2_tm3": {
+    "tm2": {
+      "candidate_state": "OFF / not adopted",
+      "limits": [
+        "mixed-unobserved group, cycle/reset/resume require R2",
+        "radiigate true exit regression remains unverified",
+        "absolute scores are legacy, no cross-version pooling"
+      ],
+      "source": {
+        "bytes": 6613,
+        "exists": true,
+        "path": "docs/stage6/s6_tm2_ablation.json",
+        "sha256": "ff0ed6efe114f654e1a9bc0af8523978739ee627cf2408dac9501eae97d82b5a"
+      },
+      "status": "retained_legacy_same_entry_comparisons"
+    },
+    "tm3": {
+      "default_opacity_reset_value": 0.1,
+      "limits": [
+        "Dynamic01 replay and first reset neighborhood only",
+        "no long-term/cross-scene/Q1 claim",
+        "absolute scores remain legacy"
+      ],
+      "source": {
+        "bytes": 7096,
+        "exists": true,
+        "path": "docs/stage6/s6_tm3_reset_check.json",
+        "sha256": "78ecccc13057215d600a459f009de5fc74588e5599a2905c33ca446ec621d09c"
+      },
+      "status": "retained_legacy_same_entry_comparisons"
+    }
+  },
+  "tm4_runs": {
+    "tm4_ctl_s0": {
+      "candidate_decision": "old review not-adopted/OFF preserved; new metrics not backfilled",
+      "direct_exit_rows": 0,
+      "end_to_end_realtime": "unverified_R3_R4",
+      "evaluation": {
+        "bytes": 152467,
+        "columns": [
+          "phase",
+          "iteration",
+          "split",
+          "frame_uid",
+          "uid",
+          "replay_index",
+          "image_md5",
+          "header_ts",
+          "odom_header_ts",
+          "sync_delta_sec",
+          "psnr",
+          "ssim",
+          "lpips",
+          "l1",
+          "n_gaussians",
+          "n_window_at_eval"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_ctl_s0/eval_frames.csv",
+        "rows": 818,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "ae9aa2428e4c2abfdaef572f8490a6b0d3aa6e9c06bcfd3cc5dbb8b5ac850586",
+        "versioned_rows": 0
+      },
+      "first": {
+        "bytes": 112773,
+        "columns": [
+          "schema",
+          "run_id",
+          "iteration",
+          "uid",
+          "split",
+          "seq",
+          "window_index",
+          "header_ts",
+          "ts",
+          "lidar_cloud_ts",
+          "replay_index",
+          "image_md5",
+          "psnr_full",
+          "l1_full",
+          "psnr_static",
+          "psnr_dynamic",
+          "n_dynamic_pixels",
+          "n_unknown_pixels",
+          "n_total_pixels",
+          "n_static_pixels",
+          "mask_source",
+          "mask_found",
+          "eval_ms",
+          "first_eval",
+          "selected",
+          "map_epoch",
+          "n_gaussians_eval",
+          "snapshot_mode"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_ctl_s0/prequential_eval.csv",
+        "rows": 482,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "fadd8964870c55e0878ccd31c79b892d7b39602eb5c7d612f40aa4973ab5b70a",
+        "versioned_rows": 0
+      },
+      "first_psnr": {
+        "reason": "scalar-only first-event records; no archived first prediction/model snapshot or RGB SSE provenance contract",
+        "status": "unrecoverable_as_versioned_event"
+      },
+      "lifecycle": {
+        "bytes": 76993,
+        "columns": [
+          "run_id",
+          "frame_uid",
+          "image_md5",
+          "split",
+          "entry_iter",
+          "first_sel_iter",
+          "n_selections",
+          "n_updates",
+          "exit_iter",
+          "exit_reason",
+          "last_iter_seen",
+          "header_ts",
+          "odom_header_ts",
+          "sync_delta_sec"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_ctl_s0/frame_lifecycle.csv",
+        "rows": 567,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "45b9ac2c1c5e1a297719009e9bc03d029ba0ea55e737302c8a075a6dabeabc83",
+        "versioned_rows": 0
+      },
+      "reanalysis": {
+        "bytes": 18934,
+        "exists": true,
+        "path": "output/s6/tmr_r0_delivery/tm4_reanalysis.json",
+        "sha256": "36c395f6e9c52d5373dcd815af2f7c09f6fd1a4707632cea39263ced73c7a40d"
+      },
+      "revised_G_D": {
+        "reason": "true exit absent; old final-first mixes formulas and wall is not exit",
+        "status": "unrecoverable"
+      },
+      "saved_model_artifacts": [],
+      "wall": {
+        "not_a_frozen_batch": true,
+        "status": "retained_legacy_descriptive_online_observation"
+      },
+      "wall_rows": 251
+    },
+    "tm4_ctl_s1": {
+      "candidate_decision": "old review not-adopted/OFF preserved; new metrics not backfilled",
+      "direct_exit_rows": 0,
+      "end_to_end_realtime": "unverified_R3_R4",
+      "evaluation": {
+        "bytes": 152731,
+        "columns": [
+          "phase",
+          "iteration",
+          "split",
+          "frame_uid",
+          "uid",
+          "replay_index",
+          "image_md5",
+          "header_ts",
+          "odom_header_ts",
+          "sync_delta_sec",
+          "psnr",
+          "ssim",
+          "lpips",
+          "l1",
+          "n_gaussians",
+          "n_window_at_eval"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_ctl_s1/eval_frames.csv",
+        "rows": 816,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "e2db1428f01377ddd777cc14c85c5d75874840c30815a99ce9d2ee16699ef8b2",
+        "versioned_rows": 0
+      },
+      "first": {
+        "bytes": 112836,
+        "columns": [
+          "schema",
+          "run_id",
+          "iteration",
+          "uid",
+          "split",
+          "seq",
+          "window_index",
+          "header_ts",
+          "ts",
+          "lidar_cloud_ts",
+          "replay_index",
+          "image_md5",
+          "psnr_full",
+          "l1_full",
+          "psnr_static",
+          "psnr_dynamic",
+          "n_dynamic_pixels",
+          "n_unknown_pixels",
+          "n_total_pixels",
+          "n_static_pixels",
+          "mask_source",
+          "mask_found",
+          "eval_ms",
+          "first_eval",
+          "selected",
+          "map_epoch",
+          "n_gaussians_eval",
+          "snapshot_mode"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_ctl_s1/prequential_eval.csv",
+        "rows": 482,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "7f23cec96a988e00c37596e630d3d90f972af0918f2331d48c6412b7ae8bae0b",
+        "versioned_rows": 0
+      },
+      "first_psnr": {
+        "reason": "scalar-only first-event records; no archived first prediction/model snapshot or RGB SSE provenance contract",
+        "status": "unrecoverable_as_versioned_event"
+      },
+      "lifecycle": {
+        "bytes": 77119,
+        "columns": [
+          "run_id",
+          "frame_uid",
+          "image_md5",
+          "split",
+          "entry_iter",
+          "first_sel_iter",
+          "n_selections",
+          "n_updates",
+          "exit_iter",
+          "exit_reason",
+          "last_iter_seen",
+          "header_ts",
+          "odom_header_ts",
+          "sync_delta_sec"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_ctl_s1/frame_lifecycle.csv",
+        "rows": 566,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "dde24a07a9c87aff3452e84dfd270c8cf5e187f8b3a6307769c417e3fc23ba01",
+        "versioned_rows": 0
+      },
+      "reanalysis": {
+        "bytes": 18934,
+        "exists": true,
+        "path": "output/s6/tmr_r0_delivery/tm4_reanalysis.json",
+        "sha256": "36c395f6e9c52d5373dcd815af2f7c09f6fd1a4707632cea39263ced73c7a40d"
+      },
+      "revised_G_D": {
+        "reason": "true exit absent; old final-first mixes formulas and wall is not exit",
+        "status": "unrecoverable"
+      },
+      "saved_model_artifacts": [],
+      "wall": {
+        "not_a_frozen_batch": true,
+        "status": "retained_legacy_descriptive_online_observation"
+      },
+      "wall_rows": 250
+    },
+    "tm4_hr10_s0": {
+      "candidate_decision": "old review not-adopted/OFF preserved; new metrics not backfilled",
+      "direct_exit_rows": 0,
+      "end_to_end_realtime": "unverified_R3_R4",
+      "evaluation": {
+        "bytes": 152756,
+        "columns": [
+          "phase",
+          "iteration",
+          "split",
+          "frame_uid",
+          "uid",
+          "replay_index",
+          "image_md5",
+          "header_ts",
+          "odom_header_ts",
+          "sync_delta_sec",
+          "psnr",
+          "ssim",
+          "lpips",
+          "l1",
+          "n_gaussians",
+          "n_window_at_eval"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_hr10_s0/eval_frames.csv",
+        "rows": 818,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "08ca998cc8045292c74cb2401035a365e5a7500c0b28f635ad0b13a59f7de131",
+        "versioned_rows": 0
+      },
+      "first": {
+        "bytes": 110704,
+        "columns": [
+          "schema",
+          "run_id",
+          "iteration",
+          "uid",
+          "split",
+          "seq",
+          "window_index",
+          "header_ts",
+          "ts",
+          "lidar_cloud_ts",
+          "replay_index",
+          "image_md5",
+          "psnr_full",
+          "l1_full",
+          "psnr_static",
+          "psnr_dynamic",
+          "n_dynamic_pixels",
+          "n_unknown_pixels",
+          "n_total_pixels",
+          "n_static_pixels",
+          "mask_source",
+          "mask_found",
+          "eval_ms",
+          "first_eval",
+          "selected",
+          "map_epoch",
+          "n_gaussians_eval",
+          "snapshot_mode"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_hr10_s0/prequential_eval.csv",
+        "rows": 471,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "463ca4353b008ef69e2ce69c90af18f74007e4592af58e433de63821bdf0fd5c",
+        "versioned_rows": 0
+      },
+      "first_psnr": {
+        "reason": "scalar-only first-event records; no archived first prediction/model snapshot or RGB SSE provenance contract",
+        "status": "unrecoverable_as_versioned_event"
+      },
+      "lifecycle": {
+        "bytes": 77450,
+        "columns": [
+          "run_id",
+          "frame_uid",
+          "image_md5",
+          "split",
+          "entry_iter",
+          "first_sel_iter",
+          "n_selections",
+          "n_updates",
+          "exit_iter",
+          "exit_reason",
+          "last_iter_seen",
+          "header_ts",
+          "odom_header_ts",
+          "sync_delta_sec"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_hr10_s0/frame_lifecycle.csv",
+        "rows": 567,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "cb6eb2117b7e3577c73b2d35d7bcfdbc498bf5c58eb8fb7d3480660772be3ad0",
+        "versioned_rows": 0
+      },
+      "reanalysis": {
+        "bytes": 18934,
+        "exists": true,
+        "path": "output/s6/tmr_r0_delivery/tm4_reanalysis.json",
+        "sha256": "36c395f6e9c52d5373dcd815af2f7c09f6fd1a4707632cea39263ced73c7a40d"
+      },
+      "revised_G_D": {
+        "reason": "true exit absent; old final-first mixes formulas and wall is not exit",
+        "status": "unrecoverable"
+      },
+      "saved_model_artifacts": [],
+      "wall": {
+        "not_a_frozen_batch": true,
+        "status": "retained_legacy_descriptive_online_observation"
+      },
+      "wall_rows": 251
+    },
+    "tm4_hr10_s1": {
+      "candidate_decision": "old review not-adopted/OFF preserved; new metrics not backfilled",
+      "direct_exit_rows": 0,
+      "end_to_end_realtime": "unverified_R3_R4",
+      "evaluation": {
+        "bytes": 153250,
+        "columns": [
+          "phase",
+          "iteration",
+          "split",
+          "frame_uid",
+          "uid",
+          "replay_index",
+          "image_md5",
+          "header_ts",
+          "odom_header_ts",
+          "sync_delta_sec",
+          "psnr",
+          "ssim",
+          "lpips",
+          "l1",
+          "n_gaussians",
+          "n_window_at_eval"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_hr10_s1/eval_frames.csv",
+        "rows": 820,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "5c48b56911bfea9a20668313e4981ef9f02091b8648824b61c5fc017ca9af98c",
+        "versioned_rows": 0
+      },
+      "first": {
+        "bytes": 111356,
+        "columns": [
+          "schema",
+          "run_id",
+          "iteration",
+          "uid",
+          "split",
+          "seq",
+          "window_index",
+          "header_ts",
+          "ts",
+          "lidar_cloud_ts",
+          "replay_index",
+          "image_md5",
+          "psnr_full",
+          "l1_full",
+          "psnr_static",
+          "psnr_dynamic",
+          "n_dynamic_pixels",
+          "n_unknown_pixels",
+          "n_total_pixels",
+          "n_static_pixels",
+          "mask_source",
+          "mask_found",
+          "eval_ms",
+          "first_eval",
+          "selected",
+          "map_epoch",
+          "n_gaussians_eval",
+          "snapshot_mode"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_hr10_s1/prequential_eval.csv",
+        "rows": 474,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "f96a12523ea7103173bbf3d20dc6948318f5a1bb9c84a3f5f6df343b64bff516",
+        "versioned_rows": 0
+      },
+      "first_psnr": {
+        "reason": "scalar-only first-event records; no archived first prediction/model snapshot or RGB SSE provenance contract",
+        "status": "unrecoverable_as_versioned_event"
+      },
+      "lifecycle": {
+        "bytes": 77909,
+        "columns": [
+          "run_id",
+          "frame_uid",
+          "image_md5",
+          "split",
+          "entry_iter",
+          "first_sel_iter",
+          "n_selections",
+          "n_updates",
+          "exit_iter",
+          "exit_reason",
+          "last_iter_seen",
+          "header_ts",
+          "odom_header_ts",
+          "sync_delta_sec"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_hr10_s1/frame_lifecycle.csv",
+        "rows": 569,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "5dbcd442d78e5d190af8398b7de4aa434d66a103c92af70a193cf8aa971bca9a",
+        "versioned_rows": 0
+      },
+      "reanalysis": {
+        "bytes": 18934,
+        "exists": true,
+        "path": "output/s6/tmr_r0_delivery/tm4_reanalysis.json",
+        "sha256": "36c395f6e9c52d5373dcd815af2f7c09f6fd1a4707632cea39263ced73c7a40d"
+      },
+      "revised_G_D": {
+        "reason": "true exit absent; old final-first mixes formulas and wall is not exit",
+        "status": "unrecoverable"
+      },
+      "saved_model_artifacts": [],
+      "wall": {
+        "not_a_frozen_batch": true,
+        "status": "retained_legacy_descriptive_online_observation"
+      },
+      "wall_rows": 251
+    },
+    "tm4_prio5_s0": {
+      "candidate_decision": "old review not-adopted/OFF preserved; new metrics not backfilled",
+      "direct_exit_rows": 0,
+      "end_to_end_realtime": "unverified_R3_R4",
+      "evaluation": {
+        "bytes": 153160,
+        "columns": [
+          "phase",
+          "iteration",
+          "split",
+          "frame_uid",
+          "uid",
+          "replay_index",
+          "image_md5",
+          "header_ts",
+          "odom_header_ts",
+          "sync_delta_sec",
+          "psnr",
+          "ssim",
+          "lpips",
+          "l1",
+          "n_gaussians",
+          "n_window_at_eval"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_prio5_s0/eval_frames.csv",
+        "rows": 820,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "162fc770b310ef46a36f92da6c55c11b8cdfdd260b53a3cd7e1fae33e33f8612",
+        "versioned_rows": 0
+      },
+      "first": {
+        "bytes": 116046,
+        "columns": [
+          "schema",
+          "run_id",
+          "iteration",
+          "uid",
+          "split",
+          "seq",
+          "window_index",
+          "header_ts",
+          "ts",
+          "lidar_cloud_ts",
+          "replay_index",
+          "image_md5",
+          "psnr_full",
+          "l1_full",
+          "psnr_static",
+          "psnr_dynamic",
+          "n_dynamic_pixels",
+          "n_unknown_pixels",
+          "n_total_pixels",
+          "n_static_pixels",
+          "mask_source",
+          "mask_found",
+          "eval_ms",
+          "first_eval",
+          "selected",
+          "map_epoch",
+          "n_gaussians_eval",
+          "snapshot_mode"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_prio5_s0/prequential_eval.csv",
+        "rows": 492,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "e323125375661610ff30de1994ab01b2c38ce62519cdcb7cf6b09c0f3e99703b",
+        "versioned_rows": 0
+      },
+      "first_psnr": {
+        "reason": "scalar-only first-event records; no archived first prediction/model snapshot or RGB SSE provenance contract",
+        "status": "unrecoverable_as_versioned_event"
+      },
+      "lifecycle": {
+        "bytes": 78493,
+        "columns": [
+          "run_id",
+          "frame_uid",
+          "image_md5",
+          "split",
+          "entry_iter",
+          "first_sel_iter",
+          "n_selections",
+          "n_updates",
+          "exit_iter",
+          "exit_reason",
+          "last_iter_seen",
+          "header_ts",
+          "odom_header_ts",
+          "sync_delta_sec"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_prio5_s0/frame_lifecycle.csv",
+        "rows": 569,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "19a5bcae671b3bfaeb61f76072744ff0654cfb4a510de38fb50016d75138e176",
+        "versioned_rows": 0
+      },
+      "reanalysis": {
+        "bytes": 18934,
+        "exists": true,
+        "path": "output/s6/tmr_r0_delivery/tm4_reanalysis.json",
+        "sha256": "36c395f6e9c52d5373dcd815af2f7c09f6fd1a4707632cea39263ced73c7a40d"
+      },
+      "revised_G_D": {
+        "reason": "true exit absent; old final-first mixes formulas and wall is not exit",
+        "status": "unrecoverable"
+      },
+      "saved_model_artifacts": [],
+      "wall": {
+        "not_a_frozen_batch": true,
+        "status": "retained_legacy_descriptive_online_observation"
+      },
+      "wall_rows": 251
+    },
+    "tm4_prio5_s1": {
+      "candidate_decision": "old review not-adopted/OFF preserved; new metrics not backfilled",
+      "direct_exit_rows": 0,
+      "end_to_end_realtime": "unverified_R3_R4",
+      "evaluation": {
+        "bytes": 153895,
+        "columns": [
+          "phase",
+          "iteration",
+          "split",
+          "frame_uid",
+          "uid",
+          "replay_index",
+          "image_md5",
+          "header_ts",
+          "odom_header_ts",
+          "sync_delta_sec",
+          "psnr",
+          "ssim",
+          "lpips",
+          "l1",
+          "n_gaussians",
+          "n_window_at_eval"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_prio5_s1/eval_frames.csv",
+        "rows": 822,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "7b0107d52eaf8db9c2aff5d82c28e564d74c7bcb71c4b3063f085b3909499375",
+        "versioned_rows": 0
+      },
+      "first": {
+        "bytes": 115919,
+        "columns": [
+          "schema",
+          "run_id",
+          "iteration",
+          "uid",
+          "split",
+          "seq",
+          "window_index",
+          "header_ts",
+          "ts",
+          "lidar_cloud_ts",
+          "replay_index",
+          "image_md5",
+          "psnr_full",
+          "l1_full",
+          "psnr_static",
+          "psnr_dynamic",
+          "n_dynamic_pixels",
+          "n_unknown_pixels",
+          "n_total_pixels",
+          "n_static_pixels",
+          "mask_source",
+          "mask_found",
+          "eval_ms",
+          "first_eval",
+          "selected",
+          "map_epoch",
+          "n_gaussians_eval",
+          "snapshot_mode"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_prio5_s1/prequential_eval.csv",
+        "rows": 491,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "f79a2eaf2fbf7fcb78cfac7e0ca43bd73e5d57aa1b8f0c51dda9750bb2679d1c",
+        "versioned_rows": 0
+      },
+      "first_psnr": {
+        "reason": "scalar-only first-event records; no archived first prediction/model snapshot or RGB SSE provenance contract",
+        "status": "unrecoverable_as_versioned_event"
+      },
+      "lifecycle": {
+        "bytes": 78911,
+        "columns": [
+          "run_id",
+          "frame_uid",
+          "image_md5",
+          "split",
+          "entry_iter",
+          "first_sel_iter",
+          "n_selections",
+          "n_updates",
+          "exit_iter",
+          "exit_reason",
+          "last_iter_seen",
+          "header_ts",
+          "odom_header_ts",
+          "sync_delta_sec"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_prio5_s1/frame_lifecycle.csv",
+        "rows": 570,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "913a1825cf62e6a865e8c85305471bdaeb091f98a9d84c60544bfaa58af23394",
+        "versioned_rows": 0
+      },
+      "reanalysis": {
+        "bytes": 18934,
+        "exists": true,
+        "path": "output/s6/tmr_r0_delivery/tm4_reanalysis.json",
+        "sha256": "36c395f6e9c52d5373dcd815af2f7c09f6fd1a4707632cea39263ced73c7a40d"
+      },
+      "revised_G_D": {
+        "reason": "true exit absent; old final-first mixes formulas and wall is not exit",
+        "status": "unrecoverable"
+      },
+      "saved_model_artifacts": [],
+      "wall": {
+        "not_a_frozen_batch": true,
+        "status": "retained_legacy_descriptive_online_observation"
+      },
+      "wall_rows": 252
+    },
+    "tm4_wrefresh_s0": {
+      "candidate_decision": "old review not-adopted/OFF preserved; new metrics not backfilled",
+      "direct_exit_rows": 0,
+      "end_to_end_realtime": "unverified_R3_R4",
+      "evaluation": {
+        "bytes": 153156,
+        "columns": [
+          "phase",
+          "iteration",
+          "split",
+          "frame_uid",
+          "uid",
+          "replay_index",
+          "image_md5",
+          "header_ts",
+          "odom_header_ts",
+          "sync_delta_sec",
+          "psnr",
+          "ssim",
+          "lpips",
+          "l1",
+          "n_gaussians",
+          "n_window_at_eval"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_wrefresh_s0/eval_frames.csv",
+        "rows": 820,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "5dcfa6856d6e333dd54cf64b2f5002f97f594eeb3d6819ca2bf33174fd5f4c74",
+        "versioned_rows": 0
+      },
+      "first": {
+        "bytes": 115914,
+        "columns": [
+          "schema",
+          "run_id",
+          "iteration",
+          "uid",
+          "split",
+          "seq",
+          "window_index",
+          "header_ts",
+          "ts",
+          "lidar_cloud_ts",
+          "replay_index",
+          "image_md5",
+          "psnr_full",
+          "l1_full",
+          "psnr_static",
+          "psnr_dynamic",
+          "n_dynamic_pixels",
+          "n_unknown_pixels",
+          "n_total_pixels",
+          "n_static_pixels",
+          "mask_source",
+          "mask_found",
+          "eval_ms",
+          "first_eval",
+          "selected",
+          "map_epoch",
+          "n_gaussians_eval",
+          "snapshot_mode"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_wrefresh_s0/prequential_eval.csv",
+        "rows": 485,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "004a9f6a05f078a094a01de0f114303cd14929d996ce0ef47db65691e5d6b5ca",
+        "versioned_rows": 0
+      },
+      "first_psnr": {
+        "reason": "scalar-only first-event records; no archived first prediction/model snapshot or RGB SSE provenance contract",
+        "status": "unrecoverable_as_versioned_event"
+      },
+      "lifecycle": {
+        "bytes": 80013,
+        "columns": [
+          "run_id",
+          "frame_uid",
+          "image_md5",
+          "split",
+          "entry_iter",
+          "first_sel_iter",
+          "n_selections",
+          "n_updates",
+          "exit_iter",
+          "exit_reason",
+          "last_iter_seen",
+          "header_ts",
+          "odom_header_ts",
+          "sync_delta_sec"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_wrefresh_s0/frame_lifecycle.csv",
+        "rows": 569,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "9815ba673e00d32b4b3b8111a37f60190ccc46ab5f5c01c2a25ada5eda70fe0e",
+        "versioned_rows": 0
+      },
+      "reanalysis": {
+        "bytes": 18934,
+        "exists": true,
+        "path": "output/s6/tmr_r0_delivery/tm4_reanalysis.json",
+        "sha256": "36c395f6e9c52d5373dcd815af2f7c09f6fd1a4707632cea39263ced73c7a40d"
+      },
+      "revised_G_D": {
+        "reason": "true exit absent; old final-first mixes formulas and wall is not exit",
+        "status": "unrecoverable"
+      },
+      "saved_model_artifacts": [],
+      "wall": {
+        "not_a_frozen_batch": true,
+        "status": "retained_legacy_descriptive_online_observation"
+      },
+      "wall_rows": 251
+    },
+    "tm4_wrefresh_s1": {
+      "candidate_decision": "old review not-adopted/OFF preserved; new metrics not backfilled",
+      "direct_exit_rows": 0,
+      "end_to_end_realtime": "unverified_R3_R4",
+      "evaluation": {
+        "bytes": 153288,
+        "columns": [
+          "phase",
+          "iteration",
+          "split",
+          "frame_uid",
+          "uid",
+          "replay_index",
+          "image_md5",
+          "header_ts",
+          "odom_header_ts",
+          "sync_delta_sec",
+          "psnr",
+          "ssim",
+          "lpips",
+          "l1",
+          "n_gaussians",
+          "n_window_at_eval"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_wrefresh_s1/eval_frames.csv",
+        "rows": 819,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "c8106cfe26498d0c27f6fd0907da25463651aeb9ae361193cad3b3bca293b150",
+        "versioned_rows": 0
+      },
+      "first": {
+        "bytes": 114441,
+        "columns": [
+          "schema",
+          "run_id",
+          "iteration",
+          "uid",
+          "split",
+          "seq",
+          "window_index",
+          "header_ts",
+          "ts",
+          "lidar_cloud_ts",
+          "replay_index",
+          "image_md5",
+          "psnr_full",
+          "l1_full",
+          "psnr_static",
+          "psnr_dynamic",
+          "n_dynamic_pixels",
+          "n_unknown_pixels",
+          "n_total_pixels",
+          "n_static_pixels",
+          "mask_source",
+          "mask_found",
+          "eval_ms",
+          "first_eval",
+          "selected",
+          "map_epoch",
+          "n_gaussians_eval",
+          "snapshot_mode"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_wrefresh_s1/prequential_eval.csv",
+        "rows": 479,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "aed20413707592ff776e6695a4430fb631a3ee6d26b9e23dcd2f0ffffa5fc592",
+        "versioned_rows": 0
+      },
+      "first_psnr": {
+        "reason": "scalar-only first-event records; no archived first prediction/model snapshot or RGB SSE provenance contract",
+        "status": "unrecoverable_as_versioned_event"
+      },
+      "lifecycle": {
+        "bytes": 80335,
+        "columns": [
+          "run_id",
+          "frame_uid",
+          "image_md5",
+          "split",
+          "entry_iter",
+          "first_sel_iter",
+          "n_selections",
+          "n_updates",
+          "exit_iter",
+          "exit_reason",
+          "last_iter_seen",
+          "header_ts",
+          "odom_header_ts",
+          "sync_delta_sec"
+        ],
+        "exists": true,
+        "path": "output/s6/tm4_wrefresh_s1/frame_lifecycle.csv",
+        "rows": 569,
+        "rows_with_sufficient_statistics": 0,
+        "sha256": "b36e028ad154f67c78465a5e072dbd4c9f5b5c721605110035edd028897d38e6",
+        "versioned_rows": 0
+      },
+      "reanalysis": {
+        "bytes": 18934,
+        "exists": true,
+        "path": "output/s6/tmr_r0_delivery/tm4_reanalysis.json",
+        "sha256": "36c395f6e9c52d5373dcd815af2f7c09f6fd1a4707632cea39263ced73c7a40d"
+      },
+      "revised_G_D": {
+        "reason": "true exit absent; old final-first mixes formulas and wall is not exit",
+        "status": "unrecoverable"
+      },
+      "saved_model_artifacts": [],
+      "wall": {
+        "not_a_frozen_batch": true,
+        "status": "retained_legacy_descriptive_online_observation"
+      },
+      "wall_rows": 250
+    }
+  }
+}

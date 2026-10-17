@@ -1,0 +1,84 @@
+{
+  "psnr_live_depth_s1": {
+    "accepted_matches": true,
+    "updates_match": true,
+    "selections_match": true,
+    "heldouts_no_updates": true,
+    "disjoint_hashes": true,
+    "masks_exact": true,
+    "final_files": true,
+    "no_traceback": true
+  },
+  "psnr_live_nodepth_s1": {
+    "accepted_matches": true,
+    "updates_match": true,
+    "selections_match": true,
+    "heldouts_no_updates": true,
+    "disjoint_hashes": true,
+    "masks_exact": true,
+    "final_files": true,
+    "no_traceback": true
+  },
+  "psnr_live_nodepth_s2": {
+    "accepted_matches": true,
+    "updates_match": true,
+    "selections_match": true,
+    "heldouts_no_updates": true,
+    "disjoint_hashes": true,
+    "masks_exact": true,
+    "final_files": true,
+    "no_traceback": true
+  },
+  "psnr_live_depth_s2": {
+    "accepted_matches": true,
+    "updates_match": true,
+    "selections_match": true,
+    "heldouts_no_updates": true,
+    "disjoint_hashes": true,
+    "masks_exact": true,
+    "final_files": true,
+    "no_traceback": true
+  },
+  "production_fingerprints": {
+    "train_slam.py": true,
+    "replay_bridge.py": true,
+    "ros_bridge.py": true,
+    "scene/__init__.py": true,
+    "scene/cameras.py": true,
+    "scene/gaussian_model.py": true,
+    "scene/masked_adam.py": true,
+    "arguments/__init__.py": true,
+    "gaussian_renderer/__init__.py": true,
+    "utils/graphics_utils.py": true,
+    "utils/point_utils.py": true,
+    "utils/loss_utils.py": true,
+    "config/pinhole_m3dgr.yaml": true
+  },
+  "complete_runs": 4,
+  "continuation_roundtrip": [
+    {
+      "run": "psnr_live_depth_s1",
+      "n": 83,
+      "max_psnr_error": 0.0,
+      "passed": true
+    },
+    {
+      "run": "psnr_live_depth_s2",
+      "n": 90,
+      "max_psnr_error": 0.0,
+      "passed": true
+    },
+    {
+      "run": "psnr_live_nodepth_s1",
+      "n": 89,
+      "max_psnr_error": 0.0,
+      "passed": true
+    },
+    {
+      "run": "psnr_live_nodepth_s2",
+      "n": 93,
+      "max_psnr_error": 0.0,
+      "passed": true
+    }
+  ]
+}

@@ -1,0 +1,212 @@
+{
+  "arms": {
+    "ctl": {
+      "0": {
+        "mean_psnr": 13.943295206342425,
+        "median_psnr": 13.238258361816406,
+        "median_psnr_at_3000": 12.623273849487305,
+        "n_fixed_frames": 21,
+        "peak_points": 337153,
+        "prune_totals": {
+          "n_prune_opacity": 248865,
+          "n_prune_screen": 0,
+          "n_prune_union": 265253,
+          "n_prune_world": 16997
+        },
+        "regression_3000_to_5000": 0.6149845123291016,
+        "run": "output/s6/tm2_ctl_s0"
+      },
+      "1": {
+        "mean_psnr": 13.614764985584078,
+        "median_psnr": 12.652084350585938,
+        "median_psnr_at_3000": 12.338424682617188,
+        "n_fixed_frames": 21,
+        "peak_points": 333461,
+        "prune_totals": {
+          "n_prune_opacity": 251817,
+          "n_prune_screen": 0,
+          "n_prune_union": 268447,
+          "n_prune_world": 17374
+        },
+        "regression_3000_to_5000": 0.31365966796875,
+        "run": "output/s6/tm2_ctl_s1"
+      }
+    },
+    "mergegate": {
+      "0": {
+        "mean_psnr": 13.800655228751046,
+        "median_psnr": 12.973433494567871,
+        "median_psnr_at_3000": 12.5648193359375,
+        "n_fixed_frames": 21,
+        "peak_points": 478143,
+        "prune_totals": {
+          "n_prune_opacity": 289081,
+          "n_prune_screen": 0,
+          "n_prune_union": 305405,
+          "n_prune_world": 16839
+        },
+        "regression_3000_to_5000": 0.4086141586303711,
+        "run": "output/s6/tm2_mergegate_s0"
+      },
+      "1": {
+        "mean_psnr": 13.936458996364049,
+        "median_psnr": 12.9743070602417,
+        "median_psnr_at_3000": 12.34136962890625,
+        "n_fixed_frames": 21,
+        "peak_points": 479328,
+        "prune_totals": {
+          "n_prune_opacity": 290411,
+          "n_prune_screen": 0,
+          "n_prune_union": 306773,
+          "n_prune_world": 16960
+        },
+        "regression_3000_to_5000": 0.6329374313354492,
+        "run": "output/s6/tm2_mergegate_s1"
+      }
+    },
+    "nomerge": {
+      "0": {
+        "mean_psnr": 13.891801152910505,
+        "median_psnr": 13.03387451171875,
+        "median_psnr_at_3000": 12.630411148071289,
+        "n_fixed_frames": 21,
+        "peak_points": 477716,
+        "prune_totals": {
+          "n_prune_opacity": 286054,
+          "n_prune_screen": 0,
+          "n_prune_union": 302409,
+          "n_prune_world": 16834
+        },
+        "regression_3000_to_5000": 0.40346336364746094,
+        "run": "output/s6/tm2_nomerge_s0"
+      },
+      "1": {
+        "mean_psnr": 13.717704545883905,
+        "median_psnr": 13.122785568237305,
+        "median_psnr_at_3000": 12.462762832641602,
+        "n_fixed_frames": 21,
+        "peak_points": 475162,
+        "prune_totals": {
+          "n_prune_opacity": 289942,
+          "n_prune_screen": 0,
+          "n_prune_union": 306007,
+          "n_prune_world": 16607
+        },
+        "regression_3000_to_5000": 0.6600227355957031,
+        "run": "output/s6/tm2_nomerge_s1"
+      }
+    },
+    "radiigate": {
+      "0": {
+        "mean_psnr": 13.611946923392159,
+        "median_psnr": 12.88991928100586,
+        "median_psnr_at_3000": 12.679428100585938,
+        "n_fixed_frames": 21,
+        "peak_points": 333834,
+        "prune_totals": {
+          "n_prune_opacity": 244685,
+          "n_prune_screen": 32549,
+          "n_prune_union": 287206,
+          "n_prune_world": 16584
+        },
+        "regression_3000_to_5000": 0.21049118041992188,
+        "run": "output/s6/tm2_radiigate_s0"
+      },
+      "1": {
+        "mean_psnr": 13.382023811340332,
+        "median_psnr": 12.701079368591309,
+        "median_psnr_at_3000": 12.364845275878906,
+        "n_fixed_frames": 21,
+        "peak_points": 335171,
+        "prune_totals": {
+          "n_prune_opacity": 245945,
+          "n_prune_screen": 31833,
+          "n_prune_union": 288042,
+          "n_prune_world": 16697
+        },
+        "regression_3000_to_5000": 0.33623409271240234,
+        "run": "output/s6/tm2_radiigate_s1"
+      }
+    }
+  },
+  "rule": {
+    "eliminate": "peak points >= 2x ctl AND no quality gain",
+    "pass": "both seeds non-negative vs ctl AND not worse than nomerge",
+    "primary_metric": "median PSNR over the CAL21 fixed review set at iter 5000",
+    "regression_measure": "CAL21 median PSNR(5000) - PSNR(3000); these arms ran without --final_reeval, so it is a checkpoint difference on identical images, not the exact window-exit -> end statistic"
+  },
+  "verdicts": {
+    "ctl": {
+      "both_seeds_non_negative_vs_ctl": true,
+      "eliminated_by_point_blowup": false,
+      "not_worse_than_nomerge": false,
+      "pass_gate": false,
+      "per_seed": {
+        "0": {
+          "delta_vs_ctl": 0.0,
+          "delta_vs_nomerge": 0.20438385009765625,
+          "points_ratio_vs_ctl": 1.0
+        },
+        "1": {
+          "delta_vs_ctl": 0.0,
+          "delta_vs_nomerge": -0.4707012176513672,
+          "points_ratio_vs_ctl": 1.0
+        }
+      }
+    },
+    "mergegate": {
+      "both_seeds_non_negative_vs_ctl": false,
+      "eliminated_by_point_blowup": false,
+      "not_worse_than_nomerge": false,
+      "pass_gate": false,
+      "per_seed": {
+        "0": {
+          "delta_vs_ctl": -0.26482486724853516,
+          "delta_vs_nomerge": -0.060441017150878906,
+          "points_ratio_vs_ctl": 1.4181780971843643
+        },
+        "1": {
+          "delta_vs_ctl": 0.3222227096557617,
+          "delta_vs_nomerge": -0.14847850799560547,
+          "points_ratio_vs_ctl": 1.4374334629836774
+        }
+      }
+    },
+    "nomerge": {
+      "both_seeds_non_negative_vs_ctl": false,
+      "eliminated_by_point_blowup": false,
+      "not_worse_than_nomerge": true,
+      "pass_gate": false,
+      "per_seed": {
+        "0": {
+          "delta_vs_ctl": -0.20438385009765625,
+          "delta_vs_nomerge": 0.0,
+          "points_ratio_vs_ctl": 1.4169116098625847
+        },
+        "1": {
+          "delta_vs_ctl": 0.4707012176513672,
+          "delta_vs_nomerge": 0.0,
+          "points_ratio_vs_ctl": 1.4249402478850601
+        }
+      }
+    },
+    "radiigate": {
+      "both_seeds_non_negative_vs_ctl": false,
+      "eliminated_by_point_blowup": false,
+      "not_worse_than_nomerge": false,
+      "pass_gate": false,
+      "per_seed": {
+        "0": {
+          "delta_vs_ctl": -0.3483390808105469,
+          "delta_vs_nomerge": -0.14395523071289062,
+          "points_ratio_vs_ctl": 0.9901558046346911
+        },
+        "1": {
+          "delta_vs_ctl": 0.048995018005371094,
+          "delta_vs_nomerge": -0.4217061996459961,
+          "points_ratio_vs_ctl": 1.0051280359622266
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,287 @@
+{
+  "schema": "svc-r1-service-runtime-prepare-review-v1",
+  "task": "SVC-R1",
+  "review_date": "2026-10-23",
+  "role": "independent_reviewer",
+  "scope": {
+    "reviewed": [
+      "AGENTS.md",
+      "plan.md SVC-R1/SVC-R2 authorization",
+      "docs/stage6/tmr_preflight/tm_service_runtime_prepare_report.md",
+      "output/s6/tmr_preflight/service_runtime/delivery.md",
+      "output/s6/tmr_preflight/service_runtime/manifest.json",
+      "6-file task increment (train_slam.py, ros_bridge.py, scene/__init__.py, utils/service_runtime_probe.py, scripts/tm_service_runtime.py, scripts/test_service_runtime_probe.py)"
+    ],
+    "not_reopened": [
+      "SVC-F already-reviewed gate/clock implementation",
+      "KF-STOP already-reviewed stop-gate wiring",
+      "fixed-40 reference and previous attempts"
+    ],
+    "constraints_respected": {
+      "source_edited": false,
+      "plan_edited": false,
+      "old_evidence_edited": false,
+      "frozen_package_written": false,
+      "ros_started": false,
+      "gpu_started": false,
+      "bag_started": false,
+      "real_run_started": false
+    }
+  },
+  "frozen_package": {
+    "path": "output/s6/tmr_preflight/service_runtime",
+    "anchor_sha256_expected": "eeee35cc9202977eff435c97ba3e025c13c65b4e7be9ada3c772ef10029e79f4",
+    "anchor_sha256_observed": "eeee35cc9202977eff435c97ba3e025c13c65b4e7be9ada3c772ef10029e79f4",
+    "patch_sha256_expected": "f9345ee24765b15901253da0dcfa5b083117f690d850cd18b1ecb2b69230de70",
+    "patch_sha256_observed": "f9345ee24765b15901253da0dcfa5b083117f690d850cd18b1ecb2b69230de70",
+    "head": "630f0f9ca334084647d4ec5207d41896f2e9f18a",
+    "package_integrity_ready": true,
+    "package_manifest_hash_entries_checked": 79,
+    "package_manifest_hash_mismatches": 0,
+    "patch_replay_files_matched": 6,
+    "patch_replay_files_expected": 6
+  },
+  "startup_conditions": {
+    "single_arm": {
+      "ok": true,
+      "value": "ctl_s0 only"
+    },
+    "publisher_rate_1x": {
+      "ok": true,
+      "value": 1.0
+    },
+    "hard_limit_sec": {
+      "ok": true,
+      "value": 150.0
+    },
+    "N": {
+      "ok": true,
+      "value": 0
+    },
+    "window": {
+      "ok": true,
+      "value": 32
+    },
+    "opacity_reset": {
+      "ok": true,
+      "value": 0.1
+    },
+    "aux_depth_unknown_policy": {
+      "ok": true,
+      "value": "skip"
+    },
+    "time_alignment_mode": {
+      "ok": true,
+      "value": "recv"
+    },
+    "use_sim_time_false": {
+      "ok": true,
+      "evidence": "task-local master pins /use_sim_time=false and reads it back before any node; scripts/tm_kf_e_runner.py:411-424,462,564-569",
+      "note": "not executed in prepare; runtime pin verified by code path only"
+    },
+    "keyframe_stale_4s_default": {
+      "ok": true,
+      "evidence": "scene/__init__.py:266 default 4.0; no max_keyframe_age_sec override at train_slam.py:3450-3468"
+    },
+    "lidar_depth_max_dt_0_1": {
+      "ok": true,
+      "evidence": "train_slam.py:5802 default 0.1, not overridden"
+    },
+    "dynamic_voxel_contract": {
+      "ok": true,
+      "min_hits": 3,
+      "observation_window_sec": 0.5,
+      "min_observation_dt": 0.01,
+      "min_observation_span_sec": 0.05,
+      "frontend_max_latency_sec": 0.1
+    },
+    "deadline": {
+      "ok": true,
+      "g_sec": 0.5,
+      "offset_sec": 139.869257,
+      "target_progress_sec": 140.0,
+      "evidence": "(140.0-0.130743)/1.0 = 139.869257"
+    },
+    "r3_r4_submit_ledger_stop_gate": {
+      "ok": true,
+      "evidence": "argv contains --tmr_r3_manifest/--tmr_r4_dir/--tmr_submit_ledger/--tmr_stop_gate/--tmr_stop_margin_sec 0.500000000"
+    },
+    "argc_argv_runtime_equivalence": {
+      "ok": true,
+      "evidence": "regenerated attempt argv equals frozen commands.json train.ctl_s0 after normalizing the attempt run_dir; slam_cfg differs only in 9 attempt-path keys",
+      "log": "output/s6/tmr_preflight/service_runtime_review/argv_regen_check.log"
+    },
+    "run_preflight_with_correct_anchor": {
+      "ok": true,
+      "source_count": 18,
+      "generated_count": 5,
+      "anchor_external_sha_verified": true,
+      "master_or_launcher_started": false,
+      "attempt_created": false,
+      "log": "output/s6/tmr_preflight/service_runtime_review/run_preflight_direct.log"
+    },
+    "negative_guards": {
+      "ok": true,
+      "no_execute_refused": true,
+      "no_external_anchor_refused": true,
+      "wrong_anchor_refused": true,
+      "master_or_launcher_started": false,
+      "attempt_created": false
+    },
+    "no_auto_retry": {
+      "ok": true,
+      "evidence": "scripts/tm_kf_e_runner.py:603-605,614"
+    },
+    "old_attempt_overwritten": false
+  },
+  "cpu_checks": {
+    "new_service_runtime_probe_checks": {
+      "passed": 44,
+      "total": 44,
+      "log": "output/s6/tmr_preflight/service_runtime_review/tests_44.log"
+    },
+    "compile": {
+      "ok": true,
+      "files": 6,
+      "log": "output/s6/tmr_preflight/service_runtime_review/compile_check.log",
+      "note": "frozen package execution/compile_check.txt is 0 bytes; recompiled independently"
+    },
+    "production_helper_mocked": false
+  },
+  "observation_contract": {
+    "default_off_noop": true,
+    "bounded_event_ring": 512,
+    "fixed_counter_keys": true,
+    "unknown_counter_folds_to_other": true,
+    "fixed_reason_keys": true,
+    "unknown_reason_folds_to_other": true,
+    "full_confirmed_cell_denominator_before_gate": true,
+    "qualified_and_published_are_subsets": true,
+    "clear_rows_keep_ages": true,
+    "thread_safe": true,
+    "r3_r4_categories_separate": true,
+    "production_callsites_present": true,
+    "no_behavior_change_default_path": true
+  },
+  "blockers": [
+    {
+      "id": "B1",
+      "severity": "critical",
+      "title": "probe write raises ValueError on the production DynamicVoxelMap -inf initial state and can abort the real run",
+      "locations": [
+        "utils/service_runtime_probe.py:84",
+        "utils/service_runtime_probe.py:263-264",
+        "train_slam.py:1370",
+        "train_slam.py:1377",
+        "train_slam.py:1470-1479",
+        "train_slam.py:1503-1519",
+        "train_slam.py:1596-1612",
+        "train_slam.py:5314-5315",
+        "train_slam.py:5321",
+        "train_slam.py:5516"
+      ],
+      "trigger": "After enable, due(5.0) is true on the first loop iteration because _last_write_mono is reset to 0.0; if no evidence-backed voxel update has been accepted yet, latest_observation_ts and latest_source_ts are still float('-inf').",
+      "failure": "ValueError: Out of range float values are not JSON compliant: -inf",
+      "impact": "The new observation path turns a legal warm-up/no-binding state into a training-loop exception; it is the same 'no LiDAR evidence/no fresh binding' scenario this task must diagnose. The run can terminate before the service/clock question is measured.",
+      "reproduction_script": "output/s6/tmr_preflight/service_runtime_review/svc_review_probe_inf.py",
+      "reproduction_log": "output/s6/tmr_preflight/service_runtime_review/probe_inf_repro.log",
+      "test_gap": "scripts/test_service_runtime_probe.py:232 only passes finite voxel_state values",
+      "required_fix": [
+        "Make non-finite voxel_state values JSON-safe (null/filter) before serialization",
+        "Add CPU tests for -inf/+inf/NaN through the real write()",
+        "Re-run 44 checks and production helper regression",
+        "Re-run prepare/dry-run/freeze and obtain a new anchor",
+        "Request a new independent review"
+      ]
+    },
+    {
+      "id": "B2",
+      "severity": "blocking_for_budget_evidence",
+      "title": "new probe recording sits between the pre-gate age sample and the actual publish call, but no per-event interval or explicit time semantics is recorded",
+      "locations": [
+        "train_slam.py:4974",
+        "train_slam.py:4975-4982",
+        "train_slam.py:5012-5016",
+        "train_slam.py:5018-5019",
+        "utils/service_runtime_probe.py:197-214",
+        "utils/service_runtime_probe.py:116-216",
+        "utils/service_runtime_probe.py:253-266"
+      ],
+      "measured": {
+        "observe_publish_us_per_call": 5.9,
+        "write_ms_per_5s": "3.8-4.0",
+        "write_payload_bytes_at_512_ring": 147985,
+        "write_cost_included_in_overhead_counters": false,
+        "event_has_gate_or_publish_timestamps": false,
+        "note": "single CPU measurement; indicative only, not a universal bound"
+      },
+      "impact": "publish_age_sec is sampled before the gate, while the actual publish happens after gate computation plus observe_publish plus publish(). The delivered report/summary does not state this, so the 0.1 s budget and the meaning of 'publish age' cannot be checked per event; periodic write and rate_stats cost are excluded from the self-measured overhead.",
+      "required_fix": [
+        "Record per-event gate-sample/observe-start/observe-end/publish-call timestamps, or explicitly state that publish_age_sec is the pre-gate sample and provide a measured interval/cost for observe_publish plus periodic write",
+        "Include write() and rate_stats() in overhead accounting, or explicitly declare them excluded with measured cost",
+        "State that a local non-empty publish attempt is not an external receive ACK"
+      ]
+    }
+  ],
+  "non_blocking": [
+    {
+      "id": "M1",
+      "title": "analyze names local non-empty attempt as verified_nonempty",
+      "location": "scripts/tm_service_runtime.py:705-706",
+      "required": "Do not present it as external ACK"
+    },
+    {
+      "id": "M2",
+      "title": "report requires age min/median/max but probe/analyze provide no median",
+      "location": "docs/stage6/tmr_preflight/tm_service_runtime_prepare_report.md:240",
+      "required": "Compute median from the bounded event ring in analyze, or state it is unavailable"
+    },
+    {
+      "id": "M3",
+      "title": "normalized index count is hash-pinned, not verified item by item",
+      "location": "scripts/tm_kf_submit_pilot.py:73-87",
+      "required": "Tighten report wording"
+    },
+    {
+      "id": "M4",
+      "title": "frozen compile check log is empty",
+      "location": "output/s6/tmr_preflight/service_runtime/execution/compile_check.txt",
+      "required": "No action beyond this independent recompile"
+    },
+    {
+      "id": "M5",
+      "title": "candidate_frames includes training iterations with no dynamic mask/depth",
+      "location": "train_slam.py:4484",
+      "required": "Document the denominator meaning"
+    },
+    {
+      "id": "M6",
+      "title": "dynamic_coverage is stage-presence booleans, not per-occurrence recv->binding->train->cell->gate joins",
+      "location": "scripts/tm_service_runtime.py:698-719",
+      "required": "Do not claim a causal chain from counters alone; use the R3/R4 ledger for occurrences"
+    },
+    {
+      "id": "M7",
+      "title": "wrong-anchor negative log predates the final freeze (14:09 vs 14:11)",
+      "location": "output/s6/tmr_preflight/service_runtime/execution/negative_run_wrong_anchor.log",
+      "required": "Negative remains valid (all-zero anchor); drop the 'post-freeze' claim"
+    },
+    {
+      "id": "M8",
+      "title": "95% service gate is not computed by pilot.analyze; analyze provides full-window flow_integrity train_timely without the 5 s warm-up",
+      "location": "scripts/tm_service_runtime.py:682-734; utils/tmr_flow.py:526-529",
+      "required": "Post-run report must recompute the frozen 5 s warm-up/1 s/95% gate from R4 occurrences; never substitute the probe gate-passed/non-empty subset"
+    }
+  ],
+  "ruling": {
+    "package_integrity_ready": true,
+    "prepare_ready": false,
+    "execute_ready": false,
+    "run_allowed": false,
+    "reason": "Reproducible fatal probe write on the -inf production voxel-map initial state (B1); plus incomplete gate->publish time semantics and overhead accounting (B2).",
+    "next_step": "Fix B1/B2, add non-finite write tests, re-run 44 checks, re-prepare/dry-run/freeze with a new anchor, and request a new independent review. Do not start SVC-R2 from this package."
+  },
+  "evidence_directory": "output/s6/tmr_preflight/service_runtime_review",
+  "evidence_manifest": "output/s6/tmr_preflight/service_runtime_review/evidence.sha256",
+  "review_markdown": "docs/stage6/tmr_preflight/tm_service_runtime_prepare_review.md"
+}

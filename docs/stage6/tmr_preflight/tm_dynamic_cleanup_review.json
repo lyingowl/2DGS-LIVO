@@ -1,0 +1,249 @@
+{
+  "schema": "tmr-d6-cleanup-review-v1",
+  "task": "D6_CLEANUP_REVIEW_20261025",
+  "reviewer": "independent",
+  "reviewed_at": "2026-10-25",
+  "attempt": "output/s6/tmr_preflight/dynamic_cleanup_d6/attempts/attempt_20261025T122606Z",
+  "implementation_accepted": true,
+  "region_criterion_pass": false,
+  "timing_criterion_pass": false,
+  "resource_complete": false,
+  "d6_pass": false,
+  "verdict": "工程接入可接受：默认关闭开关、外部清理开启时关闭旧 render 动态写入/发布、D5 独立检测、坐标/编码/硬剪枝/单槽消费/整批保护均有可核对实现；但区域静态损失 1.0661% 超 1%、p95 +22.69% 超 5%、detector CPU/RSS 缺测，D6 本轮不通过。",
+  "scope": {
+    "real_runs_used": 1,
+    "attempt": "attempt_20261025T122606Z",
+    "duration_sec": 30.0,
+    "replay_rate": "1x",
+    "preflight_entry_failures_excluded": 3,
+    "note": "三次入口失败未发布 bag/未启动训练，保留 preflight 日志，不计真实运行；本轮未新跑 ROS/GPU/bag、未补对照臂。"
+  },
+  "evidence": {
+    "train_rc": 0,
+    "publisher_rc": 0,
+    "handshake_ok": true,
+    "terminal_ok": true,
+    "published_total": 2408,
+    "d5_core_sha256": "62a07b18b84a9181ea3892fcac01c809719fcb26ffc999231e72cc677b430817",
+    "cleanup": {
+      "snapshots": 837,
+      "consumed": 164,
+      "cleanup_events": 46,
+      "deleted_total": 130,
+      "guard_rejected_batches": 0,
+      "guard_rejected_points": 0,
+      "state_skipped": 96,
+      "stale_age_skipped": 1,
+      "old_version_skipped": 0,
+      "no_match_versions": 21,
+      "invalid": 0
+    },
+    "moving_roi": {
+      "same_step_drop_events": 15,
+      "total_deleted": 21,
+      "max_drop": {
+        "iteration": 106,
+        "version": 1517,
+        "before": 487,
+        "after": 483,
+        "deleted": 4
+      }
+    },
+    "static_roi": {
+      "deleted": 5,
+      "initial": 469,
+      "fraction": 0.010661,
+      "target": 0.01,
+      "target_met": false,
+      "per_batch": [
+        {"iteration": 25, "deleted": 1},
+        {"iteration": 50, "deleted": 1},
+        {"iteration": 52, "deleted": 1},
+        {"iteration": 54, "deleted": 2}
+      ]
+    },
+    "deleted_outside_both_rois": 104,
+    "timing": {
+      "rows": 16,
+      "iterations": "10-160",
+      "points_d6": 22239,
+      "points_n0_same_window": 22293,
+      "d6_p50_ms": 121.34,
+      "d6_p95_ms": 168.75,
+      "n0_p50_ms": 119.13,
+      "n0_p95_ms": 137.54,
+      "p50_delta_percent": 1.856,
+      "p95_delta_percent": 22.689,
+      "p50_target_met": true,
+      "p95_target_met": false,
+      "max_iter_ms": 261.86,
+      "max_iter_breakdown": {
+        "iteration": 100,
+        "render_loss_ms": 208.6,
+        "backward_ms": 5.7,
+        "optimizer_step_ms": 42.6,
+        "dynamic_cleanup_ms": 4.96,
+        "deleted_points": 2
+      },
+      "p95_excluding_max_ms": 136.79,
+      "p95_excluding_max_samples": 15,
+      "p95_excluding_max_delta_percent": -0.5
+    },
+    "resource": {
+      "train_cpu_peak_percent": 219.738,
+      "train_rss_peak_kb": 1399016,
+      "publisher_cpu_peak_percent": 97.841,
+      "publisher_rss_peak_kb": 68968,
+      "detector_cpu_rss": "missing",
+      "detector_missing_reason": "ResourceMonitor only attached publisher and train; detector pid was never added."
+    }
+  },
+  "implementation_review": {
+    "coordinate_rule": "float64 floor(xyz/0.1), matching D5 floor_div; float32(-0.3) -> cell -4; no float32 division.",
+    "encoding": "21-bit offset, range [-1048576,1048575], explicit whole-version rejection outside range; no collision.",
+    "hard_delete": "GaussianModel.prune_points slices params, optimizer moments and per-point statistics with the same mask and advances map_epoch.",
+    "snapshot_contract": "one latest slot; one consume per version; candidate/unknown/stale/old do not delete; version/source/recv/cells come from the same status message.",
+    "cap": "M > floor(0.01*N) rejects the whole batch; no truncation; CPU fixed-point check passed, actual guard 0.",
+    "legacy_paths": "external cleanup ON disables dynamic_order_live, publish_dynamic_voxels and prune_dynamic_gaussians at their existing control points; default remains OFF.",
+    "material_bug_found": false
+  },
+  "findings": [
+    {
+      "id": "D6-R1",
+      "severity": "report_erratum",
+      "blocking_implementation": false,
+      "finding": "5 个静态删除不能唯一归因为已标注人物与背景同 cell。",
+      "evidence": "两个 label 时刻人物球到静态盒最近距离约 2.8/4.2 m；iter25/50/52 的 moving_roi_match=0，iter54 才为 1；无逐 cell 删除日志。",
+      "correction": "改述为静态盒内/边界 confirmed cell 被消费，可能为 D5 静态误报或未标注运动；需逐 cell 证据定因。"
+    },
+    {
+      "id": "D6-R2",
+      "severity": "minor_future_risk",
+      "blocking_implementation": false,
+      "finding": "_static_initial 在首个 confirmed 非空合格快照设置，而非严格首次实际删除。",
+      "evidence": "本例 iter1 unknown 不初始化，iter2 confirmed 即首次删除，469 正确；若未来先出现 confirmed no-match，分母可能偏小。",
+      "correction": "建议在首次实际删除分支取初值；本轮 1.0661% 不变，不重选分母。"
+    },
+    {
+      "id": "D6-R3",
+      "severity": "minor_semantic_boundary",
+      "blocking_implementation": false,
+      "finding": "年龄用 wall recv_unix + time.time，未使用 status 已有的 recv_mono_ns；且年龄只在 consume 入口检查，未在 prune 前复查。",
+      "evidence": "D5 recv_unix 由 time.time() 在收包时写入，同机口径一致；两条在 96.77/99.28 ms 被删，处理中可能越过 100 ms。",
+      "correction": "本轮无 wall/mono 混用错删；若合同要求删除时不过龄，prune 前复查并优先用 monotonic。"
+    },
+    {
+      "id": "D6-R4",
+      "severity": "minor_dead_code",
+      "blocking_implementation": false,
+      "finding": "note_gaussian_prune 写入 _dedup_epoch_floor，但该字段未被读取。",
+      "evidence": "实际去重正确性来自每次 extend 从实时 xyz 重建，以及 lock-free 路径的 map_epoch 复查；map_epoch 已由 prune_points 推进。",
+      "correction": "删除该字段或真正接入 recheck；不影响本轮行为。"
+    },
+    {
+      "id": "D6-R5",
+      "severity": "performance_inefficiency",
+      "blocking_implementation": false,
+      "finding": "每次 confirmed 非空全表 D2H 匹配；删除后再次全表 D2H 算 ROI；no-match 也先算 ROI。",
+      "evidence": "67 次 confirmed 非空读取、46 次删除后读取；prune_ms 只计 prune_points，dynamic_prune_sec 均值约 2.6 ms、最大 8.19 ms。",
+      "correction": "GPU 上算 cell mask/单次回读，after 计数用 before-match 推导，no-match 跳过 ROI；不能据此把 p95 唯一归因于清理。"
+    },
+    {
+      "id": "D6-R6",
+      "severity": "resource_gap",
+      "blocking_resource": true,
+      "finding": "detector CPU/RSS 未采集。",
+      "evidence": "runner 的 MONITOR.add 只有 publisher 和 train；detector pid 已存在但未 attach，进程已退出，不能事后补造。",
+      "correction": "DETECTOR.start() 后 add detector pid；下次既定实验同臂补采，不用 D5 旧离线值替代。"
+    }
+  ],
+  "age_semantics": {
+    "scope": "attempt_20261025T122606Z pre-fix code; current code now prefers monotonic per post_run_fix",
+    "uses_wall_clock": true,
+    "uses_monotonic": false,
+    "actual_semantic_error_this_run": false,
+    "reason": "D5 recv_unix=time.time() at receive and training uses time.time() on the same host; no cross-clock mixing.",
+    "residual": "Wall-clock jump risk and pre-prune boundary; recv_mono_ns exists in status but is unused."
+  },
+  "report_assessment": {
+    "numeric_core_usable": true,
+    "static_attribution_needs_erratum": true,
+    "resource_gap_disclosed": true,
+    "timing_caveat_disclosed": true,
+    "erratum": "静态 5 点原因由“人物与背景同 cell”改为“原因未唯一确定；需逐 cell 证据；至少不是两个 label 时刻人物球的直接同 cell 连带”。"
+  },
+  "post_run_fix": {
+    "task": "D6_FINAL_CHECK_20261025",
+    "no_new_training_ros_gpu_bag": true,
+    "reviewed_files": [
+      "output/s6/tmr_preflight/dynamic_cleanup_d6/post_run_fix/post_run_fix.patch",
+      "output/s6/tmr_preflight/dynamic_cleanup_d6/post_run_fix/cpu.json",
+      "output/s6/tmr_preflight/dynamic_cleanup_d6/post_run_fix/monitor_instance.json",
+      "utils/dynamic_cleanup.py",
+      "scripts/tm_dynamic_cleanup_d6_run.py"
+    ],
+    "recv_age_fix": {
+      "status_recv_mono_ns_passthrough": true,
+      "production_prefers_monotonic": true,
+      "wall_recv_unix_fallback": true,
+      "recv_unix_not_refreshed": true,
+      "pre_prune_recheck": true,
+      "post_match_over_100ms_whole_batch_dropped": true,
+      "consumed_version_not_retried": true,
+      "cpu_checks_passed": 18,
+      "cpu_checks_total": 18,
+      "new_checks": [
+        "stale_before_prune_no_delete",
+        "stale_version_not_retried"
+      ],
+      "current_lines": "utils/dynamic_cleanup.py:47-67,143,203-207,274-282,373-385"
+    },
+    "monitor_fix": {
+      "detector_added_after_start": true,
+      "instance_check_ok": true,
+      "instance_check_scope": "dummy current-pid handle; instance/syntax only",
+      "old_detector_cpu_rss_still_missing": true,
+      "current_lines": "scripts/tm_dynamic_cleanup_d6_run.py:433-435"
+    },
+    "patch_status": {
+      "applied_to_current_files": true,
+      "patch_sha256": "6b67e46b6c6a771e2d0da94716ff66588d8d25663ce0cd82ffe735c02178e58d",
+      "current_hashes": {
+        "utils/dynamic_cleanup.py": "84e5f4a3ed453a97aaaf452991d5cbf7249659c5671bd84c93a0ce072f616def",
+        "scripts/tm_dynamic_cleanup_d6_run.py": "882147e19f5ad78fd768afa45831adefa3cf22ceb90a50cda983b5df53512cdd"
+      }
+    },
+    "verdict_unchanged": {
+      "implementation_accepted": true,
+      "region_criterion_pass": false,
+      "timing_criterion_pass": false,
+      "resource_complete": false,
+      "d6_pass": false
+    },
+    "addressed": [
+      "recv_mono_ns_preferred_with_wall_fallback",
+      "pre_prune_age_recheck",
+      "detector_monitor_attach"
+    ],
+    "not_addressed": [
+      "5 static deletions still need per-cell attribution",
+      "D2H full-table readback optimization",
+      "old detector CPU/RSS remains missing",
+      "no same-arm 30 s rerun in this closure"
+    ],
+    "frozen_numbers_unchanged": {
+      "static_deleted": 5,
+      "static_initial": 469,
+      "static_fraction": 0.010661,
+      "p95_delta_percent": 22.689,
+      "iter100_render_ms": 208.6,
+      "note": "剔除 iter100 的 p95 136.79 ms 仅辅助解释，不改变冻结判据。"
+    }
+  },
+  "next_actions": [
+    "保留 469 分母和 1% 阈值；为 5 个静态删除补逐 cell 记录（cell、xyz、version、moving/static 归属、confirmed 计数），先分清 D5 静态误报与未标注运动。",
+    "清理消费改为 GPU mask/单次回读，after ROI 计数用 before-match 推导，no-match 跳过 ROI；age 在 prune 前复查并优先用 recv_mono_ns。",
+    "runner 在 DETECTOR.start() 后 MONITOR.add('detector', DETECTOR.proc)；下次既定实验同臂 30 s 补采 detector CPU/RSS，不新增对照臂。",
+    "不因静态差 1 个点或 16 样本 p95 重跑同配置；先修测量与静态误删原因，再决定是否需要一次同臂复跑。"
+  ]
+}

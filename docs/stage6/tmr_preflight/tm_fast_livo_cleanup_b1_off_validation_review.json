@@ -1,0 +1,195 @@
+{
+  "schema": "tmr-b1-off-resource-validation-review-v1",
+  "review_id": "SVC_B1_OFF_RESOURCE_REVIEW_20261026",
+  "task": "SVC-B1 OFF resource-gate counterexample",
+  "date": "2026-10-26",
+  "role": "independent_reviewer",
+  "snapshot": {
+    "read_at_local": "2026-10-26 03:22 PDT",
+    "scope": "only the resource-gate false negative; no source edits, no replay, no re-review of other B1 items; Coder's failure report not overwritten",
+    "ros_started": false,
+    "bag_started": false,
+    "replay_started": false,
+    "source_edited": false
+  },
+  "can_run": true,
+  "can_run_immediately": false,
+  "can_run_after_required_actions": true,
+  "can_run_scope": "ON-only supplement after validator revalidation; not a repeat OFF",
+  "off_repeat_required": false,
+  "off_resource_contract_pass": true,
+  "off_run_valid_except_checker": true,
+  "blockers": [],
+  "verdict": {
+    "field_name_mismatch": false,
+    "real_samples_missing": false,
+    "failure_cause": "order bug: runner reads resource_samples.jsonl before Sampler.finish() writes it",
+    "summary": "The OFF resource samples exist and meet the frozen contract. The exit.json ok=false is a checker false negative caused by reading the file before the sampler writes it. The existing OFF data can close the resource contract without new sampling or threshold changes.",
+    "on_without_repeating_off": true,
+    "on_without_validator_change": false,
+    "alternative_if_no_validator_change": "Re-run OFF with the fixed runner; do not run ON from the current exit.ok=false record."
+  },
+  "off_evidence": {
+    "exit": {
+      "path": "output/s6/tmr_preflight/fast_livo_cleanup_b1/off/exit.json",
+      "sha256": "1c4a4d6408ea42123e7c20eb414d5db21938f314960b9ca0340b08f5b3f5e156",
+      "ok": false,
+      "reason": "FAST-LIVO2 resource samples missing",
+      "bag_exit_code": 0,
+      "d5_exit_code": 0,
+      "fastlivo_exit_code": 0,
+      "bag_timeout": false,
+      "census_exists": true,
+      "started_unix": 1793010379.4987926,
+      "ended_unix": 1793010416.828399
+    },
+    "resource_samples": {
+      "path": "output/s6/tmr_preflight/fast_livo_cleanup_b1/off/resource_samples.jsonl",
+      "sha256": "5d32bb1149af9c7ff387402311de5e4ea9bf8c24b8bc008b4bfe66cd72d97d11",
+      "rows": 67,
+      "fastlivo_pid_rows": 66,
+      "fastlivo_rss_rows": 66,
+      "fastlivo_cpu_finite": 65,
+      "d5_pid_rows": 67,
+      "d5_rss_rows": 66,
+      "d5_cpu_finite": 65,
+      "first_row_fastlivo_missing": true,
+      "first_row_note": "sampler started before find_named() obtained fastlivo_pid; later rows contain both processes",
+      "sample_span_sec": 33.03882956504822
+    },
+    "other_gates": {
+      "census_apply": false,
+      "census_rois_ok": true,
+      "census_regions": ["person_uid31", "person_uid79", "static_sentinel"],
+      "cloud_publish_count": 1185,
+      "map_processing_count": 1781,
+      "totals_nodes": 6006,
+      "census_total_ms": 30.763832,
+      "census_unix": 1793010416.6318777,
+      "started_lidar_stamp": 1732437229.341162,
+      "last_source_stamp": 1732437259.2746551,
+      "d5_cloud_messages": 1185,
+      "d5_processed": 591,
+      "d5_core_errors": 0,
+      "d5_publish_errors": 0,
+      "d5_session_matches_census": true,
+      "runtime_lines": 1781,
+      "native_code_matches_frozen_package": "17/17 code hash entries equal prepare/code_hashes.json",
+      "result": "all pass except the resource-check false negative"
+    }
+  },
+  "cpu_revalidation": {
+    "method": "read-only recomputation from the existing off/resource_samples.jsonl; same field names and same existence condition as runner/analyzer; no new samples, no threshold change",
+    "field_names": ["fastlivo_pid", "fastlivo_cpu_pct", "fastlivo_rss_kb", "d5_pid", "d5_cpu_pct", "d5_rss_kb"],
+    "all_rows": {
+      "rows": 67,
+      "fastlivo": {
+        "cpu_n": 65,
+        "cpu_p50_pct": 127.85855491285427,
+        "cpu_p95_pct": 143.87211305649757,
+        "cpu_max_pct": 159.82692387384535,
+        "rss_n": 66,
+        "rss_p50_kb": 192536.0,
+        "rss_p95_kb": 230492.0,
+        "rss_max_kb": 230512.0
+      },
+      "d5": {
+        "cpu_n": 65,
+        "cpu_p50_pct": 69.92264721796718,
+        "cpu_p95_pct": 85.89674783823193,
+        "cpu_max_pct": 99.88854446694724,
+        "rss_n": 66,
+        "rss_p50_kb": 168308.0,
+        "rss_p95_kb": 169056.0,
+        "rss_max_kb": 169120.0
+      }
+    },
+    "bag_window_sensitivity": {
+      "rows": 60,
+      "fastlivo": {
+        "cpu_n": 59,
+        "cpu_p50_pct": 129.851,
+        "cpu_p95_pct": 144.079,
+        "cpu_max_pct": 159.827,
+        "rss_n": 60,
+        "rss_p50_kb": 183596.0,
+        "rss_p95_kb": 218284.0,
+        "rss_max_kb": 229700.0
+      },
+      "d5": {
+        "cpu_n": 60,
+        "cpu_p50_pct": 69.925,
+        "cpu_p95_pct": 86.006,
+        "cpu_max_pct": 99.889,
+        "rss_n": 60,
+        "rss_p50_kb": 168292.0,
+        "rss_p95_kb": 169040.0,
+        "rss_max_kb": 169056.0
+      },
+      "note": "only a disclosure/sensitivity; the analyzer-equivalent all-file statistics are the primary revalidation"
+    },
+    "contract_result": "pass; samples exist and p50/p95/max can be reported for both processes"
+  },
+  "root_cause": {
+    "type": "runner read-before-write ordering",
+    "runner_check": "scripts/tm_fast_livo_cleanup_b1_run.py:515-527 reads resource_samples.jsonl and computes have_fast/have_d5",
+    "sampler_write": "scripts/tm_fast_livo_cleanup_b1_run.py:534 calls sampler.finish() in finally; Sampler.finish() writes the file",
+    "exit_write": "scripts/tm_fast_livo_cleanup_b1_run.py:539 writes exit.json after finish",
+    "field_names_match": true,
+    "data_not_missing": true
+  },
+  "minimal_fix": {
+    "runner": [
+      "Before the resource check, call samples = sampler.finish() and set sampler=None",
+      "Evaluate have_fast/have_d5 against the returned samples, not a re-read of the not-yet-written file",
+      "In finally, call finish only if sampler is not None, avoiding a duplicate write",
+      "No native FAST-LIVO2/D5 code change; no cleanup/detection change"
+    ],
+    "analyzer_for_existing_off": [
+      "Keep off/exit.json and pair_stopped.json unchanged",
+      "Add off/resource_revalidation.json with original_exit_sha256, original_reason, resource_samples_sha256, resource_gate_pass=true, counts/stats, all_other_gates_pass=true, accepted_for_pair=true",
+      "In validate_pair, when exit.ok=false, accept only the exact original reason and matching exit/resource hashes and revalidation pass; do not exempt any other check",
+      "Do not use a generic override; this is a one-attempt revalidation, not a threshold relaxation"
+    ],
+    "rehash": [
+      "Regenerate code_hashes with only runner/analyzer changes",
+      "Regenerate task_2dgs.patch and diff_stat; task_fastlivo.patch and native hashes unchanged",
+      "Update prepare report/readiness; preserve original OFF exit, resource file, pair_stopped and the Coder failure report"
+    ]
+  },
+  "on_supplement": {
+    "allowed": true,
+    "repeat_off_required": false,
+    "command": "python3 /home/zcyf/Project/2d-gaussian-splatting/scripts/tm_fast_livo_cleanup_b1_run.py --arm on --duration 30.0 --exit-timeout 30.0",
+    "why_not_arm_both": "OFF already ran; --arm both would start a new OFF. --arm on preserves the existing OFF artifacts and runs the original ON once.",
+    "conditions": [
+      "Preserve original off/exit.json (ok=false, reason resource samples missing), resource_samples.jsonl hash and pair_stopped.json",
+      "Revalidate the resource gate from existing samples with the same fields and same presence condition; no new sampling or threshold change",
+      "Fix the runner read/write order; add the narrow analyzer revalidation only for this OFF hash",
+      "Native FAST-LIVO2/D5, bag, commands and cleanup/detection semantics unchanged; only runner/analyzer validator hashes change",
+      "ON still uses a fresh session and empty map, same bag and 30 s/1x",
+      "Pair source-watermark deltas <=0.1 s and cloud/map count ratios in [0.5,2.0]; otherwise pair invalid and no supplement retry",
+      "Report both the original OFF failure and the revalidation; do not rewrite it as a normal successful OFF"
+    ]
+  },
+  "limitations": [
+    "This review is only the resource-gate counterexample; it does not re-review the rest of B1 or the ON result.",
+    "CPU p95 from 0.5 s samples is indicative; it is not a statistical tail guarantee.",
+    "FAST-LIVO2 CPU can exceed 100% because it is a multi-threaded process; no CPU upper threshold is part of the frozen contract.",
+    "The first sampler row has no fastlivo_pid; the contract requires samples, not every row to be complete.",
+    "If the protocol forbids any validator-only exception, the alternative is to rerun OFF; this review does not authorize bypassing the frozen pair contract."
+  ],
+  "ruling": {
+    "can_run": true,
+    "can_run_scope": "run the original ON once, without repeating OFF, after the minimal validator revalidation",
+    "remaining_blockers": [],
+    "required_before_on": [
+      "runner read/write-order fix",
+      "off/resource_revalidation.json",
+      "narrow analyzer acceptance for this OFF only",
+      "rehash runner/analyzer validator files only"
+    ],
+    "summary": "The resource records are real and sufficient. The failure is a checker timing bug, not missing data or field mismatch. A narrow validator correction can close the original contract and allow the original ON once; preserve the failed exit and do not lower any threshold.",
+    "original_off_exit_and_failure_report_preserved": true
+  }
+}

@@ -7,31 +7,58 @@
       "role": "RGB input for GS training and rendering",
       "default_topic": true,
       "required_fields": ["header", "height", "width", "encoding", "data"],
-      "time_source": "message header stamp by default"
+      "time_source": "message header stamp by default",
+      "runtime_verified": {
+        "date": "2026-08-10",
+        "source": "docs/stage0/dynamic01_runtime_topics.json (S0.1, Dynamic01.bag)",
+        "encoding": "bgr8 (confirmed, 100% consistent)",
+        "resolution": "320x240",
+        "header_frame_id": "'' (empty string, always; FAST-LIVO2 publish_img_rgb() never sets it)",
+        "measured_hz": 19.999208013923557
+      }
     },
     "/aft_mapped_to_init": {
       "type": "nav_msgs/Odometry",
       "role": "Pose input converted to world-to-camera transform",
       "default_topic": true,
       "required_fields": ["header", "pose/pose/position", "pose/pose/orientation"],
-      "time_source": "message header stamp by default"
+      "time_source": "message header stamp by default",
+      "runtime_verified": {
+        "date": "2026-08-10",
+        "source": "docs/stage0/dynamic01_runtime_topics.json (S0.1, Dynamic01.bag)",
+        "frame_id": "camera_init",
+        "child_frame_id": "aft_mapped",
+        "measured_hz": 20.004066950831728
+      }
     },
     "/cloud_registered": {
       "type": "sensor_msgs/PointCloud2",
       "role": "Current registered LiDAR frame used as dynamic evidence source",
       "default_topic": true,
       "required_fields": ["header", "height", "width", "fields", "data"],
-      "time_source": "message header stamp by default"
+      "time_source": "message header stamp by default",
+      "runtime_verified": {
+        "date": "2026-08-10",
+        "source": "docs/stage0/dynamic01_runtime_topics.json (S0.1, Dynamic01.bag)",
+        "frame_id": "camera_init",
+        "measured_hz": 40.00311130285251,
+        "bimodal_schema": "Same topic alternates between two field layouts, NOT a single fixed schema",
+        "schema_variants": [
+          {"name": "LIO-only frame", "fields": ["x","y","z","intensity","normal_x","normal_y","normal_z","curvature"], "point_count_median": 5914},
+          {"name": "VIO-processed frame", "fields": ["x","y","z","rgb","normal_x","normal_y","normal_z"], "point_count_median": 599.0}
+        ],
+        "ros_bridge_compat": "ros_bridge.py::pc_callback() field-presence-based parsing already handles both variants correctly; no code change required"
+      }
     }
   },
   "frames": {
     "camera_init": {
       "role": "Primary FAST-LIVO2 frame name for the current registered frame",
-      "status": "confirmed by code inspection, runtime bag validation pending"
+      "status": "confirmed by runtime bag (S0.1, 2026-08-10): 3460 stable-window /tf entries, all camera_init->aft_mapped"
     },
     "world": {
       "role": "Reference world frame for odometry and map-related transforms",
-      "status": "must be verified against runtime bag and TF chain"
+      "status": "runtime-verified absent (S0.1, 2026-08-10): no 'world' frame observed on /tf during the full Dynamic01.bag run; only camera_init->aft_mapped was broadcast. See docs/stage0/dynamic01_tf.yaml."
     }
   },
   "transforms": {

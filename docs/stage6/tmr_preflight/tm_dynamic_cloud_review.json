@@ -1,0 +1,304 @@
+{
+  "schema": "tmr-d5-dynamic-cloud-review-v1",
+  "task": "D5_CLOUD_REVIEW_20261025",
+  "run_id": "d5-20261025-single",
+  "reviewer": "independent",
+  "reviewed_at": "2026-10-25",
+  "verdict": {
+    "first_round_d5_pass": false,
+    "first_round_status": "conditional_not_closed",
+    "first_round_d6_allowed": false,
+    "first_round_blocking_findings": [
+      "late_confirmed_published_as_valid",
+      "stale_deadline_anchored_to_publish_not_recv"
+    ],
+    "d5_pass": true,
+    "status": "closed_first_version_engineering_validation",
+    "engineering_trial_accepted": true,
+    "d6_allowed": true,
+    "d6_executed": false,
+    "final_scope": "first-version independent node / this bag engineering validation; not overall avoidance system pass",
+    "blocking_findings_status": {
+      "late_confirmed_published_as_valid": "fixed_in_current_detector_node: pre-publish recv-age recheck, stale_drop publishes empty confirmed/candidate",
+      "stale_deadline_anchored_to_publish_not_recv": "fixed_in_current_PublishFreshness: original recv + 100 ms; stale clear does not refresh recv"
+    },
+    "summary": "首轮两阻断已在当前 detector_node 修复并由 CPU 合同测试覆盖；D5 可作为首版独立节点/本 bag 工程验证交付，D6 可进入但本轮未执行。旧 60 s 仅是旧版本时延/检出证据，新版本没有新 ROS 回放，不能表述为避障系统整体通过。"
+  },
+  "post_run_fix": {
+    "task": "D5_FRESHNESS_FIX_20261025",
+    "status": "closed",
+    "patch": "output/s6/tmr_preflight/dynamic_cloud_d5/post_run_fix/post_run_fix.patch",
+    "patch_sha256": "0a7b26142ca61f5d5a1dc8a979377c5c61b3ab632300832fa6cf808c36ed61b1",
+    "detector_old_sha256": "d12d59a691714c46b8d73211b17a8eaf86c1f451e94104a61fbf2604d2a7461d",
+    "detector_new_sha256": "c9d8a36304a8d42c2e53b77c73df440736b22f1bb97fd63d93955135134d9120",
+    "test_freshness_sha256": "111fa652cc2fe887beb856fad43fbe65563ee3251370eb7754e6d0f837bf2e00",
+    "freshness_test_sha256": "02837fe098d69a222456beb18bef497c8f1607ea483f10bea69177a7fdbfe0e8",
+    "cpu_result_sha256": "1cd85257867f1f526e09c6808cda768929bad3786f213ec991af1ed16a3fca8d",
+    "core_cpp_sha256": "fd173cf93167b308a5e5a9253b11b03bc134cfa2331d4cd93944e80e76f55ca2",
+    "core_lib_sha256": "62a07b18b84a9181ea3892fcac01c809719fcb26ffc999231e72cc677b430817",
+    "core_algorithm_changed": false,
+    "old_run_logs_and_hashes_preserved": true,
+    "report_before_sha256": "7c6758b46a4574de7a62dc19dfb773b49d87eda83f86e8c4bd1674581ca1a9cc",
+    "report_after_sha256": "526881d591d309cfa991956dff46a0dd54a33c848c1087d5fbbb816d30305170",
+    "report_erratum_appended": true,
+    "plan_external_sha256": "66745b06619f94fcb8c8c5f7b59a97dae25489332b59073f8a4fdf96162ec028",
+    "plan_changed_by_task": false,
+    "cpu_test_run_by_reviewer": true,
+    "cpu_test_ok": true,
+    "cpu_checks_passed": 20,
+    "cpu_checks_total": 20,
+    "cpu_us_per_iter": 0.86972435,
+    "cpu_messages_same_as_artifact": true,
+    "wiring": {
+      "process_calls_publish": true,
+      "publish_calls_decide_output": true,
+      "publish_arms_and_disarms": true,
+      "stale_loop_calls_expired_group": true,
+      "helper_test_calls_publish": false,
+      "helper_test_is_production_wiring_test": false
+    },
+    "actual_ros_array_empty": {
+      "stale_drop": true,
+      "stale_clear": true,
+      "evidence": "code inspection: conf/cand=np.zeros((0,3)); make_cloud width=len(points); no new ROS run",
+      "tested_by_freshness_test": false
+    },
+    "naming": {
+      "status_log_share_publish_return_mono_ns": true,
+      "latency_from_original_recv": true,
+      "stale_does_not_refresh_recv": true,
+      "call_return_names": [
+        "publish_call_mono_ns",
+        "publish_return_mono_ns"
+      ]
+    },
+    "residual_findings": [
+      {
+        "id": "stale_clear_disarms_before_success",
+        "severity": "non_blocking_error_path",
+        "detail": "PublishFreshness.expired_group() clears valid_group before the empty ROS publish; if publish raises, armed is lost without retry. No publish_errors this round; CPU test does not simulate failure."
+      },
+      {
+        "id": "stale_clear_new_publish_race",
+        "severity": "non_blocking_concurrency_boundary",
+        "detail": "expired_group releases the gate lock before the empty publish; a concurrent _publish can arm/publish a fresh confirmed and then be overwritten by the old empty clear. CPU test is single-threaded."
+      },
+      {
+        "id": "post_publish_crossing_not_downgraded",
+        "severity": "narrow_boundary",
+        "detail": "publish_valid is not rechecked after publish return; a result <=100 ms at the pre-publish recheck but >100 ms at return can still publish nonempty and unarmed. Not the old 100.2-105.8 ms defect; CPU test does not cover."
+      },
+      {
+        "id": "emit_unknown_does_not_disarm",
+        "severity": "non_blocking_consistency",
+        "detail": "_emit_unknown publishes empty confirmed/candidate but intentionally does not disarm an older armed group; a later duplicate stale clear is possible. No source/pose unknown in this round."
+      }
+    ],
+    "final_scope": "D5 first-version engineering validation closed; D6 not executed; not overall avoidance system pass"
+  },
+  "code_input": {
+    "cpp_standalone_no_torch_gaussian_render": true,
+    "node_subscribes_only_cloud_and_odom": true,
+    "rgb_skipped_by_replay": true,
+    "roi_fixed_before_run": true,
+    "roi_not_read_by_detector": true,
+    "lio_layout_only": true,
+    "vio_rejected": 1171,
+    "source_identity_ok": true,
+    "source_unknown": 0,
+    "source_duplicate": 0,
+    "pose_unknown": 0,
+    "seq_stamp_bag_mismatch": 0,
+    "node_rc": 0,
+    "replay_rc": 0,
+    "replay_window_bag_sec": [
+      70.0,
+      130.0
+    ],
+    "replay_rate": 1.0,
+    "replay_wall_sec": 60.2481696390023,
+    "sent_cloud": 2400,
+    "sent_lio": 1200,
+    "sent_vio": 1200,
+    "sent_odom": 1200,
+    "node_received_cloud": 2352,
+    "node_received_lio": 1181,
+    "node_received_vio": 1171,
+    "missing_lio": 19,
+    "missing_vio": 29
+  },
+  "latency": {
+    "processed": 1160,
+    "pending_replaced": 21,
+    "timely": 1153,
+    "late": 7,
+    "late_confirmed": 6,
+    "late_candidate": 1,
+    "late_confirmed_ms_range": [
+      100.227,
+      105.77
+    ],
+    "late_frames_in_roi": [],
+    "rate_processed": 0.9939655172413793,
+    "rate_received": 0.9762912785774767,
+    "rate_sent": 0.9608333333333333,
+    "p50_ms": 57.963475,
+    "p95_ms": 87.48282984999999,
+    "max_ms": 109.551173,
+    "confirmed_nonempty": 1067,
+    "confirmed_nonempty_timely": 1061,
+    "confirmed_nonempty_timely_rate": 0.9943767572633552,
+    "stale_clears": 66,
+    "stale_clear_after_recv_ms_range": [
+      110.09097099304199,
+      192.52705574035645
+    ],
+    "stale_clear_after_publish_ms_range": [
+      100.33178329467773,
+      105.4072380065918
+    ],
+    "late_outputs_dropped": false,
+    "status_vs_log_publish_timestamp_same": false,
+    "stale_status_has_source_recv": false,
+    "stale_deadline_source": "publish_mono_ns + 100 ms",
+    "contract_freshness_pass": false,
+    "rate_100ms_pass": true,
+    "note": "100 ms 门在 1153/1160、1153/1181、1153/1200 三个分母下均超过 95%；但 6 个超龄 confirmed 仍被发布，且 stale clear 实测在原 recv 后 110.09-192.53 ms 才发生，不满足“原 recv 起 100 ms 到期即 clear/unknown”。"
+  },
+  "compute_target": {
+    "mean_core_ms": 35.682444268103445,
+    "mean_parse_ms": 0.46961197327586174,
+    "mean_pose_ms": 0.1285049836206897,
+    "mean_publish_ms": 0.15344070172413793,
+    "mean_compute_ms": 36.43400192672413,
+    "target_ms": 40.0,
+    "target_met_on_mean": true,
+    "mean_ray_ms": 34.34028675948272,
+    "ray_subtarget_ms": 25.0,
+    "ray_subtarget_met": false,
+    "mean_total_ms": 59.757793643965464,
+    "mean_queue_ms": 23.323791717241356,
+    "p50_total_ms": 57.963475,
+    "report_claim_40ms_failed": false,
+    "note": "40 ms 是平均计算目标，不是含排队的 recv→publish p50。按 mean 口径 core+parse+pose+publish=36.43 ms 达标；总时延 p50 57.96 ms 不能用于判 40 ms 计算目标失败。ray 34.34 ms 超过其 25 ms 子预算，成本结构仍需登记。"
+  },
+  "detection": {
+    "moving_rois": 6,
+    "moving_rois_confirmed_nonempty": 6,
+    "overlays": 6,
+    "overlay_visual_correspondence": "red confirmed points mainly on the persons; 343/367/415 strongest, 247/319/391 also visible with a few floor/background points",
+    "roi_247_confirmed_frames": [
+      4,
+      7
+    ],
+    "roi_319_max_confirmed_points": 12,
+    "roi_319_confirmed_points_total": 41,
+    "roi_343_max_confirmed_points": 50,
+    "roi_367_max_confirmed_points": 52,
+    "roi_391_max_confirmed_points": 21,
+    "roi_415_max_confirmed_points": 37,
+    "static_confirmed_points": 45,
+    "static_total_points": 227334,
+    "static_confirmed_ratio": 0.0001979466335875848,
+    "static_candidate_points": 1989,
+    "static_candidate_ratio": 0.008749241204571248,
+    "static_ratio_is_local_reference_only": true,
+    "first_confirm_0ms_claim_valid": false,
+    "first_confirm_left_censored": true,
+    "global_first_candidate_to_confirm_ms": 532.6,
+    "global_first_candidate_to_confirm_is_same_cell_or_person": false,
+    "same_cell_real_hits_span_exported": false,
+    "same_cell_evidence": "C++ scan_id 去重与合成测试通过；真实 node_frames 仅导出聚合 confirmed 点/计数，未导出逐 cell hit 身份/span。",
+    "quality_note": "6/6 非空成立，但 247 有 3/7 原始有人帧未确认，319 最大仅 12 点/总 41 点，二值非空不是逐帧召回保证。"
+  },
+  "pause": {
+    "real_bag_pre_fixed_pause": false,
+    "real_pause_result": "N/A",
+    "real_pause_pass_claimed": false,
+    "post_hoc_stable_segments_sec": [
+      0.10060858726501465,
+      0.20202946662902832
+    ],
+    "confirmed_cleared_during_post_hoc_stable_segments": false,
+    "synthetic_pause_pass": true,
+    "synthetic_pause_first_confirm_sec": 0.3,
+    "synthetic_pause_last_confirm_sec": 0.75,
+    "synthetic_pause_clear_sec": 0.8,
+    "synthetic_pause_final_confirmed": 0,
+    "synthetic_logic": "0.5 s hit 窗 + 连续 2 帧无候选撤销；约 0.55 s 清除是该状态逻辑的结果，不是调过的真实响应时延。",
+    "note": "真实 bag 无预固定停顿标签，不能宣布真实暂停通过；合成通过只证明核心状态机。"
+  },
+  "resources": {
+    "probe_only": true,
+    "probe_frames": 1200,
+    "probe_wall_sec": 41.451855472994794,
+    "probe_cpu_sec": 41.431909778,
+    "probe_cpu_pct_of_one_core": 99.95188226252553,
+    "probe_maxrss_mb": 454.99609375,
+    "probe_has_ros": false,
+    "probe_has_publish": false,
+    "actual_node_direct_measurement": false,
+    "twenty_hz_69pct_is_measured": false,
+    "note": "CPU 99.95%/RSS 455 MB 来自事后离线 1200 帧探针，不是唯一实际 ROS 节点测量；20 Hz 约 69% 只是 core+parse 外推下界。真实 run 外仅有离线小段调试和资源探针，未再运行。"
+  },
+  "capacity": {
+    "max_cells": 300000,
+    "tracked_cells_final": 300000,
+    "evicted_final": 14214659,
+    "evicted_per_frame": 12254.016379310346,
+    "ray_cells_max": 327102,
+    "cap_saturated": true,
+    "ttl_2s_is_main_reclaim_path": false,
+    "crash_observed": false,
+    "note": "按设定满时 LRU 回收，但 300k 上限持续饱和，末值 14,214,659 次回收（约 12,254/帧），2 s TTL 在容量压力下不是主路径。报告只写“满时回收并计数”，未登记该量级；属实现/容量边界，不是本轮崩溃。"
+  },
+  "report_errata": [
+    "补 1200 发送分母与 19 条未到 LIO：1153/1160=99.40%、1153/1181=97.63%、1153/1200=96.08%，三者均>95%。",
+    "40 ms 应按平均计算口径：36.43 ms<40 ms；p50 57.96 ms 是含排队的 recv→publish，不是 40 ms 计算目标。",
+    "首次确认 0 ms 是窗口左删失；532.6 ms 不是同 cell/人物级首次确认。",
+    "CPU 99.95%/RSS 455 MB 是离线探针，69% 是外推下界，不是实际节点实测。",
+    "7 个 late 中有 6 个 confirmed 仍作为有效结果发布；stale 计时从 publish 起算，实测 recv+110.09-192.53 ms 才清除。",
+    "未报告 14,214,659 次容量回收和 300,000 格持续饱和。",
+    "真实逐 cell hits/span 未导出，只能表述为代码+合成证据，不能表述为真实逐 cell 已验证。",
+    "319 最大 12 点/总 41 点、247 仅 4/7 有人帧确认，检出质量边界应写清。"
+  ],
+  "minimal_fix": [
+    "在 detector_node.py 保存 last_output_recv_mono_ns，stale deadline 使用原 recv+100 ms，不用 last_output_mono+100 ms 刷新 freshness。",
+    "_process 发布前检查 now-item.recv_mono_ns>100 ms；超龄发布空 confirmed/candidate + state=unknown, reason=stale_drop，不得发布有效 confirmed。",
+    "status 与 frame log 使用同一个 publish 时间戳；stale status 补 source、recv_unix/recv_mono_ns、header_ts。",
+    "增加 CPU 回归即可；不需新 60 s 回放。修复后本轮 60 s 数据仍可作为工程/时延证据，6 个 late confirmed 应改记为过期 unknown。"
+  ],
+  "d6_gate": {
+    "allowed_now": true,
+    "executed": false,
+    "reason": "首轮两个阻断已在当前 detector_node 修复并由 CPU 合同测试覆盖；D6 可进入但本轮未执行。",
+    "residual_guard": "D6 仍应使用 latest source/version 与 recv 年龄保护；注意 stale-clear/publish 并发边界和失败重试边界，不能把 CPU helper 测试当作 ROS 端到端证明。",
+    "new_60s_replay_required_for_d5_metrics": false,
+    "overall_avoidance_system_pass": false
+  },
+  "actual_failure_modes": [
+    "首次 ROS smoke 全 source_unknown：rospy 序列化覆盖 Header.seq；锁内预测 wire seq 后正式 run mismatch=0。",
+    "核心初版在 68-69 s 离线小段出现 200-400 个静态 confirmed；加历史空闲/占用 streak 保护后降到 21，最终静态 ROI 45。",
+    "正式 run 21 pending replaced、66 stale clear、7 late；集中在 20 Hz 压力下，未重跑。",
+    "247 叠图首版缺 label cloud；改为分析阶段独立保存，6 张齐全。",
+    "2400 cloud 中 19 LIO/29 VIO 未到 node，queue 1/停止边界丢包。",
+    "复核新增：6 个 late confirmed 未按到期清空；stale 从 publish 起算；14.2M 容量回收未报告；40 ms 分母口径错误；首次确认 0 ms 左删失。"
+  ],
+  "evidence": {
+    "report": "docs/stage6/tmr_preflight/tm_dynamic_cloud_report.md",
+    "report_sha256": "7c6758b46a4574de7a62dc19dfb773b49d87eda83f86e8c4bd1674581ca1a9cc",
+    "core_cpp_sha256": "fd173cf93167b308a5e5a9253b11b03bc134cfa2331d4cd93944e80e76f55ca2",
+    "detector_node_sha256": "d12d59a691714c46b8d73211b17a8eaf86c1f451e94104a61fbf2604d2a7461d",
+    "node_frames_sha256": "41ebed6e3b44b2508e7c1781282221d6db8cfa835328cc90614f609016bf42c1",
+    "metrics_sha256": "6f25c07cd2506888864298cfe62541f6da743b5ab19f805674167df5970743b8",
+    "rois_sha256": "7d20ab51f3108961ef8bcf7cd077af133dda060497fab5af31d8cb33458234d2",
+    "round_diff_sha256": "8150e9f5feede03e9bec63acfff42eb8b5896c66e633c0f7e8222f6bcd8d0f1d"
+  },
+  "limitations": [
+    "仅审本轮 D5，不重开 D1-D4 旧通过项。",
+    "唯一 60 s bag，只有人物运动，结论仅限该场景。",
+    "真实暂停无预固定标签，N/A；合成暂停不代表真实暂停响应。",
+    "无实际 ROS 节点 CPU/RSS 直接测量；无逐 cell hits/span 真实导出。",
+    "未新回放、未改生产代码/报告/plan、未写独立大复算包。"
+  ]
+}

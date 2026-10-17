@@ -1,0 +1,122 @@
+WARNING: may be using simulated time
+subscribed to [/rgb_img]
+average rate: 26.206
+	min: 0.000s max: 0.081s std dev: 0.02786s window: 25
+average rate: 22.702
+	min: 0.000s max: 0.081s std dev: 0.02768s window: 46
+average rate: 22.007
+	min: 0.000s max: 0.081s std dev: 0.02767s window: 65
+average rate: 21.328
+	min: 0.000s max: 0.081s std dev: 0.02746s window: 86
+average rate: 21.076
+	min: 0.000s max: 0.091s std dev: 0.02818s window: 106
+average rate: 20.875
+	min: 0.000s max: 0.091s std dev: 0.02824s window: 126
+average rate: 20.761
+	min: 0.000s max: 0.091s std dev: 0.02834s window: 146
+average rate: 20.676
+	min: 0.000s max: 0.091s std dev: 0.02842s window: 166
+average rate: 20.587
+	min: 0.000s max: 0.091s std dev: 0.02862s window: 186
+average rate: 20.535
+	min: 0.000s max: 0.091s std dev: 0.02847s window: 206
+average rate: 20.475
+	min: 0.000s max: 0.091s std dev: 0.02832s window: 226
+average rate: 20.442
+	min: 0.000s max: 0.091s std dev: 0.02802s window: 246
+average rate: 20.414
+	min: 0.000s max: 0.091s std dev: 0.02774s window: 266
+average rate: 20.375
+	min: 0.000s max: 0.091s std dev: 0.02767s window: 286
+average rate: 20.355
+	min: 0.000s max: 0.091s std dev: 0.02752s window: 306
+average rate: 20.338
+	min: 0.000s max: 0.091s std dev: 0.02766s window: 326
+average rate: 20.311
+	min: 0.000s max: 0.091s std dev: 0.02745s window: 346
+average rate: 20.297
+	min: 0.000s max: 0.091s std dev: 0.02713s window: 366
+average rate: 20.275
+	min: 0.000s max: 0.091s std dev: 0.02678s window: 386
+average rate: 20.265
+	min: 0.000s max: 0.091s std dev: 0.02653s window: 406
+average rate: 20.256
+	min: 0.000s max: 0.091s std dev: 0.02622s window: 426
+average rate: 20.238
+	min: 0.000s max: 0.091s std dev: 0.02621s window: 446
+average rate: 20.231
+	min: 0.000s max: 0.091s std dev: 0.02634s window: 466
+average rate: 20.249
+	min: 0.000s max: 0.091s std dev: 0.02645s window: 487
+average rate: 20.211
+	min: 0.000s max: 0.091s std dev: 0.02661s window: 506
+average rate: 20.205
+	min: 0.000s max: 0.091s std dev: 0.02667s window: 526
+average rate: 20.223
+	min: 0.000s max: 0.091s std dev: 0.02672s window: 547
+average rate: 20.210
+	min: 0.000s max: 0.091s std dev: 0.02682s window: 567
+average rate: 20.198
+	min: 0.000s max: 0.091s std dev: 0.02688s window: 587
+average rate: 20.194
+	min: 0.000s max: 0.091s std dev: 0.02692s window: 607
+average rate: 20.190
+	min: 0.000s max: 0.091s std dev: 0.02693s window: 627
+average rate: 20.187
+	min: 0.000s max: 0.091s std dev: 0.02699s window: 647
+average rate: 20.177
+	min: 0.000s max: 0.091s std dev: 0.02717s window: 667
+average rate: 20.174
+	min: 0.000s max: 0.091s std dev: 0.02725s window: 687
+average rate: 20.171
+	min: 0.000s max: 0.091s std dev: 0.02733s window: 707
+average rate: 20.157
+	min: 0.000s max: 0.091s std dev: 0.02737s window: 727
+average rate: 20.155
+	min: 0.000s max: 0.091s std dev: 0.02739s window: 747
+average rate: 20.153
+	min: 0.000s max: 0.091s std dev: 0.02733s window: 767
+average rate: 20.146
+	min: 0.000s max: 0.091s std dev: 0.02720s window: 787
+average rate: 20.144
+	min: 0.000s max: 0.091s std dev: 0.02708s window: 807
+average rate: 20.143
+	min: 0.000s max: 0.091s std dev: 0.02708s window: 827
+average rate: 20.140
+	min: 0.000s max: 0.091s std dev: 0.02711s window: 847
+average rate: 20.139
+	min: 0.000s max: 0.091s std dev: 0.02718s window: 867
+average rate: 20.132
+	min: 0.000s max: 0.091s std dev: 0.02721s window: 887
+average rate: 20.131
+	min: 0.000s max: 0.091s std dev: 0.02727s window: 907
+average rate: 20.130
+	min: 0.000s max: 0.091s std dev: 0.02732s window: 927
+average rate: 20.124
+	min: 0.000s max: 0.091s std dev: 0.02737s window: 947
+average rate: 20.123
+	min: 0.000s max: 0.091s std dev: 0.02744s window: 967
+average rate: 20.122
+	min: 0.000s max: 0.091s std dev: 0.02748s window: 987
+average rate: 20.117
+	min: 0.000s max: 0.091s std dev: 0.02752s window: 1007
+average rate: 20.116
+	min: 0.000s max: 0.091s std dev: 0.02755s window: 1027
+average rate: 20.115
+	min: 0.000s max: 0.091s std dev: 0.02752s window: 1047
+average rate: 20.111
+	min: 0.000s max: 0.091s std dev: 0.02747s window: 1067
+average rate: 20.110
+	min: 0.000s max: 0.091s std dev: 0.02750s window: 1087
+average rate: 20.102
+	min: 0.000s max: 0.091s std dev: 0.02741s window: 1107
+average rate: 20.101
+	min: 0.000s max: 0.091s std dev: 0.02731s window: 1127
+average rate: 20.101
+	min: 0.000s max: 0.091s std dev: 0.02721s window: 1147
+average rate: 20.097
+	min: 0.000s max: 0.091s std dev: 0.02717s window: 1167
+average rate: 20.100
+	min: 0.000s max: 0.091s std dev: 0.02708s window: 1187
+average rate: 20.099
+	min: 0.000s max: 0.091s std dev: 0.02710s window: 1193

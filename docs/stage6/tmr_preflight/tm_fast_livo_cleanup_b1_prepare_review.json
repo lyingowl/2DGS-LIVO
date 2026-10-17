@@ -1,0 +1,286 @@
+{
+  "schema": "tmr-b1-prepare-independent-review-v1",
+  "review_id": "SVC_B1_P_REVIEW_20261026",
+  "task": "SVC-B1-P",
+  "date": "2026-10-26",
+  "role": "independent_reviewer",
+  "snapshot": {
+    "read_at_local": "2026-10-26 02:30 PDT",
+    "moving_target": true,
+    "note": "B1-P edits were still arriving during review. The runner (02:23), analyzer (02:28) and C++ (02:22-02:24) are newer than code_hashes (02:17) and task patches (02:19); C++ was not rebuilt after 02:22. This verdict applies to the 02:29 snapshot; re-freeze and re-review are required after edits stop.",
+    "ros_started": false,
+    "bag_started": false,
+    "replay_started": false,
+    "source_edited": false,
+    "plan_edited": false,
+    "old_reports_edited": false,
+    "other_models_or_subagents_called": false
+  },
+  "scope": {
+    "reviewed": [
+      "docs/stage6/tmr_preflight/tm_fast_livo_cleanup_b1_prereg.md",
+      "docs/stage6/tmr_preflight/tm_fast_livo_cleanup_b1_prepare_report.md",
+      "output/s6/tmr_preflight/fast_livo_cleanup_b1/prepare/",
+      "output/s6/tmr_preflight/fast_livo_cleanup_b1/diffs/",
+      "output/s6/tmr_preflight/fast_livo_cleanup_b1/analysis/b1l_missing_correlation.json",
+      "FAST-LIVO2 src/dyn_cleanup.cpp, include/dyn_cleanup.h, src/dyn_cleanup_core.cpp, include/dyn_cleanup_core.h, src/LIVMapper.cpp, include/voxel_map.h, src/voxel_map.cpp, launch/mapping_m3dgr_mid360.launch, tests/test_dyn_cleanup.cpp",
+      "scripts/tm_fast_livo_cleanup_b1_run.py, tm_fast_livo_cleanup_b1_analyze.py, tm_fast_livo_cleanup_b1_roi.py",
+      "A1 final_run commands/watermarks and current FAST-LIVO2 Log/mat_out.txt only as cross-run ROI frame reference"
+    ],
+    "not_reopened": [
+      "A1 final review and already-closed R2/R3",
+      "D5 detector semantics and A1 status-ledger conclusions",
+      "GS residue/2DGS scale/D1-D4 delay work"
+    ],
+    "authorization_boundary": "B1-R is authorized, but this reviewer only judges preparation and does not run ROS/rosbag."
+  },
+  "can_run": false,
+  "can_run_after": [
+    "stop editing, rebuild/test the current C++, and regenerate code_hashes, both task patches, diff_stat, README, prepare report and readiness",
+    "add the ROI conditional-domain addendum to the prepare report/measurement contract; keep the analyzer roi_alignment check"
+  ],
+  "verdict": {
+    "prepare_ready": false,
+    "run_allowed": false,
+    "reason": "The functional blockers are largely closed: the runner stops after OFF failure, archives old products and gates bag/D5/source watermarks; analyzer validate_pair is called and refuses conclusions when invalid; analyzer also labels the ROI conditional and checks B1 OFF alignment. But the code identity is again stale (13/17), the latest C++ was not rebuilt, and the pre-run contract still calls the person ROI independent rather than conditional.",
+    "one_off_on_pair_after_fixes": true,
+    "map_counts_and_timing_can_be_reported_after_fixes": true,
+    "three_item_pass_possible": false,
+    "three_item_reason": "Localization remains explicitly unverified; only items 1 and 3 can be reported even after fixes."
+  },
+  "passes": {
+    "off_keeps_d5_parse_freshness": {
+      "status": "pass_source_level",
+      "evidence": [
+        "src/dyn_cleanup.cpp:669-677: decideCleanup/session/frame/cell-size/confirmed/empty/freshness, decodeCells, then if (!apply_) logOffSkipped and return before filterVoxelMap/pruneVisualMap",
+        "src/dyn_cleanup.cpp:681-688: only apply_==true reaches filterVoxelMap and pruneVisualMap",
+        "commands_off.json and commands_on.json keep the same D5 array, bag, duration and calib; only apply/run-id/paths/master port differ"
+      ],
+      "gap": "No dedicated apply=false unit test; source inspection and source-contract grep only."
+    },
+    "on_preserves_mature_node_policy": {
+      "status": "pass",
+      "evidence": [
+        "task_fastlivo.patch adds mapCensus; filterVoxelMap and supports_complete_ semantics are unchanged",
+        "test_dyn_cleanup 70 PASS including mature/incomplete/ancestor cases"
+      ]
+    },
+    "census_uses_actual_map_objects": {
+      "status": "pass",
+      "evidence": [
+        "mapCensus walks voxel_map roots/leaves and counts VoxelOctoTree::temp_points_",
+        "writeMapCells also walks the actual map",
+        "roi_qualification.input_cloud_check is explicitly only input coverage"
+      ]
+    },
+    "ancestor_incomplete_unavailable_separated": {
+      "status": "pass_with_semantic_caveat",
+      "evidence": [
+        "main_support_entries, ancestor_copy_entries, incomplete_support_entries and unavailable_terminal_nodes are separate fields",
+        "unavailable_terminal_nodes is a conservative terminal-cube counter, not a mature-only count"
+      ]
+    },
+    "runner_failure_gates": {
+      "status": "pass_in_latest_runner",
+      "evidence": [
+        "main() runs OFF first and writes pair_stopped.json without starting ON if OFF fails",
+        "archive_old_products() moves previous census/logs aside",
+        "checks bag_rc, D5/fastlivo SIGKILL, census_unix freshness, exact three region names, cloud_publish_count/map_processing_count, started_lidar_stamp/last_source_stamp, census_total_ms, D5 core_errors/publish_errors, runtime.jsonl and both resource samples"
+      ],
+      "gap": "Runner is newer than code_hashes; identity not frozen."
+    },
+    "analyzer_pair_gate": {
+      "status": "pass_in_latest_analyzer",
+      "evidence": [
+        "scripts/tm_fast_livo_cleanup_b1_analyze.py:503 calls validate_pair",
+        "main() writes a valid=false analysis and raises SystemExit(1) when pair validation fails",
+        "validate_pair checks required artifacts, exit.ok, census/apply/region/field completeness, census freshness, zero counters, source-watermark deltas <=0.1 s, cloud/map ratios in [0.5,2.0], D5 errors and both resource samples"
+      ]
+    },
+    "roi_conditional_label_and_alignment": {
+      "status": "pass_in_analyzer",
+      "evidence": [
+        "scripts/tm_fast_livo_cleanup_b1_analyze.py:544-550 sets person_domain_kind=conditional_human_label_sphere and person_domain_usable from roi_alignment",
+        "roi_alignment compares B1 OFF trajectory with r3q0 keyframes using fixed T_cam_imu and requires p95 <=0.2 m",
+        "the contract/PR text still needs the same downgrade"
+      ]
+    },
+    "localization_not_faked": {
+      "status": "pass",
+      "evidence": [
+        "localization_qualification.json status=unverified, ate_rmse_m=null",
+        "analyzer sets ate_status=unverified and labels relative position difference as not ATE"
+      ]
+    }
+  },
+  "blockers": [
+    {
+      "id": "B1",
+      "severity": "critical",
+      "title": "Code identity and build/test are stale: code_hashes 02:17, task patches 02:19, runner 02:23, analyzer 02:28, C++ 02:22-02:24",
+      "locations": [
+        "output/s6/tmr_preflight/fast_livo_cleanup_b1/prepare/code_hashes.json",
+        "output/s6/tmr_preflight/fast_livo_cleanup_b1/diffs/task_2dgs.patch",
+        "output/s6/tmr_preflight/fast_livo_cleanup_b1/diffs/task_fastlivo.patch",
+        "output/s6/tmr_preflight/fast_livo_cleanup_b1/diffs/diff_stat.json",
+        "docs/stage6/tmr_preflight/tm_fast_livo_cleanup_b1_prepare_report.md",
+        "output/s6/tmr_preflight/fast_livo_cleanup_b1/prepare/readiness.json",
+        "output/s6/tmr_preflight/fast_livo_cleanup_b1/prepare/checks_build.log",
+        "output/s6/tmr_preflight/fast_livo_cleanup_b1/prepare/checks_test_dyn_cleanup.txt"
+      ],
+      "observed": {
+        "code_hashes_match": "13/17 at the 02:29 snapshot",
+        "runner_code_hash": "0922b9ceb8ee7ca48640f2fe3d7dbf3b01d01e20475bfc2b1a609dc08a7e1fc2",
+        "runner_current": "26cf329c212b3578acf8a571cc56a3123ada75f1db779a94e782441ec25be7bc",
+        "analyzer_code_hash": "86ee0b86ef6f1f2acf450348de6e7a3bfb6a916c10406d60157611f5a42b9f83",
+        "analyzer_current": "8ded2d56eaa7fa566a5a3404612261c27b046910c2e2c2ea0d274d2b7a6b5b0a",
+        "dyn_cleanup_h_code_hash": "03a663ddb8bae50c2baa38279e1068faac1c2dc3b1f2908a68b408543d869026",
+        "dyn_cleanup_h_current": "a8e453f289f5837d534c79e5538a7f1b4c388f7896f72fcb77bac3718e954a3e",
+        "dyn_cleanup_cpp_code_hash": "2887adb610875c7aece701da6a691064220a6595eb6de7462b7e3204fe831ca0",
+        "dyn_cleanup_cpp_current": "c612c16fe393a61ba46c1bda2cdcc8766646b30d787425565bc8b32b83345775",
+        "task_patch_time": "02:19",
+        "build_test_time": "02:16, before the 02:22-02:24 C++ edits",
+        "readiness_claim": "02:20 blockers=[]; ready_for_b1_r=true, not supported by this review"
+      },
+      "trigger": "B1-R copies code_hashes/task patches as provenance.",
+      "failure": "The reviewed/current code and the frozen identity differ; the latest C++ was not built/tested; reverse-apply and diff_stat no longer describe the tree.",
+      "impact": "No reproducible reviewed code identity; cannot approve B1-R.",
+      "required_fix": [
+        "Stop editing; rebuild and rerun the 70 targeted checks plus Python compile on the exact final files",
+        "Regenerate code_hashes, commands via dry-run, both task patches, diff_stat, README hashes, prepare report and readiness",
+        "Rerun git apply --check --reverse for both patches and record rc=0",
+        "Do not start B1-R until all hashes/patches/reports agree"
+      ]
+    },
+    {
+      "id": "B2",
+      "severity": "blocking_for_interpretation",
+      "title": "The pre-run contract still calls the person ROI independent; analyzer already uses a conditional sphere",
+      "locations": [
+        "docs/stage6/tmr_preflight/tm_fast_livo_cleanup_b1_prereg.md:5.1",
+        "docs/stage6/tmr_preflight/tm_fast_livo_cleanup_b1_prepare_report.md:6.1",
+        "output/s6/tmr_preflight/fast_livo_cleanup_b1/prepare/measurement_contract.json",
+        "output/s6/tmr_preflight/fast_livo_cleanup_b1/prepare/rois.json",
+        "output/s6/tmr_preflight/fast_livo_cleanup_b1/prepare/roi_qualification.json",
+        "scripts/tm_fast_livo_cleanup_b1_analyze.py:544-550"
+      ],
+      "observed": {
+        "human_label_source": "labelme kf000031 and kf000079; independent of D5",
+        "world_lifting": "r3q0_ctl001 replay keyframe pose + cloud_registered",
+        "cross_run_check": {
+          "method": "r3q0 keyframes (n=94, first 30 s) -> fixed T_cam_imu = T_lidar_camera * T_imu_lidar from D5 eval_rois -> compare with A1 same-bag Log/mat_out.txt at the same bag-relative time",
+          "p50_m": 0.06846683584828496,
+          "p95_m": 0.09717307639284047,
+          "max_m": 0.1182879116365146,
+          "interpretation": "Supports r3q0-to-A1 camera-IMU frame consistency on the same bag, but does not prove the B1 OFF session's frame and is not a real 3D person segmentation."
+        },
+        "geometry": "sphere around median of label-rectangle world points; radius 0.9 or 1.1 m; two reference times only",
+        "analyzer_label": "conditional_human_label_sphere",
+        "contract_label": "independent human label + r3q0 world lifting; sphere"
+      },
+      "failure": "Calling this an independent real person 3D domain overstates both the coordinate transfer and the geometry; a sphere can include background/ground and miss limbs.",
+      "impact": "Even correct counts cannot support 'independent real person 3D improvement'; at best they support a pose-transferred human-label reference sphere.",
+      "required_fix": [
+        "Add an addendum/qualification to the prepare report and measurement contract marking the domain conditional_human_label_sphere / pose-transferred",
+        "Keep the analyzer roi_alignment check (p95 <= 0.2 m or <= one quarter of the smallest radius); if it fails, only report the D5 conditional domain",
+        "Do not start a new annotation/replay project for this; strict 3D truth is unavailable and must be reported as unavailable"
+      ]
+    }
+  ],
+  "non_blocking_required_corrections": [
+    {
+      "id": "C1",
+      "title": "action_ms/census_ms labels in the prepare report are older than the code",
+      "locations": [
+        "FAST-LIVO2 src/dyn_cleanup.cpp:669-716",
+        "FAST-LIVO2 src/dyn_cleanup.cpp:357-378",
+        "docs/stage6/tmr_preflight/tm_fast_livo_cleanup_b1_prepare_report.md:8"
+      ],
+      "issue": "C++ now has post_decision_action_ms and census_total_ms, but action_ms still starts after decodeCells/decision; the prepare report still says OFF action includes parse/decision and does not mention census_total_ms.",
+      "required": "Use post_decision_action_ms/snapshot_age/decision_age in the report; use census_total_ms for export time and census_ms only for the map pass."
+    },
+    {
+      "id": "C2",
+      "title": "Input coverage and p95 sampling should be surfaced",
+      "locations": [
+        "scripts/tm_fast_livo_cleanup_b1_run.py",
+        "scripts/tm_fast_livo_cleanup_b1_analyze.py"
+      ],
+      "issue": "Runner now requires both FAST-LIVO2 and D5 resource samples, but analyzer does not present cloud_publish_count/map_processing_count/D5 processed/errors as an input coverage table; p95 is based on 0.5 s samples.",
+      "required": "Report both arms' input counts, unprocessed/errors and sample n; keep p95/max as indicative only."
+    },
+    {
+      "id": "C3",
+      "title": "unavailable_terminal_nodes and plane counts are conservative node-level measures",
+      "locations": [
+        "FAST-LIVO2 src/dyn_cleanup_core.cpp:341-353",
+        "FAST-LIVO2 tests/test_dyn_cleanup.cpp:testEndpointCensus"
+      ],
+      "issue": "The counter includes empty complete terminals, not only mature nodes; plane_centers_in_region counts node planes, not unique person points.",
+      "required": "Report as conservative terminal/plane node measures; do not call them mature-node counts or exact person points."
+    },
+    {
+      "id": "C4",
+      "title": "No dedicated apply=false test",
+      "locations": [
+        "FAST-LIVO2 tests/test_dyn_cleanup.cpp"
+      ],
+      "issue": "The 70 tests cover census/cleanup semantics but not the exact OFF no-mutation path.",
+      "required": "Optional minimal CPU test: build a sentinel LIO/VIO map, run consume with apply=false, compare temp_points_/VIO bucket pointers before/after; no replay."
+    },
+    {
+      "id": "C5",
+      "title": "map_delta still defaults missing fields to 0",
+      "locations": [
+        "scripts/tm_fast_livo_cleanup_b1_analyze.py:181"
+      ],
+      "issue": "The current valid path is protected by validate_pair, but map_delta itself still uses int(..., 0).",
+      "required": "Use null/unavailable or assert field presence so future callers cannot bypass the gate."
+    }
+  ],
+  "limitations": [
+    "Localization is explicitly unverified; only engineering relative trajectory differences are allowed. No ATE/drift and no non-inferiority claim.",
+    "Person ROI covers only two reference times (+10.0006 s and +25.6381 s), not the full trajectory.",
+    "The person ROI is a coarse sphere, not a real 3D person segmentation; background inclusion and limb omission are possible.",
+    "The static sentinel is a fixed box from an earlier D5 derived-bag window; it is a coarse sentinel, not semantic static truth.",
+    "The D5 confirmed-cell domain is detector-conditional truth, not independent truth; its cells are not exactly the executed cleanup set.",
+    "support_entries includes ancestor copies and incomplete support; main_support_entries is the primary count.",
+    "A single 30 s OFF/ON pair is descriptive only; no statistical power, long-term stability, or static/re-motion generalization.",
+    "B1-L's 35 missing feedback records remain root-cause-unproven; no transport counter or queue-drop claim; it is not a B1-R prerequisite.",
+    "The A1 conclusions are not reopened or changed by this review."
+  ],
+  "roi_frame_check": {
+    "independent_read_only_check": true,
+    "source": "output/s6/r3q0_ctl001/replay/keyframes, D5 eval_rois calibration, A1 same-bag Log/mat_out.txt",
+    "n_keyframes": 94,
+    "p50_m": 0.06846683584828496,
+    "p95_m": 0.09717307639284047,
+    "max_m": 0.1182879116365146,
+    "conclusion": "Supports cross-run r3q0/A1 camera-IMU frame consistency after the fixed extrinsic, but is not B1-specific and does not turn the sphere into real 3D truth."
+  },
+  "provenance": {
+    "prereg_sha256_expected": "33d2ed3ad5041368782ee2b4734e9f70bad49716e5a12a4e13f0e2dac5064e63",
+    "prereg_sha256_observed": "33d2ed3ad5041368782ee2b4734e9f70bad49716e5a12a4e13f0e2dac5064e63",
+    "roi_sha256_expected": "996161381c801d7281892df901594d0ed0a0038576807fe126d6427eab5a0c86",
+    "roi_sha256_observed": "996161381c801d7281892df901594d0ed0a0038576807fe126d6427eab5a0c86",
+    "bag_sha256": "a32001be0f59e04b1822a3b57b2a082141525d45ce0653e2c091badf4363d7f0",
+    "d5_core_sha256": "62a07b18b84a9181ea3892fcac01c809719fcb26ffc999231e72cc677b430817",
+    "d5_calib_sha256": "8c8cfa871ce461778e0aa6a2745b5621186b68835973472731b21ab87126c87f",
+    "code_hashes_files": 17,
+    "code_hashes_match_now": "13/17 at 02:29",
+    "code_hashes_stale": true,
+    "task_fastlivo_patch_sha256": "5a0158b034822bcda1a27714c50b63b5e53fa0f6f89e6a797b03d81bba7665af",
+    "task_2dgs_patch_sha256": "c7fb3988c3b72d944c9d0230cc4409405b250483380b2788249ea0190accd035",
+    "task_patches_reverse_check": "not revalidated after 02:23-02:28 edits; patches are 02:19",
+    "build_test_snapshot": "02:16 build/70 PASS, before the 02:22-02:24 C++ edits",
+    "readiness_claim": "02:20 readiness says blockers=[] and ready_for_b1_r=true; not accepted by this review"
+  },
+  "ruling": {
+    "can_run": false,
+    "blockers": ["B1", "B2"],
+    "reason": "Functional gates are largely in place, but the frozen code/task patches/build do not match the current tree, and the pre-run contract still overstates the person ROI as independent. Re-freeze and addendum are required.",
+    "next_step": "Rebuild/test current C++, regenerate all hashes/patches/reports, add the ROI addendum, then request a narrow re-review before the single authorized OFF->ON run.",
+    "not_reopened": "A1 passed items, D5 detector semantics, and old D1-D4 work are not reopened.",
+    "no_new_replay_or_annotation": true
+  }
+}

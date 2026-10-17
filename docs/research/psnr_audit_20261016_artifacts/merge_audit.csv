@@ -1,0 +1,8 @@
+model,events,nonzero_at_merge_max,pre_densify_above_threshold_max,net_points_removed
+legacy_N1s320_seed1,19,0,23862,54863
+legacy_N25s320_seed2,19,0,138069,477988
+legacy_N5s320_seed1,19,0,113992,507293
+recorded_N25s320_seed2,19,0,137027,483343
+legacy_N25s320_noreset_seed1,19,0,139586,473754
+recorded_N25s320_nodepth_seed1,19,0,146080,521987
+recorded_N25s320_pnp_nodepth_seed1,19,0,111058,321476

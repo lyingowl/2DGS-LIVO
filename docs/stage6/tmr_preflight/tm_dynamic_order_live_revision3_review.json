@@ -1,0 +1,157 @@
+{
+  "schema": "svc-d2-revision3-targeted-review-v1",
+  "date": "2026-10-23",
+  "scope": "SVC-D2 revision3 only: the single residual blocker D2-B1-REGRESSION-BOUNDARY and the R2-E3 patch-contract errata; B2/B3/B4, D1/N5, old suites and old deliveries not reopened",
+  "reviewed_report": "docs/stage6/tmr_preflight/tm_dynamic_order_live_revision3_report.md",
+  "reviewed_delivery": "output/s6/tmr_preflight/dynamic_order_live/revision3/delivery.md",
+  "verdicts": {
+    "production_wiring_ready": true,
+    "cpu_contracts_ready": true,
+    "report_usable": true,
+    "report_status": "usable_as_revision3_close_record",
+    "real_gpu_budget_validated": false,
+    "real_ros_gpu_bag_run": false
+  },
+  "machine_results": {
+    "independent_revision3_three_scenarios": {
+      "passed": 3,
+      "failed": 0,
+      "total": 3,
+      "command": "CUDA_VISIBLE_DEVICES=\"\" python scripts/test_dynamic_order_live_revision3.py",
+      "source": "dynamic_order_live_revision3_review/cpu_revision3_rerun.txt"
+    },
+    "single_group_exact_boundary": {
+      "expiry_ns": 185000000,
+      "confirmed_cells": 300,
+      "published_cells_before_poll": 300,
+      "minus_1ns_metrics": false,
+      "minus_1ns_new_messages": 0,
+      "minus_1ns_armed_after_ns": 185000000,
+      "at_expiry_metrics": false,
+      "at_expiry_new_messages": 0,
+      "at_expiry_armed_after_ns": 185000000,
+      "plus_1ns_new_messages": 1,
+      "plus_1ns_new_message_widths": [0],
+      "plus_1ns_published_cells": 0,
+      "plus_1ns_gate_reason": "clock_unbound",
+      "plus_1ns_armed_after": null,
+      "repeat_after_plus1_new_messages": 0,
+      "repeat_after_plus1_armed_after": null
+    },
+    "mixed_age_exact_boundary": {
+      "old_group_last_recv_ns": 85000000,
+      "latest_reference_recv_ns": 145000000,
+      "group_expiry_ns": 185000000,
+      "newest_member_would_expire_ns": 245000000,
+      "earliest_deadline_used": true,
+      "minus_1ns_metrics": false,
+      "minus_1ns_new_messages": 0,
+      "minus_1ns_armed_after_ns": 185000000,
+      "at_expiry_metrics": false,
+      "at_expiry_new_messages": 0,
+      "at_expiry_armed_after_ns": 185000000,
+      "plus_1ns_new_messages": 1,
+      "plus_1ns_new_message_widths": [0],
+      "plus_1ns_published_cells": 0,
+      "plus_1ns_gate_reason": "publish_late",
+      "plus_1ns_publish_age_sec": 0.100000001,
+      "plus_1ns_armed_after": null,
+      "repeat_after_plus1_new_messages": 0
+    },
+    "static_contract": {
+      "live_due_comparison_strict_greater": true,
+      "gate_late_only_older_than_100ms": true,
+      "gate_thresholds_unchanged": true,
+      "production_dispatcher": "train_slam.py live block extracted by AST"
+    },
+    "revision2_five_scenario_regression": {
+      "passed": 5,
+      "failed": 0,
+      "total": 5,
+      "source": "revision3/results/revision2_five_scenario_rerun.json (existing evidence; not rerun per instruction)"
+    },
+    "hash_and_chain": {
+      "hash_manifest_files_checked": 63,
+      "hash_manifest_external_files_checked": 1,
+      "hash_manifest_mismatches": 0,
+      "before_edit_files_checked": 9,
+      "before_edit_mismatches": 0,
+      "chain_segment_1_revision1_before_plus_minimal_to_revision2_before": "8/8 byte-equal",
+      "chain_segment_2_revision2_before_plus_minimal_to_revision3_before": "9/9 byte-equal",
+      "chain_segment_3_revision3_before_plus_minimal_to_current": "10/10 byte-equal",
+      "direct_revision3_minimal_from_before_edit": "10/10 byte-equal",
+      "chain_all_byte_equal": true
+    },
+    "revision3_production_delta": {
+      "train_slam.py": "comment expanded; non-commit due comparison >= -> strict >",
+      "scripts/test_dynamic_order_live_revision3.py": "new CPU counterexample test",
+      "other_production_source_changed": false
+    },
+    "legacy_full_patch": {
+      "revision1_sha256": "29386a4b8f1fac5ffe55285654a21e56ecd62462a453eb4c0b6432f71a160a1b",
+      "revision2_sha256": "dabc2de72d6341f9327c6fca7ad49824f47d40f4ec1eeee890c67e62e0bc2cb7",
+      "authoritative": false,
+      "valid_only_against": "output/s6/tmr_preflight/dynamic_order_live/baseline/files",
+      "baseline_partial_omits_service_runtime_probe": true,
+      "service_runtime_probe_existed_before_d2": true,
+      "errata_matches_review_r2_e3": true
+    }
+  },
+  "blocker_status": {
+    "D2-B1-REGRESSION-BOUNDARY": "closed: equality is quiet with armed unchanged; expiry+1 ns yields exactly one width-0 clear; repeat poll adds nothing; mixed-age group uses the earliest 185 ms deadline, not 245 ms",
+    "D2-B2": "closed (not reopened)",
+    "D2-B3": "closed (not reopened)",
+    "D2-B4": "closed (not reopened)"
+  },
+  "passes": [
+    {
+      "id": "REV3-EQUALITY-QUIET",
+      "evidence": "Independent rerun at expiry=185,000,000 ns: no metrics, no publisher message, armed stays 185,000,000 for both the 300-cell single group and the mixed-age group."
+    },
+    {
+      "id": "REV3-PLUS1-CLEAR-ONCE",
+      "evidence": "At 185,000,001 ns exactly one width-0 clear is published through the shared gate (single group clock_unbound; mixed age publish_late at 0.100000001 s), published_cells=0, armed released; repeat at same clock adds no message."
+    },
+    {
+      "id": "REV3-EARLIEST-DEADLINE",
+      "evidence": "Mixed-age group expiry remains 185 ms (old A 85 ms + 100 ms), not 245 ms from the latest reference at 145 ms."
+    },
+    {
+      "id": "REV3-REAL-AST-DISPATCHER",
+      "evidence": "The test extracts the actual `if dynamic_order_live is not None` block from current train_slam.py by AST and executes it; helper is not hand-called; static check reads current utils/evidence_clock.py."
+    },
+    {
+      "id": "REV3-SCOPE",
+      "evidence": "Revision3 before_edit -> current differs only in train_slam.py (comment + >= -> >) and the new revision3 test; no other production source changed."
+    },
+    {
+      "id": "REV3-CONTRACT-CHAIN",
+      "evidence": "Authoritative minimal chain independently replayed: revision1/before_edit + rev1 patch -> revision2/before_edit 8/8; + rev2 patch -> revision3/before_edit 9/9; + rev3 patch -> current 10/10, all byte-equal."
+    },
+    {
+      "id": "REV3-FULL-PATCH-ERRATA",
+      "evidence": "Both legacy full patches are unchanged, marked non-authoritative, valid only against the partial baseline/files snapshot which lacks utils/service_runtime_probe.py; report and source_contract state the file existed in SVC-R and is preserved by revision1/before_edit."
+    }
+  ],
+  "boundaries_not_new_blockers": [
+    "Keyframe low-motion applicability domain remains a declared scope boundary.",
+    "Real GPU/ROS budget and 0.1 s reachability remain unvalidated; this review does not treat CPU boundary evidence as GPU budget validation.",
+    "Publish-exception no-false-clear passed in the prior review and was not retested."
+  ],
+  "evidence": {
+    "directory": "output/s6/tmr_preflight/dynamic_order_live_revision3_review",
+    "independent_cpu_run": "cpu_revision3_rerun.txt",
+    "independent_cpu_json": "independent_cpu_revision3.json",
+    "hash_chain_verifier": "verify_revision3.py",
+    "hash_chain_results": "hash_chain_results.json",
+    "hash_chain_stdout": "hash_chain_stdout.txt"
+  },
+  "not_reopened": [
+    "B2/B3/B4 acceptance",
+    "D1 / SVC-F / STOP / fixed40 old acceptance",
+    "old unknown-provenance root cause",
+    "D1/N5 and other old suites",
+    "publish-exception no-false-clear"
+  ],
+  "minimal_next_step": "None for this revision; hand off with GPU/ROS budget still explicitly unvalidated."
+}

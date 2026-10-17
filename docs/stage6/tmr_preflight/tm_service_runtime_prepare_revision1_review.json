@@ -1,0 +1,387 @@
+{
+  "schema": "svc-r1-service-runtime-prepare-revision1-review-v1",
+  "task": "SVC-R1",
+  "review_date": "2026-10-23",
+  "role": "independent_reviewer",
+  "review_scope": {
+    "reviewed": [
+      "AGENTS.md",
+      "plan.md SVC-R1 rework / SVC-R2 execution authorization",
+      "docs/stage6/tmr_preflight/tm_service_runtime_prepare_revision1_report.md",
+      "docs/stage6/tmr_preflight/tm_service_runtime_prepare_review.md",
+      "output/s6/tmr_preflight/service_runtime_r1/delivery.md",
+      "output/s6/tmr_preflight/service_runtime_r1/manifest.json",
+      "output/s6/tmr_preflight/service_runtime_r1/prepare.json",
+      "output/s6/tmr_preflight/service_runtime_r1/task_increment.patch",
+      "output/s6/tmr_preflight/service_runtime_r1/fix_increment.patch",
+      "6-file revision1 source snapshot",
+      "old frozen package output/s6/tmr_preflight/service_runtime/"
+    ],
+    "not_reopened": [
+      "passed B1/B2 fixes",
+      "64/64 revision1 probe/source checks",
+      "81/81 SVC-F production helper regression",
+      "22/22 KF-STOP production call-site regression",
+      "previously passed startup wiring and threshold checks"
+    ],
+    "constraints_respected": {
+      "source_edited": false,
+      "plan_edited": false,
+      "old_report_or_review_edited": false,
+      "old_evidence_edited": false,
+      "frozen_package_written": false,
+      "ros_started": false,
+      "roscore_started": false,
+      "gpu_started": false,
+      "bag_started": false,
+      "training_subprocess_started": false,
+      "real_run_started": false
+    }
+  },
+  "environment": {
+    "date_utc": "2026-10-23T07:18:51Z",
+    "head": "630f0f9ca334084647d4ec5207d41896f2e9f18a",
+    "python": "Python 3.9.25",
+    "platform": "Linux 5.15.0-139-generic x86_64"
+  },
+  "new_frozen_package": {
+    "path": "output/s6/tmr_preflight/service_runtime_r1",
+    "anchor_sha256_expected": "a03fd6a60fc8bfb8f9d6e2d3caa4da64e417541394762f88c63f999ca4879800",
+    "anchor_sha256_observed": "a03fd6a60fc8bfb8f9d6e2d3caa4da64e417541394762f88c63f999ca4879800",
+    "task_increment_patch_sha256": "066d91f9de54b2dc496c87c2099ef59c42c77f7e75c5e172b6eebc4aa6a8ca71",
+    "fix_increment_patch_sha256": "685b6e2c5476fccff8ab0739dad74d46ae4774cae2131c1e98aa147730b19305",
+    "prepare_json_sha256": "358a3d81673a8cf66eabe69b409640f1d92116a3a8996d4c326384eabb7ad6d0",
+    "manifest_json_sha256": "4069ace36b36acb0dd0d1746985665a57659fe7b06249b77679eae2e51a62e73",
+    "hash_entries_checked": 92,
+    "hash_mismatches": 1,
+    "task_patch_replay": {
+      "files_matched": 6,
+      "files_expected": 6,
+      "byte_exact": true
+    },
+    "fix_patch_replay": {
+      "files_matched": 4,
+      "files_expected": 4,
+      "byte_exact": true
+    },
+    "working_tree_vs_source_snapshot": {
+      "files_matched": 6,
+      "files_expected": 6
+    },
+    "manifest_and_anchor_consistency": true,
+    "package_integrity_ready": false,
+    "integrity_blocker_id": "EVIDENCE-SELFREF-1"
+  },
+  "old_frozen_package": {
+    "path": "output/s6/tmr_preflight/service_runtime",
+    "anchor_sha256": "eeee35cc9202977eff435c97ba3e025c13c65b4e7be9ada3c772ef10029e79f4",
+    "task_increment_patch_sha256": "f9345ee24765b15901253da0dcfa5b083117f690d850cd18b1ecb2b69230de70",
+    "prepare_json_sha256": "2018a53f64887e8d1777ecbb355e6a72b462ed350aa5dfdcfb020ae299f5a8ef",
+    "manifest_json_sha256": "d293fb299dbe0e26e2d429cbb9c41d7d102407dc388ef07c9308121d33edeb73",
+    "manifest_referenced_files_mismatches": 0,
+    "manifest_referenced_files_checked": 12,
+    "evidence_hash_entries_checked": 20,
+    "evidence_hash_mismatches": 0,
+    "source_snapshot_hash_entries_checked": 18,
+    "source_snapshot_hash_mismatches": 0,
+    "old_package_file_mtimes_after_freeze": 0,
+    "old_freeze_local_time": "2026-10-23 14:11:33",
+    "unchanged": true,
+    "source_sha_entries_checked": 18,
+    "source_sha_historical_differences": 4,
+    "source_sha_difference_files": [
+      "train_slam.py",
+      "utils/service_runtime_probe.py",
+      "scripts/tm_service_runtime.py",
+      "scripts/test_service_runtime_probe.py"
+    ],
+    "source_sha_difference_explanation": "Old source.sha256 records historical references to the pre-revision working tree, not files inside the old package. Revision1 legitimately changed these four files. The old package's own source_snapshot still matches its 18/18 checklist, and all old manifest/evidence entries and mtimes pass. This difference is expected historical source drift and is not evidence that old package files were modified."
+  },
+  "code_contracts": {
+    "ready": true,
+    "B1_real_dynamic_voxel_map": {
+      "status": "PASS",
+      "fails": 0,
+      "initial_state": "-inf/-inf",
+      "first_due_true": true,
+      "minus_infinity_serialized_as_null": true,
+      "plus_infinity_serialized_as_null": true,
+      "nan_serialized_as_null": true,
+      "voxel_state_unknown_explicit": true,
+      "no_fake_zero_or_current_time": true,
+      "finite_values_preserved": true,
+      "map_counters_unchanged": true,
+      "probe_disabled_noop": true,
+      "old_reproduction_now_outputs": "write ok",
+      "log": "output/s6/tmr_preflight/service_runtime_r1_review/b1_real_map_probe.log",
+      "old_repro_log": "output/s6/tmr_preflight/service_runtime_r1_review/b1_old_repro_after_fix.log"
+    },
+    "B2_publish_semantics": {
+      "status": "PASS",
+      "fails": 0,
+      "production_publish_calls": 1,
+      "production_observe_calls": 1,
+      "observe_after_publish": true,
+      "observe_in_finally": true,
+      "gate_sample_is_publish_mono_ns": true,
+      "publish_call_and_return_recorded": true,
+      "local_exception_recorded_and_reraised": true,
+      "external_ack_false_for_returned_and_exception": true,
+      "publish_age_is_gate_entry_age": true,
+      "publish_age_at_call_derived_from_measured_gap": true,
+      "call_age_over_budget_flag_visible": true,
+      "call_age_flag_does_not_change_gate_reason_or_threshold": true,
+      "overhead_includes_observe_state_build_and_write": true,
+      "overhead_counters_bounded_and_fixed_keys": true,
+      "last_write_cost_lags_one_write": true,
+      "log": "output/s6/tmr_preflight/service_runtime_r1_review/b2_publish_semantics.log"
+    },
+    "M1_M8": {
+      "status": "PASS",
+      "M1": {
+        "status": "PASS",
+        "detail": "dynamic_coverage.status is local_nonempty_attempt_observed_not_external_ack or unverified_no_effective_local_nonempty_attempt; external_ack=false"
+      },
+      "M2": {
+        "status": "PASS",
+        "detail": "median only when the bounded ring covers all gate attempts; otherwise unavailable_tail_sample is explicit"
+      },
+      "M3": {
+        "status": "PASS",
+        "detail": "report and dry_run claim hash-pinned normalized index plus schema/odom-full-v2/bag-hash/lookup non-empty checks, not 2930 item-by-item verification"
+      },
+      "M4": {
+        "status": "PASS",
+        "detail": "execution/compile_check.txt is non-empty (624 bytes), lists six files with SHA256 and OK; independent compile is 6/6"
+      },
+      "M5": {
+        "status": "PASS",
+        "detail": "candidate_denominator.note states candidate_frames counts each training selection, including observe_candidate(0)"
+      },
+      "M6": {
+        "status": "PASS",
+        "detail": "evidence_scope is stage-presence booleans only, not a recv-to-binding-to-train-to-cell-to-gate occurrence chain"
+      },
+      "M7": {
+        "status": "PASS",
+        "detail": "three negative logs are post-freeze (14:41:51-14:41:53 vs freeze 14:41:42), labeled post-freeze, and absent from evidence.sha256"
+      },
+      "M8": {
+        "status": "PASS",
+        "detail": "analyze provides service_gate_95 computed only from R4 occurrences; uses_flow_integrity=false and uses_probe_subset=false"
+      },
+      "log": "output/s6/tmr_preflight/service_runtime_r1_review/m1_m8_analyze_check.log"
+    },
+    "regressions": {
+      "revision1_checks": {
+        "passed": 64,
+        "total": 64,
+        "log": "output/s6/tmr_preflight/service_runtime_r1_review/tests_64.log"
+      },
+      "svc_f_production_helper": {
+        "passed": 81,
+        "total": 81,
+        "log": "output/s6/tmr_preflight/service_runtime_r1_review/tests_service_fix_81.log",
+        "frozen_log_sha256_match": "3649c8cbc823c58ea4d86187d0556243a46f9b32351e6f4ac476b30f10d4e724"
+      },
+      "kf_stop_call_sites": {
+        "passed": 22,
+        "total": 22,
+        "log": "output/s6/tmr_preflight/service_runtime_r1_review/tests_stop_callsites_22.log"
+      },
+      "compile": {
+        "files_passed": 6,
+        "files_total": 6,
+        "log": "output/s6/tmr_preflight/service_runtime_r1_review/compile_check.log"
+      }
+    }
+  },
+  "b2_overhead_measurements": {
+    "host": "single local CPU run; indicative magnitude only, not a universal bound",
+    "observe_publish": {
+      "calls": 2000,
+      "mean_us": 6.97,
+      "median_us": 6.84,
+      "max_us": 55.96
+    },
+    "state_build_including_rate_stats": {
+      "calls": 2000,
+      "mean_us": 3.4,
+      "median_us": 3.37,
+      "max_us": 20.03
+    },
+    "write_512_event_ring": {
+      "calls": 10,
+      "mean_ms": 12.27,
+      "max_ms": 33.67,
+      "max_bytes": 473888
+    },
+    "coder_reported_write_mean_ms": 9.52,
+    "coder_reported_write_max_ms": 10.33,
+    "difference_note": "same order of magnitude; host load variance, not a universal worst-case claim",
+    "log": "output/s6/tmr_preflight/service_runtime_r1_review/b2_overhead_probe.log"
+  },
+  "startup_conditions": {
+    "ready": true,
+    "delta_only_review": true,
+    "fix_patch_files": 4,
+    "unchanged_files": [
+      "ros_bridge.py",
+      "scene/__init__.py",
+      "utils/evidence_clock.py",
+      "utils/tmr_flow.py"
+    ],
+    "thresholds": {
+      "min_hits": 3,
+      "observation_window_sec": 0.5,
+      "min_observation_dt": 0.01,
+      "min_observation_span_sec": 0.05,
+      "frontend_max_latency_sec": 0.1,
+      "source_age_sec": 0.5,
+      "N": 0,
+      "window": 32,
+      "opacity_reset": 0.1,
+      "aux_depth_unknown_policy": "skip",
+      "keyframe_stale_sec": 4.0,
+      "lidar_depth_max_dt_sec": 0.1,
+      "g_sec": 0.5,
+      "deadline_offset_sec": 139.869257,
+      "target_progress_sec": 140.0
+    },
+    "thresholds_unchanged": true,
+    "commands_release_plan_r3_normalized_unchanged": true,
+    "slam_cfg_normalized_unchanged": true,
+    "single_rlock_and_write_reenters_same_lock": true,
+    "live_gate_uses_service_threshold_or_gate95": false,
+    "preflight_with_new_anchor": {
+      "ok": true,
+      "source_count": 18,
+      "input_count": 6,
+      "generated_count": 5,
+      "fixed40_ok": true,
+      "anchor_checks_ok": true,
+      "argv_flags_ok": true,
+      "margin_ok": true,
+      "external_sha_verified": true,
+      "master_or_launcher_started": false,
+      "attempt_created": false,
+      "log": "output/s6/tmr_preflight/service_runtime_r1_review/preflight_and_negative.log"
+    },
+    "negative_guards": {
+      "no_execute_refused": true,
+      "no_external_anchor_refused": true,
+      "wrong_anchor_refused": true,
+      "refused_before_master_launcher_or_attempt": true,
+      "attempt_created": false,
+      "log": "output/s6/tmr_preflight/service_runtime_r1_review/preflight_and_negative.log"
+    },
+    "startup_delta_log": "output/s6/tmr_preflight/service_runtime_r1_review/startup_delta_check.log"
+  },
+  "service_gate_95": {
+    "status": "PASS",
+    "fails": 0,
+    "warmup_sec": 5,
+    "deadline_sec": 1,
+    "threshold": 0.95,
+    "start": "ready + 5 s",
+    "finish": "min(deadline, run_end, measurement_stop)",
+    "include_accept_in_start_finish": true,
+    "last_second_exclusion_uses_receive": true,
+    "valid_completion_requires": [
+      "optimizer_completed",
+      "completion_evidence == cuda_event_synchronize",
+      "finite_loss == true",
+      "effective_gradient == true",
+      "completion time <= finish"
+    ],
+    "no_effective_parameter_change_not_counted": true,
+    "effective_gradient_false_not_counted": true,
+    "non_sync_completion_not_counted": true,
+    "mature_incomplete_is_right_censored": true,
+    "mature_incomplete_known_lower_bound_ge_1s": true,
+    "boundary_receive_finish_minus_1s_lower_bound_sec": 1.0,
+    "timely_failure_definite_after_last_second_exclusion": true,
+    "duration_uses_receive_to_complete": true,
+    "mature_incomplete_stays_in_denominator": true,
+    "threshold_examples": {
+      "20_of_21_pass": true,
+      "20_of_22_fail": true
+    },
+    "unknown_or_missing_ready_run_end_deadline_does_not_pass": true,
+    "reads_existing_R4_only": true,
+    "new_events_emitted": false,
+    "uses_flow_integrity_full_window": false,
+    "uses_probe_passed_subset": false,
+    "log": "output/s6/tmr_preflight/service_runtime_r1_review/service_gate_counterexamples.log"
+  },
+  "blockers": [
+    {
+      "id": "EVIDENCE-SELFREF-1",
+      "severity": "blocking_for_package_freeze_integrity",
+      "title": "new package evidence.sha256 records an empty hash for execution/freeze_stdout.json, but the freeze command's redirected stdout later wrote that file",
+      "locations": [
+        "output/s6/tmr_preflight/service_runtime_r1/evidence.sha256",
+        "output/s6/tmr_preflight/service_runtime_r1/execution/freeze_stdout.json"
+      ],
+      "evidence_expected_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "actual_sha256": "ecb47b854c20c15db321471bd6abedf643ba36495a6d9f56d8597a5f0f0c7e76",
+      "actual_size_bytes": 8778,
+      "evidence_manifest_mtime_local": "2026-10-23 14:41:42.514",
+      "freeze_stdout_mtime_local": "2026-10-23 14:41:42.518",
+      "evidence_entries_checked": 31,
+      "evidence_entries_mismatched": 1,
+      "root_cause": "freeze stdout was redirected into a file inside the package. During freeze(), _collect_hashes() generated evidence.sha256 before the shell flushed the redirected file, so the manifest recorded the 0-byte hash. After process exit, stdout wrote 8,778 bytes, leaving the manifest inconsistent with the actual artifact.",
+      "impact": "The new package's evidence manifest does not fully describe its own artifacts, so the frozen package is not integrity-ready and cannot be released for SVC-R2. This does not indicate source, input, patch, manifest, prepare, or anchor tampering.",
+      "not_affecting": [
+        "B1/B2/M1-M8 code contracts",
+        "64/64, 81/81, 22/22 regressions",
+        "thresholds, locks, startup wire-up",
+        "new-anchor preflight, which does not verify evidence.sha256 entries",
+        "old frozen package integrity"
+      ],
+      "required_fix": [
+        "Re-freeze with stdout written outside the package, or remove/relocate the in-package stdout artifact before freezing so no hashed file is mutated during freeze",
+        "Regenerate evidence.sha256, manifest.json, and freeze_anchor.json, producing a new anchor",
+        "After re-issuance, verify only the new anchor, manifest, evidence list, and actual file hashes; no new CPU or code review is required"
+      ],
+      "current_anchor_reusable": false
+    }
+  ],
+  "historical_non_blocking": [
+    {
+      "id": "OLD-SOURCE-SHA-DRIFT",
+      "status": "expected_not_old_package_modified",
+      "detail": "Four old source.sha256 entries differ from the current working tree because revision1 changed those four files. The old package's source_snapshot, manifest, evidence, and file mtimes all pass; this is historical source drift, not modification of old package files."
+    },
+    {
+      "id": "B2-CALL-AGE-NOT-GATE-VERDICT",
+      "status": "reported_not_blocking",
+      "detail": "publish_age_at_call_over_budget is visible per event but does not change the gate reason or threshold; the report does not claim the 0.1 s call-age budget is met."
+    },
+    {
+      "id": "B2-OVERHEAD-HOST-VARIANCE",
+      "status": "reported_not_blocking",
+      "detail": "Local write overhead differs from Coder's measurement but is the same order of magnitude and is explicitly not a universal bound."
+    }
+  ],
+  "ruling": {
+    "code_contracts_ready": true,
+    "startup_conditions_ready": true,
+    "package_integrity_ready": false,
+    "prepare_ready": false,
+    "execute_ready": false,
+    "run_allowed": false,
+    "reason": "All code contracts, B1/B2/M1-M8, 64/81/22 regressions, startup wiring, and new-anchor preflight pass. The sole blocker is EVIDENCE-SELFREF-1: the new package's evidence.sha256 records an empty hash for execution/freeze_stdout.json while the actual post-freeze file is 8,778 bytes. The frozen package is therefore not self-consistent and cannot be executed.",
+    "next_step": "Coder re-freezes with stdout outside the package and regenerates evidence.sha256/manifest.json/freeze_anchor.json. Reviewer then verifies only the new anchor, manifest, evidence list, and actual hashes. No new CPU/code review and no reuse of the current anchor. Do not run SVC-R2 from the current package.",
+    "post_refreeze_gate": {
+      "hash_only_recheck": true,
+      "new_cpu_review_required": false,
+      "new_code_review_required": false,
+      "reuse_current_anchor": false,
+      "execute_ready_after_pass": true
+    }
+  },
+  "evidence_directory": "output/s6/tmr_preflight/service_runtime_r1_review",
+  "evidence_manifest": "output/s6/tmr_preflight/service_runtime_r1_review/evidence.sha256",
+  "review_markdown": "docs/stage6/tmr_preflight/tm_service_runtime_prepare_revision1_review.md"
+}

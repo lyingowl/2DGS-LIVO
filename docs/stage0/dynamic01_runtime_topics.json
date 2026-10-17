@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "summary": "S0.1 运行时证据：FAST-LIVO2 驱动 datasets/Dynamic01.bag 后三个派生话题（/rgb_img, /aft_mapped_to_init, /cloud_registered）的统计特征。仅记录运行事实，不对算法有效性作结论。",
+  "closes": "reviewer finding B-1 (plan.md 6.9)",
+
+  "provenance": {
+    "command": "roslaunch fast_livo mapping_m3dgr_mid360.launch rviz:=false",
+    "playback_command": "rosbag play --clock datasets/Dynamic01.bag",
+    "record_command": "rosbag record -O s01_capture.bag /aft_mapped_to_init /cloud_registered /rgb_img /tf /tf_static",
+    "playback_rate": "1.0x (default)",
+    "use_sim_time": false,
+    "note_on_clock_flag": "--clock 仅发布 /clock 话题；FAST-LIVO2 与 rosbag record 均未设置 /use_sim_time，实际按 wall-clock 运行，--clock 的输出被忽略",
+    "ros_distro": "noetic",
+    "source_bag": "datasets/Dynamic01.bag",
+    "capture_bag": "s01_capture.bag（1.7GB，未纳入仓库，路径见本次会话 scratch 目录，可复现）",
+    "capture_bag_info": {
+      "duration_s": 174,
+      "messages_total": 17473,
+      "topics": {
+        "/aft_mapped_to_init": 3496,
+        "/cloud_registered": 6991,
+        "/rgb_img": 3495,
+        "/tf": 3491
+      }
+    },
+    "fast_livo2_workspace": "/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2",
+    "fast_livo2_commit": "b145cbdd5816176f2962036ce081d6c6cf2fcf9a",
+    "fast_livo2_dirty": true,
+    "fast_livo2_dirty_files": {
+      "modified": ["CMakeLists.txt", "include/LIVMapper.h", "src/LIVMapper.cpp"],
+      "modified_summary": "src/LIVMapper.cpp 净增约139行/减22行，为新增 PointXYZRGBWithNormal PCL 点类型支持（对应本次发现的双模式 /cloud_registered schema）",
+      "untracked_relevant": [
+        "config/m3dgr_mid360.yaml",
+        "config/camera_pinhole_m3dgr.yaml",
+        "launch/mapping_m3dgr_mid360.launch"
+      ],
+      "note": "本次运行实际使用的 launch/config 文件本身是未跟踪（untracked）文件；HEAD commit 不能单独代表运行时代码状态，dirty diff 与untracked文件列表是复现的必要部分"
+    },
+    "launch_params": {
+      "img_topic": "/camera/color/image_raw (经 image_transport republish，源为压缩话题)",
+      "lid_topic": "/livox/mid360/lidar",
+      "imu_topic": "/livox/mid360/imu",
+      "img_time_offset": 0.1,
+      "pub_scan_num": 1,
+      "calib_yaml": "config/camera_pinhole_m3dgr.yaml"
+    }
+  },
+
+  "sampling_window": {
+    "definition": "排除首条消息接收后 1.5s（覆盖 IMU 初始化 0%→100% 爬升过渡期），使用其余稳定窗口",
+    "start_rel_s": 1.5,
+    "duration_s": 173.32490468025208,
+    "rationale": "livo_launch.log 显示 IMU Initializing 百分比在启动后约 0.2s 内爬升至 100%；1.5s 阈值留有余量，避免把初始化瞬态计入稳态统计"
+  },
+
+  "topics": {
+    "/rgb_img": {
+      "type": "sensor_msgs/Image",
+      "count_stable_window": 3466,
+      "measured_hz": 19.999208013923557,
+      "encoding": "bgr8",
+      "encoding_status": "confirmed（100% 一致，无例外）",
+      "resolution": "320x240",
+      "frame_id": "",
+      "frame_id_status": "运行时确认：header.frame_id 恒为空字符串。走查 src/LIVMapper.cpp 的 publish_img_rgb() 未见对该字段赋值，运行数据与代码走查一致"
+    },
+    "/aft_mapped_to_init": {
+      "type": "nav_msgs/Odometry",
+      "count_stable_window": 3467,
+      "measured_hz": 20.004066950831728,
+      "frame_id": "camera_init",
+      "child_frame_id": "aft_mapped"
+    },
+    "/cloud_registered": {
+      "type": "sensor_msgs/PointCloud2",
+      "count_stable_window": 6933,
+      "measured_hz": 40.00311130285251,
+      "frame_id": "camera_init",
+      "schema_status": "运行时新发现：同一话题上交替发布两种字段布局，而非单一固定 schema",
+      "schema_variants": [
+        {
+          "name": "LIO-only frame",
+          "fields": ["x", "y", "z", "intensity", "normal_x", "normal_y", "normal_z", "curvature"],
+          "point_type": "pcl::PointXYZINormal (8 fields)",
+          "count_stable_window": 3467,
+          "point_count_stats": {"n": 3467, "min": 1, "median": 5914, "p95": 9411, "max": 10512}
+        },
+        {
+          "name": "VIO-processed frame",
+          "fields": ["x", "y", "z", "rgb", "normal_x", "normal_y", "normal_z"],
+          "point_type": "自定义 PointXYZRGBWithNormal (7 fields，FAST-LIVO2 本地未提交修改新增)",
+          "count_stable_window": 3466,
+          "point_count_stats": {"n": 3466, "min": 0, "median": 599.0, "p95": 1572, "max": 2112}
+        }
+      ],
+      "combined_point_count_stats": {"points_min": 0, "points_median": 1332, "points_p95": 9012, "points_max": 10512, "zero_point_fraction": 0.01125054089138901},
+      "ros_bridge_compat": "已核查 ros_bridge.py::pc_callback() 使用 field_map 按字段名探测（has_rgb / has_normals），对两种 schema 均能正确解析；LIO-only 帧回退为灰色占位 RGB (0.5,0.5,0.5)。判定：现有代码无需修改，仅需在合约文档中登记此发现"
+    }
+  },
+
+  "rate_assumption_discrepancy": {
+    "status": "确认差异，已按 plan.md 6.2 规则更新 system_contract.md 而非解释掉",
+    "background_assumption": "≈30Hz RGB 源 / ≈10Hz Mid-360 LiDAR 源（system_contract.md 更新前的隐含假设）",
+    "measured_derived_topic_rates": {"/rgb_img": "≈20Hz", "/aft_mapped_to_init": "≈20Hz", "/cloud_registered": "≈40Hz"},
+    "scope_clarification": "以上是 FAST-LIVO2 派生话题（节点内处理/发布后）的频率，不是原始传感器源频率；两者不能相互替代，此前文档未作区分",
+    "downstream_relevance": "Stage 6 若以 30 FPS 为目标，需要以此处测得的派生话题频率（非源频率假设）作为规划输入；本次不对 Stage 6 可行性下结论，仅记录频率事实"
+  },
+
+  "time_delta_categories": {
+    "note": "按 plan.md 6.3.3 要求分别计算，不合并为单一 dt；均为最近邻（nearest-neighbor）匹配后的绝对差值，单位秒",
+    "d_rgb_pose_header": {
+      "definition": "/rgb_img 与 /aft_mapped_to_init 之间 header 时间戳最近邻差",
+      "n": 3466, "median_s": 0.008977293968200684, "p95_s": 0.027242839336395264, "max_s": 0.03600645065307617
+    },
+    "d_rgb_cloud_header": {
+      "definition": "/rgb_img 与 /cloud_registered 之间 header 时间戳最近邻差",
+      "n": 3466, "median_s": 2.6702880859375e-05, "p95_s": 4.482269287109375e-05, "max_s": 0.0012519359588623047
+    },
+    "d_rgb_header_recv": {
+      "definition": "/rgb_img 自身 header 时间与本地接收时间之差（本地处理/序列化延迟，不代表传感器源延迟）",
+      "n": 3466, "median_s": 0.0002646446228027344, "p95_s": 0.00038909912109375, "max_s": 0.003376483917236328
+    },
+    "d_odom_header_recv": {
+      "definition": "/aft_mapped_to_init 自身 header 时间与本地接收时间之差",
+      "n": 3467, "median_s": 0.0001900196075439453, "p95_s": 0.00027976036071777335, "max_s": 0.006192445755004883
+    },
+    "d_cloud_header_recv": {
+      "definition": "/cloud_registered 自身 header 时间与本地接收时间之差",
+      "n": 6933, "median_s": 0.00019431114196777344, "p95_s": 0.0004029750823974607, "max_s": 0.0033347606658935547
+    }
+  },
+
+  "known_limitations": [
+    "单次运行、单个 bag（Dynamic01），未做重复实验或跨 bag 交叉验证",
+    "FAST-LIVO2 workspace 存在未提交的本地修改（新增 RGB+normal 点类型），本次统计特征只对当前 dirty 版本成立，不能代表上游 FAST-LIVO2 的默认行为",
+    "本次未验证多次运行（重启/重定位）下 /tf 链是否会出现除 camera_init->aft_mapped 之外的其它 frame；仅记录本次单次运行的观测结果",
+    "未对丢帧/顺序错乱做显式检测，仅报告频率与延迟的统计矩"
+  ]
+}

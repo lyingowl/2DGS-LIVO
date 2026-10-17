@@ -1,0 +1,49 @@
+{
+  "uniform_full_history_order_rng": true,
+  "64_frame_cap_cpu_only_no_depth": {
+    "cache_frames": 64,
+    "cache_bytes": 257792,
+    "max_frames": 64,
+    "max_bytes": 268435456,
+    "peak_cache_frames": 64,
+    "peak_cache_bytes": 257792,
+    "inflight": 0,
+    "peak_inflight": 1,
+    "cache_cuda_tensors": 0
+  },
+  "independent_byte_cap": {
+    "cache_frames": 2,
+    "cache_bytes": 8008,
+    "max_frames": 64,
+    "max_bytes": 8057,
+    "peak_cache_frames": 64,
+    "peak_cache_bytes": 257792,
+    "inflight": 0,
+    "peak_inflight": 1,
+    "cache_cuda_tensors": 0
+  },
+  "same_occurrence_multiple_objects_no_lost_increment": true,
+  "same_md5_distinct_uid": true,
+  "priority_counter_weak_release_same_uid_shared": true,
+  "concurrent_request_inflight_1": true,
+  "missing_payload_fails_explicitly": true,
+  "320x240_rgb_byte_limit": {
+    "cache_frames": 4,
+    "cache_bytes": 928528,
+    "max_frames": 64,
+    "max_bytes": 1048576,
+    "peak_cache_frames": 4,
+    "peak_cache_bytes": 928528,
+    "inflight": 0,
+    "peak_inflight": 1,
+    "cache_cuda_tensors": 0
+  },
+  "corrupt_payload_fails_slot_released": true,
+  "write_failure_no_published_index_replay_depth_roundtrip": true,
+  "replay_baseline_order_support_48_eager_source_unchanged": true,
+  "production_report_lazy_fixed_set_peak_1_camera": true,
+  "provider_exit_then_old_stack_update_then_weak_release": true,
+  "unfinished_writer_shutdown_explicit_failure": true,
+  "ingest_write_failure_surfaces_public_interface": true,
+  "real_ingest_queue_default_no_history_io": true
+}

@@ -30,7 +30,10 @@ import math
 import os
 import time
 
-SCHEMA_VERSION = 1
+from utils.rgb_metrics import (METRIC_FIELDS, METRIC_VERSION, AGGREGATE_FIELDS,
+                               metric_record, aggregate_records, ensure_csv_schema)
+
+SCHEMA_VERSION = 2
 
 MASK_STATIC = 0
 MASK_DYNAMIC = 1
@@ -178,18 +181,9 @@ def load_three_class_mask(path: str, height: int, width: int):
 
 
 def subset_psnr(image, gt, selector):
-    """PSNR over a boolean pixel subset; returns (psnr_db or None, n_pixels)."""
-    import torch
-
-    if selector.dtype != torch.bool:
-        selector = selector.bool()
-    n = int(selector.sum().item())
-    if n == 0:
-        return None, 0
-    mse = ((image - gt) ** 2)[:, selector].mean()
-    if float(mse.item()) <= 0.0:
-        return float('inf'), n
-    return float(10.0 * torch.log10(1.0 / mse).item()), n
+    """PSNR over pixels; empty domains return (NaN, 0), never a valid score."""
+    record = metric_record(image, gt, selector)
+    return record['psnr'], record['n_elements'] // 3
 
 
 def evaluate_render_metrics(image, gt, mask_np=None, mask_source=''):
@@ -213,9 +207,9 @@ def evaluate_render_metrics(image, gt, mask_np=None, mask_source=''):
         'mask_source': mask_source,
         'mask_found': 0,
     }
-    psnr_full, _ = subset_psnr(
-        image, gt, torch.ones(image.shape[1:], dtype=torch.bool, device=image.device))
-    metrics['psnr_full'] = psnr_full
+    full_record = metric_record(image, gt)
+    metrics.update({k: full_record[k] for k in METRIC_FIELDS})
+    metrics['psnr_full'] = full_record['psnr']
     if mask_np is None:
         return metrics
     mask = torch.from_numpy(mask_np).to(device=image.device)
@@ -225,8 +219,12 @@ def evaluate_render_metrics(image, gt, mask_np=None, mask_source=''):
     metrics['n_static_pixels'] = int(static_sel.sum().item())
     metrics['n_dynamic_pixels'] = int(dynamic_sel.sum().item())
     metrics['n_unknown_pixels'] = int((mask == MASK_UNKNOWN).sum().item())
-    metrics['psnr_static'], _ = subset_psnr(image, gt, static_sel)
-    metrics['psnr_dynamic'], _ = subset_psnr(image, gt, dynamic_sel)
+    for name, selector in [('static', static_sel), ('dynamic', dynamic_sel)]:
+        record = metric_record(image, gt, selector, mask_id=name,
+                               eval_event_id=full_record['eval_event_id'])
+        metrics['psnr_' + name] = record['psnr']
+        metrics.update({name + '_' + k: record[k] for k in METRIC_FIELDS
+                        if k not in ('image_md5', 'eval_event_id')})
     return metrics
 
 
@@ -254,7 +252,9 @@ FRAME_FIELDS = [
     'n_dynamic_pixels', 'n_unknown_pixels', 'n_total_pixels', 'n_static_pixels',
     'mask_source', 'mask_found', 'eval_ms', 'first_eval', 'selected',
     'map_epoch', 'n_gaussians_eval', 'snapshot_mode',
-]
+] + [k for k in METRIC_FIELDS if k != 'image_md5'] + [
+    name + '_' + k for name in ('static', 'dynamic') for k in METRIC_FIELDS
+    if k not in ('image_md5', 'eval_event_id')]
 
 OUTCOME_FIELDS = [
     'schema', 'run_id', 'uid', 'iteration', 'event', 'skip_reason',
@@ -272,7 +272,7 @@ WINDOW_FIELDS = [
     'first_iteration', 'last_iteration', 'psnr_full_median', 'psnr_full_p10',
     'psnr_full_min', 'psnr_full_max', 'psnr_static_median', 'psnr_dynamic_median',
     'n_dynamic_pixels', 'n_unknown_pixels', 'complete',
-]
+] + list(METRIC_FIELDS) + list(AGGREGATE_FIELDS)
 
 
 class PrequentialEvaluator:
@@ -327,7 +327,8 @@ class PrequentialEvaluator:
         parent = os.path.dirname(path)
         if parent:
             os.makedirs(parent, exist_ok=True)
-        exists = os.path.exists(path)
+        ensure_csv_schema(path, fields)
+        exists = os.path.exists(path) and os.path.getsize(path) > 0
         with open(path, 'a', newline='') as f:
             writer = csv.DictWriter(f, fieldnames=fields)
             if not exists:
@@ -388,6 +389,10 @@ class PrequentialEvaluator:
             'n_gaussians_eval': int(metrics.get('n_gaussians_eval', 0)),
             'snapshot_mode': str(metrics.get('snapshot_mode', 'external_lock')),
         }
+        row.update({k: metrics.get(k, '') for k in FRAME_FIELDS if k in METRIC_FIELDS or k.startswith(('static_', 'dynamic_'))})
+        row['image_md5'] = image_md5
+        if metrics.get('metric_version') == METRIC_VERSION:
+            row['eval_event_id'] = '%s:first:%d:%d:%s' % (self.run_id, uid, self._seq, metrics['eval_event_id'])
         self._write_row(self.csv_path, FRAME_FIELDS, row)
         self._write_row(self.uid_map_path, UID_FIELDS, {
             'schema': SCHEMA_VERSION,
@@ -473,6 +478,9 @@ class PrequentialEvaluator:
             'n_dynamic_pixels': int(self._window_dynamic_px),
             'n_unknown_pixels': int(self._window_unknown_px),
             'complete': int(complete),
+            **aggregate_records([dict(r, psnr=float(r['psnr_full']))
+                                 for r in self._window_rows
+                                 if r.get('metric_version') == METRIC_VERSION]),
         })
         self._window_rows = []
         self._window_values = []

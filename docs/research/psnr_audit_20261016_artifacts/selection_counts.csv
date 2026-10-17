@@ -1,0 +1,11 @@
+model,n,minimum,maximum,total
+legacy_N1s320_seed1,1,10000,10000,10000
+legacy_N25s320_seed2,22,454,455,10000
+legacy_N5s320_seed1,5,2000,2000,10000
+recorded_N25s320_seed1,22,454,455,10000
+recorded_N25s320_seed2,22,454,455,10000
+legacy_N25s320_nomerge_noreset_seed1,22,454,455,10000
+legacy_N25s320_nomerge_seed1,22,454,455,10000
+legacy_N25s320_noreset_seed1,22,454,455,10000
+recorded_N25s320_nodepth_seed1,22,454,455,10000
+recorded_N25s320_pnp_nodepth_seed1,22,454,455,10000

@@ -1,0 +1,75 @@
+{
+  "schema": "tmr-kf-stop-revision2-independent-review-v1",
+  "date": "2026-10-22",
+  "review": "KF-STOP R2 focused independent review",
+  "prepare_ready": true,
+  "verdict": "accepted_for_one_authorized_ctl_s0_execution",
+  "scope": [
+    "R2 increment patch and production call-site CPU fixture",
+    "run/dry-run execute behavior protection",
+    "external anchor positive/negative/missing checks before launcher/master/attempt",
+    "final patch/source/prepare/report/docs/manifest/anchor hash consistency and replay"
+  ],
+  "not_reopened": [
+    "R1 state machine and terminal fail-closed semantics",
+    "bootstrap, voxel lock semantics, existing input contract",
+    "previously accepted checks outside R2 delta"
+  ],
+  "execution_boundary": {
+    "ros_started": false,
+    "gpu_started": false,
+    "training_started": false,
+    "real_attempt_started": false,
+    "old_full_test_suite_repeated": false
+  },
+  "hashes": {
+    "task_patch_sha256": "1dd20f9814799e6c6d3e9360c8079efb48bc886cd4270dd2ea096db7b850129e",
+    "r2_increment_sha256": "644ffeba2a8e73ec92f1ca314eae8b1ba6e8ec325bd1f28c13633da2daea0e52",
+    "prepare_sha256": "d70820abb9bc7e94675d9dc882dfa8d68a8772750215623c6502837f52b070d5",
+    "manifest_sha256": "83e70934f44645c9970e14ec0b2288e2d502a3f40bd5ec41c31c7bed90950fbc",
+    "external_anchor_sha256": "e75e9927b596e51c9e4a761c79d333a549be5ba1152f22383063f90ba6b4c2d4",
+    "report_sha256": "96c43d2f68b428ff6ec91d2df042afe5bca744350015252fefc5ff7230d8f668",
+    "prereg_sha256": "9bdaca411817f596ab4e8bcef926ce5ed040747f3d9f030a53102c91a8d903a4",
+    "pre_r2_snapshot_list_sha256": "4f6c5dbc4cf4b96dfbbc30d7ec80a1435bf7493ea39d271158a88431be3f7d8f"
+  },
+  "checks": {
+    "callsite_cpu_test": {
+      "command": "CUDA_VISIBLE_DEVICES='' /home/zcyf/anaconda3/envs/gs_env/bin/python scripts/test_tm_kf_stop_callsites.py",
+      "passed": 22,
+      "total": 22,
+      "result": "pass"
+    },
+    "production_call_sites": {
+      "optimizer_admission_and_sync_completion": "actual train_slam helpers and loop call sites; real CPU Adam fixture",
+      "sh_degree": "actual train_slam helper/call site with GaussianModel.oneupSHdegree and _map_writer",
+      "voxel": "actual train_slam helper/call site; shared gaussians_lock alias and ingest query lock path",
+      "pointcloud_phase3": "actual PointCloudProvider._process_cloud_lockfree, epoch recheck and R3 map mutation; CUDA append body replaced only",
+      "map_writer": "real GaussianModel._map_writer cross-C accepted operation and post-freeze rejection",
+      "terminal_tail": "actual train_slam terminal-tail helpers, D wait/capture and early-missing behavior"
+    },
+    "dry_run_execute_guard": "behaviorally checked; weakened-guard counterexample detected",
+    "read_only_current_package_preflight_with_correct_anchor": "pass",
+    "run_negative_cases_before_side_effects": {
+      "execute_missing": "rejected",
+      "external_anchor_missing": "rejected",
+      "external_anchor_wrong": "rejected",
+      "launcher_calls": 0,
+      "master_factory_calls": 0,
+      "attempt_directories_created": 0
+    },
+    "manifest_report_prereg_delivery_docs_hashes": "pass",
+    "anchor_prepare_manifest_patch_bindings": "pass",
+    "task_source_hashes": "9/9 pass",
+    "consumed_source_hashes": "16/16 pass",
+    "isolated_patch_replay": {
+      "total_patch_from_original_baseline": "9/9 byte-identical",
+      "r2_increment_from_pre_r2_snapshot": "9/9 byte-identical"
+    }
+  },
+  "ancillary_note": "The retained execution/preflight_run.log contains the prior R1 anchor and was not used as R2 evidence; this review freshly ran the current read-only preflight with the externally supplied R2 anchor. No package artifact was edited.",
+  "handoff": {
+    "action": "Primary agent may immediately execute the one already-authorized ctl_s0 run; no re-approval or additional gate.",
+    "command": "/home/zcyf/anaconda3/envs/gs_env/bin/python scripts/tm_kf_stop_gate.py run --execute --freeze-anchor-sha e75e9927b596e51c9e4a761c79d333a549be5ba1152f22383063f90ba6b4c2d4",
+    "failure_policy": "Keep the failed attempt and stop; do not retry or tune the margin."
+  }
+}

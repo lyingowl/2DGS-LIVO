@@ -1,0 +1,248 @@
+{
+  "schema": "tm-d8-attribution-review-v1",
+  "task": "SVC_D8_FINAL_RESULT_REVIEW_20261026",
+  "reviewer": "independent",
+  "reviewed_at": "2026-10-26",
+  "mode": "read_only_static_source_audit_plus_saved_data_recompute",
+  "reopened": false,
+  "d6_status_preserved": "engineering_pass_closed_unchanged",
+  "d7_status_preserved": "closed_single_batch_no_visible_benefit_cumulative_abandoned",
+  "subject": {
+    "script": "scripts/tm_dynamic_gaussian_attribution_d8.py",
+    "extension": "scripts/d8_attribution_ext/",
+    "outputs": "output/s6/tmr_preflight/dynamic_gaussian_attribution_d8/",
+    "report": "docs/stage6/tmr_preflight/tm_dynamic_gaussian_attribution_report.md",
+    "snapshot": "output/s6/tmr_preflight/dynamic_cleanup_render_d7/snapshots/roi_out_max/{state.npz,mask.npy,meta.json}",
+    "camera": "uid31 label camera, 320x240, lidar_legacy"
+  },
+  "verdict": {
+    "overall": "accept_with_nonblocking_errata",
+    "blocking_numeric_errors": 0,
+    "technical_wording_errors": 1,
+    "low_severity_wording_items": 3,
+    "delivery_pending": [],
+    "confidence_numeric": "high",
+    "confidence_interpretive": "limited_to_specified_pixels_single_snapshot_single_approximate_view",
+    "summary": "The full alpha*T aggregation, 106/199, >1m 42.45% / >3m 0.74%, zero confirmed hits among main retained contributors, and the -9.72 s model/camera gap all reproduce. Region top-k and per-pixel top-k are correctly presented as different metrics. One documentation error: -fvisibility=hidden was only passed to cxx, while all sources are .cu, so hidden visibility did not apply; practical isolation still holds via symbol renaming, -Bsymbolic, load order and exact RGB/alpha equality. round_diff.patch is present at the agreed path output/s6/tmr_preflight/dynamic_gaussian_attribution_d8/round_diff.patch (84,324 B, 4 diffs, 09:55); delivery is complete."
+  },
+  "core_results": [
+    {
+      "claim": "full alpha*T aggregation over the real sorted 2DGS point_list",
+      "recomputed": "sum(w) person 23630.973268, bg 12117.540991, all 76790.663975; nonzero 1358/1555/2723",
+      "verdict": "holds"
+    },
+    {
+      "claim": "replay fidelity within plan tolerance",
+      "recomputed": "RGB max 5.88e-5 < 1e-4; alpha max 4.17e-7; sum(w) vs sum(alpha): all 8.75e-5, person 6.12e-4, bg 2.45e-5",
+      "verdict": "holds"
+    },
+    {
+      "claim": "person 80%/90% need 106/199",
+      "recomputed": "person 106/199; background 167/292; all-pixels 258/444; ids txt and report appendix A/B match element-wise",
+      "verdict": "holds"
+    },
+    {
+      "claim": "top8/top32 shares",
+      "recomputed": "person 0.264743/0.531876; background 0.224209/0.441904; all 0.185744/0.342289",
+      "verdict": "holds"
+    },
+    {
+      "claim": ">1m carries 42.45%, >3m only 0.74%",
+      "recomputed": "person 0.424520/0.007436; background 0.359895/0.002368; 1-3m person 0.417084",
+      "verdict": "holds"
+    },
+    {
+      "claim": "largest 16.76 m surfel is not the main cause",
+      "recomputed": "max scale 16.763348 m is id 18326 with person_weight=0 and background_weight=0; >10m person weight=0",
+      "verdict": "holds_and_report_does_not_claim_it_as_cause"
+    },
+    {
+      "claim": "main retained contributors have confirmed_hit=0",
+      "recomputed": "324-row union has 0 confirmed_hit and 0 mask_hit; only 14 Gaussians fall in the 30 confirmed cells, all are this batch's deleted rows; their person weight share 0.000176/23630.97 = 7.45e-9",
+      "verdict": "holds"
+    },
+    {
+      "claim": "model/camera time gap 9.72 s",
+      "recomputed": "1732437239.341724 - 1732437249.062868 = -9.721144 s; D7 uid31 v677 gap 1732437239.341724 - 1732437238.2652855 = 1.0764 s",
+      "verdict": "holds"
+    },
+    {
+      "claim": "person box and adjacent background are reasonable",
+      "recomputed": "labelme rect [[62.462,0.682],[162.652,234.583]] in 320x240 pixel coordinates; person 23634 px (30.77%), ring 12119 px (15.78%), disjoint; 24 px Euclidean ring",
+      "verdict": "holds_with_semantic_caveat"
+    }
+  ],
+  "verified": {
+    "compositing": {
+      "source_match": [
+        "p = cross(pix*Tw - Tu, pix*Tw - Tv)",
+        "rho = min(rho3d, rho2d)",
+        "rho2d = FilterInvSquare * (dx^2 + dy^2), FilterInvSquare=2.0",
+        "alpha = min(0.99, opacity * exp(-0.5*rho))",
+        "skip alpha < 1/255",
+        "test_T = T*(1-alpha); if test_T < 1e-4: done, continue WITHOUT accumulating or updating T",
+        "T = test_T; C += alpha*T*color",
+        "near_n = 0.2; ALPHA_OFFSET = 1"
+      ],
+      "replay_termination_semantics": "keeps j < first j with cumprod(1-alpha) < 1e-4; terminating sample excluded; tfin = T before terminating sample",
+      "identity_evidence": "sum of alpha*T over all samples equals 1 - T_final; observed closure 8.75e-5 all / 6.12e-4 person / 2.45e-5 background",
+      "alpha_saturation": "mean 0.999878; 76793/76800 pixels alpha>0.999"
+    },
+    "provenance": {
+      "state_mask_meta_frame_label_sha256": "all match stats.json",
+      "ids": "0-based original state.npz row indices, 19629 rows, no post-cleanup reindexing",
+      "xyz_scale_opacity": "match D7 state.npz element-wise: xyz, exp(_scaling) two axes, sigmoid(_opacity)",
+      "mask_meta_same_version": "mask 14 rows; meta version 1541, iteration 109, 30 confirmed cells; meta delete_n=14",
+      "cell_rule": "floor(xyz/0.1) matches utils/dynamic_cleanup.match_mask (D5 cell convention)"
+    },
+    "aggregation": {
+      "person_total_weight": 23630.973268260885,
+      "background_total_weight": 12117.540991136371,
+      "all_total_weight": 76790.66397503816,
+      "person_nonzero": 1358,
+      "background_nonzero": 1555,
+      "all_nonzero": 2723,
+      "top1_bincount_vs_npz": "exact match",
+      "cumulative_csv": "monotone, first id 13186/% 0.047450, last cumulative 1.0"
+    },
+    "section5_table": {
+      "rows": 18,
+      "numeric_fields_match": "xyz, scale_a/b, opacity, person/background weight, shares, max_scale, radius, mask, confirmed all match CSV within display precision",
+      "cross_region_ratio": "2-decimal rounding; max delta 0.0045 (e.g. 13186 0.24 vs 0.23548; 12246 0.56 vs 0.56288)",
+      "conclusion": "not an errata; not a column mismatch"
+    }
+  },
+  "pixel_vs_region": {
+    "region_top8_share": {"person": 0.264743, "background": 0.224209},
+    "region_top32_share": {"person": 0.531876, "background": 0.441904},
+    "pixel_top1_mean_weight": {"person": 0.174080, "background": 0.1509},
+    "pixel_top8_mean_weight": {"person": 0.525851, "background": 0.5075},
+    "pixel_top8_over_alpha_mean": {"person": 0.525919, "background": 0.5076},
+    "explanation": "region top8 is one fixed 8-ID set for the whole region; per-pixel top8 is a different 8-ID set per pixel. They must not be compared as the same metric. The report presents both without calling region top32 pixel top32.",
+    "rank_divergence": [
+      "region #1 is 13186 (4.75%); most frequent per-pixel top1 is 7946 (3294 px, 13.94%), then 13186 (3264 px, 13.81%)",
+      "region #2 19452 (4.08%, opacity 0.069, projected radius 25681 px) is rarely a per-pixel top1",
+      "19372 and 19181 are in region top8 but not in per-pixel top1 top 7",
+      "4351, 4203, 17330 are in per-pixel top1 top 7 but not in region top8",
+      "top8 overlap between person and background is 6/8; 99.4% of person weight comes from surfels with nonzero background weight"
+    ],
+    "mislabeling_found": false
+  },
+  "deleted_rows": {
+    "count": 14,
+    "all_confirmed_cell_hits": true,
+    "zero_weight_rows": 13,
+    "tiny_weight_row": {"id": 13136, "person_weight": 1.7609501082915813e-4, "background_weight": 1.1441389797255397e-3},
+    "top1_pixels_total": 0,
+    "projected_radius_zero_rows": 8,
+    "renderer_visible_rows": 6,
+    "independent_visibility_breakdown": {
+      "behind_or_near_plane_z_le_0_2": 8,
+      "off_image_centers_with_huge_radius": {"count": 3, "ids": [2599, 7312, 7370], "radii_px": [2072, 1559, 39811]},
+      "in_frame_outside_both_regions_and_occluded": ["6606"],
+      "in_frame_inside_person_rect_but_occluded": ["16750"],
+      "in_frame_with_tiny_weight": ["13136"]
+    },
+    "interpretation_limit": "zero forward weight at this view is a culling/occlusion/early-termination artifact; it is not evidence that deletion was harmless, that the points were static, or that the center rule is the unique root cause"
+  },
+  "confirmed_scope": {
+    "confirmed_cells": 30,
+    "gaussians_in_confirmed_cells": 14,
+    "all_are_deleted_rows": true,
+    "person_weight_share_of_confirmed": 7.45e-9,
+    "main_union_confirmed_hits": 0,
+    "main_union_mask_hits": 0,
+    "limit": "D8 does not explain why the confirmed set was all-zero and cannot promote the center rule to sole root cause"
+  },
+  "scale_facts": {
+    "max_scale_person_gt1_share": 0.424520,
+    "max_scale_person_gt3_share": 0.007436,
+    "max_scale_background_gt1_share": 0.359895,
+    "max_scale_background_gt3_share": 0.002368,
+    "person_1_3m_share": 0.417084,
+    "person_opacity_gt_0_5_share": 0.385252,
+    "person_gt1m_opacity_gt_0_5_share_of_gt1m": 0.316545,
+    "person_1_3m_opacity_gt_0_5_share": 0.132222,
+    "max_surfel": {"id": 18326, "max_scale_m": 16.763348, "person_weight": 0.0, "background_weight": 0.0}
+  },
+  "errata": [
+    {
+      "id": "E1",
+      "severity": "medium_documentation_nonblocking",
+      "location": "report section 2 item 1; section 11 line 333",
+      "issue": "-fvisibility=hidden is passed only via extra_compile_args['cxx']; all four sources are .cu compiled by nvcc, so hidden visibility did not apply",
+      "observed": "the .so still exports unrenamed getHigherMsb, checkFrustum, duplicateWithKeys, identifyTileRanges, computeColorFromSH and __device_stub__* symbols; no bare CudaRasterizer/FORWARD/BACKWARD is exported; -Wl,-Bsymbolic is present",
+      "impact": "no numerical impact: private forward RGB/alpha equal production exactly (0.0), and -Bsymbolic plus load order prevent practical interposition",
+      "correction": "pass -Xcompiler -fvisibility=hidden (or --compiler-options) and recheck exports, or rewrite the claim as 'renamed symbols + -Bsymbolic; hidden visibility not applicable to .cu'"
+    },
+    {
+      "id": "E2",
+      "severity": "low_wording",
+      "location": "report section 9 items 1 and 2",
+      "issue": "the carrier layer is described as uniformly low-opacity",
+      "evidence_against": "opacity>0.5 is 38.5% of person weight; among >1m surfels it is 31.65%; 13186 (0.691) and 7946 (0.896) are high-opacity region top-8",
+      "correction": "say 'low/medium-opacity large surfels coexisting with medium-scale high-opacity surfels'; restrict 'low-opacity' to 19452/19372/19181/19311-like cases"
+    },
+    {
+      "id": "E3",
+      "severity": "low_wording",
+      "location": "report section 0 'cross-region overlap dominates'; section 9 item 2",
+      "issue": "cross-region dominance relies on a 0.1 threshold without repeating it",
+      "evidence": "cross ratio>0.1 is 83.98% person / 95.04% background; >0.5 is only 23.07% / 39.44%",
+      "correction": "always append '(cross-region ratio >0.1)' and keep the >0.5 numbers adjacent so 'cross-region' is not read as symmetric co-coverage"
+    },
+    {
+      "id": "E4",
+      "severity": "low_wording",
+      "location": "report section 0 line 20",
+      "issue": "'almost invisible' conflates visibility with forward contribution",
+      "evidence": "6/14 deleted rows have projected radius>0 and match D7 deleted_renderer_visible=6; 8/14 have radius 0; 3 visible ones have centers far off-image with huge radii; 6606 is outside both regions and occluded; 16750 is occluded; 13136 is tiny",
+      "correction": "use 'almost no forward weight in this view' and add the 8/14 radius-zero vs 6/14 visible split"
+    },
+    {
+      "id": "E5",
+      "severity": "resolved_delivery",
+      "location": "delivery",
+      "issue": "initial review checked the repository root and mis-reported round_diff.patch as missing",
+      "observed": "agreed path output/s6/tmr_preflight/dynamic_gaussian_attribution_d8/round_diff.patch exists: 84,324 bytes, 4 source/report diffs, mtime 2026-10-26 09:55; build.log, run.log, git_status_d8.txt, d8_new_files.patch and files_sha256.txt are also present; d8_new_files.patch contains 4 file diffs and no .so, build/ or GIT binary patch",
+      "correction": "none required; delivery item satisfied, numerical conclusions unchanged"
+    }
+  ],
+  "not_supported": [
+    "these Gaussians are dynamic points or person points",
+    "the all-zero confirmed set has the center rule as its unique root cause",
+    "deleting the 14 confirmed rows is harmless or correct because this view shows no visible change",
+    "the 16.76m surfel is a main cause (its weight here is exactly 0)",
+    "region top8 26.47% equals per-pixel top8 52.59%",
+    "top8/top32 are sufficient (80% needs 106/167)",
+    "cumulative ON/OFF cleanup benefit or cross-view benefit"
+  ],
+  "delivery": {
+    "report_present": true,
+    "report_path": "docs/stage6/tmr_preflight/tm_dynamic_gaussian_attribution_report.md",
+    "outputs_present": true,
+    "build_log_present": true,
+    "run_log_present": true,
+    "git_status_present": true,
+    "new_files_patch_present": true,
+    "sha256_manifest_present": true,
+    "round_diff_patch_present": true,
+    "round_diff_patch_path": "output/s6/tmr_preflight/dynamic_gaussian_attribution_d8/round_diff.patch",
+    "round_diff_patch_bytes": 84324,
+    "round_diff_patch_diffs": 4,
+    "round_diff_patch_mtime": "2026-10-26T09:55",
+    "review_correction": "E5 corrected after checking the agreed output path instead of the repository root",
+    "new_files_patch_binary_entries": 0,
+    "new_files_patch_diff_count": 4
+  },
+  "limits": {
+    "single_snapshot": "roi_out_max v1541 iteration 109",
+    "single_approximate_view": "uid31 label camera, model/camera gap -9.721144 s",
+    "regions_are_not_semantic": "person = labelme rectangle interior including background; ring = geometric 24 px neighborhood, not static-background segmentation",
+    "rendered_query_view_is_blurry": "no clear human silhouette in the production query render; the label frame shows the person but is not the model state",
+    "alpha_saturated": "mean 0.999878, 76793/76800 pixels >0.999; weak localization power",
+    "no_ros_training_replay": true,
+    "no_production_or_coder_file_modified": true
+  },
+  "final_note": "Numerical review passed; method review passed; report accepted with E1-E4 corrections; delivery is complete (E5 satisfied at the agreed path). D6 and D7 status remain unchanged."
+}

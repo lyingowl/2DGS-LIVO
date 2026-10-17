@@ -60,8 +60,10 @@ import threading
 import time
 import csv
 import json
+import math
 import subprocess
 from collections import deque
+from contextlib import nullcontext
 from random import randint, random, seed as random_seed
 from argparse import ArgumentParser, Namespace
 import matplotlib
@@ -78,15 +80,25 @@ from gaussian_renderer import (render, network_gui, configure_screenspace_buffer
                                screenspace_buffer_stats)
 from scene.gaussian_model import GaussianModel, opacity_quantiles
 from utils.image_utils import psnr, render_net_image
+from utils.rgb_metrics import (METRIC_FIELDS, AGGREGATE_FIELDS, metric_record,
+                               aggregate_records, ensure_csv_schema, rgb_psnr)
+from utils.loss_log_csv import (build_loss_log_fields, initialize_loss_log,
+                                append_loss_log_row)
+from utils.evidence_clock import evaluate_publish_gate, validate_evidence
 from arguments import ModelParams, PipelineParams, OptimizationParams
 
 from lpipsPyTorch import lpips as lpips_fn
 
 from ros_bridge import SLAMDataBridge, project_lidar_to_depth, load_imu_lidar_extrinsic, POSE_CHAIN_CHOICES
+from ros_bridge import PROCESS_CLOCK_DOMAIN
 from replay_bridge import (ReplayRecorder, ReplayCameraProvider, ReplayPointCloudProvider,
                            _load_manifest, replay_keyframe_time_range)
 from scene import CameraProvider, PointCloudProvider   # 新版 scene/__init__.py
 from utils.calib_utils import build_calibration_record, build_slam_cfg_payload
+from utils.tmr_flow import ShutdownIncomplete
+from utils.submit_ledger import SubmitLedger, submit_after_lock
+from utils.stop_gate import run_guarded
+from utils import service_runtime_probe as svc_runtime
 
 try:
     from torch.utils.tensorboard import SummaryWriter
@@ -149,10 +161,24 @@ class BudgetAllocator:
     run that passes neither flag behaves as before.
 
     ``new_frame_priority_n``
-        Force the newest window frame that has been selected fewer than N times.
-        A frame that enters mid-run otherwise waits for the cached view stack to
-        cycle, so with a short budget it can leave the window with almost no
-        gradient of its own.
+        Legacy stack-only candidate: force the newest frame still in the cached
+        stack that has been selected fewer than N times.  It never sees a frame
+        that has not yet entered ``viewpoint_stack``.
+    ``provider_new_frame_priority_n``
+        N5 candidate on the real live Provider path.  Every live train-window
+        frame with fewer than N *effective* completions is eligible, whether or
+        not it is currently cached in ``viewpoint_stack``.  Candidates are taken
+        in Provider acceptance order (earliest first), so a new arrival is
+        eligible immediately but cannot jump ahead of an earlier under-trained
+        frame in the same round.  Only an R4 ``optimizer_completed`` event
+        increments the quota; selection, skip, invalid input and
+        ``no_parameter_change`` do not.  A bounded round attempts each candidate
+        at most once; when every live candidate has been attempted, the round is
+        cleared and the legacy path is used for that iteration.  If the selected
+        occurrence is already in the cached stack, ``_take_stack_camera`` removes
+        it so it cannot be trained twice.  N=0 allocates nothing and preserves
+        the legacy selection/RNG path exactly.  This candidate requires the
+        common R4 completion ledger (validated at startup).
     ``history_replay_every``
         Once every M iterations sample uniformly from frames that already left the
         window instead of training a window frame.  This is the only candidate
@@ -161,29 +187,112 @@ class BudgetAllocator:
 
     def __init__(self, slam_args):
         self.priority_n = int(getattr(slam_args, 'new_frame_priority_n', 0) or 0)
+        self.provider_priority_n = int(
+            getattr(slam_args, 'provider_new_frame_priority_n', 0) or 0)
+        if self.priority_n > 0 and self.provider_priority_n > 0:
+            raise ValueError('--new_frame_priority_n and '
+                             '--provider_new_frame_priority_n are mutually exclusive')
         self.replay_every = int(getattr(slam_args, 'history_replay_every', 0) or 0)
-        self._selections = {}
+        # Weak keys follow window/old-stack/in-flight ownership. OFF allocates
+        # no historical counter dictionary and never touches the filesystem.
+        import weakref
+        self._selections = weakref.WeakKeyDictionary() if self.priority_n > 0 else None
+        # N5 provider path: effective-completion counter per source occurrence.
+        # Weak keys mean an evicted frame is dropped with its Provider ownership;
+        # no image/history payload is retained here.
+        self._provider_completions = (
+            weakref.WeakKeyDictionary() if self.provider_priority_n > 0 else None)
+        self._provider_attempted = set()
 
     @staticmethod
     def _uid(cam):
         return int(getattr(cam, 'frame_uid', getattr(cam, 'uid', -1)))
 
     def note_selected(self, cam):
-        self._selections[self._uid(cam)] = self._selections.get(self._uid(cam), 0) + 1
+        if self._selections is not None:
+            count = self._selections.get(cam)
+            if count is None:
+                # A disk decode can be another object for the same occurrence.
+                # Share its count while either original/decoded Camera is owned.
+                count = next((value for owned, value in list(self._selections.items())
+                              if self._uid(owned) == self._uid(cam)), [0])
+                self._selections[cam] = count
+            count[0] += 1
 
     def forced_index(self, stack):
         """Position in ``stack`` of the newest frame still owed selections."""
         if self.priority_n <= 0 or not stack:
             return None
         for position in range(len(stack) - 1, -1, -1):
-            if self._selections.get(self._uid(stack[position]), 0) < self.priority_n:
+            if self._selections.get(stack[position], [0])[0] < self.priority_n:
                 return position
         return None
+
+    def _provider_count(self, cam):
+        count = self._provider_completions.get(cam)
+        if count is None:
+            count = next((value for owned, value in
+                          list(self._provider_completions.items())
+                          if self._uid(owned) == self._uid(cam)), [0])
+            self._provider_completions[cam] = count
+        return count
+
+    def provider_priority_candidate(self, camera_provider, stack):
+        """Earliest live train frame still owed completions, in acceptance order.
+
+        Only the Provider's current train window is considered: test frames and
+        evicted frames are absent by construction.  Frames already cached in
+        ``viewpoint_stack`` remain eligible; the caller removes the selected
+        occurrence from the cache once.  ``_provider_attempted`` is the bounded
+        rotation: one attempt per candidate per round.  When every eligible
+        candidate was already attempted, clear the round and return None so the
+        caller uses the legacy selection path for this iteration.  No loop
+        retries the same candidate to force five steps.
+        """
+        if self.provider_priority_n <= 0:
+            return None
+        snapshot = camera_provider.get_train_priority_cameras()
+        live_uids = {self._uid(cam) for cam in snapshot}
+        self._provider_attempted.intersection_update(live_uids)
+        for cam in snapshot:
+            uid = self._uid(cam)
+            if self._provider_count(cam)[0] >= self.provider_priority_n:
+                continue
+            if uid in self._provider_attempted:
+                continue
+            self._provider_attempted.add(uid)
+            return cam
+        # Nothing eligible in this round: reset rotation and fall back to the
+        # existing sampler.  This is the all-blocked/no-deficit case, not a
+        # request to loop until five completions are collected.
+        self._provider_attempted.clear()
+        return None
+
+    def note_effective_completion(self, cam):
+        """Increment the N5 quota only after a real effective optimizer update."""
+        if self._provider_completions is None:
+            return False
+        count = self._provider_count(cam)
+        count[0] += 1
+        self._provider_attempted.discard(self._uid(cam))
+        return count[0] >= self.provider_priority_n
+
+    def provider_priority_stats(self):
+        if self._provider_completions is None:
+            return None
+        return dict(
+            n=len(self._provider_completions),
+            attempted=len(self._provider_attempted),
+            quota=self.provider_priority_n,
+            completed=sum(1 for value in self._provider_completions.values()
+                          if value[0] >= self.provider_priority_n))
 
     def history_camera(self, camera_provider, iteration):
         """A frame that already left the window, or None when this is not a replay step."""
         if self.replay_every <= 0 or iteration % self.replay_every != 0:
             return None
+        if hasattr(camera_provider, 'sample_history_train_camera'):
+            return camera_provider.sample_history_train_camera(randint)
         if not hasattr(camera_provider, 'get_history_train_cameras'):
             return None
         window = {id(cam) for cam in camera_provider.get_train_cameras()}
@@ -192,6 +301,21 @@ class BudgetAllocator:
         if not outside:
             return None
         return outside[randint(0, len(outside) - 1)]
+
+
+def _take_stack_camera(stack, cam):
+    """Return ``cam`` and remove the same occurrence from the cached stack.
+
+    A Provider-priority frame may already be in ``viewpoint_stack`` (for example
+    after a refill).  Removing it prevents the same occurrence from being trained
+    twice, once by priority and later by the legacy pop.  Frames not in the stack
+    remain eligible for future old-path selection.
+    """
+    uid = BudgetAllocator._uid(cam)
+    for position, current in enumerate(stack):
+        if BudgetAllocator._uid(current) == uid:
+            return stack.pop(position)
+    return cam
 
 
 def _write_prune_log_row(path, row):
@@ -207,6 +331,70 @@ def _write_prune_log_row(path, row):
         if new_file:
             writer.writeheader()
         writer.writerow({key: row.get(key, '') for key in _PRUNE_LOG_FIELDS})
+
+
+_MERGE_LOG_FIELDS = (
+    'iteration', 'stats_version', 'merge_call', 'cycle_id', 'previous_boundary',
+    'boundary_iteration', 'mode', 'skip_reason', 'n_visible', 'merge_every',
+    'min_visible_gaussians_for_merge', 'densification_interval', 'voxel_size',
+    'grad_threshold', 'min_group_points', 'radius_scale', 'max_spread_ratio',
+    'normal_consistency_threshold', 'avg_attributes', 'reset_momentum',
+    'merge_pre_densify_stats', 'screen_prune_pre_densify_radii', 'n_groups',
+    'n_reject_unobserved', 'n_reject_grad', 'n_reject_size', 'n_reject_spread',
+    'n_reject_normal', 'n_reject_union', 'n_merged_groups', 'n_removed', 'n_appended',
+)
+
+
+def _run_scheduled_gaussian_merge(gaussians, slam_args, visibility_filter,
+                                  iteration, log_path, densification_interval):
+    """One densification tick; normal scheduled calls commit a stats boundary.
+
+    Scheduling state belongs to GaussianModel so capture/restore preserves the
+    remainder. Exceptions propagate: continuing after a failed structural
+    mutation would make the next cycle and checkpoint uninterpretable.
+    """
+    gaussians.merge_densify_since_call += 1
+    merge_every = int(getattr(slam_args, 'merge_every', 0))
+    if merge_every <= 0 or gaussians.merge_densify_since_call < merge_every:
+        return None
+    fov = bool(getattr(slam_args, 'use_fov_merge', False))
+    if fov and visibility_filter is not None:
+        gaussians._merge_candidate_index(visibility_filter)  # validate even an insufficient FOV
+    n_visible = int(visibility_filter.sum().item()) if visibility_filter is not None else 0
+    min_visible = int(getattr(slam_args, 'min_visible_gaussians_for_merge', 128))
+    skip_reason = ''
+    if fov and n_visible < min_visible:
+        if not gaussians.merge_pre_densify_stats:
+            # Preserve the legacy OFF scheduling/selection semantics.
+            return None
+        # A scheduled but insufficient FOV is an empty cycle, not permission to
+        # carry this interval's observations into an arbitrarily distant call.
+        visibility_filter = torch.zeros(gaussians.get_xyz.shape[0], dtype=torch.bool,
+                                        device=gaussians.get_xyz.device)
+        skip_reason = 'insufficient_visible'
+    method = gaussians.merge_close_points_FOV if fov else gaussians.merge_close_points
+    row = method(
+        voxel_size=float(slam_args.merge_voxel_size),
+        grad_threshold=float(slam_args.merge_grad_threshold),
+        min_group_points=int(slam_args.merge_min_group_points),
+        radius_scale=float(slam_args.merge_radius_scale),
+        max_spread_ratio=float(slam_args.merge_max_spread_ratio),
+        reset_momentum=bool(getattr(slam_args, 'merge_reset_momentum', False)),
+        debug=bool(slam_args.merge_debug), visible_mask=visibility_filter if fov else None,
+        normal_consistency_threshold=float(getattr(slam_args, 'merge_normal_threshold', 0.0)),
+        avg_attributes=bool(getattr(slam_args, 'merge_avg_attributes', False)),
+        boundary_iteration=iteration)
+    row = dict(row, iteration=iteration, merge_every=merge_every,
+               min_visible_gaussians_for_merge=min_visible,
+               densification_interval=int(densification_interval),
+               n_visible=n_visible, skip_reason=skip_reason)
+    new_file = not os.path.exists(log_path)
+    with open(log_path, 'a', newline='') as stream:
+        writer = csv.DictWriter(stream, fieldnames=_MERGE_LOG_FIELDS, restval='')
+        if new_file:
+            writer.writeheader()
+        writer.writerow({key: row.get(key, '') for key in _MERGE_LOG_FIELDS})
+    return row
 
 
 def _write_loss_plot(rows, path: str):
@@ -313,6 +501,244 @@ def _build_robustnerf_weight(residual_map, inlier_quantile: float = 0.5,
         W[None, None], nb_k, padding=neighborhood // 2)[0, 0]
     W = torch.where(W_mean >= float(neighborhood_tr), torch.ones_like(W), W)
     return W
+
+
+AUX_DEPTH_POLICIES = ('skip', 'drop_depth_continue_rgb')
+
+
+def _aux_depth_call_decision(cam, *, policy: str, use_lidar_depth: bool, probe):
+    """Per-training-call AUX depth decision; never mutates the shared camera.
+
+    ``skip`` is the frozen baseline: any non-admitted auxiliary cloud provenance
+    skips the frame.  ``drop_depth_continue_rgb`` keeps that behaviour for
+    ``future`` (and every status other than ``unknown``), while ``unknown``
+    returns a call-local invalid depth view so the RGB loss can still run.
+
+    The returned ``view`` is the only depth source the caller may consume for
+    this call; the camera's own ``lidar_depth``/``lidar_cloud_ts`` stay intact
+    so another training call on the same Camera is evaluated independently.
+    """
+    policy = str(policy or 'skip')
+    if policy not in AUX_DEPTH_POLICIES:
+        raise ValueError('unsupported aux_depth_unknown_policy: %r' % (policy,))
+    depth = getattr(cam, 'lidar_depth', None) if use_lidar_depth else None
+    status = 'no_aux_depth'
+    if depth is not None and probe is not None:
+        auxiliary = getattr(cam, 'lidar_input_provenance', None)
+        status = probe.ledger.classify(
+            'cloud', {'input_provenance': auxiliary})['status']
+        if status != 'admitted':
+            if policy == 'drop_depth_continue_rgb' and status == 'unknown':
+                return dict(action='drop', status=status,
+                            reason='unknown_provenance',
+                            view=dict(depth=None, dt=float('inf'),
+                                      cloud_ts=None, provenance=None,
+                                      source_status=status))
+            return dict(action='skip', status=status,
+                        reason='unknown_or_future_auxiliary_depth', view=None)
+    return dict(action='use', status=status, reason=None,
+                view=dict(depth=depth,
+                          dt=float(getattr(cam, 'lidar_depth_dt', float('inf'))),
+                          cloud_ts=getattr(cam, 'lidar_cloud_ts', None),
+                          provenance=getattr(cam, 'lidar_input_provenance', None),
+                          source_status=status))
+
+
+def _aux_training_gate(cam, *, policy: str, use_lidar_depth: bool, probe):
+    """Production RGB+AUX gate for one training call (CPU-executable).
+
+    Returns ``skip_rgb`` before any AUX decision when the RGB identity is not
+    admitted.  ``future``/other non-admitted AUX statuses remain ``skip``; only
+    ``unknown`` may become ``drop`` under the candidate policy.
+    """
+    rgb_status = 'admitted'
+    if probe is not None:
+        rgb_status = probe.ledger.classify('rgb', cam)['status']
+        if rgb_status != 'admitted':
+            return dict(action='skip_rgb', reason='unknown_or_future_rgb',
+                        rgb_status=rgb_status, aux_status=None, view=None)
+    decision = _aux_depth_call_decision(
+        cam, policy=policy, use_lidar_depth=use_lidar_depth, probe=probe)
+    decision = dict(decision)
+    decision['rgb_status'] = rgb_status
+    return decision
+
+
+def _compute_lidar_depth_loss(surf_depth, lidar_depth, rendered_alpha, *,
+                              enabled: bool, min_alpha: float = 0.5,
+                              static_mask=None, delta: float = 0.2):
+    """Production depth-loss consumer; invalid/unknown depth yields exactly 0."""
+    zero = torch.zeros((), device=surf_depth.device)
+    if not enabled or lidar_depth is None:
+        return dict(loss=zero, valid_pixels=0, valid=None, gd=None)
+    gd = surf_depth.squeeze(0)
+    valid = (lidar_depth < 1e6) & torch.isfinite(lidar_depth)
+    valid &= torch.isfinite(gd) & (rendered_alpha >= float(min_alpha))
+    if static_mask is not None:
+        valid &= static_mask
+    if not bool(valid.any()):
+        return dict(loss=zero, valid_pixels=0, valid=valid, gd=gd)
+    diff = gd[valid] - lidar_depth[valid]
+    huber = torch.where(diff.abs() < float(delta),
+                        0.5 * diff ** 2,
+                        float(delta) * (diff.abs() - 0.5 * float(delta)))
+    return dict(loss=huber.mean(), valid_pixels=int(valid.sum().item()),
+                valid=valid, gd=gd)
+
+
+def _compute_depth_dynamic_mask(surf_depth, lidar_depth, lidar_depth_dt, *,
+                                max_dt: float, enabled: bool, detect_active: bool,
+                                threshold: float, dilation: int,
+                                rendered_alpha, min_alpha: float):
+    """Production depth-mask consumer; unknown/future depth returns empty."""
+    zero = torch.zeros((), device=surf_depth.device)
+    if (not enabled or lidar_depth is None
+            or float(lidar_depth_dt) > float(max_dt) or not detect_active):
+        return dict(mask=None, ratio=zero, valid_pixels=0, error_p90=zero)
+    mask, error, valid = _build_depth_dynamic_mask(
+        surf_depth.squeeze(0), lidar_depth, threshold, dilation,
+        rendered_alpha, min_alpha)
+    p90 = zero
+    if bool(valid.any()):
+        p90 = torch.quantile(error[valid], 0.9)
+    return dict(mask=mask, ratio=mask.float().mean(),
+                valid_pixels=int(valid.sum().item()), error_p90=p90)
+
+
+def _compute_dynamic_candidates(dynamic_mask, lidar_depth, lidar_depth_dt, *,
+                                max_dt: float, cam):
+    """Production 2D->3D candidate consumer; no valid depth means no points."""
+    if (dynamic_mask is None or lidar_depth is None
+            or float(lidar_depth_dt) > float(max_dt)):
+        return np.empty((0, 3), dtype=np.float32)
+    return _dynamic_mask_to_world_points(dynamic_mask, lidar_depth, cam)
+
+
+def _update_dynamic_voxel_map(voxel_map, candidates, observation_ts, evidence=None):
+    """Production voxel update; empty candidates never touch the map."""
+    if len(candidates):
+        return bool(voxel_map.update(candidates, observation_ts, evidence=evidence))
+    return False
+
+
+def _dynamic_voxel_lock_for(r3_enabled, r4_enabled, gaussians_lock):
+    """Production lock wiring: diagnostics share the Gaussian writer lock."""
+    return gaussians_lock if (r3_enabled or r4_enabled) else threading.Lock()
+
+
+def _sh_degree_step(stop_gate, gaussians_lock, gaussians, iteration, log=None):
+    """Production SH call site; keep admission and the real writer under one lock."""
+    if int(iteration) % 1000:
+        return True
+    if stop_gate.enabled:
+        with gaussians_lock:
+            ok, _ = run_guarded(stop_gate, 'sh_degree', gaussians.oneupSHdegree,
+                                allow_unbound=False)
+        if not ok and log is not None:
+            log(2.0, '[KF-STOP] skip SH degree at C/D')
+        return ok
+    gaussians.oneupSHdegree()
+    return True
+
+
+def _voxel_update_step(stop_gate, voxel_map, candidates, observation_ts, log=None,
+                       evidence=None):
+    """Production voxel call site; caller holds the shared voxel/Gaussian lock."""
+    if stop_gate.enabled:
+        ok, accepted = run_guarded(
+            stop_gate, 'voxel_update',
+            lambda: _update_dynamic_voxel_map(voxel_map, candidates, observation_ts,
+                                              evidence=evidence),
+            allow_unbound=False)
+        if not ok and log is not None:
+            log(2.0, '[KF-STOP] skip voxel update at C/D')
+        accepted = bool(ok and accepted)
+    else:
+        accepted = bool(_update_dynamic_voxel_map(
+            voxel_map, candidates, observation_ts, evidence=evidence))
+    svc_runtime.observe_voxel_update(len(candidates), accepted)
+    return accepted, voxel_map.latest_observation_ts
+
+
+def _optimizer_gate_admit(stop_gate, submit_ledger, submit_token, iteration):
+    """Production pre-step admission; caller already holds gaussians_lock."""
+    if submit_token is None:
+        return None, True
+    gate_token = None
+    if stop_gate.enabled:
+        decision = stop_gate.try_begin('optimizer_step', token=submit_token,
+                                       allow_unbound=False)
+        if not decision.allowed:
+            submit_ledger.cancel(submit_token, reason=decision.reason,
+                                 at_ns=time.monotonic_ns())
+            return None, False
+        gate_token = decision.token
+    if not submit_after_lock(submit_ledger, submit_token, iteration=iteration,
+                             now_ns=time.monotonic_ns()):
+        if gate_token is not None:
+            stop_gate.abort(gate_token, reason='submit_after_lock_rejected')
+        return None, False
+    return gate_token, True
+
+
+def _optimizer_gate_failed(stop_gate, gate_token, evidence, error):
+    if gate_token is not None:
+        stop_gate.complete(gate_token, success=False, evidence=evidence, error=error)
+
+
+def _optimizer_gate_sync_complete(stop_gate, submit_ledger, submit_token, gate_token):
+    """Production completion call site; CUDA sync remains the success evidence."""
+    try:
+        torch.cuda.synchronize()
+        if submit_token is not None:
+            submit_ledger.completion(submit_token, completion_ns=time.monotonic_ns(),
+                                     evidence='torch_cuda_synchronize')
+    except BaseException as exc:
+        _optimizer_gate_failed(stop_gate, gate_token,
+                               'torch_cuda_synchronize_failed', exc)
+        raise
+    if gate_token is not None:
+        stop_gate.complete(gate_token, success=True, evidence='torch_cuda_synchronize')
+
+
+def _stop_gate_seal(stop_gate, r3_probe, log=None):
+    """Production terminal tail: wait to unchanged D, then close and freeze."""
+    if not (stop_gate.enabled and stop_gate.bound):
+        return 0.0
+    waited = 0.0
+    if stop_gate.state_at() == 'DRAINING':
+        waited = stop_gate.wait_until_deadline()
+        if log is not None:
+            log('[KF-STOP] DRAINING wait to D completed: %.3f ms', waited)
+    stop_gate.close()
+    if r3_probe is not None:
+        r3_probe.frozen = True
+    if log is not None:
+        log('[KF-STOP] gate CLOSED; active=%d; terminal capture follows',
+            stop_gate.summary()['active_count'])
+    return waited
+
+
+def _terminal_capture_step(r3_probe, ingest_alive):
+    """Production terminal capture tail; early exit records missing, not success."""
+    if r3_probe is None or not r3_probe.terminal_enabled:
+        return None
+    deadline = r3_probe.common_deadline_ns
+    if deadline is not None and time.monotonic_ns() >= int(deadline):
+        return r3_probe.capture_terminal(r3_probe.archived_cameras(),
+                                         ingest_alive=ingest_alive)
+    r3_probe.note_terminal_missing(
+        'run_ended_before_common_deadline', deadline_known=deadline is not None,
+        deadline_reached=False, ingest_alive=ingest_alive)
+    return None
+
+
+def _compute_rgb_loss(image, gt_image, l1_loss, ssim, lambda_dssim: float):
+    """Production RGB loss path; independent of AUX depth availability."""
+    Ll1 = l1_loss(image, gt_image)
+    loss = ((1.0 - float(lambda_dssim)) * Ll1
+            + float(lambda_dssim) * (1.0 - ssim(image, gt_image)))
+    return Ll1, loss
 
 
 def _build_depth_dynamic_mask(rendered_depth, lidar_depth, threshold: float, dilation: int = 0,
@@ -921,7 +1347,9 @@ class DynamicVoxelMap:
     _VOXEL_KEY_FIELD_BITS = _VOXEL_KEY_BITS + 1
 
     def __init__(self, voxel_size, min_hits, max_age_sec, min_observation_dt=0.01,
-                 min_observation_span_sec=0.0, observation_window_sec=None, ordered=True):
+                 min_observation_span_sec=0.0, observation_window_sec=None, ordered=True,
+                 clock_domain=None, expected_stream_id=None,
+                 pair_max_dt_sec=0.1):
         self.voxel_size = float(voxel_size)
         self.min_hits = max(1, int(min_hits))
         self.max_age_sec = max(0.001, float(max_age_sec))
@@ -940,8 +1368,19 @@ class DynamicVoxelMap:
         )
         self.cells = {}
         self.latest_observation_ts = float('-inf')
+        # SVC-F2: separate publication reference.  It advances only from a
+        # complete same-process evidence record, never from an unbound source.
+        self.clock_domain = clock_domain
+        self.expected_stream_id = (None if expected_stream_id is None
+                                   else str(expected_stream_id))
+        self.pair_max_dt_sec = float(pair_max_dt_sec)
+        self.latest_source_ts = float('-inf')
+        self.latest_source_evidence = None
+        self.latest_pair_source_ts = float('-inf')
+        self.latest_evidence_recv_mono_ns = -1
         self.last_update_wall_time = float('-inf')
         self.dropped_invalid_ts = 0
+        self.dropped_unbound_evidence = 0
         self.accepted_out_of_order = 0
         self.dropped_out_of_order = 0
         # T-S6-1: rolling update-rate instrumentation (plan §12).
@@ -1025,10 +1464,35 @@ class DynamicVoxelMap:
             return False
         return True
 
-    def update(self, points, observation_ts):
-        observation_ts = float(observation_ts)
+    def update(self, points, observation_ts, evidence=None):
+        try:
+            observation_ts = float(observation_ts)
+        except (TypeError, ValueError):
+            self.dropped_invalid_ts += 1
+            return False
         if not np.isfinite(observation_ts) or observation_ts <= 0.0:
             self.dropped_invalid_ts += 1
+            return False
+        # No source/map/rate/reference state may advance without a complete
+        # receive identity, configured stream, and an actual production
+        # camera↔cloud pairing inside the existing LiDAR match window.
+        if (not self.expected_stream_id or
+                validate_evidence(
+                    evidence, self.clock_domain, observation_ts,
+                    expected_stream_id=self.expected_stream_id,
+                    pair_max_dt_sec=self.pair_max_dt_sec) is not None):
+            self.dropped_unbound_evidence += 1
+            return False
+        evidence_source_ts = float(evidence['source_ts'])
+        evidence_recv_ns = int(evidence['recv_mono_ns'])
+        pair_source_ts = float(evidence['pair_source_ts'])
+        # Repeated source observations (including a new wrapper/evidence id
+        # with the same header) do not refresh freshness or count as a new hit.
+        # Source and receive order must both advance on this one stream.
+        if (evidence_source_ts <= self.latest_source_ts or
+                evidence_recv_ns <= self.latest_evidence_recv_mono_ns or
+                pair_source_ts <= self.latest_pair_source_ts):
+            self.dropped_out_of_order += 1
             return False
         if self.ordered:
             # A front-end consumer needs one unambiguous source-time order. Do
@@ -1051,6 +1515,12 @@ class DynamicVoxelMap:
                 self._last_recorded_source_ts = observation_ts
                 self.total_source_advances += 1
                 self._source_rate_window.append(self.last_update_wall_time)
+
+        self.latest_source_ts = evidence_source_ts
+        self.latest_source_evidence = dict(evidence)
+        self.latest_pair_source_ts = pair_source_ts
+        self.latest_evidence_recv_mono_ns = evidence_recv_ns
+
         if len(points):
             keys = np.floor(np.asarray(points) / self.voxel_size).astype(np.int64)
             for key in np.unique(keys, axis=0):
@@ -1066,6 +1536,9 @@ class DynamicVoxelMap:
                     cell['hits'] += 1
                     cell['last_observation_ts'] = max(cell['last_observation_ts'], observation_ts)
                     cell['observation_ts'].append(observation_ts)
+                    # Constant-size last-accepted evidence.  Reused cameras and
+                    # duplicate source stamps never reach this branch.
+                    cell['last_evidence'] = dict(evidence)
         if self.ordered:
             stale = [key for key, cell in self.cells.items()
                      if self.latest_observation_ts - cell['last_observation_ts'] > self.max_age_sec]
@@ -1075,15 +1548,21 @@ class DynamicVoxelMap:
         return True
 
     def confirmed(self, now_ts):
+        centres, confidence, ages, _ = self.confirmed_with_evidence(now_ts)
+        return centres, confidence, ages
+
+    def confirmed_with_evidence(self, now_ts):
+        """Confirmed cells plus their constant-size last-accepted evidence."""
         now_ts = float(now_ts)
         keys = [key for key, cell in self.cells.items() if self._is_confirmed(cell, now_ts)]
         if not keys:
             return (np.empty((0, 3), dtype=np.float32), np.empty((0,), dtype=np.float32),
-                    np.empty((0,), dtype=np.float32))
+                    np.empty((0,), dtype=np.float32), [])
         centres = (np.asarray(keys, dtype=np.float32) + 0.5) * self.voxel_size
         confidence = np.asarray([min(1.0, len(self.cells[key]['observation_ts']) / self.min_hits) for key in keys], dtype=np.float32)
         ages = np.asarray([max(0.0, now_ts - self.cells[key]['last_observation_ts']) for key in keys], dtype=np.float32)
-        return centres, confidence, ages
+        evidence = [self.cells[key].get('last_evidence') for key in keys]
+        return centres, confidence, ages, evidence
 
     def _pack_voxel_keys(self, keys):
         offset = self._VOXEL_KEY_OFFSET
@@ -1112,6 +1591,50 @@ class DynamicVoxelMap:
         query_keys = np.floor(points / self.voxel_size).astype(np.int64)
         query_packed = self._pack_voxel_keys(query_keys)
         return np.isin(query_packed, confirmed_packed)
+
+
+def _service_probe_voxel_state(voxel_map):
+    """Constant-size voxel-map state for the service probe summary."""
+    def finite_or_none(value):
+        # Non-finite timestamps/rates are unknown, never a fresh value.
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return None
+        return number if (number == number
+                          and number not in (float('inf'), float('-inf'))) else None
+
+    stats = voxel_map.rate_stats(5.0)
+    return dict(
+        cells=int(len(voxel_map.cells)),
+        total_updates=int(voxel_map.total_updates),
+        total_expired_removals=int(voxel_map.total_expired_removals),
+        total_source_advances=int(voxel_map.total_source_advances),
+        dropped_invalid_ts=int(voxel_map.dropped_invalid_ts),
+        dropped_unbound_evidence=int(voxel_map.dropped_unbound_evidence),
+        dropped_out_of_order=int(voxel_map.dropped_out_of_order),
+        accepted_out_of_order=int(voxel_map.accepted_out_of_order),
+        latest_observation_ts=finite_or_none(voxel_map.latest_observation_ts),
+        latest_source_ts=finite_or_none(voxel_map.latest_source_ts),
+        voxel_update_hz=finite_or_none(stats['voxel_update_hz']),
+        voxel_source_hz=finite_or_none(stats['voxel_source_hz']),
+    )
+
+
+def _service_probe_write(svc_runtime, voxel_map):
+    """Write the probe summary and account for the state-build/rate_stats cost."""
+    started_ns = time.perf_counter_ns()
+    state = _service_probe_voxel_state(voxel_map)
+    build_ns = time.perf_counter_ns() - started_ns
+    return svc_runtime.write(voxel_state=state, state_build_ns=build_ns)
+
+
+def _service_probe_close(svc_runtime, voxel_map):
+    """Final probe write with the same bounded state-build accounting."""
+    started_ns = time.perf_counter_ns()
+    state = _service_probe_voxel_state(voxel_map)
+    build_ns = time.perf_counter_ns() - started_ns
+    return svc_runtime.close(voxel_state=state, state_build_ns=build_ns)
 
 
 def _dynamic_voxel_contains_locked(voxel_map, voxel_lock, points):
@@ -1162,6 +1685,194 @@ def _select_frontend_voxels(points, confidence, ages, source_ts, now_ts, max_lat
     keep = np.isfinite(ages) & (ages >= 0.0) & (ages + latency <= float(max_latency_sec))
     return (np.asarray(points, dtype=np.float32)[keep], np.asarray(confidence, dtype=np.float32)[keep],
             ages[keep], True, latency)
+
+
+def _select_frontend_voxels_evidence(points, confidence, ages, cell_evidence,
+                                     latest_evidence, publish_mono_ns, clock_domain,
+                                     max_publish_age_sec=0.1,
+                                     max_source_age_sec=0.5,
+                                     expected_stream_id=None,
+                                     pair_max_dt_sec=0.1):
+    """SVC-F2 production gate: same-process monotonic publish age + source age.
+
+    The whole confirmed group is published or cleared.  Any unbound member,
+    cross-domain record, negative/non-finite age, late receive, stale source or
+    future source fails the group closed with an explicit reason.
+    """
+    result = evaluate_publish_gate(
+        cell_evidence, latest_evidence, publish_mono_ns, clock_domain,
+        max_publish_age_ns=int(round(float(max_publish_age_sec) * 1_000_000_000)),
+        max_source_age_sec=float(max_source_age_sec),
+        expected_stream_id=expected_stream_id,
+        pair_max_dt_sec=float(pair_max_dt_sec))
+    if result['reason'] is not None:
+        return (np.empty((0, 3), dtype=np.float32),
+                np.empty((0,), dtype=np.float32),
+                np.empty((0,), dtype=np.float32), False, result)
+    return (np.asarray(points, dtype=np.float32),
+            np.asarray(confidence, dtype=np.float32),
+            np.asarray(ages, dtype=np.float32), True, result)
+
+
+def _publish_dynamic_voxel_snapshot(*, dynamic_voxel_map, dynamic_voxel_lock,
+                                    publisher, iteration, last_stamp,
+                                    max_publish_age_sec=0.1, frame_id='',
+                                    clock_domain=PROCESS_CLOCK_DOMAIN,
+                                    offline_replay_dir='', observation=None,
+                                    svc_runtime_probe=None, logwarn=None,
+                                    publish_clock=None):
+    """Shared SVC-D2/SVC-F2 gate + local publish for confirmed dynamic cells.
+
+    The map snapshot is taken under ``dynamic_voxel_lock``; gate evaluation,
+    message construction and the ROS publish happen after the lock is released.
+    The legacy caller keeps its original ``iteration % interval`` timing.  The
+    live caller invokes this immediately after ``commit_accepted``, so a slow or
+    skipped training/AUX branch cannot delay an already committed result.
+
+    A local ``publish()`` return is not an external subscriber ACK.  The probe
+    row therefore records the gate sample, local call and local return
+    monotonic stamps plus the original cloud receive age, and always sets
+    ``external_ack=False``.
+    """
+    with dynamic_voxel_lock:
+        voxel_now_ts = dynamic_voxel_map.latest_observation_ts
+        voxel_points, voxel_confidence, voxel_ages, cell_evidence = (
+            dynamic_voxel_map.confirmed_with_evidence(voxel_now_ts))
+        latest_source_evidence = dynamic_voxel_map.latest_source_evidence
+
+    confirmed_cells = int(len(voxel_points))
+    # SVC-D2 revision2: compact group expiry for the production stale-output
+    # clear.  The group expires at the *earliest* original receive time over
+    # every confirmed cell evidence and the latest accepted reference, never
+    # at the newest observation alone.  Recv stamps/headers are not rewritten.
+    _expiry_recv_ns = []
+    for _evidence in list(cell_evidence or ()):
+        if not isinstance(_evidence, dict):
+            continue
+        _recv_ns = _evidence.get('recv_mono_ns')
+        if (isinstance(_recv_ns, (int, float))
+                and not isinstance(_recv_ns, bool)
+                and np.isfinite(float(_recv_ns)) and float(_recv_ns) >= 0.0):
+            _expiry_recv_ns.append(int(_recv_ns))
+    if isinstance(latest_source_evidence, dict):
+        _recv_ns = latest_source_evidence.get('recv_mono_ns')
+        if (isinstance(_recv_ns, (int, float))
+                and not isinstance(_recv_ns, bool)
+                and np.isfinite(float(_recv_ns)) and float(_recv_ns) >= 0.0):
+            _expiry_recv_ns.append(int(_recv_ns))
+    expiry_mono_ns = (None if not _expiry_recv_ns else
+                      min(_expiry_recv_ns)
+                      + int(round(float(max_publish_age_sec) * 1e9)))
+    publish_mono_ns = int((publish_clock or time.monotonic_ns)())
+    frontend_points, frontend_confidence, frontend_ages, frontend_clock_safe, gate_result = (
+        _select_frontend_voxels_evidence(
+            voxel_points, voxel_confidence, voxel_ages, cell_evidence,
+            latest_source_evidence, publish_mono_ns, clock_domain,
+            max_publish_age_sec=max_publish_age_sec,
+            expected_stream_id=dynamic_voxel_map.expected_stream_id,
+            pair_max_dt_sec=dynamic_voxel_map.pair_max_dt_sec))
+    frontend_safe = int(frontend_clock_safe and len(frontend_points) > 0)
+    observation_recv_mono_ns = (None if observation is None
+                                else int(observation.recv_mono_ns))
+    observation_recv_age_sec = (None if observation_recv_mono_ns is None
+                                else (publish_mono_ns - observation_recv_mono_ns) / 1e9)
+    result = {
+        'confirmed_cells': confirmed_cells,
+        'source_to_publish_latency_sec': float(gate_result['publish_age_sec']),
+        'frontend_clock_safe': frontend_safe,
+        'gate_result': gate_result,
+        'gate_reason': gate_result.get('reason'),
+        'published_cells': (len(frontend_points) if frontend_safe else 0),
+        'publish_mono_ns': publish_mono_ns,
+        'publish_call_mono_ns': None,
+        'publish_return_mono_ns': None,
+        'publish_exception': None,
+        'external_ack': False,
+        'local_publish_ok': False,
+        'expiry_mono_ns': expiry_mono_ns,
+        'observation_recv_mono_ns': observation_recv_mono_ns,
+        'observation_recv_age_sec': observation_recv_age_sec,
+    }
+    if publisher is None:
+        return result
+
+    # Publish stamp contract (review §AW P1): valid clouds carry the source
+    # observation time, clear clouds carry the current ROS time, and emitted
+    # stamps are forced strictly increasing so a clear cloud cannot be followed
+    # by a source stamp that moves backwards.
+    if frontend_safe:
+        candidate = voxel_now_ts
+    elif offline_replay_dir:
+        candidate = voxel_now_ts if np.isfinite(voxel_now_ts) else time.time()
+    else:
+        candidate = rospy.Time.now().to_sec()
+    if not np.isfinite(candidate):
+        candidate = time.time() if offline_replay_dir else rospy.Time.now().to_sec()
+    stamp_sec = max(float(candidate), float(last_stamp[0]) + 1e-6)
+    last_stamp[0] = stamp_sec
+    stamp = rospy.Time.from_sec(stamp_sec)
+    if not frontend_safe and logwarn is not None:
+        logwarn(
+            '[dynamic_voxels] reason=%s publish_age=%.3fs source_age=%.3fs; '
+            'publishing empty clear cloud.',
+            gate_result['reason'], gate_result['publish_age_sec'],
+            gate_result['source_age_sec'])
+    publish_cloud = _dynamic_voxel_cloud(
+        frontend_points, frontend_confidence, frontend_ages, stamp, frame_id)
+    publish_call_ns = int((publish_clock or time.monotonic_ns)())
+    publish_exception = None
+    try:
+        publisher.publish(publish_cloud)
+    except Exception as exc:
+        publish_exception = '%s: %s' % (type(exc).__name__, exc)
+        raise
+    finally:
+        publish_return_ns = int((publish_clock or time.monotonic_ns)())
+        result.update({
+            'publish_call_mono_ns': publish_call_ns,
+            'publish_return_mono_ns': publish_return_ns,
+            'publish_exception': publish_exception,
+            'local_publish_ok': publish_exception is None,
+        })
+        if svc_runtime_probe is not None:
+            svc_runtime_probe.observe_publish(
+                iteration=iteration, gate_result=gate_result,
+                confirmed_cells=confirmed_cells, cell_evidence=cell_evidence,
+                published_cells=(len(frontend_points) if frontend_safe else 0),
+                gate_sample_mono_ns=publish_mono_ns,
+                publish_call_mono_ns=publish_call_ns,
+                publish_return_mono_ns=publish_return_ns,
+                publish_exception=publish_exception,
+                max_publish_age_sec=max_publish_age_sec,
+                observation_recv_mono_ns=observation_recv_mono_ns,
+                observation_recv_age_sec=observation_recv_age_sec)
+    return result
+
+
+def _validate_dynamic_order_live_preconditions(camera_provider, r3_probe,
+                                               stop_gate):
+    """Fail closed before live mode starts; shared by production and CPU checks.
+
+    Missing frozen identity split, R3 ledger, shared StopGate, or bridge stream
+    is a startup configuration error.  It must not degrade into a running
+    channel that silently denies every offer as ``split_not_train``.
+    """
+    identity_split = getattr(camera_provider, '_identity_split', None)
+    if identity_split is None or not getattr(identity_split, 'records', None):
+        raise SystemExit('--dynamic_order_live requires a valid frozen identity '
+                         'split (--tmr_identity_split); refusing to start with '
+                         'all offers silently denied as split_not_train')
+    ledger = getattr(r3_probe, 'ledger', None)
+    if ledger is None:
+        raise SystemExit('--dynamic_order_live requires the real R3 BoundaryLedger')
+    if not getattr(stop_gate, 'enabled', False):
+        raise SystemExit('--dynamic_order_live requires --tmr_stop_gate '
+                         '(shared admission gate)')
+    stream = getattr(getattr(camera_provider, '_bridge', None), 'cloud_topic', None)
+    if not stream:
+        raise SystemExit('--dynamic_order_live requires the bridge cloud_topic '
+                         'as the expected evidence stream')
+    return ledger, str(stream)
 
 
 def _depth_stats(depth_np, valid_np, prefix: str):
@@ -1628,13 +2339,14 @@ def _load_calib_yaml(path: str) -> dict:
 # training_report（改动：scene 参数拆分为 gaussians + camera_provider）
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _append_eval_log_row(eval_log_path, iteration, split, partition, l1, psnr, n_cameras, n_pixels):
+def _append_eval_log_row(eval_log_path, iteration, split, partition, l1, psnr, n_cameras, n_pixels, metric_stats=None):
     if not eval_log_path:
         return
     directory = os.path.dirname(eval_log_path) or "."
     os.makedirs(directory, exist_ok=True)
     file_exists = os.path.exists(eval_log_path)
-    fieldnames = ['iteration', 'split', 'partition', 'l1', 'psnr', 'n_cameras', 'n_pixels']
+    fieldnames = ['iteration', 'split', 'partition', 'l1', 'psnr', 'n_cameras', 'n_pixels'] + list(METRIC_FIELDS) + list(AGGREGATE_FIELDS)
+    ensure_csv_schema(eval_log_path, fieldnames)
     with open(eval_log_path, 'a', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         if not file_exists:
@@ -1647,11 +2359,12 @@ def _append_eval_log_row(eval_log_path, iteration, split, partition, l1, psnr, n
             'psnr': float(psnr),
             'n_cameras': int(n_cameras),
             'n_pixels': int(n_pixels),
+            **(metric_stats or {}),
         })
 
 
 def _append_eval_log_full_row(eval_log_path, iteration, split, partition,
-                              l1, psnr, ssim_val, lpips_val, n_cameras, n_pixels):
+                              l1, psnr, ssim_val, lpips_val, n_cameras, n_pixels, metric_stats=None):
     """C-15.2-a: append to eval_log_full.csv (adds ssim/lpips columns).
 
     Schema: iteration,split,partition,l1,psnr,ssim,lpips,n_cameras,n_pixels.
@@ -1663,7 +2376,8 @@ def _append_eval_log_full_row(eval_log_path, iteration, split, partition,
     os.makedirs(directory, exist_ok=True)
     file_exists = os.path.exists(eval_log_path)
     fieldnames = ['iteration', 'split', 'partition', 'l1', 'psnr', 'ssim', 'lpips',
-                  'n_cameras', 'n_pixels']
+                  'n_cameras', 'n_pixels'] + list(METRIC_FIELDS) + list(AGGREGATE_FIELDS)
+    ensure_csv_schema(eval_log_path, fieldnames)
     with open(eval_log_path, 'a', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         if not file_exists:
@@ -1678,18 +2392,19 @@ def _append_eval_log_full_row(eval_log_path, iteration, split, partition,
             'lpips': float(lpips_val) if lpips_val is not None else '',
             'n_cameras': int(n_cameras),
             'n_pixels': int(n_pixels),
+            **(metric_stats or {}),
         })
 
 
 WALL_EVAL_FRAME_FIELDS = ('tag', 'iteration', 'split', 'uid', 'header_ts',
-                          'psnr', 'ssim', 'lpips', 'n_gaussians')
+                          'psnr', 'ssim', 'lpips', 'n_gaussians') + METRIC_FIELDS
 
 
 # [T-M1, plan 12.8.23.1 item 2] per-frame evaluation rows, keyed so cross-run
 # pairing can be done on the RGB digest instead of a per-process uid.
 EVAL_FRAME_FIELDS = ('phase', 'iteration', 'split', 'frame_uid', 'uid', 'replay_index',
                      'image_md5', 'header_ts', 'odom_header_ts', 'sync_delta_sec',
-                     'psnr', 'ssim', 'lpips', 'l1', 'n_gaussians', 'n_window_at_eval')
+                     'psnr', 'ssim', 'lpips', 'l1', 'n_gaussians', 'n_window_at_eval') + tuple(k for k in METRIC_FIELDS if k != 'image_md5')
 
 
 def _append_eval_frame_rows(csv_path, rows, iteration, phase, split, n_window, n_gaussians):
@@ -1699,6 +2414,7 @@ def _append_eval_frame_rows(csv_path, rows, iteration, phase, split, n_window, n
     directory = os.path.dirname(csv_path) or "."
     os.makedirs(directory, exist_ok=True)
     write_header = not os.path.exists(csv_path)
+    ensure_csv_schema(csv_path, EVAL_FRAME_FIELDS)
     with open(csv_path, 'a', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=list(EVAL_FRAME_FIELDS))
         if write_header:
@@ -1712,7 +2428,7 @@ def _append_eval_frame_rows(csv_path, rows, iteration, phase, split, n_window, n
                 'frame_uid': int(getattr(cam, 'frame_uid', getattr(cam, 'uid', -1))),
                 'uid': int(getattr(cam, 'uid', -1)),
                 'replay_index': int(getattr(cam, 'replay_index', -1)),
-                'image_md5': str(getattr(cam, 'image_md5', '') or ''),
+                'image_md5': frame['metric']['image_md5'],
                 'header_ts': float(getattr(cam, 'header_ts', float('nan'))),
                 'odom_header_ts': float(getattr(cam, 'odom_header_ts', float('nan'))),
                 'sync_delta_sec': float(getattr(cam, 'sync_delta_sec', float('nan'))),
@@ -1723,11 +2439,12 @@ def _append_eval_frame_rows(csv_path, rows, iteration, phase, split, n_window, n
                 'l1': float(frame['l1']),
                 'n_gaussians': int(n_gaussians),
                 'n_window_at_eval': int(n_window),
+                **{k: frame['metric'][k] for k in METRIC_FIELDS if k != 'image_md5'},
             })
 
 
 def _append_eval_window_row(csv_path, iteration, split, partition,
-                            l1, psnr, ssim_val, lpips_val, n_cameras, n_pixels):
+                            l1, psnr, ssim_val, lpips_val, n_cameras, n_pixels, metric_stats=None):
     """Append a full-window aggregate row (plan 12.8.23.1 item 3, new calibre).
 
     Deliberately a different file from the 5-sample logs: averaging five
@@ -1740,7 +2457,8 @@ def _append_eval_window_row(csv_path, iteration, split, partition,
     os.makedirs(directory, exist_ok=True)
     file_exists = os.path.exists(csv_path)
     fieldnames = ['iteration', 'split', 'partition', 'l1', 'psnr', 'ssim', 'lpips',
-                  'n_cameras', 'n_pixels']
+                  'n_cameras', 'n_pixels'] + list(METRIC_FIELDS) + list(AGGREGATE_FIELDS)
+    ensure_csv_schema(csv_path, fieldnames)
     with open(csv_path, 'a', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         if not file_exists:
@@ -1755,6 +2473,7 @@ def _append_eval_window_row(csv_path, iteration, split, partition,
             'lpips': float(lpips_val),
             'n_cameras': int(n_cameras),
             'n_pixels': int(n_pixels),
+            **(metric_stats or {}),
         })
 
 
@@ -1762,6 +2481,7 @@ def _append_wall_eval_frame_row(csv_path, row):
     directory = os.path.dirname(csv_path) or "."
     os.makedirs(directory, exist_ok=True)
     write_header = not os.path.exists(csv_path)
+    ensure_csv_schema(csv_path, WALL_EVAL_FRAME_FIELDS)
     with open(csv_path, 'a', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=WALL_EVAL_FRAME_FIELDS)
         if write_header:
@@ -1786,6 +2506,7 @@ def _append_forgetting_strata_row(csv_path, row, fieldnames):
         return
     directory = os.path.dirname(csv_path) or "."
     os.makedirs(directory, exist_ok=True)
+    ensure_csv_schema(csv_path, fieldnames)
     file_exists = os.path.exists(csv_path)
     with open(csv_path, 'a', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=list(fieldnames))
@@ -1964,6 +2685,9 @@ def training_report(
                         config['name'] + f"_view_{viewpoint.image_name}/ground_truth",
                         gt_image[None], global_step=iteration)
 
+            from utils.prequential_eval import camera_image_md5
+            frame_metric = metric_record(image, gt_image,
+                                         image_md5=camera_image_md5(viewpoint))
             residual_map = torch.mean(torch.abs(image - gt_image), dim=0)
             residual_threshold = torch.quantile(residual_map.detach().flatten(), 0.8)
             low_mask = residual_map <= residual_threshold
@@ -1975,7 +2699,7 @@ def training_report(
             # Uses the already-computed per-frame psnr()/ssim_frame values; touches
             # no training state.  Skipped entirely when the flag is OFF (None).
             if _fs_enabled:
-                _fs_psnr = float(psnr(image, gt_image).mean().double().item())
+                _fs_psnr = frame_metric['psnr']
                 _fs_header_ts = float(getattr(viewpoint, 'header_ts', float('nan')))
                 _fs_distance, _fs_stratum = _fs_tools.distance_and_stratum(
                     _fs_header_ts, _fs_window_latest_ts)
@@ -1995,6 +2719,7 @@ def training_report(
                         'ssim': float(ssim_frame),
                         'n_gaussians': int(gaussians.get_xyz.shape[0]),
                         'map_epoch': int(getattr(gaussians, 'map_epoch', 0)),
+                        **{k: frame_metric[k] for k in METRIC_FIELDS},
                     },
                     _fs_tools.FORGETTING_FRAME_FIELDS,
                 )
@@ -2014,10 +2739,11 @@ def training_report(
                     'split': config['name'],
                     'uid': int(getattr(viewpoint, 'uid', -1)),
                     'header_ts': float(getattr(viewpoint, 'header_ts', float('nan'))),
-                    'psnr': float(psnr(image, gt_image).mean().double().item()),
+                    'psnr': frame_metric['psnr'],
                     'ssim': float(ssim_frame),
                     'lpips': float(lpips_frame),
                     'n_gaussians': int(gaussians.get_xyz.shape[0]),
+                    **{k: frame_metric[k] for k in METRIC_FIELDS},
                 })
             frame_parts = {}
             for partition_name, mask in [('all', torch.ones_like(residual_map, dtype=torch.bool)), ('low', low_mask), ('high', high_mask)]:
@@ -2027,15 +2753,18 @@ def training_report(
                     continue
                 errors = torch.abs(image - gt_image)
                 l1_partition = (errors * mask_float).sum() / mask_sum.clamp_min(1.0) / image.shape[0]
-                mse_partition = (((image - gt_image) ** 2) * mask_float).sum() / mask_sum.clamp_min(1.0) / image.shape[0]
-                psnr_partition = 20.0 * torch.log10(1.0 / torch.sqrt(mse_partition.clamp_min(1e-12)))
+                part_metric = metric_record(image, gt_image, mask,
+                                            mask_id=partition_name,
+                                            image_md5=frame_metric['image_md5'],
+                                            eval_event_id=frame_metric['eval_event_id'])
                 # SSIM/LPIPS are whole-frame metrics; weight them by the
                 # partition pixel fraction so pooled partition rows stay
                 # consistent with the legacy l1/psnr partition weighting.
                 frac = float(mask_sum / mask_float.numel())
                 frame_parts[partition_name] = {
                     'l1': l1_partition.mean().double().item(),
-                    'psnr': psnr_partition.mean().double().item(),
+                    'psnr': part_metric['psnr'],
+                    'metric': part_metric,
                     'ssim': float(ssim_frame) * frac,
                     'lpips': float(lpips_frame) * frac,
                     'n_pixels': int(mask_sum.item()),
@@ -2044,7 +2773,8 @@ def training_report(
             frame = {
                 'cam': viewpoint,
                 'l1': float(l1_loss_fn(image, gt_image).mean().double()),
-                'psnr': float(psnr(image, gt_image).mean().double()),
+                'psnr': frame_metric['psnr'],
+                'metric': frame_metric,
                 'ssim': ssim_frame,
                 'lpips': float(lpips_frame),
                 'parts': frame_parts,
@@ -2058,6 +2788,10 @@ def training_report(
                     eval_frames_path, [frame], iteration,
                     wall_eval_tag if wall_eval_tag is not None else eval_phase,
                     config['name'], len(train_cams), gaussians.get_xyz.shape[0])
+            # Aggregation uses scalars only. A lazy fixed/history iterator must
+            # not leave every reconstructed CUDA Camera in frame_rows.
+            frame.pop('cam', None)
+            del viewpoint
 
         def _aggregate(positions):
             """Sum per-camera values over ``positions`` in render order.
@@ -2075,11 +2809,15 @@ def training_report(
                     agg[name]['lpips'] += values['lpips']
                     agg[name]['n_pixels'] += values['n_pixels']
             n = max(1, len(positions))
+            for name in agg:
+                agg[name]['metric_stats'] = aggregate_records(
+                    [frame_rows[p]['parts'][name]['metric'] for p in positions
+                     if name in frame_rows[p]['parts']], mask_id=name)
             return agg, n
 
         n_rendered = max(1, len(frame_rows))
-        # The console/TensorBoard scalars stay on the whole-frame metrics, exactly
-        # as before T-M1; the CSV rows below stay on the partition-weighted ones.
+        # All whole-frame and partition scores use rgb_sse_v1. CSV summaries
+        # retain frame means and separately expose median and pooled SSE PSNR.
         l1_test    = sum(row['l1'] for row in frame_rows) / n_rendered
         psnr_test  = sum(row['psnr'] for row in frame_rows) / n_rendered
         ssim_test  = sum(row['ssim'] for row in frame_rows) / n_rendered
@@ -2100,6 +2838,7 @@ def training_report(
                         metrics['psnr'] / n,
                         n,
                         metrics['n_pixels'] // max(1, n),
+                        metric_stats=metrics['metric_stats'],
                     )
                     _append_eval_log_full_row(
                         eval_log_full_path,
@@ -2112,6 +2851,7 @@ def training_report(
                         metrics['lpips'] / n,
                         n,
                         metrics['n_pixels'] // max(1, n),
+                        metric_stats=metrics['metric_stats'],
                     )
 
         if eval_window_path and config['window_positions']:
@@ -2130,6 +2870,7 @@ def training_report(
                     metrics['lpips'] / n,
                     n,
                     metrics['n_pixels'] // max(1, n),
+                    metric_stats=metrics['metric_stats'],
                 )
 
         if frame_lifecycle is not None:
@@ -2255,6 +2996,130 @@ def compute_visibility_weight(
 # training()  ← 改动最集中的地方
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _validate_fov_merge_configuration(opt, slam_args):
+    """Reject unsupported render-mask/index changes before stream creation.
+
+    Merge is currently scheduled only from densify_and_prune. No mapping from
+    the pre-densify render indices to the new topology exists. Point count
+    equality cannot prove identity, including prune+append of equal size.
+    Conservative bounds also cover live/replay appends and dynamic pruning.
+    """
+    if (not bool(getattr(slam_args, 'use_fov_merge', False))
+            or int(getattr(slam_args, 'merge_every', 0)) <= 0
+            or bool(getattr(slam_args, 'eval_only', False))):
+        return
+    sources = []
+    if int(getattr(opt, 'densify_until_iter', 0)) > max(0, int(getattr(opt, 'densify_from_iter', 0))):
+        sources.append('densify/prune')
+    if not bool(getattr(slam_args, 'freeze_map_after_bootstrap', False)):
+        sources.append('point-cloud append')
+    if bool(getattr(slam_args, 'prune_dynamic_gaussians', False)):
+        sources.append('dynamic prune')
+    if sources:
+        raise ValueError('--use_fov_merge with active merge is unsupported with index-changing '
+                         + ', '.join(sources) + '; render visibility has no topology mapping. '
+                         'Use the supported global merge path (omit --use_fov_merge), '
+                         'or explicitly disable these topology sources. Equal point counts '
+                         'do not establish equal indices.')
+
+
+def _restore_training_checkpoint(gaussians, checkpoint, opt):
+    """Return the explicit Provider initialization state after a successful restore.
+
+    This runs before either live/replay Provider is constructed. A failed restore
+    propagates, so no stream can overwrite a partially restored model.
+    """
+    if not checkpoint:
+        return 0, False
+    model_params, first_iter = torch.load(checkpoint, weights_only=False)
+    gaussians.restore(model_params, opt)
+    return first_iter, True
+
+
+def _verify_recv_clock_contract(cameras, *, evidence_path, max_age_sec=4.0):
+    """Fail-closed pre-ready check for the formal recv contract.
+
+    This does NOT change recv or any threshold.  It requires an explicit
+    ``/use_sim_time=false`` on the task-local master, wall ``Time.now()``, and
+    finite recv/chosen ages.  Header age is recorded only; header is a source
+    clock used by the ledger/LiDAR query, not a wall clock.
+    """
+    param = rospy.get_param('/use_sim_time', None)
+    now_ros = float(rospy.Time.now().to_sec())
+    wall = float(time.time())
+    rows, failures = [], []
+    if not (param is False or param == 0):
+        failures.append('/use_sim_time is not explicitly false: %r' % (param,))
+    if abs(now_ros - wall) > 1.0:
+        failures.append('rospy.Time.now() is not wall: now=%.6f wall=%.6f'
+                        % (now_ros, wall))
+    for cam in list(cameras)[:8]:
+        recv = float(getattr(cam, 'recv_ts', float('nan')))
+        chosen = float(getattr(cam, 'ts', float('nan')))
+        header = float(getattr(cam, 'header_ts', float('nan')))
+        row = dict(frame_uid=int(getattr(cam, 'frame_uid', cam.uid)),
+                   recv_ts=recv, chosen_ts=chosen, header_ts=header,
+                   recv_age_sec=(now_ros - recv) if np.isfinite(recv) else None,
+                   chosen_age_sec=(now_ros - chosen) if np.isfinite(chosen) else None,
+                   header_age_sec=(now_ros - header) if np.isfinite(header) else None)
+        rows.append(row)
+        if not (np.isfinite(recv) and recv > 0 and np.isfinite(chosen) and chosen > 0):
+            failures.append('frame %s has non-finite recv/chosen' % row['frame_uid'])
+            continue
+        if abs(chosen - recv) > 0.25:
+            failures.append('frame %s chosen/recv differ by %.3fs'
+                            % (row['frame_uid'], abs(chosen - recv)))
+        for name in ('recv_age_sec', 'chosen_age_sec'):
+            age = row[name]
+            if age is None or age < -0.5 or age > float(max_age_sec):
+                failures.append('frame %s %s=%s outside [0, %.3f]'
+                                % (row['frame_uid'], name, age, max_age_sec))
+    if not rows:
+        failures.append('no camera available for pre-ready clock check')
+    evidence = dict(
+        schema='tmr-kf-e-clock-preflight-v1',
+        mode='recv', use_sim_time=param, now_ros=now_ros, wall=wall,
+        now_minus_wall_sec=now_ros - wall,
+        max_age_sec=float(max_age_sec), rows=rows,
+        header_semantics='source clock only; not compared with wall',
+        deadline_state='not yet bound (checked before ready marker)',
+        ok=not failures, failures=failures,
+    )
+    text = json.dumps(evidence, indent=2, sort_keys=True, allow_nan=False)
+    if evidence_path:
+        os.makedirs(os.path.dirname(evidence_path), exist_ok=True)
+        with open(evidence_path, 'w') as handle:
+            handle.write(text + '\n')
+    if failures:
+        raise RuntimeError('recv clock preflight failed: ' + '; '.join(failures))
+    return evidence
+
+
+def _apply_tmr_time_alignment_mode(slam_args):
+    """Apply an explicit argv time-alignment mode before SLAMDataBridge reads it.
+
+    The bridge reads ``~time_alignment_mode`` in its constructor, so this must
+    run after ``rospy.init_node`` and before that construction.  An empty value
+    preserves the legacy bridge default (``header``).
+    """
+    mode = str(getattr(slam_args, 'tmr_time_alignment_mode', '') or '')
+    if not mode:
+        return None
+    if mode not in ('header', 'recv', 'offset'):
+        raise ValueError('unsupported --tmr_time_alignment_mode: %s' % mode)
+    rospy.set_param('~time_alignment_mode', mode)
+    if mode == 'recv':
+        # Shared by both arms: recv-age matching has no header offset.
+        rospy.set_param('~time_offset_sec', 0.0)
+    actual = rospy.get_param('~time_alignment_mode')
+    offset = float(rospy.get_param('~time_offset_sec', 0.0))
+    if actual != mode:
+        raise RuntimeError('time_alignment_mode did not stick: %r != %r' % (actual, mode))
+    rospy.loginfo('[SLAM] explicit time_alignment_mode=%s time_offset_sec=%.6f',
+                  actual, offset)
+    return dict(mode=actual, time_offset_sec=offset)
+
+
 def training(dataset, opt, pipe, testing_iterations, saving_iterations,
              checkpoint_iterations, checkpoint, slam_args):
     """
@@ -2267,6 +3132,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                                    img_height/window_size/test_every/calib_yaml)
     """
 
+    _validate_fov_merge_configuration(opt, slam_args)
+
     # ── [改动 1] ROS 节点初始化 ───────────────────────────────────────────────
     # 原 train.py 没有 rospy，这里初始化 ROS 节点。
     # anonymous=False 保证节点名固定，方便 rostopic echo 调试。
@@ -2275,6 +3142,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         _install_offline_rospy_fallbacks()
     else:
         rospy.init_node('slam_2dgs_train', anonymous=False)
+        # Must precede SLAMDataBridge construction: the bridge reads this
+        # private parameter in its constructor.
+        _apply_tmr_time_alignment_mode(slam_args)
 
     # ── [改动 2] 解析相机参数（yaml > 命令行默认值）───────────────────────────
     # 原 train.py 没有相机参数，全部从 dataset 文件系统读取。
@@ -2376,7 +3246,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     eval_frames_path = (os.path.join(dataset.model_path, "eval_frames.csv")
                         if bool(getattr(slam_args, 'eval_frames_csv', False)) else None)
     frame_lifecycle = None
-    if bool(getattr(slam_args, 'frame_lifecycle_csv', False)):
+    if (bool(getattr(slam_args, 'frame_lifecycle_csv', False))
+            or bool(getattr(slam_args, 'tmr_r3_manifest', ''))):
         from utils.frame_lifecycle import FrameLifecycle
         frame_lifecycle = FrameLifecycle(
             os.path.join(dataset.model_path, "frame_lifecycle.csv"),
@@ -2475,23 +3346,110 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     # 现在 gaussians 只是先创建，不立刻初始化参数——等第一帧点云到来后
     # 由 PointCloudProvider._bootstrap() 调用 create_from_pcd + training_setup。
     gaussians = GaussianModel(dataset.sh_degree)
+    # SVC-D6: external D5 cleanup consumer (default off; live ROS only).
+    dynamic_cleanup = None
+    dynamic_cleanup_recorder = None
 
     # ── [改动 5] 共享锁：保护 gaussians 的所有写操作 ─────────────────────────
     # 训练循环里的 optimizer.step / densify_and_prune 和
     # PointCloudProvider 的 extend_xyz 都必须持有这把锁才能操作 gaussians，
     # 防止两个线程同时修改 tensor 导致 CUDA 内存错误。
-    gaussians_lock = threading.Lock()
+    r3_enabled = bool(getattr(slam_args, 'tmr_r3_manifest', ''))
+    r4_enabled = bool(getattr(slam_args, 'tmr_r4_dir', ''))
+    # The OFF arm has no R3 quality probe but still needs the shared writer lock
+    # and true map_epoch for R4 completion/resource events.
+    gaussians_lock = threading.RLock() if (r3_enabled or r4_enabled) else threading.Lock()
+    if r3_enabled or r4_enabled:
+        gaussians._r3_map_lock = gaussians_lock
+    # KF-STOP-2: explicit, default-off admission controller.  It is bound to
+    # the R3/R4 common deadline only after that deadline exists; pre-ready map
+    # initialization is the one explicitly allowed pre-bound domain.
+    from utils.stop_gate import StopGate, run_guarded
+    _stop_gate_enabled = bool(getattr(slam_args, 'tmr_stop_gate', False))
+    _stop_gate_margin_sec = getattr(slam_args, 'tmr_stop_margin_sec', None)
+    if _stop_gate_margin_sec is not None and not _stop_gate_enabled:
+        raise SystemExit('--tmr_stop_margin_sec requires --tmr_stop_gate')
+    if _stop_gate_enabled:
+        if not (r3_enabled and r4_enabled):
+            raise SystemExit('--tmr_stop_gate requires both R3 and R4')
+        if offline_replay_dir:
+            raise SystemExit('--tmr_stop_gate supports live ROS/GPU runs only')
+        if _stop_gate_margin_sec is None:
+            raise SystemExit('--tmr_stop_gate requires explicit --tmr_stop_margin_sec')
+        try:
+            _stop_gate_margin_sec = float(_stop_gate_margin_sec)
+        except (TypeError, ValueError):
+            raise SystemExit('invalid --tmr_stop_margin_sec')
+        if (not math.isfinite(_stop_gate_margin_sec)
+                or _stop_gate_margin_sec <= 0):
+            raise SystemExit('--tmr_stop_margin_sec must be finite and positive')
+        stop_gate = StopGate(
+            enabled=True,
+            margin_ns=int(round(_stop_gate_margin_sec * 1e9)),
+            directory=os.path.join(dataset.model_path, 'stop_gate'))
+    else:
+        stop_gate = StopGate(enabled=False)
+    gaussians._stop_gate = stop_gate
     _ema_loss_ref = [0.0]   # 提前初始化，供 PointCloudProvider 的 lambda 闭包引用
 
     # ── [改动 6] 从 checkpoint 恢复（逻辑不变，位置提前）────────────────────
-    first_iter = 0
-    if checkpoint:
-        # weights_only=False: checkpoints store numpy scalars (e.g. iteration as
-        # np.float64) which the PyTorch 2.6+ default (weights_only=True) rejects.
-        (model_params, first_iter) = torch.load(checkpoint, weights_only=False)
-        gaussians.restore(model_params, opt)
-        # 从 checkpoint 恢复时 gaussians 已有参数，标记为已初始化
-        # （PointCloudProvider 会跳过 _bootstrap，直接走 _extend）
+    first_iter, model_initialized = _restore_training_checkpoint(gaussians, checkpoint, opt)
+    if bool(getattr(slam_args, 'eval_only', False)) and not model_initialized:
+        raise ValueError('eval_only requires a successfully restored --start_checkpoint')
+
+    r4_flow = None
+    if getattr(slam_args, 'tmr_r4_dir', ''):
+        if bool(getattr(slam_args, 'lockfree_dedup', False)):
+            raise ValueError('R4 cloud outcome tracing currently requires lockfree_dedup OFF')
+        if offline_replay_dir:
+            raise ValueError('R4 upstream taps currently support live bridge/derived ROS input only; eager replay transport is uninstrumented')
+        from utils.tmr_flow import FlowLedger
+        r4_flow = FlowLedger(slam_args.tmr_r4_dir)
+        gaussians._r4_flow = r4_flow
+    r3_probe = None
+    if r3_enabled:
+        from utils.tmr_boundary import R3Probe
+        with open(slam_args.tmr_r3_manifest) as stream:
+            r3_config = json.load(stream)
+        r3_config['base_information_status'] = ('unknown checkpoint input history' if model_initialized
+                                                 else 'new map; Provider observed inputs only')
+        r3_background = torch.tensor([1., 1., 1.] if dataset.white_background else [0., 0., 0.], device='cuda')
+        r3_probe = R3Probe(os.path.join(dataset.model_path, 'tmr_r3'), r3_config,
+                           gaussians, gaussians_lock, pipe, r3_background, _iteration_ref)
+        if r4_flow is not None:
+            if r3_probe.wall_budget_sec != 150.:
+                raise ValueError('R4 requires R3 wall_budget_sec=150; refusing incompatible budget')
+            r3_probe.ready_monotonic_ns = None
+        frame_lifecycle._map_lock = gaussians_lock
+        frame_lifecycle.observer = r3_probe.note_lifecycle
+        gaussians._r3_probe = r3_probe
+        r3_probe.stop_gate = stop_gate
+    if getattr(slam_args, 'tmr_submit_ledger', False) and r3_probe is None:
+        raise SystemExit('--tmr_submit_ledger requires R3 present; R4-only submit '
+                         'completion is not supported (no new CUDA sync)')
+    submit_ledger = SubmitLedger(
+        enabled=bool(getattr(slam_args, 'tmr_submit_ledger', False)
+                     and r3_probe is not None),
+        sink=(r4_flow.event if r4_flow is not None else None))
+    if stop_gate.enabled:
+        if not submit_ledger.enabled:
+            raise SystemExit('--tmr_stop_gate requires --tmr_submit_ledger')
+        if r3_probe is None or not r3_probe.terminal_enabled:
+            raise SystemExit('--tmr_stop_gate requires the R3 terminal snapshot')
+
+    # ── PF1 common optimization budget ───────────────────────────────────────
+    # The release plan is declared by the external publisher before the frozen
+    # prefix.  Read it here (before the bridge) so the record reader carries the
+    # frozen bag identity and can reject a run/hash mismatch; the same object is
+    # reused below to bind the shared R3/R4 deadline.
+    _release_plan = None
+    _release_plan_path = str(getattr(slam_args, 'tmr_release_plan', '') or '')
+    if _release_plan_path:
+        try:
+            with open(_release_plan_path) as _stream:
+                _release_plan = json.load(_stream)
+        except (OSError, ValueError) as _exc:
+            raise ValueError('cannot read --tmr_release_plan %s: %s' % (_release_plan_path, _exc))
 
     # ── [改动 7] ROS 数据桥 ──────────────────────────────────────────────────
     # 原 train.py 没有这部分。
@@ -2505,6 +3463,42 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             rospy.loginfo('[train_slam] T_lidar_camera loaded from yaml:\n%s',
                           T_lidar_camera)
     rospy.loginfo(f'[calib] T_lidar_camera=\n{T_lidar_camera}')
+
+    # ── [PAIR-LIVE-1] Opt-in real ATS pair/provenance recorder ──────────────
+    # Empty path is the production default: no receive tap, no cache, no I/O.
+    # When enabled it records CPU JSONL only and never enters the training map.
+    pair_live = None
+    _pair_live_path = str(getattr(slam_args, 'pair_live_record_path', '') or '')
+    if _pair_live_path:
+        if offline_replay_dir:
+            raise SystemExit('--pair_live_record_path is only meaningful on the live '
+                             'ROS bridge; offline replay has no ATS receive tap')
+        from utils.tm_pair_live import (BagSourceIndex, PairLiveRecorder,
+                                        resolve_output_path)
+        _pair_live_path = resolve_output_path(_pair_live_path, dataset.model_path)
+        _pair_index_path = str(getattr(slam_args, 'pair_live_bag_index', '') or '')
+        _pair_bag_index = None
+        if _pair_index_path:
+            _pair_index_path = resolve_output_path(_pair_index_path, dataset.model_path)
+            _pair_bag_index = BagSourceIndex.load(_pair_index_path)
+            rospy.loginfo('[PAIR-LIVE] bag index=%s bag_sha256=%s',
+                          _pair_index_path, _pair_bag_index.bag_sha256)
+        else:
+            rospy.logwarn('[PAIR-LIVE] no --pair_live_bag_index: source record '
+                          'identity will be recorded as index_not_configured')
+        pair_live = PairLiveRecorder(
+            _pair_live_path,
+            bag_index=_pair_bag_index,
+            run_id=str(getattr(slam_args, 'pair_live_run_id', '') or ''),
+            intrinsics=dict(fx=fx, fy=fy, cx=cx, cy=cy, width=img_w, height=img_h),
+            T_lidar_camera=T_lidar_camera,
+            pose_chain=_pose_chain,
+            T_imu_lidar=_T_imu_lidar,
+            cache_per_channel=int(getattr(slam_args, 'pair_live_cache_per_channel', 4096)),
+        )
+        rospy.loginfo('[PAIR-LIVE] recorder ON path=%s run_id=%s cache=%d',
+                      _pair_live_path, pair_live.run_id,
+                      pair_live.cache_per_channel)
 
     if offline_replay_dir:
         bridge = None
@@ -2529,6 +3523,11 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             min_pose_rot_deg=float(getattr(slam_args, 'min_pose_rot_deg', 0.0)),
             frame_lifecycle=frame_lifecycle,
             evict_by_updates=bool(getattr(slam_args, 'window_evict_by_updates', False)),
+            history_enabled=(bool(getattr(slam_args, 'final_reeval', False))
+                             or int(getattr(slam_args, 'history_replay_every', 0)) > 0),
+            r3_probe=r3_probe,
+            history_directory=os.path.join(dataset.model_path, 'camera_history'),
+            history_include_depth=int(getattr(slam_args, 'history_replay_every', 0)) > 0,
         )
         s1_r1_check_dir = getattr(slam_args, 's1_r1_check_dir', '')
         if s1_r1_check_dir:
@@ -2626,12 +3625,27 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             max_pointclouds=int(getattr(slam_args, 'replay_max_pointclouds', 0)),
             start_pointcloud=int(getattr(slam_args, 'replay_start_pointcloud', 0)),
             skip_bootstrap=bool(getattr(slam_args, 'eval_only', False)),
+            model_initialized=model_initialized,
             prequential_mode=bool(getattr(slam_args, 'prequential_point_cloud_ingest', False)),
             first_camera_ts=first_camera_ts,
         )
     else:
+        # SVC-D6: enabling external cleanup retires the legacy render-driven
+        # dynamic write/publish paths at their existing control points.  No new
+        # dynamic algorithm is introduced here; the D5 detector is independent.
+        if bool(getattr(slam_args, 'dynamic_cleanup_external', False)):
+            if bool(getattr(slam_args, 'dynamic_order_live', False)):
+                rospy.logwarn('[SVC-D6] external cleanup ON: disabling legacy '
+                              'dynamic_order_live render writer')
+            slam_args.dynamic_order_live = False
+            slam_args.publish_dynamic_voxels = False
+            slam_args.prune_dynamic_gaussians = False
         bridge = SLAMDataBridge(T_lidar_camera=T_lidar_camera, verbose_logs=verbose_slam_logs,
-                                pose_chain=_pose_chain, T_imu_lidar=_T_imu_lidar)
+                                pose_chain=_pose_chain, T_imu_lidar=_T_imu_lidar, flow=r4_flow,
+                                bag_provenance_file=str(getattr(slam_args, 'bag_provenance_file', '') or ''),
+                                bag_run_id=(None if _release_plan is None else _release_plan.get('run_id')),
+                                bag_sha256=(None if _release_plan is None else _release_plan.get('bag_sha256')),
+                                pair_live=pair_live)
         camera_provider = CameraProvider(
             keyframe_queue=bridge.keyframe_queue,
             model_path=dataset.model_path,
@@ -2647,8 +3661,21 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             frame_lifecycle=frame_lifecycle,
             iteration_ref=_iteration_ref,
             evict_by_updates=bool(getattr(slam_args, 'window_evict_by_updates', False)),
+            history_enabled=(bool(getattr(slam_args, 'final_reeval', False))
+                             or int(getattr(slam_args, 'history_replay_every', 0)) > 0),
+            history_include_depth=int(getattr(slam_args, 'history_replay_every', 0)) > 0,
+            fixed_review_uids=fixed_review_uids,
+            r3_probe=r3_probe,
+            flow=r4_flow,
+            identity_split_manifest=(str(getattr(slam_args, 'tmr_identity_split', '') or '') or None),
+            pair_live=pair_live,
+            dynamic_order_binding=bool(getattr(slam_args, 'dynamic_order_live', False)),
         )
         camera_provider._bridge = bridge
+        if r3_probe is not None:
+            # D4_LOCK: deadline checkpoint must stop/join camera ingest before
+            # it takes map_lock/accept_lock; this callback runs before map_lock.
+            r3_probe.before_terminal = camera_provider.stop_ingest
         point_provider = PointCloudProvider(
             pointcloud_queue=bridge.pointcloud_queue,
             gaussians=gaussians,
@@ -2657,7 +3684,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             opt=opt,
             ema_loss_fn=lambda: _ema_loss_ref[0],
             loss_threshold=0.25,
-            enable_online_extend=(not slam_args.freeze_map_after_bootstrap),
+            enable_online_extend=(not slam_args.freeze_map_after_bootstrap
+                                  and not bool(getattr(slam_args, 'eval_only', False))),
+            model_initialized=model_initialized,
             enable_pointcloud_sampling=(not slam_args.disable_pointcloud_sampling),
             pointcloud_voxel_size=slam_args.pointcloud_voxel_size,
             pointcloud_near_keep_prob=slam_args.pointcloud_near_keep_prob,
@@ -2672,6 +3701,54 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             lock_profile=_lock_profile,
             lockfree_dedup=bool(getattr(slam_args, 'lockfree_dedup', False)),
         )
+
+    if bool(getattr(slam_args, 'dynamic_cleanup_external', False)):
+        from utils.dynamic_cleanup import ExternalDynamicCleanup
+        _cleanup_topic = str(getattr(slam_args, 'dynamic_cleanup_topic',
+                                     '/slam_dyn_cloud/status'))
+        _cleanup_roi = str(getattr(slam_args, 'dynamic_cleanup_roi_json', '') or '')
+        if not _cleanup_roi:
+            raise SystemExit('--dynamic_cleanup_external requires '
+                             '--dynamic_cleanup_roi_json')
+        if not os.path.isabs(_cleanup_roi):
+            _cleanup_roi = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                        _cleanup_roi)
+        _cleanup_log = str(getattr(slam_args, 'dynamic_cleanup_log', '') or '')
+        if not _cleanup_log:
+            _cleanup_log = os.path.join(dataset.model_path, 'dynamic_cleanup_log.csv')
+        elif not os.path.isabs(_cleanup_log):
+            _cleanup_log = os.path.join(dataset.model_path, _cleanup_log)
+
+        def _cleanup_after_prune(info):
+            # Dedup is rebuilt from the live xyz each extend, and prune_points
+            # advances map_epoch so the lock-free path re-dedups instead of
+            # committing against a deleted point's old occupancy.
+            point_provider.note_gaussian_prune(info)
+
+        _snapshot_config = str(getattr(slam_args,
+                                       'dynamic_cleanup_snapshot_config', '') or '')
+        if _snapshot_config:
+            from utils.dynamic_cleanup_capture import CleanupSnapshotRecorder
+            if not os.path.isabs(_snapshot_config):
+                _snapshot_config = os.path.join(
+                    os.path.dirname(os.path.abspath(__file__)), _snapshot_config)
+            dynamic_cleanup_recorder = CleanupSnapshotRecorder(_snapshot_config)
+            rospy.logwarn('[SVC-D7] limited cleanup snapshot capture ON config=%s',
+                          _snapshot_config)
+        dynamic_cleanup = ExternalDynamicCleanup(
+            topic=_cleanup_topic,
+            frame_id=str(getattr(slam_args, 'dynamic_cleanup_frame_id', 'camera_init')),
+            voxel_size=float(getattr(slam_args, 'dynamic_cleanup_voxel_size', 0.1)),
+            max_fraction=float(getattr(slam_args,
+                                       'max_dynamic_cleanup_fraction', 0.01)),
+            max_age_sec=float(getattr(slam_args,
+                                      'dynamic_cleanup_max_age_sec', 0.1)),
+            roi_json=_cleanup_roi, log_csv=_cleanup_log,
+            snapshot_recorder=dynamic_cleanup_recorder)
+        rospy.logwarn('[SVC-D6] external dynamic cleanup ON topic=%s roi=%s '
+                      'log=%s cap=%.4f age=%.3fs',
+                      _cleanup_topic, _cleanup_roi, _cleanup_log,
+                      dynamic_cleanup.max_fraction, dynamic_cleanup.max_age_sec)
 
     # ── [改动 10] ROS publisher：实时渲染图预览 ──────────────────────────────
     # 原 train.py 只有 network_gui（SIBR viewer）。
@@ -2700,15 +3777,40 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     # 导致 run_003 录制时进程在 bag 播放前就超时退出（三次复现）。
     # 该超时只影响 online 启动等待窗口，不改变任何训练/录制语义。
     # 数值来源：Coder 自定（T0 录制协议需要覆盖冷启动 + rosbag 起播延迟），非 plan.md 指定值。
-    if not point_provider.wait_for_init(timeout=300.0):
+    _r3_startup_remaining = (max(.001, r3_probe.wall_budget_sec - (time.monotonic_ns()-r3_probe.started_monotonic_ns)/1e9) if r3_probe is not None else 300.)
+    if not point_provider.wait_for_init(timeout=min(300.,_r3_startup_remaining)):
         rospy.logerr('[train_slam] Timed out waiting for point cloud. '
                      'Check /cloud_registered topic.')
+        if r3_probe is not None:
+            camera_provider.shutdown();point_provider.shutdown()
+            r3_probe.frozen=True
+            r3_probe.manifest['stop_status']='insufficient: no valid point-cloud bootstrap before startup budget'
+            r3_probe._event('measurement_stopped',reason=r3_probe.manifest['stop_status'])
+            r3_probe.close();frame_lifecycle.close()
         return
     rospy.loginfo('[train_slam] Gaussians bootstrapped. Waiting for first camera frame...')
-    if not camera_provider.wait_for_first_frame(timeout=30.0):
+    _r3_startup_remaining = (max(.001, r3_probe.wall_budget_sec - (time.monotonic_ns()-r3_probe.started_monotonic_ns)/1e9) if r3_probe is not None else 30.)
+    if not camera_provider.wait_for_first_frame(timeout=min(30.,_r3_startup_remaining)):
         rospy.logerr('[train_slam] Timed out waiting for camera frames. '
                      'Check /rgb_img and /aft_mapped_to_init topics.')
+        if r3_probe is not None:
+            camera_provider.shutdown();point_provider.shutdown()
+            r3_probe.frozen=True
+            r3_probe.manifest['stop_status']='insufficient: no valid training camera before startup budget'
+            r3_probe._event('measurement_stopped',reason=r3_probe.manifest['stop_status'])
+            r3_probe.close();frame_lifecycle.close()
         return
+    if (not offline_replay_dir
+            and str(getattr(slam_args, 'tmr_time_alignment_mode', '')) == 'recv'):
+        _clock_cams = camera_provider.get_train_cameras()
+        if not _clock_cams:
+            _clock_cams = camera_provider.get_test_cameras()
+        _clock_evidence = _verify_recv_clock_contract(
+            _clock_cams,
+            evidence_path=os.path.join(dataset.model_path, 'clock_preflight.json'),
+            max_age_sec=4.0)
+        rospy.loginfo('[KF-E] recv clock preflight ok: now_wall_delta=%.6fs rows=%d',
+                      _clock_evidence['now_minus_wall_sec'], len(_clock_evidence['rows']))
     rospy.loginfo('[train_slam] Data flowing. Starting training loop.')
 
     # ── [S1-preflight] online 模式：首帧到达后回填实际输入图像尺寸 ──────────
@@ -2740,11 +3842,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             _rewrite_slam_cfg_calibration(dataset.model_path, slam_args, opt, calibration)
 
     # ── MaskedAdam 验证：确认 optimizer 类型与预期一致 ──────────────────────
-    try:
-        from scene.masked_adam import MaskedAdam as _MaskedAdamCls
-        _is_masked = isinstance(gaussians.optimizer, _MaskedAdamCls)
-    except ImportError:
-        _is_masked = False
+    from scene.masked_adam import MaskedAdam as _MaskedAdamCls
+    _is_masked = isinstance(gaussians.optimizer, _MaskedAdamCls)
 
     _expected_masked = bool(getattr(slam_args, 'use_masked_adam', False))
     if _expected_masked and not _is_masked:
@@ -2801,40 +3900,10 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         convergence_report_path = os.path.join(dataset.model_path, 'convergence_report.json')
     convergence_start_iteration = first_iter + 1
     convergence_status = 'pending'
-    with open(loss_log_path, 'w', newline='') as f:
-        base_fields = [
-            'iteration', 'loss', 'total_loss', 'l1_loss', 'dist_loss', 'normal_loss',
-            'train_psnr', 'static_pixel_ratio', 'convergence_status',
-            'lidar_depth_loss', 'lambda_depth', 'ema_loss', 'ema_dist', 'ema_normal',
-            'view_uid', 'view_local_index', 'view_name', 'view_ts',
-            'lidar_query_ts', 'lidar_cloud_ts', 'lidar_depth_dt', 'lidar_valid_pixels', 'lidar_valid_ratio',
-            'depth_dynamic_mask_ratio', 'depth_dynamic_error_p90', 'depth_detection_valid_pixels',
-            'dynamic_candidate_points', 'confirmed_dynamic_voxels', 'source_to_publish_latency_sec',
-            'dynamic_voxel_frontend_safe',
-            'dynamic_voxel_dropped_invalid_ts', 'dynamic_voxel_accepted_out_of_order',
-            'robust_mask_ratio', 'dynamic_mask_ratio', 'dynamic_mask_threshold',
-            'dynamic_mask_abs_threshold', 'residual_mean', 'residual_p90', 'residual_max',
-            'points', 'visible_points', 'visible_ratio', 'skipped', 'skip_reason',
-            'budget_tag',
-            'data_wait_sec', 'render_loss_sec', 'backward_sec', 'densify_merge_sec',
-            'optimizer_step_sec', 'dynamic_prune_sec', 'iter_total_sec',
-            'sub_raster_sec', 'sub_unpack_sec', 'sub_lidarprep_sec', 'sub_mask_sec',
-            'sub_rgbloss_sec', 'sub_psnr_sec', 'sub_ssim_sec', 'sub_reg_sec',
-            'sub_depthloss_sec', 'sub_other_sec',
-        ]
-        if enable_render_breakdown:
-            breakdown_fields = ['sub_%s_sec' % k for k in _SUB_SEGMENTS_BREAKDOWN]
-            breakdown_fields.append('sub_sync_count')
-            # Insert breakdown fields after sub_depthloss_sec, before voxel fields
-            base_fields = base_fields[:] + breakdown_fields
-        base_fields += [
-            'voxel_update_hz', 'voxel_source_hz', 'voxel_expired_total', 'voxel_cells',
-            'voxel_update_total', 'voxel_source_total', 'voxel_update_n_window',
-            'voxel_source_n_window', 'voxel_rate_window_start', 'voxel_rate_elapsed_sec',
-            'voxel_rate_now'
-        ]
-        writer = csv.DictWriter(f, fieldnames=base_fields)
-        writer.writeheader()
+    # SVC-F1: header and every row share this one ordered field tuple.
+    loss_log_fields = build_loss_log_fields(
+        METRIC_FIELDS, _SUB_SEGMENTS_BREAKDOWN, enable_render_breakdown)
+    initialize_loss_log(loss_log_path, loss_log_fields)
 
     # ── T-S6-0/T-S6-1: main-loop FPS + dynamic-voxel update-rate instrumentation ──
     fps_log_interval_sec = max(0.0, float(getattr(slam_args, 'fps_log_interval_sec', 5.0)))
@@ -2884,8 +3953,16 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         getattr(slam_args, 'dynamic_voxel_min_observation_span_sec', 0.05),
         getattr(slam_args, 'dynamic_voxel_observation_window_sec', None),
         ordered=not bool(offline_replay_dir),
+        clock_domain=PROCESS_CLOCK_DOMAIN,
+        expected_stream_id=(getattr(getattr(camera_provider, '_bridge', None),
+                                    'cloud_topic', None)),
+        pair_max_dt_sec=float(getattr(slam_args, 'lidar_depth_max_dt', 0.1)),
     )
-    dynamic_voxel_lock = threading.Lock()
+    # KF-STOP: voxel admission/update shares the same writer lock as the
+    # optimizer/map/SH paths.  R3/R4 use a reentrant lock; without those
+    # diagnostics the historical independent lock remains.
+    dynamic_voxel_lock = _dynamic_voxel_lock_for(r3_enabled, r4_enabled,
+                                                 gaussians_lock)
     if not offline_replay_dir:
         # The ingest thread only needs an immutable numpy mask; guard voxel
         # state so concurrent training updates cannot race point insertion.
@@ -2893,9 +3970,104 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             lambda xyz: _dynamic_voxel_contains_locked(dynamic_voxel_map, dynamic_voxel_lock, xyz)
         )
 
+    # ── SVC-D2: default-off ordered dynamic observation channel ─────────────
+    dynamic_order_live = None
+    if bool(getattr(slam_args, 'dynamic_order_live', False)):
+        from utils.dynamic_order_live import (
+            DynamicOrderLiveController, LiveOrderAudit)
+        _live_ledger, _live_stream = _validate_dynamic_order_live_preconditions(
+            camera_provider, r3_probe, stop_gate)
+        _live_audit_path = str(getattr(slam_args, 'dynamic_order_live_audit', '') or '')
+        if not _live_audit_path:
+            _live_audit_path = os.path.join(
+                dataset.model_path, 'dynamic_order_live', 'trace.jsonl')
+        elif not os.path.isabs(_live_audit_path):
+            _live_audit_path = os.path.join(dataset.model_path, _live_audit_path)
+        _live_audit = LiveOrderAudit(_live_audit_path, enabled=True)
+        _live_max_age_ns = int(round(float(getattr(
+            slam_args, 'dynamic_order_live_max_age_ms', 100.0)) * 1e6))
+        if _live_max_age_ns != 100_000_000:
+            raise SystemExit('SVC-D2 keeps the unique cloud-recv deadline at 100 ms; '
+                             'refusing a non-default sweep')
+
+        def _dynamic_order_live_render(camera, item):
+            """Real independent no-grad render + existing candidate helpers.
+
+            The caller (controller) already released the Provider lock and
+            holds the shared Gaussian writer lock.  ``torch.cuda.synchronize``
+            after ``render`` is the actual completion evidence; the map write
+            rechecks StopGate independently.
+            """
+            with torch.no_grad():
+                _pkg = render(camera, gaussians, pipe, background)
+                torch.cuda.synchronize()
+                _image = torch.clamp(_pkg['render'], 0.0, 1.0)
+                _gt = torch.clamp(camera.original_image.cuda(), 0.0, 1.0)
+                _residual = torch.mean(torch.abs(_image - _gt), dim=0)
+                _mask = None
+                if bool(getattr(slam_args, 'dynamic_mask_from_residual', False)):
+                    _mask, _ = _build_residual_dynamic_mask(
+                        _residual,
+                        float(getattr(slam_args, 'dynamic_mask_quantile', 0.7)),
+                        int(getattr(slam_args, 'dynamic_mask_dilate', 5)),
+                        float(getattr(slam_args, 'dynamic_mask_abs_threshold', 0.0)))
+                if bool(getattr(slam_args, 'dynamic_mask_from_depth', False)):
+                    _depth_consumer = _compute_depth_dynamic_mask(
+                        _pkg['surf_depth'], getattr(camera, 'lidar_depth', None),
+                        float(getattr(camera, 'lidar_depth_dt', 0.0) or 0.0),
+                        max_dt=float(getattr(slam_args, 'lidar_depth_max_dt', 0.1)),
+                        enabled=True, detect_active=True,
+                        threshold=getattr(slam_args, 'dynamic_depth_abs_threshold', 0.3),
+                        dilation=getattr(slam_args, 'dynamic_depth_dilate', 0),
+                        rendered_alpha=_pkg['rend_alpha'].squeeze(0),
+                        min_alpha=getattr(slam_args, 'dynamic_depth_min_alpha', 0.5))
+                    _depth_mask = _depth_consumer['mask']
+                    if _depth_mask is not None:
+                        if _mask is None:
+                            _mask = _depth_mask
+                        elif str(getattr(slam_args, 'dynamic_mask_fuse', 'and')).lower() == 'or':
+                            _mask = _mask | _depth_mask
+                        else:
+                            _mask = _mask & _depth_mask
+                _points = _compute_dynamic_candidates(
+                    _mask, getattr(camera, 'lidar_depth', None),
+                    float(getattr(camera, 'lidar_depth_dt', 0.0) or 0.0),
+                    max_dt=float(getattr(slam_args, 'lidar_depth_max_dt', 0.1)),
+                    cam=camera)
+                return _points, {
+                    'gpu_evidence': 'torch_cuda_synchronize',
+                    'complete_mono_ns': time.monotonic_ns(),
+                    'render_width': int(_pkg['render'].shape[-1]),
+                    'render_height': int(_pkg['render'].shape[-2]),
+                }
+
+        dynamic_order_live = DynamicOrderLiveController(
+            ledger=_live_ledger, gate=stop_gate,
+            voxel_map=dynamic_voxel_map, audit=_live_audit,
+            render_lock=gaussians_lock, map_lock=dynamic_voxel_lock,
+            expected_stream_id=_live_stream,
+            clock_domain=PROCESS_CLOCK_DOMAIN,
+            expected_bag_run_id=getattr(r3_probe.ledger, 'bag_run_id', None),
+            expected_bag_sha256=getattr(r3_probe.ledger, 'bag_sha256', None),
+            max_receive_age_ns=_live_max_age_ns,
+            pair_max_dt_sec=float(getattr(slam_args, 'lidar_depth_max_dt', 0.1)),
+            enabled=True)
+        camera_provider.attach_dynamic_order_live(dynamic_order_live)
+        rospy.loginfo('[SVC-D2] ordered dynamic channel ON: stream=%s '
+                      'deadline=%.3fs audit=%s (legacy random voxel update disabled)',
+                      _live_stream,
+                      dynamic_order_live.max_receive_age_ns / 1e9,
+                      _live_audit_path)
+
+
     # T-S6-0 (review §AW P1): periodic emitter records stalls as zero/low rate.
     _iteration_ref[0] = first_iter
     _last_dynvoxel_stamp = [0.0]
+    _live_publish_metrics = None
+    # SVC-D2 revision2: expiry of the last successful local non-empty publish
+    # group.  None means nothing is armed, so a non-commit poll cannot emit a
+    # meaningless empty clear.  Only the existing main loop reads/writes this.
+    _live_stale_publish_expiry_ns = None
     metrics_logger = None
     if fps_log_interval_sec > 0:
         _kf_bridge = getattr(camera_provider, '_bridge', None)
@@ -3032,15 +4204,30 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     iteration = first_iter
     viewpoint_stack = []
 
-    # densify -> merge bookkeeping
-    densify_since_merge = 0
+    # Merge scheduling remainder is captured/restored with GaussianModel.
     mixed_batch_step = 0
+    # AUX-UNK accounting is independent of the completion receipt.  It counts
+    # this run's calls only; nothing here changes acceptance or receipt rules.
+    _aux_policy = str(getattr(slam_args, 'aux_depth_unknown_policy', 'skip') or 'skip')
+    if _aux_policy not in AUX_DEPTH_POLICIES:
+        raise ValueError('unsupported --aux_depth_unknown_policy: %r' % (_aux_policy,))
+    aux_counts = dict(unknown_drop=0, future_skip=0, other_skip=0,
+                      rgb_invalid=0, effective_update=0)
     # [T-M4, plan 12.8.23.4] iteration-budget candidates, both off by default.
     budget_allocator = BudgetAllocator(slam_args)
-    if budget_allocator.priority_n > 0 or budget_allocator.replay_every > 0:
+    # N5 counts only real R4 optimizer_completed events.  Refuse to start a
+    # quota run without that common ledger instead of silently never crediting
+    # a completion.
+    if budget_allocator.provider_priority_n > 0 and r4_flow is None:
+        raise ValueError('--provider_new_frame_priority_n requires --tmr_r4_dir '
+                         '(the shared effective-completion ledger)')
+    if (budget_allocator.priority_n > 0 or budget_allocator.replay_every > 0
+            or budget_allocator.provider_priority_n > 0):
         rospy.logwarn('[T-M4] budget allocator active: new_frame_priority_n=%d '
-                      'history_replay_every=%d',
-                      budget_allocator.priority_n, budget_allocator.replay_every)
+                      'provider_new_frame_priority_n=%d history_replay_every=%d',
+                      budget_allocator.priority_n,
+                      budget_allocator.provider_priority_n,
+                      budget_allocator.replay_every)
 
     # ── [改动 14] 数据等待耗时累计 ─────────────────────────────────────────
     data_wait_accum_sec = 0.0
@@ -3054,9 +4241,159 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     # tqdm 在 SLAM 模式下只用来显示当前状态，不限制总步数
     progress_bar = tqdm(desc="SLAM-2DGS Training", unit="iter")
 
+    # ── PF1 common optimization budget ───────────────────────────────────────
+    # _release_plan was read before the bridge (so the sidecar reader carries the
+    # frozen bag identity); here it only binds the shared R3/R4 deadline.
+    if r4_flow is not None:
+        r4_flow.ready(bridge_subscribed=True, provider_initialized=True,
+                      training_ready=True,
+                      source_publication_mapping=('bag_record' if _release_plan else 'unknown'),
+                      consumer_acknowledgement=False,
+                      startup_elapsed_sec=(time.monotonic_ns()-r3_probe.started_monotonic_ns)/1e9 if r3_probe else None)
+        if r3_probe is not None:
+            r3_probe.bind_r4_ready(r4_flow.ready_ns)
+
+    if _release_plan is not None:
+        _ready_ns = (r4_flow.ready_ns if r4_flow is not None
+                     else (r3_probe.ready_monotonic_ns if r3_probe is not None
+                           and r3_probe.ready_monotonic_ns is not None else time.monotonic_ns()))
+        _first_remaining = float(_release_plan['first_remaining_progress_sec'])
+        _target = float(_release_plan.get('target_progress_sec', 140.0))
+        _rate = float(_release_plan.get('rate', 1.0))
+        _hard = float(_release_plan.get('hard_limit_sec', 150.0))
+        if r4_flow is not None:
+            r4_flow.bind_common_deadline(_ready_ns, _first_remaining, target_progress_sec=_target,
+                                         rate=_rate, hard_limit_sec=_hard)
+        if r3_probe is not None:
+            r3_probe.bind_common_deadline(_ready_ns, _first_remaining, target_progress_sec=_target,
+                                          rate=_rate, hard_limit_sec=_hard,
+                                          release_plan=_release_plan)
+        if submit_ledger.enabled:
+            submit_ledger.deadline_ns = (r3_probe.common_deadline_ns
+                                         if r3_probe is not None
+                                         else r4_flow.common_deadline_ns)
+        rospy.loginfo('[PF1] common deadline ready+%.6fs (first remaining %.6fs -> target %.3fs); '
+                      'hard exit +%.1fs', (_target - _first_remaining)/_rate, _first_remaining,
+                      _target, _hard)
+
+    if stop_gate.enabled:
+        if (r3_probe is None or r3_probe.common_deadline_ns is None
+                or r3_probe.ready_monotonic_ns is None):
+            raise SystemExit('--tmr_stop_gate requires the bound R3/R4 common deadline')
+        stop_gate.bind(r3_probe.ready_monotonic_ns, r3_probe.common_deadline_ns)
+        rospy.loginfo('[KF-STOP] gate bound: D=%d C=%d margin=%.3fs',
+                      stop_gate.deadline_ns, stop_gate.cutoff_ns,
+                      stop_gate.margin_ns / 1e9)
+
+    # ── [PF1] external-publish / backend-ready handshake ─────────────────────
+    # Reached only after both Providers initialized (first cloud + first camera).
+    # A minimal marker with the run id lets the external publisher release the
+    # remaining frozen input exactly once. Opt-in; no fixed sleep drives readiness.
+    _handshake_dir = str(getattr(slam_args, 'tmr_handshake_dir', '') or '')
+    if _handshake_dir:
+        from utils.tmr_handshake import write_ready_marker
+        _handshake_run_id = str(getattr(slam_args, 'tmr_handshake_run_id', '')
+                                or os.path.basename(os.path.normpath(dataset.model_path)))
+        write_ready_marker(_handshake_dir, _handshake_run_id, monotonic_ns=time.monotonic_ns(),
+                           wall_sec=time.time(), model_path=dataset.model_path,
+                           startup_elapsed_sec=(time.monotonic_ns() - r3_probe.started_monotonic_ns) / 1e9 if r3_probe else None)
+        rospy.loginfo('[PF1] handshake ready marker written: run_id=%s dir=%s', _handshake_run_id, _handshake_dir)
+
+    if r3_probe is not None:
+        r3_probe.set_ingest_alive(lambda: any(
+            getattr(_provider, '_ingest_thread', None) is not None
+            and _provider._ingest_thread.is_alive()
+            for _provider in (camera_provider, point_provider)))
+
     while (not rospy.is_shutdown()) and (not offline_replay_dir or iteration < opt.iterations):
+        if stop_gate.enabled:
+            _gate_state = stop_gate.observe()
+            if _gate_state == 'DRAINING':
+                rospy.loginfo('[KF-STOP] C reached; no new admission; waiting for D before terminal')
+                break
+        if r3_probe is not None:
+            if hasattr(point_provider, 'r3_retry_deferred'):
+                point_provider.r3_retry_deferred()
+            r3_probe.poll_checkpoint()
+            if r3_probe.frozen or r3_probe.stop_requested():
+                break
+        if r4_flow is not None:
+            r4_flow.resource(gaussians)
+            if r4_flow.common_deadline_reached() or r4_flow.expired():
+                break
         _wait_start = time.time()
         iteration += 1
+        if r3_probe is not None:
+            _iteration_ref[0] = iteration
+
+        # SVC-D2: the training main process consumes the ordered channel
+        # independently of the random history sampler.  A matching completed
+        # training render may be reused under strict UID/evidence/epoch; all
+        # other cases perform one no-grad render.  This call changes neither
+        # viewpoint_stack nor the RNG/probability scheduler.
+        if dynamic_order_live is not None:
+            try:
+                _live_now_ns = time.monotonic_ns()
+                _live_result = dynamic_order_live.poll(
+                    now_mono_ns=_live_now_ns,
+                    map_epoch=int(getattr(gaussians, 'map_epoch', 0)),
+                    camera_provider=camera_provider,
+                    render_fn=_dynamic_order_live_render)
+                # B1: a committed observation is published immediately, before
+                # the no-camera/AUX/training branches below can continue or
+                # spend a slow render.  Snapshot/gate/build/publish live in the
+                # shared helper; the old-mode publish timing is unchanged.
+                _live_reason = _live_result.get('reason')
+                _live_publish_due = _live_reason == 'commit_accepted'
+                # B1 regression: with no new commit, a previously published
+                # non-empty group must still reach the same snapshot/gate/clear
+                # path once its (earliest cell/reference) recv deadline passes.
+                # This is event-driven by the existing loop; there is no new
+                # thread, timer, or fixed-rate publish.  The comparison is
+                # strict so that at exactly ``recv + max_publish_age`` the
+                # shared gate still judges the group fresh (its contract is
+                # ``publish_age <= 0.1 s``) and the old non-empty group is not
+                # republished; the one empty clear happens at +1 ns.  While
+                # the group is still fresh it is never re-published.
+                _live_expiry_now_ns = time.monotonic_ns()
+                if (not _live_publish_due
+                        and _live_stale_publish_expiry_ns is not None
+                        and _live_expiry_now_ns > int(
+                            _live_stale_publish_expiry_ns)):
+                    _live_publish_due = True
+                if _live_publish_due:
+                    _live_publish_metrics = _publish_dynamic_voxel_snapshot(
+                        dynamic_voxel_map=dynamic_voxel_map,
+                        dynamic_voxel_lock=dynamic_voxel_lock,
+                        publisher=dynamic_voxel_pub, iteration=iteration,
+                        last_stamp=_last_dynvoxel_stamp,
+                        max_publish_age_sec=getattr(
+                            slam_args, 'dynamic_voxel_frontend_max_latency_sec', 0.1),
+                        frame_id=str(getattr(
+                            slam_args, 'dynamic_voxel_frame_id', '')).strip(),
+                        clock_domain=PROCESS_CLOCK_DOMAIN,
+                        offline_replay_dir=offline_replay_dir,
+                        observation=(_live_result.get('observation')
+                                     if _live_reason == 'commit_accepted' else None),
+                        svc_runtime_probe=svc_runtime,
+                        logwarn=lambda msg, *a: rospy.logwarn_throttle(1.0, msg, *a))
+                    # State follows only the actual local publish return (never
+                    # an external ACK).  Arm on non-empty success; an actual
+                    # empty clear disarms so the next polls are no-ops.
+                    _live_local_publish_ok = bool(
+                        _live_publish_metrics.get('local_publish_ok'))
+                    _live_published_cells = int(
+                        _live_publish_metrics.get('published_cells') or 0)
+                    if _live_local_publish_ok and _live_published_cells > 0:
+                        _live_stale_publish_expiry_ns = (
+                            _live_publish_metrics.get('expiry_mono_ns'))
+                    elif _live_local_publish_ok:
+                        _live_stale_publish_expiry_ns = None
+            except BaseException as _dyn_exc:
+                # Scheduling/audit failure is bounded to this channel and must
+                # not disable N0 training or mutate the map implicitly.
+                rospy.logerr_throttle(
+                    2.0, '[SVC-D2] ordered consume failed closed: %s', _dyn_exc)
 
         # [Step2] incremental replay sliding-window: feed frames over iterations.
         # No-op unless --replay_ingest_every_n_iters > 0 (and only ReplayCameraProvider
@@ -3103,20 +4440,28 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         # ── 学习率调度（不变）────────────────────────────────────────────────
         gaussians.update_learning_rate(iteration)
 
-        if iteration % 1000 == 0:
-            gaussians.oneupSHdegree()
+        _sh_degree_step(stop_gate, gaussians_lock, gaussians, iteration,
+                        log=rospy.loginfo_throttle)
 
         # ── 视角采样：默认 recent-bias；可切换 mixed-batch 调度 ─────────────
         # [T-M4, plan 12.8.23.4] the two budget candidates take precedence over the
         # default sampler; with both knobs at 0 both helpers return None immediately
         # and the chain below is exactly the pre-T-M4 path.
         _budget_tag = ''
+        # N5 provider path: a newly accepted live train frame outside the old
+        # stack is eligible immediately.  N=0 makes no Provider call at all.
+        _provider_cam = (budget_allocator.provider_priority_candidate(
+            camera_provider, viewpoint_stack)
+            if budget_allocator.provider_priority_n > 0 else None)
         _forced_idx = budget_allocator.forced_index(viewpoint_stack)
         _history_cam = (budget_allocator.history_camera(camera_provider, iteration)
                         if budget_allocator.replay_every > 0 else None)
         if _history_cam is not None:
             viewpoint_cam = _history_cam
             _budget_tag = 'history'
+        elif _provider_cam is not None:
+            viewpoint_cam = _take_stack_camera(viewpoint_stack, _provider_cam)
+            _budget_tag = 'provider_priority'
         elif _forced_idx is not None:
             viewpoint_cam = viewpoint_stack.pop(_forced_idx)
             _budget_tag = 'priority'
@@ -3165,9 +4510,15 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
 
         # [T-M1, plan 12.8.23.1 item 5] counts every pick, including picks the
         # visibility gate later skips; n_updates is recorded separately.
-        if frame_lifecycle is not None:
+        if frame_lifecycle is not None and r3_probe is None:
             frame_lifecycle.note_selected(viewpoint_cam, iteration)
         budget_allocator.note_selected(viewpoint_cam)
+        svc_runtime.bump('train_view_selected')
+        if isinstance(getattr(viewpoint_cam, 'lidar_evidence', None), dict):
+            svc_runtime.bump('train_view_with_evidence')
+        if r4_flow is not None:
+            from utils.tmr_flow import emit
+            _r4_selection = emit(r4_flow, 'selected', viewpoint_cam, iteration=iteration)
 
         # ── [T-S6-7b] sched: lr/SH-degree update + view sampling, ending at the lock ──
         if _ts_bd is not None:
@@ -3191,7 +4542,57 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         # sub-timer inside the lock; disjoint from ``sched`` and ``raster``.
         if _ts_bd is not None:
             _ts_lockw = time.time()
+        _submit_token = None
+        if submit_ledger.enabled:
+            _submit_token = 'iter:%d' % int(iteration)
+            _submit_request_ns = time.monotonic_ns()
+            submit_ledger.request(_submit_token, iteration=iteration,
+                                  request_ns=_submit_request_ns)
         with gaussians_lock:
+            if _submit_token is not None:
+                submit_ledger.acquired(_submit_token, acquire_ns=time.monotonic_ns())
+            # Call-local AUX depth view.  None means "use the camera fields";
+            # a dict means the decision below supplied the only allowed source.
+            _aux_depth_view = None
+            _aux_drop_reason = None
+            if r3_probe is not None:
+                _aux_decision = _aux_training_gate(
+                    viewpoint_cam, policy=_aux_policy,
+                    use_lidar_depth=bool(getattr(slam_args, 'use_lidar_depth_loss', True)),
+                    probe=r3_probe)
+                if _aux_decision['action'] == 'skip_rgb':
+                    aux_counts['rgb_invalid'] += 1
+                    r3_probe.note_skip(viewpoint_cam, 'unknown_or_future_rgb')
+                    if r4_flow is not None:
+                        emit(r4_flow, 'skip', viewpoint_cam, reason='unknown_or_future_rgb')
+                    if _submit_token is not None:
+                        submit_ledger.cancel(_submit_token, reason='rgb_invalid',
+                                             at_ns=time.monotonic_ns())
+                    continue
+                frame_lifecycle.note_selected(viewpoint_cam, iteration)
+                if _aux_decision['action'] == 'skip':
+                    if _aux_decision['status'] == 'future':
+                        aux_counts['future_skip'] += 1
+                    else:
+                        aux_counts['other_skip'] += 1
+                    r3_probe.note_skip(viewpoint_cam, 'unknown_or_future_auxiliary_depth')
+                    if r4_flow is not None:
+                        emit(r4_flow, 'skip', viewpoint_cam,
+                             reason='unknown_or_future_auxiliary_depth',
+                             auxiliary_status=_aux_decision['status'])
+                    if _submit_token is not None:
+                        submit_ledger.cancel(_submit_token, reason='aux_skip',
+                                             at_ns=time.monotonic_ns())
+                    continue
+                if _aux_decision['action'] == 'drop':
+                    _aux_depth_view = dict(_aux_decision['view'])
+                    _aux_drop_reason = _aux_decision['reason']
+                    aux_counts['unknown_drop'] += 1
+                    if r4_flow is not None:
+                        emit(r4_flow, 'aux_depth_dropped', viewpoint_cam,
+                             reason=_aux_drop_reason,
+                             auxiliary_status=_aux_decision['status'],
+                             policy=_aux_policy)
             if _ts_bd is not None:
                 _sub.add('lock_wait', _ts_lockw)
                 _ts_bd = time.time()
@@ -3206,6 +4607,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 prequential_eval.run(viewpoint_cam, iteration)
 
             # ── forward ──────────────────────────────────────────────────────
+            if r4_flow is not None:
+                _r4_capture = r4_flow.capture(gaussians)
             _ts = time.time()
             _t_render_cpu0 = time.time() if _timing_detail is not None else None
             if enable_render_breakdown and _sub is not None:
@@ -3335,7 +4738,14 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             #     K=K_cam,
             #     H=cam_h, W=cam_w,
             # )
-            lidar_depth = getattr(viewpoint_cam, 'lidar_depth', None)
+            if _aux_depth_view is not None:
+                # AUX-UNK drop: the call-local view is the only depth source.
+                # The shared Camera keeps its original fields for later calls.
+                lidar_depth = _aux_depth_view['depth']
+                lidar_depth_dt = float(_aux_depth_view['dt'])
+            else:
+                lidar_depth = getattr(viewpoint_cam, 'lidar_depth', None)
+                lidar_depth_dt = float(getattr(viewpoint_cam, 'lidar_depth_dt', float('inf')))
             if verbose_slam_logs:
                 rospy.logwarn_throttle(2.0, '[LIDAR_DEPTH] bound=%s shape=%s',
                     'None' if lidar_depth is None else 'ok',
@@ -3365,12 +4775,13 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                             valid_mask.float().mean(),
                             (gd > lidar_depth + 0.1).float().mean())
 
-            lidar_depth_dt = float(getattr(viewpoint_cam, 'lidar_depth_dt', float('inf')))
-
             # C-Y2 (plan §9.13): optional multiframe-integrated depth source.
             # Replaces the sparse single-frame LiDAR projection with an
             # accumulated depth map to break the ~1.1% coverage ceiling.
-            if (str(getattr(slam_args, 'depth_source', 'single_frame')) == 'multiframe_integrated'
+            # AUX-UNK dropped calls must not re-introduce depth from the
+            # multiframe cache; the call-local view owns this decision.
+            if (_aux_depth_view is None
+                    and str(getattr(slam_args, 'depth_source', 'single_frame')) == 'multiframe_integrated'
                     and offline_replay_dir):
                 if _mf_integrator is not None and hasattr(viewpoint_cam, 'ts'):
                     _mf_pose = _camera_w2c(viewpoint_cam)
@@ -3443,22 +4854,23 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             depth_dynamic_mask_ratio = torch.tensor(0.0, device=image.device)
             depth_dynamic_error_p90 = torch.tensor(0.0, device=image.device)
             depth_detection_valid_pixels = 0
-            if (bool(getattr(slam_args, 'dynamic_mask_from_depth', False)) and lidar_depth is not None and
-                    lidar_depth_dt <= float(getattr(slam_args, 'lidar_depth_max_dt', 0.1)) and
-                    iteration >= int(getattr(slam_args, 'dynamic_detect_from_iter', 0))):
-                depth_dynamic_mask, depth_error, depth_detection_valid = _build_depth_dynamic_mask(
-                    surf_depth.squeeze(0), lidar_depth,
-                    getattr(slam_args, 'dynamic_depth_abs_threshold', 0.3),
-                    getattr(slam_args, 'dynamic_depth_dilate', 0),
-                    render_pkg['rend_alpha'].squeeze(0),
-                    getattr(slam_args, 'dynamic_depth_min_alpha', 0.5),
-                )
-                depth_dynamic_mask_ratio = depth_dynamic_mask.float().mean()
-                depth_detection_valid_pixels = int(depth_detection_valid.sum().item())
-                if _sub is not None:
-                    _sub.inc_sync()  # depth_detection_valid.sum().item()
-                if bool(depth_detection_valid.any()):
-                    depth_dynamic_error_p90 = torch.quantile(depth_error[depth_detection_valid], 0.9)
+            _depth_consumer = _compute_depth_dynamic_mask(
+                surf_depth, lidar_depth, lidar_depth_dt,
+                max_dt=float(getattr(slam_args, 'lidar_depth_max_dt', 0.1)),
+                enabled=bool(getattr(slam_args, 'dynamic_mask_from_depth', False)),
+                detect_active=iteration >= int(getattr(slam_args, 'dynamic_detect_from_iter', 0)),
+                threshold=getattr(slam_args, 'dynamic_depth_abs_threshold', 0.3),
+                dilation=getattr(slam_args, 'dynamic_depth_dilate', 0),
+                rendered_alpha=render_pkg['rend_alpha'].squeeze(0),
+                min_alpha=getattr(slam_args, 'dynamic_depth_min_alpha', 0.5),
+            )
+            depth_dynamic_mask = _depth_consumer['mask']
+            depth_dynamic_mask_ratio = _depth_consumer['ratio']
+            depth_detection_valid_pixels = _depth_consumer['valid_pixels']
+            depth_dynamic_error_p90 = _depth_consumer['error_p90']
+            if _sub is not None and depth_dynamic_mask is not None:
+                _sub.inc_sync()  # depth detection valid count
+            if depth_dynamic_mask is not None:
                 if dynamic_mask is None:
                     dynamic_mask = depth_dynamic_mask
                 else:
@@ -3481,35 +4893,53 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
 
             # A residual mask becomes a 3D candidate only when the LiDAR
             # observation passed the time gate and shares the renderer's K.
-            dynamic_candidate_points = np.empty((0, 3), dtype=np.float32)
-            if (dynamic_mask is not None and lidar_depth is not None and
-                    lidar_depth_dt <= float(getattr(slam_args, 'lidar_depth_max_dt', 0.1))):
-                dynamic_candidate_points = _dynamic_mask_to_world_points(
-                    dynamic_mask, lidar_depth, viewpoint_cam)
+            dynamic_candidate_points = _compute_dynamic_candidates(
+                dynamic_mask, lidar_depth, lidar_depth_dt,
+                max_dt=float(getattr(slam_args, 'lidar_depth_max_dt', 0.1)),
+                cam=viewpoint_cam)
+            svc_runtime.observe_candidate(len(dynamic_candidate_points))
             # Dynamic voxels use the LiDAR sensor clock, not the potentially
-            # receive-time-based training scheduler clock.
+            # receive-time-based training scheduler clock.  SVC-F2: when the
+            # camera carries receive-stamped evidence, use its exact source
+            # time and propagate that same record to the cells.
+            cam_evidence = getattr(viewpoint_cam, 'lidar_evidence', None)
             observation_ts = float(getattr(viewpoint_cam, 'lidar_cloud_ts', float('nan')))
+            if isinstance(cam_evidence, dict):
+                try:
+                    evidence_source_ts = float(cam_evidence.get('source_ts'))
+                except (TypeError, ValueError):
+                    evidence_source_ts = float('nan')
+                if np.isfinite(evidence_source_ts) and evidence_source_ts > 0.0:
+                    observation_ts = evidence_source_ts
             if not np.isfinite(observation_ts) or observation_ts <= 0.0:
                 observation_ts = float(getattr(viewpoint_cam, 'header_ts', float('nan')))
             # ── [T-S6-7b] voxupdate: nested inside the ``mask`` sub-timer ────
             if _ts_bd is not None:
                 _ts_bd = time.time()
                 _ts_dlw = time.time()
-            with dynamic_voxel_lock:
-                # ── [E-S6-R2 O1] dynlock_wait: acquire wait, nested inside
-                # ``mask``/``voxupdate`` → non-additive (_SUB_NON_ADDITIVE).
-                if _ts_bd is not None:
-                    _sub.add('dynlock_wait', _ts_dlw)
-                # Do not advance the voxel source clock on a frame with no
-                # 3D evidence; otherwise an old cell would get a newer header.
-                if len(dynamic_candidate_points):
-                    dynamic_voxel_map.update(dynamic_candidate_points, observation_ts)
-                voxel_now_ts = dynamic_voxel_map.latest_observation_ts
+            if dynamic_order_live is not None:
+                # SVC-D2 ON: the only dynamic-map writer is the ordered
+                # controlled commit.  Keep the same read-only publish clock.
+                with dynamic_voxel_lock:
+                    voxel_now_ts = dynamic_voxel_map.latest_observation_ts
+            else:
+                with dynamic_voxel_lock:
+                    # ── [E-S6-R2 O1] dynlock_wait: acquire wait, nested inside
+                    # ``mask``/``voxupdate`` → non-additive (_SUB_NON_ADDITIVE).
+                    if _ts_bd is not None:
+                        _sub.add('dynlock_wait', _ts_dlw)
+                    # Do not advance the voxel source clock on a frame with no
+                    # 3D evidence; otherwise an old cell would get a newer header.
+                    _, voxel_now_ts = _voxel_update_step(
+                        stop_gate, dynamic_voxel_map, dynamic_candidate_points,
+                        observation_ts, log=rospy.loginfo_throttle,
+                        evidence=cam_evidence)
             if _ts_bd is not None:
                 _sub.add('voxupdate', _ts_bd)
                 _ts_bd = time.time()
 
             robust_mask_ratio = torch.tensor(1.0, device=image.device)
+            _rgb_loss_from_production = None
             if _sub is not None:
                 _sub.add('mask', _ts)
             _ts = time.time()
@@ -3540,18 +4970,17 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 robust_mask_ratio = static_mask.mean()
                 Ll1 = (torch.abs(image - gt_image) * static_mask).sum() / static_mask.sum().clamp_min(1.0) / image.shape[0]
             else:
-                Ll1 = l1_loss(image, gt_image)
+                Ll1, _rgb_loss_from_production = _compute_rgb_loss(
+                    image, gt_image, l1_loss, ssim, opt.lambda_dssim)
             if _sub is not None:
                 _sub.add('rgbloss', _ts)
             _ts = time.time()
 
             # PSNR is measured on exactly the static pixels that can train the
             # map, so dynamic-mask exclusion cannot inflate a pass result.
-            psnr_mask = static_pixel_mask.float().unsqueeze(0)
             static_pixel_ratio = static_pixel_mask.float().mean()
-            train_mse = (((image - gt_image) ** 2) * psnr_mask).sum()
-            train_mse = train_mse / psnr_mask.sum().clamp_min(1.0) / image.shape[0]
-            train_psnr = 20.0 * torch.log10(1.0 / torch.sqrt(train_mse.clamp_min(1e-12)))
+            train_psnr = rgb_psnr(image.detach(), gt_image.detach(),
+                                  static_pixel_mask).squeeze()
             if _sub is not None:
                 _sub.add('psnr', _ts)
             _ts = time.time()
@@ -3560,8 +4989,10 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             # static-map protection is enabled rather than leaking dynamic
             # gradients through a global structural statistic.
             lambda_dssim = 0.0 if (bool(getattr(slam_args, 'exclude_dynamic_from_rgb_loss', False)) and dynamic_mask is not None) else opt.lambda_dssim
-            loss = ((1.0 - lambda_dssim) * Ll1
-                    + lambda_dssim * (1.0 - ssim(image, gt_image)))
+            loss = (_rgb_loss_from_production
+                    if _rgb_loss_from_production is not None
+                    else ((1.0 - lambda_dssim) * Ll1
+                          + lambda_dssim * (1.0 - ssim(image, gt_image))))
             if _sub is not None:
                 _sub.add('ssim', _ts)
             _ts = time.time()
@@ -3590,35 +5021,25 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             # 两个作用：
             # 1. depth_loss：直接约束渲染深度和LiDAR测量值一致，修正高斯沿光线的定位
             # 2. 前期（iteration<3000）用深度初始化 dist_loss 的权重，加速收敛
-            lidar_depth_loss = torch.tensor(0.0, device='cuda')
-            if bool(getattr(slam_args, 'use_lidar_depth_loss', True)) and lidar_depth is not None:
-                gd = surf_depth.squeeze(0)   # (H, W) 渲染深度
-
-                valid = (lidar_depth < 1e6) & torch.isfinite(lidar_depth)    # (H, W) bool，有LiDAR测量的像素
-                valid &= torch.isfinite(gd) & (render_pkg['rend_alpha'].squeeze(0) >= float(getattr(slam_args, 'dynamic_depth_min_alpha', 0.5)))
-                if bool(getattr(slam_args, 'exclude_dynamic_from_rgb_loss', False)) and dynamic_mask is not None:
-                    valid &= static_pixel_mask
-
-                if valid.any():
-                    # Huber loss：对外点（标定误差/动态物体）比L1更鲁棒
-                    # delta=0.2m：误差<0.2m用L2，>0.2m用L1，平衡精度和鲁棒性
-                    diff = gd[valid] - lidar_depth[valid]
-                    delta = 0.2
-                    huber = torch.where(
-                        diff.abs() < delta,
-                        0.5 * diff ** 2,
-                        delta * (diff.abs() - 0.5 * delta)
-                    )
-                    lidar_depth_loss = huber.mean()
-
-                    if verbose_slam_logs:
-                        rospy.loginfo_throttle(5.0,
-                            '[depth_loss] huber=%.4f valid_px=%d surf_d=[%.2f~%.2f] '
-                            'lidar_d=[%.2f~%.2f]',
-                            lidar_depth_loss.item(), valid.sum().item(),
-                            gd[valid].min().item(), gd[valid].max().item(),
-                            lidar_depth[valid].min().item(), lidar_depth[valid].max().item(),
-                        )
+            _depth_loss_state = _compute_lidar_depth_loss(
+                surf_depth, lidar_depth, render_pkg['rend_alpha'].squeeze(0),
+                enabled=bool(getattr(slam_args, 'use_lidar_depth_loss', True)),
+                min_alpha=float(getattr(slam_args, 'dynamic_depth_min_alpha', 0.5)),
+                static_mask=(static_pixel_mask
+                             if bool(getattr(slam_args, 'exclude_dynamic_from_rgb_loss', False))
+                             and dynamic_mask is not None else None),
+                delta=0.2)
+            lidar_depth_loss = _depth_loss_state['loss']
+            if verbose_slam_logs and _depth_loss_state['valid_pixels'] > 0:
+                _gd = _depth_loss_state['gd']
+                _valid = _depth_loss_state['valid']
+                rospy.loginfo_throttle(5.0,
+                    '[depth_loss] huber=%.4f valid_px=%d surf_d=[%.2f~%.2f] '
+                    'lidar_d=[%.2f~%.2f]',
+                    lidar_depth_loss.item(), _depth_loss_state['valid_pixels'],
+                    _gd[_valid].min().item(), _gd[_valid].max().item(),
+                    lidar_depth[_valid].min().item(), lidar_depth[_valid].max().item(),
+                )
 
             if _sub is not None:
                 _sub.add('depthloss', _ts)
@@ -3670,6 +5091,18 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 _sub.add('convjson', _ts_bd)
             _t1 = time.time()
 
+            if r4_flow is not None and r4_flow.expired():
+                if _submit_token is not None:
+                    submit_ledger.reject(_submit_token, reason='r4_deadline_before_backward',
+                                         at_ns=time.monotonic_ns(), iteration=iteration)
+                break
+            if r3_probe is not None and r3_probe.stop_requested():
+                # Deadline detected before backward/densify: no new map work.
+                # The post-backward/pre-step guard below remains as a second line.
+                if _submit_token is not None:
+                    submit_ledger.reject(_submit_token, reason='r3_deadline_before_backward',
+                                         at_ns=time.monotonic_ns(), iteration=iteration)
+                break
             if not skip_train_step:
                 # ── backward ─────────────────────────────────────────────────
                 if _timing_detail is not None:
@@ -3697,7 +5130,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                         viewspace_point_tensor, visibility_filter)
 
                     if (iteration > opt.densify_from_iter
-                            and iteration % opt.densification_interval == 0):
+                            and iteration % opt.densification_interval == 0
+                            and (r3_probe is None or r3_probe.map_write_allowed())):
                         _t_densify_start = time.time()   # ── [改动 16] densify 计时开始 ──
                         rospy.loginfo_throttle(10.0,
                         f'[densify] cameras_extent={camera_provider.cameras_extent:.4f}, '
@@ -3706,92 +5140,61 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
 
                         size_threshold = (20 if iteration > int(slam_args.size_prune_from_iter)
                                         else None)
-                        _prune_stats = gaussians.densify_and_prune(
-                            opt.densify_grad_threshold,
-                            opt.opacity_cull,
-                            camera_provider.cameras_extent,
-                            size_threshold,
-                        )
-                        _write_prune_log_row(
-                            prune_log_path,
-                            dict(_prune_stats,
-                                 iteration=iteration, kind='densify_and_prune',
-                                 opacity_cull=float(opt.opacity_cull),
-                                 size_threshold=size_threshold))
+                        _mutation_scope = (r3_probe.map_mutation('densify_and_prune')
+                                           if r3_probe is not None else nullcontext())
+                        with _mutation_scope as _mutation_token:
+                            if (_mutation_token is not None
+                                    and not _mutation_token.get('allowed', True)):
+                                rospy.logwarn_throttle(
+                                    1.0,
+                                    '[map] skipped densify_and_prune: rejected at/before submission deadline')
+                            else:
+                                _prune_stats = gaussians.densify_and_prune(
+                                    opt.densify_grad_threshold,
+                                    opt.opacity_cull,
+                                    camera_provider.cameras_extent,
+                                    size_threshold,
+                                )
+                                _write_prune_log_row(
+                                    prune_log_path,
+                                    dict(_prune_stats,
+                                         iteration=iteration, kind='densify_and_prune',
+                                         opacity_cull=float(opt.opacity_cull),
+                                         size_threshold=size_threshold))
 
-                        # count a densify cycle and optionally trigger merge
-                        try:
-                            densify_since_merge += 1
-                            if getattr(slam_args, 'merge_every', 0) > 0 and densify_since_merge >= int(slam_args.merge_every):
-                                use_fov_merge = bool(getattr(slam_args, 'use_fov_merge', False))
-
-                                if use_fov_merge:
-                                    visible_count = int(visibility_filter.sum().item()) if visibility_filter is not None else 0
-                                    min_visible_for_merge = int(getattr(slam_args, 'min_visible_gaussians_for_merge', 128))
-
-                                    if visible_count >= min_visible_for_merge:
-                                        rospy.loginfo(
-                                            '[merge] Triggering FOV Gaussian merge: visible=%d voxel_size=%.4f',
-                                            visible_count,
-                                            float(slam_args.merge_voxel_size)
-                                        )
-                                        gaussians.merge_close_points_FOV(
-                                            voxel_size=float(slam_args.merge_voxel_size),
-                                            grad_threshold=float(slam_args.merge_grad_threshold),
-                                            min_group_points=int(slam_args.merge_min_group_points),
-                                            radius_scale=float(slam_args.merge_radius_scale),
-                                            max_spread_ratio=float(slam_args.merge_max_spread_ratio),
-                                            reset_momentum=bool(getattr(slam_args, 'merge_reset_momentum', False)),
-                                            debug=bool(slam_args.merge_debug),
-                                            visible_mask=visibility_filter,
-                                            normal_consistency_threshold=float(getattr(slam_args, 'merge_normal_threshold', 0.0)),
-                                            avg_attributes=bool(getattr(slam_args, 'merge_avg_attributes', False)),
-                                        )
-                                        densify_since_merge = 0
-                                    else:
-                                        rospy.loginfo(
-                                            '[merge] Skip FOV merge: visible gaussians=%d < %d',
-                                            visible_count,
-                                            min_visible_for_merge
-                                        )
-                                else:
-                                    rospy.loginfo(
-                                        '[merge] Triggering GLOBAL Gaussian merge: voxel_size=%.4f',
-                                        float(slam_args.merge_voxel_size)
-                                    )
-                                    gaussians.merge_close_points(
-                                        voxel_size=float(slam_args.merge_voxel_size),
-                                        grad_threshold=float(slam_args.merge_grad_threshold),
-                                        min_group_points=int(slam_args.merge_min_group_points),
-                                        radius_scale=float(slam_args.merge_radius_scale),
-                                        max_spread_ratio=float(slam_args.merge_max_spread_ratio),
-                                        reset_momentum=bool(getattr(slam_args, 'merge_reset_momentum', False)),
-                                        debug=bool(slam_args.merge_debug),
-                                        normal_consistency_threshold=float(getattr(slam_args, 'merge_normal_threshold', 0.0)),
-                                        avg_attributes=bool(getattr(slam_args, 'merge_avg_attributes', False)),
-                                    )
-                                    densify_since_merge = 0
-                        except Exception as e:
-                            rospy.logwarn('[merge] Failed to run merge: %s', e)
+                                _run_scheduled_gaussian_merge(
+                                    gaussians, slam_args, visibility_filter, iteration,
+                                    os.path.join(dataset.model_path, 'merge_log.csv'),
+                                    opt.densification_interval)
 
                     if (iteration % opt.opacity_reset_interval == 0
                             or (dataset.white_background
-                                and iteration == opt.densify_from_iter)):
+                                and iteration == opt.densify_from_iter)) \
+                            and (r3_probe is None or r3_probe.map_write_allowed()):
                         _reset_value = float(slam_args.opacity_reset_value)
-                        _op_pre = opacity_quantiles(gaussians.get_opacity)
-                        gaussians.reset_opacity(_reset_value)
-                        _op_post = opacity_quantiles(gaussians.get_opacity)
-                        _n_reset = int(gaussians.get_xyz.shape[0])
-                        _write_prune_log_row(
-                            prune_log_path,
-                            dict(iteration=iteration, kind='opacity_reset',
-                                 n_before=_n_reset, n_after=_n_reset,
-                                 op_p5_before=_op_pre[0], op_p50_before=_op_pre[1],
-                                 op_p95_before=_op_pre[2],
-                                 op_p5_after=_op_post[0], op_p50_after=_op_post[1],
-                                 op_p95_after=_op_post[2],
-                                 opacity_cull=float(opt.opacity_cull),
-                                 reset_value=_reset_value))
+                        _mutation_scope = (r3_probe.map_mutation('opacity_reset')
+                                           if r3_probe is not None else nullcontext())
+                        with _mutation_scope as _mutation_token:
+                            if (_mutation_token is not None
+                                    and not _mutation_token.get('allowed', True)):
+                                rospy.logwarn_throttle(
+                                    1.0,
+                                    '[map] skipped opacity_reset: rejected at/before submission deadline')
+                            else:
+                                _op_pre = opacity_quantiles(gaussians.get_opacity)
+                                gaussians.reset_opacity(_reset_value)
+                                _op_post = opacity_quantiles(gaussians.get_opacity)
+                                _n_reset = int(gaussians.get_xyz.shape[0])
+                                _write_prune_log_row(
+                                    prune_log_path,
+                                    dict(iteration=iteration, kind='opacity_reset',
+                                         n_before=_n_reset, n_after=_n_reset,
+                                         op_p5_before=_op_pre[0], op_p50_before=_op_pre[1],
+                                         op_p95_before=_op_pre[2],
+                                         op_p5_after=_op_post[0], op_p50_after=_op_post[1],
+                                         op_p95_after=_op_post[2],
+                                         opacity_cull=float(opt.opacity_cull),
+                                         reset_value=_reset_value))
 
                     if _t_densify_start is not None:   # ── [改动 16] densify 计时结束 ──
                         _t_densify_end = time.time()
@@ -3809,25 +5212,57 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 #   Adam 数学运算（包括动量更新），不可见点的 exp_avg/
                 #   exp_avg_sq 保持不变，从根本上阻断"动量污染"。
                 #   前提：training_setup 必须用 use_masked_adam=True 构建。
-                try:
-                    from scene.masked_adam import MaskedAdam as _MaskedAdamCls
-                    _use_masked = isinstance(gaussians.optimizer, _MaskedAdamCls)
-                except ImportError:
-                    _use_masked = False
+                _use_masked = isinstance(gaussians.optimizer, _MaskedAdamCls)
 
                 if _timing_detail is not None:
                     _t_optimizer0 = time.time()
-                if _use_masked:
-                    gaussians.optimizer.step(visible_mask=visibility_filter)
-                else:
-                    with torch.no_grad():
-                        if visibility_filter is not None:
-                            for param in [gaussians._xyz, gaussians._features_dc,
-                                        gaussians._features_rest, gaussians._opacity,
-                                        gaussians._scaling, gaussians._rotation]:
-                                if param.grad is not None:
-                                    param.grad[~visibility_filter] = 0.0
-                    gaussians.optimizer.step()
+                if r4_flow is not None and r4_flow.expired():
+                    if _submit_token is not None:
+                        submit_ledger.reject(_submit_token, reason='r4_deadline',
+                                             at_ns=time.monotonic_ns(), iteration=iteration)
+                    break
+                if r3_probe is not None and r3_probe.stop_requested():
+                    # R3-only deadline guard at the same pre-step point as R4:
+                    # no new optimizer work may be submitted after the deadline.
+                    if _submit_token is not None:
+                        submit_ledger.reject(_submit_token, reason='r3_deadline',
+                                             at_ns=time.monotonic_ns(), iteration=iteration)
+                    break
+                _r4_step_kwargs = ({'_r4_context':dict(participants=[getattr(viewpoint_cam,'flow_occurrence_id',None)],selection_event_ids=[_r4_selection['event_id']],iteration=iteration)} if r4_flow is not None else {})
+                _opt_gate_token, _opt_admitted = _optimizer_gate_admit(
+                    stop_gate, submit_ledger, _submit_token, iteration)
+                if not _opt_admitted:
+                    break
+                try:
+                    if _use_masked:
+                        gaussians.optimizer_step(visible_mask=visibility_filter, **_r4_step_kwargs)
+                    else:
+                        with torch.no_grad():
+                            if visibility_filter is not None:
+                                for param in [gaussians._xyz, gaussians._features_dc,
+                                            gaussians._features_rest, gaussians._opacity,
+                                            gaussians._scaling, gaussians._rotation]:
+                                    if param.grad is not None:
+                                        param.grad[~visibility_filter] = 0.0
+                        gaussians.optimizer_step(**_r4_step_kwargs)
+                except BaseException as _opt_exc:
+                    _optimizer_gate_failed(stop_gate, _opt_gate_token,
+                                           'cuda_optimizer_exception', _opt_exc)
+                    raise
+                if r4_flow is not None:
+                    _r4_grads = [p.grad for group in gaussians.optimizer.param_groups for p in group['params'] if p.grad is not None]
+                    _r4_effective = bool(_r4_grads) and all(bool(torch.isfinite(g).all()) for g in _r4_grads) and any(bool(torch.any(g != 0)) for g in _r4_grads)
+                    _r4_completion_event = r4_flow.gpu_completed(
+                        viewpoint_cam, gaussians, bool(torch.isfinite(loss)),
+                        _r4_effective, iteration, _r4_selection['event_id'],
+                        step_result=gaussians._r3_last_optimizer_result)
+                    # N5 quota credit: only the shared effective-completion
+                    # event counts.  A skip (including no_parameter_change) or
+                    # a selection alone never reaches this branch.
+                    if (budget_allocator.provider_priority_n > 0
+                            and _r4_completion_event is not None
+                            and _r4_completion_event.get('stage') == 'optimizer_completed'):
+                        budget_allocator.note_effective_completion(viewpoint_cam)
                 gaussians.optimizer.zero_grad(set_to_none=True)
                 if _timing_detail is not None:
                     # E-S6-R2 Task-O3: optimizer host time + per-iteration detail line.
@@ -3847,8 +5282,33 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
 
                 # ── [改动 17] dynamic voxel prune 计时 ──────────────────────
                 _t_dynprune_start = time.time()
-                if (bool(getattr(slam_args, 'prune_dynamic_gaussians', False)) and
-                        iteration >= int(getattr(slam_args, 'dynamic_detect_from_iter', 0))):
+                if dynamic_cleanup is not None:
+                    # SVC-D6: consume at most one latest D5 snapshot per step,
+                    # inside the existing shared Gaussian writer lock.
+                    _cleanup_done = False
+                    if r3_probe is None or r3_probe.map_write_allowed():
+                        _mutation_scope = (r3_probe.map_mutation('dynamic_cleanup')
+                                           if r3_probe is not None else nullcontext())
+                        with _mutation_scope as _mutation_token:
+                            if (_mutation_token is not None
+                                    and not _mutation_token.get('allowed', True)):
+                                rospy.logwarn_throttle(
+                                    1.0,
+                                    '[map] skipped dynamic_cleanup: rejected at/before submission deadline')
+                            else:
+                                try:
+                                    dynamic_cleanup.consume(
+                                        gaussians, iteration,
+                                        on_prune=_cleanup_after_prune)
+                                    _cleanup_done = True
+                                except Exception as _cleanup_exc:
+                                    rospy.logwarn_throttle(
+                                        1.0, '[SVC-D6] cleanup consume failed: %s',
+                                        _cleanup_exc)
+                    _ = _cleanup_done
+                elif (bool(getattr(slam_args, 'prune_dynamic_gaussians', False)) and
+                        iteration >= int(getattr(slam_args, 'dynamic_detect_from_iter', 0)) and
+                        (r3_probe is None or r3_probe.map_write_allowed())):
                     xyz = gaussians.get_xyz.detach().cpu().numpy()
                     if dynamic_mask_load_dir and dynamic_mask is not None:
                         # [T-B2-0] 外部掩膜时保护触发源为 2D 固定掩膜（投影选择），
@@ -3860,20 +5320,29 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                         with dynamic_voxel_lock:
                             dynamic_gaussians = dynamic_voxel_map.contains(xyz, voxel_now_ts)
                     if dynamic_gaussians.any():
-                        dynamic_mask_t = torch.from_numpy(dynamic_gaussians).to(gaussians.get_xyz.device)
-                        if bool(getattr(slam_args, 'dynamic_opacity_decay', False)):
-                            decay_rate = float(getattr(slam_args, 'dynamic_opacity_decay_rate', 0.5))
-                            gaussians.decay_opacity(dynamic_mask_t, decay_rate)
-                            prune_threshold = float(getattr(slam_args, 'dynamic_opacity_prune_threshold', 0.005))
-                            fully_decayed = dynamic_mask_t & (gaussians.get_opacity.squeeze(-1) < prune_threshold)
-                            if fully_decayed.any():
-                                gaussians.prune_points(fully_decayed)
-                            rospy.loginfo_throttle(1.0, '[dynamic_voxels] opacity_decayed=%d fully_pruned=%d confirmed_cells=%d',
-                                                   int(dynamic_mask_t.sum()), int(fully_decayed.sum()), len(dynamic_voxel_map.cells))
-                        else:
-                            gaussians.prune_points(dynamic_mask_t)
-                            rospy.loginfo_throttle(1.0, '[dynamic_voxels] pruned=%d confirmed_cells=%d',
-                                                   int(dynamic_gaussians.sum()), len(dynamic_voxel_map.cells))
+                        _mutation_scope = (r3_probe.map_mutation('dynamic_prune')
+                                           if r3_probe is not None else nullcontext())
+                        with _mutation_scope as _mutation_token:
+                            if (_mutation_token is not None
+                                    and not _mutation_token.get('allowed', True)):
+                                rospy.logwarn_throttle(
+                                    1.0,
+                                    '[map] skipped dynamic_prune: rejected at/before submission deadline')
+                            else:
+                                dynamic_mask_t = torch.from_numpy(dynamic_gaussians).to(gaussians.get_xyz.device)
+                                if bool(getattr(slam_args, 'dynamic_opacity_decay', False)):
+                                    decay_rate = float(getattr(slam_args, 'dynamic_opacity_decay_rate', 0.5))
+                                    gaussians.decay_opacity(dynamic_mask_t, decay_rate)
+                                    prune_threshold = float(getattr(slam_args, 'dynamic_opacity_prune_threshold', 0.005))
+                                    fully_decayed = dynamic_mask_t & (gaussians.get_opacity.squeeze(-1) < prune_threshold)
+                                    if fully_decayed.any():
+                                        gaussians.prune_points(fully_decayed)
+                                    rospy.loginfo_throttle(1.0, '[dynamic_voxels] opacity_decayed=%d fully_pruned=%d confirmed_cells=%d',
+                                                           int(dynamic_mask_t.sum()), int(fully_decayed.sum()), len(dynamic_voxel_map.cells))
+                                else:
+                                    gaussians.prune_points(dynamic_mask_t)
+                                    rospy.loginfo_throttle(1.0, '[dynamic_voxels] pruned=%d confirmed_cells=%d',
+                                                           int(dynamic_gaussians.sum()), len(dynamic_voxel_map.cells))
                 _t_dynprune_end = time.time()
                 _t3 = time.time()
                 # ── [改动 18] 计算分段耗时并更新 TIMING 日志 ─────────────────
@@ -3895,6 +5364,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                         rospy.logwarn(_lock_profile.log_line())
             else:
                 # ── [改动 19] skip_train_step 分支中，初始化计时变量为默认值 ─
+                if r4_flow is not None:
+                    emit(r4_flow, 'skip', viewpoint_cam, reason=skip_reason)
                 _t2 = _t3 = None
                 _t_densify_start = _t_densify_end = _t_dynprune_start = _t_dynprune_end = None
                 _densify_ms = _dynprune_ms = _optstep_ms = 0.0
@@ -3905,6 +5376,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 ema_normal_for_log = 0.4 * normal_loss.item() + 0.6 * ema_normal_for_log
 
                 gaussians.optimizer.zero_grad(set_to_none=True)
+                if _submit_token is not None:
+                    submit_ledger.cancel(_submit_token, reason=str(skip_reason or 'skip_train_step'),
+                                         at_ns=time.monotonic_ns())
 
             # ── [T-S6-R3-Q1, B-2] outcome of this selection ───────────────────
             # Selection is not equivalent to parameter updates: record whether
@@ -3914,6 +5388,29 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                                               optimized=(not skip_train_step),
                                               skip_reason=skip_reason)
 
+            if r3_probe is not None:
+                if not skip_train_step:
+                    _optimizer_gate_sync_complete(
+                        stop_gate, submit_ledger, _submit_token, _opt_gate_token)
+                    r3_probe.ledger.note_rgb_update(viewpoint_cam)
+                    # R3-only explicit completion mapping.  R4 keeps its own
+                    # optimizer_completed receipt in the separate R4 ledger.
+                    r3_probe.note_gpu_completion(
+                        viewpoint_cam, iteration=iteration,
+                        receipt=getattr(gaussians, '_r3_last_optimizer_result', None))
+                    if dynamic_order_live is not None:
+                        # Strict reuse candidate: the training render already
+                        # completed under torch.cuda.synchronize above.  It is
+                        # usable only if UID/evidence/map_epoch still match at
+                        # consumption time; no image or GPU tensor is retained.
+                        dynamic_order_live.note_training_render(
+                            viewpoint_cam, cam_evidence, dynamic_candidate_points,
+                            complete_mono_ns=time.monotonic_ns(),
+                            map_epoch=int(getattr(gaussians, 'map_epoch', 0)))
+                    frame_lifecycle.note_updated(viewpoint_cam, iteration)
+                else:
+                    r3_probe.note_skip(viewpoint_cam, skip_reason)
+
             if _lock_profile is not None:
                 _lock_profile.record_train_hold((time.time() - _ts_train_hold0) * 1000.0)
 
@@ -3921,42 +5418,46 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
 
         # Publishing is independent of CSV logging; consumers receive explicit
         # empty clouds when all confirmed observations have expired.
-        with dynamic_voxel_lock:
-            voxel_points, voxel_confidence, voxel_ages = dynamic_voxel_map.confirmed(voxel_now_ts)
-        confirmed_dynamic_voxels = int(len(voxel_points))
-        # Offline replay intentionally does not initialize rospy. It also has
-        # no live front-end consumer, so compare voxel ages against their own
-        # source clock instead of asking ROS for a wall-clock publication time.
-        frontend_now_ts = (voxel_now_ts if offline_replay_dir and np.isfinite(voxel_now_ts)
-                           else time.time() if offline_replay_dir
-                           else rospy.Time.now().to_sec())
-        frontend_points, frontend_confidence, frontend_ages, frontend_clock_safe, source_to_publish_latency_sec = _select_frontend_voxels(
-            voxel_points, voxel_confidence, voxel_ages, voxel_now_ts, frontend_now_ts,
-            getattr(slam_args, 'dynamic_voxel_frontend_max_latency_sec', 0.1))
-        dynamic_voxel_frontend_safe = int(frontend_clock_safe and len(frontend_points) > 0)
         publish_interval = max(1, int(getattr(slam_args, 'dynamic_voxel_publish_interval', 1)))
-        if dynamic_voxel_pub is not None and iteration % publish_interval == 0:
-            # Publish stamp contract (review §AW P1): valid clouds carry the
-            # source observation time, clear clouds carry the current ROS time,
-            # and emitted stamps are forced strictly increasing so a clear
-            # cloud cannot be followed by a source stamp that moves backwards.
-            _candidate = voxel_now_ts if dynamic_voxel_frontend_safe else rospy.Time.now().to_sec()
-            if not np.isfinite(_candidate):
-                _candidate = rospy.Time.now().to_sec()
-            stamp_sec = max(float(_candidate), _last_dynvoxel_stamp[0] + 1e-6)
-            _last_dynvoxel_stamp[0] = stamp_sec
-            stamp = rospy.Time.from_sec(stamp_sec)
-            if not dynamic_voxel_frontend_safe:
-                rospy.logwarn_throttle(1.0, '[dynamic_voxels] latency=%.3fs or voxel age exceeds front-end limit; publishing empty clear cloud.',
-                                       source_to_publish_latency_sec)
-            dynamic_voxel_pub.publish(_dynamic_voxel_cloud(
-                frontend_points, frontend_confidence, frontend_ages, stamp,
-                str(getattr(slam_args, 'dynamic_voxel_frame_id', '')).strip()))
+        if dynamic_order_live is not None:
+            # B1: the live path already published immediately after each
+            # commit_accepted.  Do not publish a second time from the old
+            # training tail; keep only the per-iteration logging fields.
+            _m = _live_publish_metrics
+            confirmed_dynamic_voxels = int(_m['confirmed_cells']) if _m else 0
+            source_to_publish_latency_sec = (
+                float(_m['source_to_publish_latency_sec']) if _m else 0.0)
+            dynamic_voxel_frontend_safe = (
+                int(_m['frontend_clock_safe']) if _m else 0)
+            gate_reason = _m['gate_reason'] if _m else None
+        else:
+            # Legacy mode keeps its original iteration%interval publish timing.
+            _legacy_due = (dynamic_voxel_pub is not None
+                           and iteration % publish_interval == 0)
+            _m = _publish_dynamic_voxel_snapshot(
+                dynamic_voxel_map=dynamic_voxel_map,
+                dynamic_voxel_lock=dynamic_voxel_lock,
+                publisher=(dynamic_voxel_pub if _legacy_due else None),
+                iteration=iteration, last_stamp=_last_dynvoxel_stamp,
+                max_publish_age_sec=getattr(
+                    slam_args, 'dynamic_voxel_frontend_max_latency_sec', 0.1),
+                frame_id=str(getattr(slam_args, 'dynamic_voxel_frame_id', '')).strip(),
+                clock_domain=PROCESS_CLOCK_DOMAIN,
+                offline_replay_dir=offline_replay_dir,
+                svc_runtime_probe=svc_runtime,
+                logwarn=lambda msg, *a: rospy.logwarn_throttle(1.0, msg, *a))
+            confirmed_dynamic_voxels = int(_m['confirmed_cells'])
+            source_to_publish_latency_sec = float(
+                _m['source_to_publish_latency_sec'])
+            dynamic_voxel_frontend_safe = int(_m['frontend_clock_safe'])
+            gate_reason = _m['gate_reason']
 
         # [T-M1, plan 12.8.23.1 item 5] an iteration only counts as an update when
         # it reached the optimizer; a pick skipped by the visibility gate counts as
         # a selection but not as an update.
-        if frame_lifecycle is not None and not skip_train_step:
+        if not skip_train_step:
+            aux_counts['effective_update'] += 1
+        if frame_lifecycle is not None and not skip_train_step and r3_probe is None:
             frame_lifecycle.note_updated(viewpoint_cam, iteration)
 
         # ── torch.no_grad() 块：日志 / 保存（不需要持锁）────────────────────
@@ -3986,6 +5487,14 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                     'lidar_depth_dt': float(lidar_depth_dt),
                     'lidar_valid_pixels': int(((lidar_depth < 1e6) & torch.isfinite(lidar_depth)).sum().item()) if lidar_depth is not None else 0,
                     'lidar_valid_ratio': float(((lidar_depth < 1e6) & torch.isfinite(lidar_depth)).float().mean().item()) if lidar_depth is not None else 0.0,
+                    'aux_depth_policy': _aux_policy,
+                    'aux_depth_unknown_drop': int(_aux_drop_reason is not None),
+                    'aux_depth_unknown_drop_reason': str(_aux_drop_reason or ''),
+                    'aux_depth_unknown_drop_total': int(aux_counts['unknown_drop']),
+                    'aux_depth_future_skip_total': int(aux_counts['future_skip']),
+                    'aux_depth_other_skip_total': int(aux_counts['other_skip']),
+                    'aux_rgb_invalid_total': int(aux_counts['rgb_invalid']),
+                    'aux_effective_update_total': int(aux_counts['effective_update']),
                     'depth_dynamic_mask_ratio': float(depth_dynamic_mask_ratio.item()),
                     'depth_dynamic_error_p90': float(depth_dynamic_error_p90.item()),
                     'depth_detection_valid_pixels': int(depth_detection_valid_pixels),
@@ -4020,10 +5529,13 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                        else IterSubProfile.empty_csv_fields(breakdown=enable_render_breakdown)),
                     **dynamic_voxel_map.rate_stats(fps_window_sec),
                 }
+                from utils.prequential_eval import camera_image_md5
+                train_metric = metric_record(image.detach(), gt_image.detach(), static_pixel_mask,
+                                             mask_id='train_static',
+                                             image_md5=camera_image_md5(viewpoint_cam))
+                loss_row.update({k: train_metric[k] for k in METRIC_FIELDS})
                 loss_log_rows.append(loss_row)
-                with open(loss_log_path, 'a', newline='') as f:
-                    writer = csv.DictWriter(f, fieldnames=list(loss_row.keys()))
-                    writer.writerow(loss_row)
+                append_loss_log_row(loss_log_path, loss_log_fields, loss_row)
                 if residual_debug_dir:
                     save_by_interval = residual_debug_interval > 0 and iteration % residual_debug_interval == 0
                     save_by_threshold = residual_debug_loss_threshold > 0.0 and float(loss.item()) >= residual_debug_loss_threshold
@@ -4042,10 +5554,17 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                     candidate_path = os.path.join(dynamic_candidate_dir, f'iter_{iteration:06d}_{view_name}.ply')
                     _write_xyz_ply(dynamic_candidate_points, candidate_path)
                 if dynamic_voxel_dir and dynamic_candidate_interval > 0 and iteration % dynamic_candidate_interval == 0:
-                    colors = np.stack((np.full(len(voxel_points), 255, dtype=np.uint8),
-                                       (255 * (1.0 - voxel_confidence)).astype(np.uint8),
-                                       np.zeros(len(voxel_points), dtype=np.uint8)), axis=1)
-                    _write_xyz_ply(voxel_points, os.path.join(dynamic_voxel_dir, f'iter_{iteration:06d}.ply'), colors)
+                    # Debug dump only: take a local snapshot instead of relying
+                    # on the publish block's variables (the live path publishes
+                    # immediately after commit, before this logging section).
+                    with dynamic_voxel_lock:
+                        _dbg_points, _dbg_confidence, _, _ = (
+                            dynamic_voxel_map.confirmed_with_evidence(
+                                dynamic_voxel_map.latest_observation_ts))
+                    colors = np.stack((np.full(len(_dbg_points), 255, dtype=np.uint8),
+                                       (255 * (1.0 - _dbg_confidence)).astype(np.uint8),
+                                       np.zeros(len(_dbg_points), dtype=np.uint8)), axis=1)
+                    _write_xyz_ply(_dbg_points, os.path.join(dynamic_voxel_dir, f'iter_{iteration:06d}.ply'), colors)
                 if loss_plot_path and loss_plot_interval > 0 and iteration % loss_plot_interval == 0:
                     _write_loss_plot(loss_log_rows, loss_plot_path)
 
@@ -4140,6 +5659,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 rendered_np = (
                     image.detach().clamp(0, 1) * 255
                 ).byte().permute(1, 2, 0).contiguous().cpu().numpy()  # (H,W,3) RGB
+                if r4_flow is not None:
+                    _r4_render_completed = r4_flow.render_completed(_r4_capture)
                 gt_np = (
                     gt_image.detach().clamp(0, 1) * 255
                 ).byte().permute(1, 2, 0).contiguous().cpu().numpy()
@@ -4182,6 +5703,10 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 try:
                     ros_img = _numpy_rgb_to_ros_image(rendered_np)
                     render_pub.publish(ros_img)
+                    if r4_flow is not None:
+                        emit(r4_flow, 'preview_published', **_r4_capture,
+                             **_r4_render_completed,
+                             bound_to_capture=True, consumer_acknowledgement=False)
 
                     gt_msg = _numpy_rgb_to_ros_image(gt_np)
                     gt_pub.publish(gt_msg)
@@ -4226,8 +5751,60 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         main_loop_tracker.tick(_iter_total_sec, data_wait_this_iter,
                                int(gaussians.get_xyz.shape[0]))
         _iteration_ref[0] = iteration
+        if svc_runtime.due(5.0):
+            _service_probe_write(svc_runtime, dynamic_voxel_map)
 
     # ── 循环结束（ROS shutdown）──────────────────────────────────────────────
+    if dynamic_cleanup is not None:
+        try:
+            _cleanup_summary = dynamic_cleanup.status()
+            _cleanup_summary['final_gaussians'] = int(gaussians.get_xyz.shape[0])
+            _cleanup_summary['iteration'] = int(_iteration_ref[0])
+            if dynamic_cleanup_recorder is not None:
+                _cleanup_summary['snapshot_manifest'] = (
+                    dynamic_cleanup_recorder.close())
+            with open(os.path.join(dataset.model_path,
+                                   'dynamic_cleanup_summary.json'), 'w') as _f:
+                json.dump(_cleanup_summary, _f, indent=2, sort_keys=True)
+        except Exception as _cleanup_summary_exc:
+            rospy.logwarn('[SVC-D6] cleanup summary write failed: %s',
+                          _cleanup_summary_exc)
+        finally:
+            dynamic_cleanup.close()
+    # RUN-END-A order: stop subscriptions -> drain callbacks -> stop provider
+    # consumers/in-flight map writes -> terminal capture.  A timeout is a
+    # hard failure: never close the R3/R4 ledgers under a live writer.
+    _service_probe_write(svc_runtime, dynamic_voxel_map)
+    _shutdown_incomplete = None
+    try:
+        if bridge is not None:
+            bridge.stop_accepting(timeout=5.0)
+        for _provider in (camera_provider, point_provider):
+            _stop_ingest = getattr(_provider, 'stop_ingest', None)
+            if _stop_ingest is not None:
+                _stop_ingest(timeout=5.0)
+    except ShutdownIncomplete as exc:
+        _shutdown_incomplete = str(exc)
+        rospy.logerr('[RUN-END] shutdown_incomplete: %s', exc)
+    if r4_flow is not None:
+        if _shutdown_incomplete is not None:
+            try:
+                r4_flow.event('shutdown_incomplete', reason=_shutdown_incomplete)
+            except Exception:
+                pass
+        r4_flow.event('measurement_stop', shutdown_incomplete=_shutdown_incomplete)
+    if _shutdown_incomplete is not None:
+        if r3_probe is not None:
+            try:
+                _deadline = r3_probe.common_deadline_ns
+                r3_probe.note_terminal_missing(
+                    'shutdown_incomplete',
+                    deadline_known=_deadline is not None,
+                    deadline_reached=(_deadline is not None
+                                      and time.monotonic_ns() >= int(_deadline)))
+            except Exception:
+                pass
+        raise RuntimeError('shutdown_incomplete: ' + _shutdown_incomplete)
     progress_bar.close()
     if _timing_detail is not None:
         _timing_detail.close_prep_csv()
@@ -4278,6 +5855,60 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     if fps_writer is not None:
         fps_csv.close()
     rospy.loginfo('[train_slam] Training loop ended.')
+    # Mechanism evidence only: exact N5 quota counts at loop exit.  Rotation and
+    # legacy-fallback frequencies are sampled from the budget_tag loss lines, not
+    # an exact event platform and never a quality substitute.
+    if budget_allocator.provider_priority_n > 0:
+        rospy.loginfo('[N5] provider_priority_stats %s',
+                      json.dumps(budget_allocator.provider_priority_stats(),
+                                 sort_keys=True))
+
+    if submit_ledger.enabled:
+        submit_ledger.drain(at_ns=time.monotonic_ns())
+
+    # KF-STOP: C closes optimization admission, but the terminal must not be
+    # captured early.  Wait for the unchanged D, then seal the gate and let the
+    # existing R3 terminal path freeze the single shared snapshot.
+    _stop_gate_seal(stop_gate, r3_probe, log=rospy.loginfo)
+
+    # ── M2V1: one target-independent terminal snapshot, before final_reeval ──
+    # The target rows are finalised later; terminal capture must not wait for
+    # them and must precede the post-deadline evaluation below.
+    if r3_probe is not None and r3_probe.terminal_enabled:
+        _terminal_ingest_alive = any(
+            getattr(_provider, '_ingest_thread', None) is not None
+            and _provider._ingest_thread.is_alive()
+            for _provider in (camera_provider, point_provider))
+        _terminal_capture_step(r3_probe, _terminal_ingest_alive)
+
+    # ── KF-E fixed-40 terminal evaluation (in-process, one frozen snapshot) ──
+    # The 40 reference cameras come from the real ROS reference run and are
+    # never registered with the training Provider.  This only runs when a
+    # prepared manifest is supplied; timing is reported separately and the
+    # optimization deadline is never extended.
+    _terminal_eval_manifest = str(getattr(slam_args, 'tmr_terminal_eval_manifest', '') or '')
+    if _terminal_eval_manifest:
+        if r3_probe is None or not r3_probe.terminal_enabled:
+            raise SystemExit('[KF-E] terminal eval requires the R3 terminal snapshot')
+        if getattr(r3_probe, '_terminal', None) is None:
+            raise SystemExit('[KF-E] terminal snapshot missing; refusing fixed-40 eval')
+        _terminal_eval_dir = str(getattr(slam_args, 'tmr_terminal_eval_dir', '') or '')
+        if not _terminal_eval_dir:
+            _terminal_eval_dir = os.path.join(dataset.model_path, 'terminal_fixed40')
+        from utils.terminal_eval import run_terminal_fixed40, TerminalEvalError
+        try:
+            _eval_result = run_terminal_fixed40(
+                r3_probe, _terminal_eval_manifest, _terminal_eval_dir,
+                deadline_ns=r3_probe.common_deadline_ns,
+                alternatives_manifest=(str(getattr(
+                    slam_args, 'tmr_terminal_eval_alternatives', '') or '') or None))
+        except TerminalEvalError as _eval_error:
+            rospy.logerr('[KF-E] fixed-40 terminal evaluation failed: %s', _eval_error)
+            raise
+        rospy.loginfo('[KF-E] fixed-40 terminal eval: n=%d digest=%s epoch=%s '
+                      'elapsed=%.3fs (post-deadline, excluded from budget)',
+                      _eval_result['n'], _eval_result['snapshot_digest'],
+                      _eval_result['map_epoch'], _eval_result['eval_elapsed_sec'])
 
     # ── [T-M1, plan 12.8.23.1 item 5] final re-evaluation of the same images ──
     # Every frame the map ever trained on is scored again at the end of the run,
@@ -4296,33 +5927,26 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         try:
             history_cams = camera_provider.get_history_train_cameras()
             test_cams = camera_provider.get_test_cameras()
-            camera_sets = []
-            if history_cams:
-                camera_sets.append({'split': 'train_history', 'cameras': history_cams})
-            if test_cams:
-                camera_sets.append({'split': 'test', 'cameras': test_cams})
-            if camera_sets:
-                training_report(
-                    None, iteration, torch.tensor(0.0, device='cuda'),
-                    torch.tensor(0.0, device='cuda'), l1_loss,
-                    0.0, [iteration],
-                    gaussians, camera_provider,
-                    render, (pipe, background),
-                    gaussians_lock,
-                    eval_log_path=None,
-                    eval_log_full_path=None,
-                    forgetting_strata_csv=None,
-                    eval_full_window=True,
-                    eval_frames_path=eval_frames_path,
-                    eval_window_path=None,
-                    eval_phase='final',
-                    eval_camera_sets=camera_sets,
-                    eval_skip_lpips=True,
-                )
-                rospy.loginfo('[T-M1] final re-evaluation done: history=%d test=%d at iter=%d',
-                              len(history_cams), len(test_cams), iteration)
+            for split, cameras in (('train_history', history_cams), ('test', test_cams)):
+                for final_cam in cameras:
+                    training_report(
+                        None, iteration, torch.tensor(0.0, device='cuda'),
+                        torch.tensor(0.0, device='cuda'), l1_loss,
+                        0.0, [iteration], gaussians, camera_provider,
+                        render, (pipe, background), gaussians_lock,
+                        eval_log_path=None, eval_log_full_path=None,
+                        forgetting_strata_csv=None, eval_full_window=False,
+                        eval_frames_path=eval_frames_path, eval_window_path=None,
+                        eval_phase='final',
+                        eval_camera_sets=[{'split': split, 'cameras': [final_cam]}],
+                        eval_skip_lpips=True,
+                    )
+                    del final_cam
+            rospy.loginfo('[T-M1] final re-evaluation done: history=%d test=%d at iter=%d',
+                          len(history_cams), len(test_cams), iteration)
         except Exception as exc:
-            rospy.logwarn('[T-M1] final re-evaluation failed: %s', exc)
+            rospy.logerr('[T-M1] final re-evaluation failed: %s', exc)
+            raise
 
     if frame_lifecycle is not None:
         frame_lifecycle.flush()
@@ -4343,8 +5967,50 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                       _pq_summary.get('n_optimized'), _pq_summary.get('n_skipped'),
                       _pq_summary.get('iterations_budget'),
                       _pq_summary.get('completed_iterations'))
+    if dynamic_order_live is not None:
+        dynamic_order_live.shutdown()
+        rospy.loginfo('[SVC-D2] ordered dynamic channel closed: %s',
+                      json.dumps(dynamic_order_live.snapshot()['counters'],
+                                 sort_keys=True))
     camera_provider.shutdown()
     point_provider.shutdown()
+    _service_probe_close(svc_runtime, dynamic_voxel_map)
+    # [PAIR-LIVE-1] Terminal summary is written only after both producers are
+    # joined.  Closing earlier would let a late callback race the file; the
+    # recorder is also guarded by the RUN-END callback gate.
+    if pair_live is not None:
+        _pair_summary = pair_live.close()
+        rospy.loginfo('[PAIR-LIVE] recorder closed: %s',
+                      json.dumps(_pair_summary, sort_keys=True))
+        if not _pair_summary.get('evidence_valid', False):
+            rospy.logerr('[PAIR-LIVE] evidence invalid: errors=%s last=%s',
+                         _pair_summary.get('recorder_errors'),
+                         _pair_summary.get('last_error'))
+    if r4_flow is not None:
+        r4_flow.resource(gaussians, force=True)
+        _r4_context = {'evidence_kind':'measured_ros_load', 'candidate_comparison':False}
+        if _release_plan is not None and r4_flow.common_deadline_ns is not None:
+            _r4_context.update(window_end_ns=r4_flow.common_deadline_ns,
+                               first_remaining_progress_sec=float(_release_plan['first_remaining_progress_sec']))
+        r4_flow.close(_r4_context)
+    if r3_probe is not None:
+        # A single-target stop-flow diagnostic. Never relabel a later live map
+        # as an earlier 120/150 checkpoint. Provider threads must actually stop.
+        alive = [p for p in (camera_provider, point_provider)
+                 if getattr(p, '_ingest_thread', None) is not None and p._ingest_thread.is_alive()]
+        if alive:
+            r3_probe._event('final_missing', reason='Provider thread still active after shutdown')
+        elif not r3_probe.frozen:
+            if r3_probe.stop_requested():
+                # Shared deadline missed 120/140: record them as missing, never extend.
+                r3_probe._finalize_missing_targets('common deadline reached before all checkpoints')
+            elif len(r3_probe.targets)==1:
+                r3_probe.checkpoint(r3_probe.archived_cameras())
+            else:
+                r3_probe._event('final_missing', reason='stream/budget ended before both checkpoint barriers')
+        r3_probe.close()
+    if frame_lifecycle is not None:
+        frame_lifecycle.close()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -4353,6 +6019,39 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
 
 if __name__ == "__main__":
     parser = ArgumentParser(description="SLAM-2DGS Training")
+
+    parser.add_argument('--tmr_r4_dir', default='', help='Opt-in R4 disk flow ledger; host-local timings, unknown upstream source remains partial.')
+    parser.add_argument('--tmr_submit_ledger', action='store_true', default=False,
+                        help='KF-END-2 opt-in submit/lock/completion observation on the existing R3/R4 diagnostics; default OFF.')
+    parser.add_argument('--tmr_stop_gate', action='store_true', default=False,
+                        help='KF-STOP-2 opt-in shared OPEN/DRAINING/CLOSED admission gate; default OFF.')
+    parser.add_argument('--tmr_stop_margin_sec', type=float, default=None,
+                        help='Explicit C=D-margin for --tmr_stop_gate; no default and no sweep.')
+    parser.add_argument('--tmr_identity_split', default='',
+                        help='Frozen source-RGB identity/split manifest; absent keeps the legacy arrival-count split.')
+    parser.add_argument('--tmr_r3_manifest', default='',
+                        help='Opt-in R3 serial 120/150 diagnostic manifest; unknown constituent provenance is rejected and boundary inputs remain pending.')
+    parser.add_argument('--tmr_terminal_eval_manifest', default='',
+                        help='KF-E normalized fixed-40 reference camera manifest. When set, the '
+                             'terminal map is rendered once for all 40 after the deadline; RGB is '
+                             'never fed back to training and missing frames are not dropped.')
+    parser.add_argument('--tmr_terminal_eval_dir', default='',
+                        help='KF-E fixed-40 output directory (default: <model>/terminal_fixed40).')
+    parser.add_argument('--tmr_terminal_eval_alternatives', default='',
+                        help='KF-E two alternative-odom cameras for pose sensitivity; '
+                             'evaluated after the main 40 on the same terminal map and '
+                             'never substituted into the main denominator.')
+    parser.add_argument('--tmr_handshake_dir', default='',
+                        help='Opt-in PF1 ready marker directory; writes ready.json with the run id after both Providers initialize so the external publisher releases the remaining input once.')
+    parser.add_argument('--tmr_handshake_run_id', default='',
+                        help='PF1 run id embedded in the ready marker; defaults to the model directory basename.')
+    parser.add_argument('--bag_provenance_file', default='',
+                        help='PF1 record-level sidecar written by pf1_handshake; maps each published record to a declared bag boundary without touching ROS headers/ATS.')
+    parser.add_argument('--tmr_release_plan', default='',
+                        help='PF1 release plan (first remaining record progress + common target); binds the shared optimization deadline for R3 and R4.')
+    parser.add_argument('--tmr_time_alignment_mode', default='',
+                        choices=('', 'header', 'recv', 'offset'),
+                        help='Explicit private ROS time-alignment mode set after init_node and before SLAMDataBridge; empty keeps the legacy header default.')
 
     # ── 原有参数组（不变）────────────────────────────────────────────────────
     lp = ModelParams(parser)
@@ -4391,6 +6090,18 @@ if __name__ == "__main__":
                              'under model_path.')
     parser.add_argument('--frame_identity_probe_run_id', type=str, default='',
                         help='[T-S6-R3-Q0] Run label written into each probe record.')
+    parser.add_argument('--pair_live_record_path', type=str, default='',
+                        help='[PAIR-LIVE-1] Opt-in CPU JSONL recorder for the actual ATS-selected '
+                             'RGB/odom runtime objects (empty = OFF, zero cache/I/O). Relative '
+                             'paths go under model_path.')
+    parser.add_argument('--pair_live_bag_index', type=str, default='',
+                        help='[PAIR-LIVE-1] Sidecar from scripts/tm_pair_live_bag_index.py. '
+                             'Source records are matched by topic+header+payload fingerprint; '
+                             'same-header records are never guessed.')
+    parser.add_argument('--pair_live_run_id', type=str, default='',
+                        help='[PAIR-LIVE-1] Run label written into pair records.')
+    parser.add_argument('--pair_live_cache_per_channel', type=int, default=4096,
+                        help='[PAIR-LIVE-1] Bounded receive-tap entries per channel (default 4096).')
     parser.add_argument('--prequential_eval', action='store_true', default=False,
                         help='[T-S6-R3-Q1, plan 12.8.12] Enable prequential (sequential '
                              'hold-out) evaluation: each frame is rendered+scored exactly '
@@ -4537,6 +6248,12 @@ if __name__ == "__main__":
                              'be combined with --reuse_screenspace_buffer.')
     parser.add_argument('--disable_lidar_depth_loss', dest='use_lidar_depth_loss', action='store_false', default=True,
                         help='Disable LiDAR depth supervision while keeping LiDAR depth binding/overlay available.')
+    parser.add_argument('--aux_depth_unknown_policy',
+                        choices=('skip', 'drop_depth_continue_rgb'), default='skip',
+                        help='KF-E AUX-UNK: default skip preserves the frozen baseline. '
+                             'drop_depth_continue_rgb drops only unknown provenance depth for this '
+                             'training call and continues RGB; future/illegal RGB still reject. '
+                             'The shared Camera is never mutated.')
     parser.add_argument('--lidar_depth_weight_early', type=float, default=0.1,
                         help='LiDAR depth loss weight before --lidar_depth_weight_switch_iter.')
     parser.add_argument('--lidar_depth_weight_late', type=float, default=0.05,
@@ -4604,9 +6321,16 @@ if __name__ == "__main__":
                              'only; the in-loop phase=final rows already skip it.')
     # ── [T-M4, plan.md §12.8.23.4] online iteration-budget candidates (one at a time) ──
     parser.add_argument('--new_frame_priority_n', type=int, default=0,
-                        help='While a window frame has been selected fewer than this many '
-                             'times, sample it in preference to any older frame. 0 disables '
-                             'the branch entirely (default).')
+                        help='Legacy stack-only candidate: while a cached-stack frame has '
+                             'been selected fewer than this many times, sample it before older '
+                             'stack frames. 0 disables the branch entirely (default).')
+    parser.add_argument('--provider_new_frame_priority_n', type=int, default=0,
+                        help='N5 Provider-path candidate: a live train frame outside the cached '
+                             'stack with fewer than N effective R4 optimizer_completed events '
+                             'is selected immediately. Selection/skip/no_parameter_change do not '
+                             'count; candidates rotate once per round; 0 disables (default). '
+                             'Requires --tmr_r4_dir. Mutually exclusive with '
+                             '--new_frame_priority_n.')
     parser.add_argument('--history_replay_every', type=int, default=0,
                         help='Every Nth iteration, sample uniformly from frames that already '
                              'left the window instead of training a window frame. 0 disables '
@@ -4729,6 +6453,41 @@ if __name__ == "__main__":
                         help='Require confirmed voxel hits to span this much source time.')
     parser.add_argument('--dynamic_voxel_observation_window_sec', type=float, default=0.5,
                         help='Only count distinct voxel observations inside this source-time window.')
+    parser.add_argument('--dynamic_order_live', action='store_true', default=False,
+                        help='SVC-D2 opt-in: drive default-off dynamic observations from real '
+                             'train acceptance and provenance, not random history reuse. Requires '
+                             'R3 BoundaryLedger and the shared StopGate. Disables the legacy random '
+                             'dynamic-voxel update; no N0 selection/RNG change.')
+    parser.add_argument('--dynamic_order_live_audit', type=str, default='',
+                        help='Optional SVC-D2 live JSONL trace path; defaults to '
+                             '<model>/dynamic_order_live/trace.jsonl when --dynamic_order_live is set.')
+    parser.add_argument('--dynamic_order_live_max_age_ms', type=float, default=100.0,
+                        help='SVC-D2 unique deadline from the original cloud recv stamp. Fixed '
+                             'default 100 ms; no sweep.')
+    parser.add_argument('--dynamic_cleanup_external', action='store_true', default=False,
+                        help='SVC-D6 opt-in: consume the independent D5 confirmed-cell '
+                             'snapshot and hard-delete matching Gaussians. Enabling it also '
+                             'retires the legacy render-driven dynamic write/publish paths.')
+    parser.add_argument('--dynamic_cleanup_topic', type=str,
+                        default='/slam_dyn_cloud/status',
+                        help='D5 status topic carrying the atomic cleanup snapshot.')
+    parser.add_argument('--dynamic_cleanup_roi_json', type=str, default='',
+                        help='Pre-run ROI JSON (D5 eval_rois schema); required with '
+                             '--dynamic_cleanup_external.')
+    parser.add_argument('--dynamic_cleanup_log', type=str, default='',
+                        help='CSV path; defaults to <model>/dynamic_cleanup_log.csv.')
+    parser.add_argument('--dynamic_cleanup_snapshot_config', type=str, default='',
+                        help='SVC-D7 default-off limited before/after snapshot '
+                             'capture config JSON; empty disables capture.')
+    parser.add_argument('--dynamic_cleanup_frame_id', type=str, default='camera_init',
+                        help='World frame required for cleanup cells.')
+    parser.add_argument('--dynamic_cleanup_voxel_size', type=float, default=0.1,
+                        help='D5 cell size; fixed 0.1 m, not a sweep parameter.')
+    parser.add_argument('--dynamic_cleanup_max_age_sec', type=float, default=0.1,
+                        help='Recheck the original cloud recv age before deletion; fixed 0.1 s.')
+    parser.add_argument('--max_dynamic_cleanup_fraction', type=float, default=0.01,
+                        help='Reject the whole batch when matched M > floor(fraction*N). '
+                             'Fixed 0.01 for the first D6 acceptance run.')
     parser.add_argument('--dynamic_detect_from_iter', type=int, default=0,
                         help='Delay dynamic-object detection (residual and depth masks) and pruning until this '
                              'iteration. Early iterations have uniformly high residual before the photometric '
@@ -4755,6 +6514,10 @@ if __name__ == "__main__":
                         help='Publish non-empty front-end voxels only when each cell is fresher than this limit.')
     parser.add_argument('--dynamic_voxel_frame_id', type=str, default='',
                         help='Required FAST-LIVO2 map frame for published dynamic voxel centres; empty disables publishing.')
+    parser.add_argument('--service_runtime_probe_dir', type=str, default='',
+                        help='SVC-R1: explicit opt-in directory for a bounded service/clock observation '
+                             'summary (fixed counters and a bounded publish-event ring). Empty disables it; '
+                             'default training/input behavior is unchanged.')
     parser.add_argument('--sample_recent_prob', type=float, default=0.8,
                         help='Probability of sampling viewpoint from recent keyframes [0,1].')
     parser.add_argument('--recent_sampling_window', type=int, default=12,
@@ -4849,7 +6612,14 @@ if __name__ == "__main__":
         args.densification_interval = 20
         args.densify_grad_threshold = 1e-4
         args.init_scale_multiplier = 1.5
+    try:
+        _validate_fov_merge_configuration(op.extract(args), args)
+    except ValueError as error:
+        parser.error(str(error))
     args.save_iterations.append(args.iterations)
+
+    if getattr(args, 'service_runtime_probe_dir', ''):
+        svc_runtime.enable(os.path.abspath(args.service_runtime_probe_dir))
 
     torch.manual_seed(args.seed)
     torch.cuda.manual_seed_all(args.seed)

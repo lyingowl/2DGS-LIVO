@@ -1,0 +1,176 @@
+=== /slam_2dgs/render ===
+seq: 1
+stamp: 
+  secs: 1732437239
+  nsecs:   6517281
+frame_id: ''
+---
+seq: 2
+stamp: 
+  secs: 1732437241
+  nsecs: 472204555
+frame_id: ''
+---
+seq: 3
+stamp: 
+  secs: 1732437243
+  nsecs: 836773993
+frame_id: ''
+---
+seq: 4
+stamp: 
+  secs: 1732437246
+  nsecs: 503453248
+frame_id: ''
+---
+seq: 5
+stamp: 
+  secs: 1732437248
+  nsecs: 898439610
+frame_id: ''
+---
+seq: 6
+stamp: 
+  secs: 1732437251
+  nsecs: 314072167
+frame_id: ''
+---
+
+=== /slam_2dgs/render_gt ===
+seq: 1
+stamp: 
+  secs: 1732437239
+  nsecs:   6517281
+frame_id: ''
+---
+seq: 2
+stamp: 
+  secs: 1732437241
+  nsecs: 472204555
+frame_id: ''
+---
+seq: 3
+stamp: 
+  secs: 1732437243
+  nsecs: 836773993
+frame_id: ''
+---
+seq: 4
+stamp: 
+  secs: 1732437246
+  nsecs: 503453248
+frame_id: ''
+---
+seq: 5
+stamp: 
+  secs: 1732437248
+  nsecs: 898439610
+frame_id: ''
+---
+seq: 6
+stamp: 
+  secs: 1732437251
+  nsecs: 314072167
+frame_id: ''
+---
+
+=== /slam_2dgs/lidar_overlay ===
+seq: 1
+stamp: 
+  secs: 1732437239
+  nsecs:   6517281
+frame_id: ''
+---
+seq: 2
+stamp: 
+  secs: 1732437241
+  nsecs: 472204555
+frame_id: ''
+---
+seq: 3
+stamp: 
+  secs: 1732437243
+  nsecs: 836773993
+frame_id: ''
+---
+seq: 4
+stamp: 
+  secs: 1732437246
+  nsecs: 503453248
+frame_id: ''
+---
+seq: 5
+stamp: 
+  secs: 1732437248
+  nsecs: 898439610
+frame_id: ''
+---
+seq: 6
+stamp: 
+  secs: 1732437251
+  nsecs: 314072167
+frame_id: ''
+---
+
+=== /slam_2dgs/dynamic_voxels ===
+seq: 2
+stamp: 
+  secs: 1732437237
+  nsecs: 577697277
+frame_id: "camera_init"
+---
+seq: 3
+stamp: 
+  secs: 1732437237
+  nsecs: 617931842
+frame_id: "camera_init"
+---
+seq: 4
+stamp: 
+  secs: 1732437237
+  nsecs: 668347358
+frame_id: "camera_init"
+---
+seq: 5
+stamp: 
+  secs: 1732437237
+  nsecs: 718642711
+frame_id: "camera_init"
+---
+seq: 6
+stamp: 
+  secs: 1732437237
+  nsecs: 748819589
+frame_id: "camera_init"
+---
+seq: 7
+stamp: 
+  secs: 1732437237
+  nsecs: 799103498
+frame_id: "camera_init"
+---
+seq: 8
+stamp: 
+  secs: 1732437237
+  nsecs: 849397420
+frame_id: "camera_init"
+---
+seq: 9
+stamp: 
+  secs: 1732437237
+  nsecs: 899683713
+frame_id: "camera_init"
+---
+seq: 10
+stamp: 
+  secs: 1732437237
+  nsecs: 929897785
+frame_id: "camera_init"
+---
+seq: 11
+stamp: 
+  secs: 1732437237
+  nsecs: 980110168
+frame_id: "camera_init"
+---
+

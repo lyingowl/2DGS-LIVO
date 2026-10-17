@@ -1,0 +1,443 @@
+{
+  "schema": "tmr-svc-diagnosis-review-v1",
+  "attempt": "attempt_20261022T143722Z",
+  "date": "2026-10-23",
+  "role": "independent_reviewer",
+  "scope": {
+    "reviewed": [
+      "plan.md §12.8.28",
+      "docs/stage6/tmr_preflight/tm_kf_service_reconciliation.md",
+      "docs/stage6/tmr_preflight/tm_dynamic_voxel_clock_diagnosis.md",
+      "output/s6/tmr_preflight/service_diagnosis/delivery.md",
+      "output/s6/tmr_preflight/service_diagnosis/hashes.sha256",
+      "output/s6/tmr_preflight/service_diagnosis/svc1_svc2_counts.json",
+      "output/s6/tmr_preflight/service_diagnosis/svc2_derived_corrections.json",
+      "output/s6/tmr_preflight/kf_stop_gate/attempts/attempt_20261022T143722Z"
+    ],
+    "not_reviewed": [
+      "KF-STOP/fixed40 adjudication",
+      "old-stage conclusions",
+      "new ROS/GPU/replay experiments"
+    ],
+    "read_only": true,
+    "added_files_only": [
+      "docs/stage6/tmr_preflight/tm_service_diagnosis_review.md",
+      "docs/stage6/tmr_preflight/tm_service_diagnosis_review.json"
+    ]
+  },
+  "hashes": {
+    "manifest_verify": "9/9 ok",
+    "reports": {
+      "tm_kf_service_reconciliation.md": "9097154efd4da627b2e154088ac7bd7e4edff3f14381de40a62047d9f8a8f58b",
+      "tm_dynamic_voxel_clock_diagnosis.md": "4feffc77a738c375cee3f626e7fb7bec7294482a1604d185d052ee5519a77c6e",
+      "svc1_svc2_counts.json": "0e76e40e47bd34faf36d0d2b0a318e9b50b3f9f3ff0b1b6094fb2fa4533f551e",
+      "svc2_derived_corrections.json": "dcad5d2bc31a7b11c5f859eba389b000645131fdde1fbbaa598167b222fc48fa",
+      "delivery.md": "6644ba450ae675493eb3585fa888e9cf0be272fb6275f084a33bb30504220645"
+    },
+    "head": "630f0f9ca334084647d4ec5207d41896f2e9f18a",
+    "branch": "code-advice-priority-implementation",
+    "dirty_porcelain_count_at_review_start": 325,
+    "dirty_porcelain_count_after_review_files": 327,
+    "source_hashes_match_evidence_hashes": true,
+    "plan_md_hash_changed_expected": true,
+    "plan_md_registered_sha256": "77e8345653ce4c9209f9870594c8e43a0db7294192591ffd0292bdb3277694aa",
+    "plan_md_current_sha256": "83372210450eae48e23e341e34585396b63ac538db8784917daa1c6877cb6e7c",
+    "events_jsonl_count": 44167,
+    "events_sqlite_count": 44167,
+    "db_only_events": 0,
+    "source_zero_diff_patch_bytes": 0
+  },
+  "counts_recomputed": {
+    "optimizer": {
+      "requests": 1437,
+      "lock_acquired": 1437,
+      "submitted": 438,
+      "verified": 438,
+      "completed": 434,
+      "sync_completed": 438,
+      "skip_total": 1003,
+      "skip_unknown_or_future_auxiliary_depth": 999,
+      "skip_no_parameter_change": 4,
+      "cancelled_aux_skip": 999,
+      "identity_1437": "1437 = 438 submitted + 999 cancelled",
+      "warmup_completed": 15,
+      "window_completed": 419,
+      "window_sync": 423,
+      "identity_419": "419 = 434 - 15 = 423 - 4"
+    },
+    "no_parameter_change": [
+      {
+        "step_seq": 253,
+        "iteration": 1000,
+        "verified_event_id": 28214,
+        "skip_event_id": 28215,
+        "step_token": "3f3b94d7c8b941bcb222df23553d6cb8:253",
+        "changed": false,
+        "before_digest": "ba6653e95d99aed57f38cff6f3705d6555e9bf885a74d635b90275f6b4eb2ba5",
+        "after_digest": "ba6653e95d99aed57f38cff6f3705d6555e9bf885a74d635b90275f6b4eb2ba5",
+        "before_equals_after": true,
+        "sync_in_window": true
+      },
+      {
+        "step_seq": 302,
+        "iteration": 1100,
+        "verified_event_id": 32000,
+        "skip_event_id": 32001,
+        "step_token": "3f3b94d7c8b941bcb222df23553d6cb8:302",
+        "changed": false,
+        "before_digest": "24bd935afe6a49be1526cafa7b86debb82858c0861e72fd79a45b988cca44443",
+        "after_digest": "24bd935afe6a49be1526cafa7b86debb82858c0861e72fd79a45b988cca44443",
+        "before_equals_after": true,
+        "sync_in_window": true
+      },
+      {
+        "step_seq": 374,
+        "iteration": 1300,
+        "verified_event_id": 38779,
+        "skip_event_id": 38780,
+        "step_token": "3f3b94d7c8b941bcb222df23553d6cb8:374",
+        "changed": false,
+        "before_digest": "5f3c7d6324776ed7d80e0bc34d2b4e18cc0a9fec4188baf6768816fc5e24a534",
+        "after_digest": "5f3c7d6324776ed7d80e0bc34d2b4e18cc0a9fec4188baf6768816fc5e24a534",
+        "before_equals_after": true,
+        "sync_in_window": true
+      },
+      {
+        "step_seq": 414,
+        "iteration": 1400,
+        "verified_event_id": 42586,
+        "skip_event_id": 42589,
+        "step_token": "3f3b94d7c8b941bcb222df23553d6cb8:414",
+        "changed": false,
+        "before_digest": "9b604ec8b02504ef35e4136399fb003b16c3f1a5dd18dbdc6c023741a976b014",
+        "after_digest": "9b604ec8b02504ef35e4136399fb003b16c3f1a5dd18dbdc6c023741a976b014",
+        "before_equals_after": true,
+        "sync_in_window": true
+      }
+    ],
+    "digest_scope": {
+      "tensors": [
+        "_xyz",
+        "_features_dc",
+        "_features_rest",
+        "_opacity",
+        "_scaling",
+        "_rotation"
+      ],
+      "excludes": [
+        "Adam moments",
+        "scheduler state",
+        "cached gradients",
+        "non-model state"
+      ],
+      "step_local": true,
+      "implies_all_parameters_unchanged": false
+    },
+    "cloud": {
+      "received": 5574,
+      "enqueued": 3710,
+      "drop_full": 1801,
+      "bridge_invalid": 63,
+      "received_partition": "5574 = 3710 + 1801 + 63",
+      "enqueued_all_topics": 6466,
+      "enqueued_split": "6466 = cloud 3710 + rgb 2756",
+      "dequeued_all_topics": 4996,
+      "dequeued_split": "4996 = cloud 3211 + rgb 1785",
+      "cloud_dequeued": 3211,
+      "cloud_outcome": 1451,
+      "outcome_reasons": {
+        "bootstrap": 1,
+        "pending_aggregate": 1159,
+        "tiny": 116,
+        "loss_gate": 172,
+        "stop_gate_draining": 3
+      },
+      "dequeued_without_outcome": 1760,
+      "queued_at_end": 499,
+      "in_flight_label_2259": "bookkeeping sum only; not actual in-flight",
+      "r3_inputs_ledger_cloud_admitted": 1448,
+      "r3_inputs_ledger_cloud_unknown": 1760,
+      "noout_all_missing_provenance": true,
+      "noout_with_provenance": 0,
+      "noout_cause": "cloud_received bag_progress_sec=null and source_publication_time=null; R3 offer rejects unknown; scene returns after dequeued without cloud_outcome",
+      "stop_gate_draining_outcomes": 3
+    },
+    "transport": {
+      "numerator": 953,
+      "denominator": 2656,
+      "cohort": "RGB-keyed synced in [start,end) with rgb_received",
+      "flush_total": 968,
+      "flush_in_window": 953,
+      "synced": 5512,
+      "synced_split": "5512 = rgb 2756 + odom 2756",
+      "bridge_1801_separate": true
+    },
+    "accepted_timely": {
+      "accepted_train": 359,
+      "accepted_train_in_window": 341,
+      "accepted_test": 59,
+      "accepted_test_in_window": 57,
+      "last_second_excluded": 3,
+      "timely_denominator": 338,
+      "mature_completed": 117,
+      "mature_uncompleted": 221,
+      "timely_numerator": 7,
+      "threshold": 0.95,
+      "deadline_sec": 1.0,
+      "window_complete": false,
+      "shortfall_ms": 451.282235,
+      "ready_ns": 136545502999794,
+      "start_ns": 136550502999794,
+      "end_ns": 136684920974294,
+      "target_end_ns": 136685372256529,
+      "exclusion_basis": "rgb_received within 1 s of end, not accept_train",
+      "mature_uncompleted_min_receive_to_end_sec": 1.071366774,
+      "mature_completed_over_1s": 110,
+      "definitely_untimely": true
+    },
+    "warnings": {
+      "warning_count": 113,
+      "empty_clear_count": 113,
+      "latency_min_sec": 60242617.026,
+      "latency_max_sec": 60242629.303,
+      "adjacent_decreases": 33,
+      "monotonic": false,
+      "clear_pairing": "log-level same code path; not subscriber ack",
+      "voxel_update_hz_max": 2.2,
+      "voxel_source_hz_max": 1.0,
+      "final_update_hz": 0.0,
+      "final_source_hz": 0.0,
+      "expired": 9203,
+      "cells": 225
+    },
+    "csv_layout": {
+      "header_columns": 83,
+      "data_row_columns": 91,
+      "data_rows": 50,
+      "reliable_header_index_range": "0-22",
+      "last_reliable_header_index": 22,
+      "last_reliable_column": "lidar_valid_ratio",
+      "first_unreliable_header_index": 23,
+      "first_unreliable_column": "depth_dynamic_mask_ratio",
+      "aux_row_indices": "23-30",
+      "aux_fields": [
+        "aux_depth_policy",
+        "aux_depth_unknown_drop",
+        "aux_depth_unknown_drop_reason",
+        "aux_depth_unknown_drop_total",
+        "aux_depth_future_skip_total",
+        "aux_depth_other_skip_total",
+        "aux_rgb_invalid_total",
+        "aux_effective_update_total"
+      ],
+      "shifted_header_index_range": "23-82",
+      "shifted_row_index_range": "31-90",
+      "mapping": "row_index = header_index if header_index <= 22 else header_index + 8",
+      "confirmed_dynamic_voxels_row_index": 35,
+      "confirmed_dynamic_voxels_values": "0 in 50/50 rows",
+      "source_to_publish_latency_row_index": 36,
+      "source_to_publish_latency_min_sec": 60242617.07585859,
+      "source_to_publish_latency_max_sec": 60242628.421798944,
+      "source_time_row_index": 19,
+      "source_time_reliable": true,
+      "source_span_sec": 123.49878406524658,
+      "view_span_sec": 134.41832327842712,
+      "source_backward_steps": 15,
+      "source_equal_steps": 1,
+      "adjacent_transitions": 49,
+      "offset_min_sec": 60242616.77921605,
+      "offset_max_sec": 60242617.85185075,
+      "offset_drift_sec": 1.0726346969604492
+    }
+  },
+  "errata": [
+    {
+      "id": "SVC1-CLOUD-1760",
+      "severity": "major",
+      "claim": "1760 dequeued without outcome is right-censored in-flight; 2259 = in-flight",
+      "fact": "All 1760 have null bag_progress_sec/source_publication_time; R3 inputs ledger records exactly 1760 cloud inputs as unknown; scene/__init__.py:1164-1167 returns after dequeued when offer is false and classify is not future; they are rejected/not admitted, not pending retry or in-flight.",
+      "evidence": [
+        "r4/events.jsonl: 1760 cloud occurrences with enqueued+dequeued and no cloud_outcome; all cloud_received rows have bag_progress_sec=null and source_publication_time=null",
+        "ctl_s0/model/tmr_r3/inputs.sqlite3: topic=cloud status=unknown count=1760; admitted=1448",
+        "scene/__init__.py:1164-1167",
+        "utils/tmr_boundary.py:442-450"
+      ],
+      "minimal_correction": "Label 1760 as dequeued_no_terminal_unknown_provenance / r3_rejected_unknown; keep queued_at_stop=499 separate; do not call 2259 in_flight. Emit one existing cloud_outcome(reason=unknown_provenance) on the non-future offer-false branch, or record a one-time r4_terminal=r3_unknown; do not add a new event family."
+    },
+    {
+      "id": "SVC1-TIMELY-221",
+      "severity": "major",
+      "claim": "221 mature right-censored uncompleted is not synonymous with timeout failure; 3 samples less than 1 s from end",
+      "fact": "The 3 excluded samples are those whose rgb_received is within 1 s of end, not accept_train. All 221 mature uncompleted have receive-to-end >= 1.071366774 s, so the 1 s timely deadline expired without completion; timely status is definitely false. Right-censoring applies only to eventual completion time.",
+      "evidence": [
+        "ctl_s0/r4/integrity_service.json: mature status counts 117 completed + 221 right_censored_uncompleted; right_censored_last_second has 3",
+        "computed min (end_ns - receive_ns)/1e9 over 221 = 1.071366774",
+        "utils/tmr_flow.py:480-496: exclusion uses recv[monotonic_ns] > finish - 1 s; timely uses done - recv <= 1 s"
+      ],
+      "minimal_correction": "State that the exclusion basis is rgb_received; describe 221 as definite timely failures whose eventual completion time is right-censored. Keep 7/338 fail."
+    },
+    {
+      "id": "SVC2-CSV-FIRST-INDEX",
+      "severity": "major",
+      "claim": "first_unreliable_index=22 and first_unreliable_column=lidar_valid_ratio; all fields after column 22 are misaligned/unusable",
+      "fact": "Columns 0-22 match the header and are reliable. Row 23-30 are 8 aux fields absent from the header. Row 31-90 map to header 23-82 with shift +8. The first unreliable header index is 23 (depth_dynamic_mask_ratio), not 22.",
+      "evidence": [
+        "ctl_s0/model/loss_log.csv: header 83, rows 91, 50 data rows",
+        "train_slam.py:4935-4952: loss_row inserts 8 aux fields after lidar_valid_ratio",
+        "row 23='skip' (aux_depth_policy), row 35=0 (confirmed_dynamic_voxels), row 36~6.024e7 (source_to_publish_latency_sec)"
+      ],
+      "minimal_correction": "Correct first_unreliable_index to 23/depth_dynamic_mask_ratio; keep 0-22 reliable; document row_index = header_index + 8 for header >=23. Do not rewrite the old CSV or old JSON; add an errata/derived note."
+    },
+    {
+      "id": "SVC2-CSV-CONFIRMED",
+      "severity": "major",
+      "claim": "confirmed_dynamic_voxels cannot be read from the malformed CSV and is unknown",
+      "fact": "Raw indices 26/27 are wrong, but the corrected mapping puts confirmed_dynamic_voxels at row 35; it is 0 in all 50 rows. The value is an observation, not proof of no motion.",
+      "evidence": [
+        "row 35 = 0 in 50/50 rows",
+        "row 36 source_to_publish_latency = 60242617.07585859-60242628.421798944 s",
+        "header index 27 = confirmed_dynamic_voxels"
+      ],
+      "minimal_correction": "Replace 'unusable/unknown' with 'raw 26/27 invalid; corrected row 35 = 0 in 50 rows'. Keep scene motion unknown because the clock gate, candidates, occlusion and sampling can all suppress confirmation."
+    },
+    {
+      "id": "SVC2-WARNING-MONOTONIC",
+      "severity": "moderate",
+      "claim": "warning latency grows monotonically with runtime",
+      "fact": "There are 33 adjacent decreases among 113 warnings; source time has 15 backward and 1 equal step among 49 transitions. The values remain the same cross-domain magnitude and trend upward overall, but are not monotonic.",
+      "evidence": [
+        "ros_log/slam_2dgs_train.log: 113 latency values",
+        "computed 33 adjacent decreases; source CSV row 19: 15 backward, 1 equal"
+      ],
+      "minimal_correction": "Say 'same magnitude, overall increasing but non-monotonic; local decreases consistent with source-time backsteps'. Keep the clock-mix conclusion."
+    },
+    {
+      "id": "SVC2-J1-OFFSET",
+      "severity": "blocking",
+      "claim": "J1 can use offset_src_to_rt = recv_wall - header_source and source_now = now_ros - offset as the fix",
+      "fact": "This is still a global wall/source offset, not the Planner-required same-process monotonic receive-to-publish association. The report's own offset drift is 1.07 s, so a fixed offset is not valid. recv_age 0.178757 is frame_0 at ready, not a dynamic publish latency; 0.434 s is a rough back-calculation with frame_0 offset, not a paired elapsed time.",
+      "evidence": [
+        "plan.md §12.8.28 SVC-F2: publication timeliness only from same-process monotonic receive/complete/publish, tied to the observation that produced the voxel evidence",
+        "clock_preflight.json: frame_uid=0 recv_age=0.1787569522857666 at ready",
+        "computed 0.4339376 = 60242617.026 - (1792679846.435475 - 1732437229.8434126)",
+        "CSV offset range 60242616.77921605-60242617.85185075 (drift 1.0726 s)"
+      ],
+      "minimal_correction": "Reject the global offset design. Record per-observation recv_mono_ns + source_ts + evidence id, propagate to cells, compute publish_age = publish_mono - evidence_recv_mono and source_age = latest_source_ts - cell source_ts. Reject on either bound; missing/future/out-of-order -> clock_unbound/unknown. Use fixed 0.1 s publish bound, 0.5 s source age, 3 hits, 0.5 s window, 0.01 s min dt, 0.05 s min span, 4.0 s LiDAR stale, use_sim_time=false; no unspecified drift bound."
+    },
+    {
+      "id": "SVC1-J1-EXTRA-EVENT",
+      "severity": "major",
+      "claim": "J1 should add optimizer_verified_noop to close 438 = 434 + 4",
+      "fact": "The existing optimizer_step_verified(changed=false), skip(no_parameter_change) and optimizer_sync_completed already form a terminal for each no-op occurrence. 438 = 434 + 4 is already computable. A fourth event is redundant event inflation and risks double counting.",
+      "evidence": [
+        "utils/tmr_flow.py:192-194 emits skip after verified",
+        "utils/submit_ledger.py:99-124 emits sync independently",
+        "4 skip events with optimizer_verification_event_id present"
+      ],
+      "minimal_correction": "Do not add optimizer_verified_noop. Aggregate skip(no_parameter_change) as the no-op terminal, or add one boolean field to the existing verified/skip event. Keep optimizer_completed=434 and never backfill changed=false as completed."
+    },
+    {
+      "id": "SVC2-VOXEL-NOW-CONTACT",
+      "severity": "moderate",
+      "claim": "train_slam.py:4395-4417 takes observation_ts as voxel_now_ts for the publish gate",
+      "fact": "_voxel_update_step returns voxel_map.latest_observation_ts, which remains the previous accepted source when candidates are empty; it is not always the current frame's observation_ts. The gate operates on a map-level source clock, not a single frame.",
+      "evidence": [
+        "train_slam.py:4395-4417 passes observation_ts to _update_dynamic_voxel_map",
+        "train_slam.py:639-651 returns voxel_map.latest_observation_ts",
+        "train_slam.py:612-617 does not call update when candidates are empty"
+      ],
+      "minimal_correction": "Do not describe the gate as a per-frame publish latency without the per-evidence recv_mono association; add the per-observation contract from SVC2-J1-OFFSET."
+    }
+  ],
+  "special_checks": {
+    "1_no_parameter_change": {
+      "four_real_skip_branch": true,
+      "digest_covers_six_model_tensors_only": true,
+      "digest_step_local": true,
+      "claims_all_parameters_unchanged": false,
+      "extra_event_needed": false
+    },
+    "2_cloud_1760": {
+      "cause": "missing provenance -> R3 unknown -> silent return after dequeued",
+      "pending_or_retry": false,
+      "actual_in_flight": false,
+      "queued_at_stop": 499,
+      "dequeued_no_terminal": 1760,
+      "observational_unknown": "why provenance is missing (reader gap/duplicate/header missing), not whether it was admitted"
+    },
+    "3_timely_221": {
+      "definitely_untimely": true,
+      "right_censoring_only_for_eventual_completion": true,
+      "denominator_338": true,
+      "fail_verdict_unchanged": true
+    },
+    "4_csv_83_91": {
+      "reliable_columns": "0-22",
+      "first_unreliable_index": 23,
+      "aux_row_indices": "23-30",
+      "shifted_rows": "31-90 -> header 23-82",
+      "confirmed_dynamic_voxels_row": 35,
+      "confirmed_values": "0 in 50/50",
+      "old_file_unchanged": true
+    },
+    "5_warning_domain": {
+      "clock_mix_supported": true,
+      "monotonic_supported": false,
+      "per_warning_clear_log_pairing": true,
+      "subscriber_ack": false,
+      "source_hz_is_per_cell": false,
+      "source_hz_definition": "global trailing-window accepted distinct source-time advances"
+    },
+    "6_j1_offset": {
+      "same_process_monotonic_contract_satisfied": false,
+      "recv_age_is_publish_latency": false,
+      "0_434_is_paired_measurement": false,
+      "executable_fix": false,
+      "minimal_contract": "per-observation recv_mono_ns + source_ts + evidence id; publish_age = publish_mono - recv_mono; source_age = latest_source_ts - cell source_ts"
+    },
+    "7_6hz_withdrawal": {
+      "withdrawn": true,
+      "global_5s_rate_proves_per_cell_starvation": false,
+      "starvation_status": "suspected"
+    },
+    "8_source_header_geometry": {
+      "source_header_is_geometry_truth": false,
+      "empty_clear_proves_no_motion": false,
+      "confirmed_dynamic_voxels_zero_proves_no_motion": false,
+      "scene_motion": "unknown"
+    }
+  },
+  "verdicts": {
+    "diagnosis_usable": "true_with_mandatory_errata",
+    "diagnosis_usable_bool": true,
+    "svc1_closed": false,
+    "svc2_closed": false,
+    "fix_design_ready": false,
+    "counts_reproduced": true,
+    "clock_mix_proven": true,
+    "no_new_experiment_required": true
+  },
+  "verdict_detail": {
+    "svc1_counts_closed": true,
+    "svc1_semantics_closed": false,
+    "svc1_reason": "438/434/419, 5574/6466/4996 and 953/2656 reproduce; 1760 terminal, 221 timely wording and J1 event inflation remain.",
+    "svc2_clock_mix_closed": true,
+    "svc2_fix_design_closed": false,
+    "svc2_reason": "cross-domain clock mix is proven; warning monotonicity, CSV mapping, 0.434 pairing and J1 offset design remain.",
+    "diagnosis_usable_bool": true,
+    "blocking_errors_for_fix": [
+      "SVC2-J1-OFFSET",
+      "SVC1-CLOUD-1760"
+    ]
+  },
+  "minimal_corrections": [
+    "SVC-1: reclassify 1760 as dequeued_no_terminal_unknown_provenance; keep queued_at_stop=499 separate; emit one existing cloud_outcome(reason=unknown_provenance) on the non-future offer-false branch.",
+    "SVC-1: state the last-second exclusion is receive-based; mark 221 as definite timely failures with eventual completion right-censored; keep 7/338 fail.",
+    "SVC-2 CSV: first_unreliable_index=23/depth_dynamic_mask_ratio; 0-22 reliable; 23-30 aux; 31-90 = header 23-82; confirmed_dynamic_voxels=row[35]=0 in 50 rows; source_to_publish_latency=row[36].",
+    "SVC-2 warning: remove 'monotonic'; report 33 adjacent decreases and 15 source backsteps; treat 113 warning/clear as log-level same-path pairing.",
+    "SVC-2 J1: reject global wall-offset; implement per-observation monotonic receive-to-publish association with fixed 0.1 s publish age and 0.5 s source age; no unspecified drift bound.",
+    "SVC-1 J1: remove optimizer_verified_noop; use existing skip(no_parameter_change) terminal or one boolean field; do not change optimizer_completed=434."
+  ],
+  "no_source_changes": true,
+  "no_git_commit": true
+}

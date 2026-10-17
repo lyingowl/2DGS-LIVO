@@ -1,0 +1,29 @@
+{
+  "device": "NVIDIA GeForce RTX 3060 Laptop GPU",
+  "before_bytes": {
+    "allocated": 8519680,
+    "reserved": 23068672
+  },
+  "during_bytes": {
+    "allocated": 18415616,
+    "reserved": 33554432
+  },
+  "after_bytes": {
+    "allocated": 8519680,
+    "reserved": 33554432
+  },
+  "history_stats": {
+    "cache_frames": 64,
+    "cache_bytes": 14858656,
+    "max_frames": 64,
+    "max_bytes": 268435456,
+    "peak_cache_frames": 64,
+    "peak_cache_bytes": 14858656,
+    "inflight": 0,
+    "peak_inflight": 1,
+    "cache_cuda_tensors": 0
+  },
+  "post_shutdown_live": 0,
+  "allocated_returns_to_baseline": true,
+  "scope": "real Camera GPU transforms/depth and archive lifecycle; no training"
+}

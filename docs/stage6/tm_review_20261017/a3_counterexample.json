@@ -1,0 +1,16 @@
+{
+  "injected_digest": "220736c521cbf617f9575220a0b71606",
+  "injected_conflicting_split": true,
+  "verdict": {
+    "frames_in_lifecycle": 488,
+    "mapping_compared_reload": 488,
+    "uid_drift_vs_reload": 0,
+    "mapping_compared_archived": 488,
+    "uid_drift_vs_archived_run": 0,
+    "train_frames": 426,
+    "test_frames": 62,
+    "train_test_intersection": 0,
+    "holdout_frames_with_updates": 0,
+    "pass": true
+  }
+}

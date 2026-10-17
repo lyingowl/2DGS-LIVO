@@ -1,0 +1,249 @@
+{
+  "schema": "tmr-a1-independent-review-v1",
+  "review_id": "SVC_A1_REVIEW_20261026",
+  "date": "2026-10-26",
+  "scope": {
+    "run": "attempt3_success 30 s, output/s6/tmr_preflight/fast_livo_cleanup_a1",
+    "code": [
+      "scripts/tm_dynamic_cloud_d5/ingest.py",
+      "scripts/tm_dynamic_cloud_d5/detector_node.py",
+      "scripts/tm_dynamic_cloud_d5/test_online_source.py",
+      "scripts/tm_fast_livo_cleanup_a1_run.py",
+      "FAST-LIVO2 include/src dyn_cleanup*, voxel_map, LIVMapper, CMake, launch/config, tests"
+    ],
+    "not_reopened": ["D5", "D6", "D7", "D8"],
+    "failed_attempts": "attempt1 and attempt2 retained separately; not merged into the success sample"
+  },
+  "verdict": {
+    "data_credibility": "high",
+    "engineering_usability": "limited_scope_only",
+    "overall": "not_acceptable_as_full_three_item_pass",
+    "summary": "The 30 s run, ledger, session/source identity, LIO exact-deletion subset and conditional latency are credible. The project cannot be accepted as all three items passing: item 2 is 251/483 = 52.0% overall, with 222 replaced and 10 not received; item 1 is conditional and the report's VIO-range claim is contradicted by the code and logs; item 3 passes from runtime plus targeted tests, with empty/stale-confirmed paths tested only offline."
+  },
+  "acceptance": [
+    {
+      "item": 1,
+      "title": "frame/session/coordinate and actual execution range",
+      "status": "conditional_pass",
+      "pass_scope": "D5 online source identity, session/heartbeat, actual cloud seq/stamp, negative-cell floor convention, and LIO deletions restricted to the requested cell set.",
+      "not_satisfied": "VIO is filtered with the full requested cell set, not the LIO exact-deletion cell set; skipped coverage is only a plane-center subset and is not a clean support-discard count; per-cell deletion keys and float32->double boundary equality were not logged; FAST-LIVO2 only rechecks session/frame, while seq/stamp consistency is guaranteed by D5's OnlineSessionGate.",
+      "evidence": {
+        "received_status_session_match": "848/848",
+        "source_mode_all_online_session": true,
+        "source_unknown": 0,
+        "layout_unknown": 0,
+        "source_duplicate": 0,
+        "cloud_messages": 1181,
+        "lio_accepted": 591,
+        "vio_rejected": 590,
+        "negative_unique_requested_cells": 447,
+        "executions_with_negative_cells": 190,
+        "executions_with_negative_cells_and_lio_deletion": 97,
+        "lio_points_removed_entries": 1256,
+        "ancestor_copy_entries": 146,
+        "main_support_entries_upper_bound": 1110,
+        "planes_rebuilt_visits": 215,
+        "planes_emptied_visits": 4,
+        "eligible_node_visits": 301,
+        "skipped_no_support_plane_visits": 47,
+        "skipped_incomplete_node_visits": 0
+      }
+    },
+    {
+      "item": 2,
+      "title": "publish to consume-complete latency within remaining budget",
+      "status": "fail_overall",
+      "conditional_result": "251/251 executed statuses complete within 100 ms",
+      "overall_result": "251/483 = 52.0% of production-published confirmed statuses executed within budget; 222/483 = 45.96% replaced before execution; 10/483 = 2.07% not received",
+      "denominator": 483,
+      "metrics_ms": {
+        "scope": "executed subset only unless stated",
+        "n_executed": 251,
+        "status_send_call_to_return": {"n": 848, "p50": 0.098, "p95": 0.148, "max": 0.788},
+        "publish_to_recv_executed": {"n": 251, "p50": 0.814, "p95": 13.823, "max": 27.958},
+        "publish_to_recv_all_received": {"n": 848, "p50": 0.789, "p95": 9.337, "max": 32.753},
+        "publish_to_recv_confirmed_received": {"n": 473, "p50": 1.065, "p95": 4.514, "max": 27.958},
+        "publish_to_action_executed": {"n": 251, "p50": 14.647, "p95": 33.710, "max": 43.398},
+        "cloud_recv_to_action_executed": {"n": 251, "p50": 72.678, "p95": 89.166, "max": 97.829},
+        "action_only_executed": {"n": 251, "p50": 0.249, "p95": 0.410, "max": 0.482}
+      },
+      "accounting": "483 published confirmed = 251 executed + 222 confirmed replaced + 10 not received. Received 848 = executed 251 + skipped 117 + replaced 479 + unconsumed 1.",
+      "missing_10": {
+        "all_confirmed": true,
+        "header_seq": [1062, 1098, 1106, 1122, 1126, 1130, 1134, 1138, 1146, 1150],
+        "cluster": "final ~2.2 s of the run",
+        "cause": "not proven; no consumer callback/transport record. The burst pattern is consistent with subscriber queue_size=1 drops while the single-threaded consumer was busy, but this is inference, not logged proof."
+      }
+    },
+    {
+      "item": 3,
+      "title": "empty/candidate/unknown/stale semantics and session isolation",
+      "status": "pass_with_test_only_paths",
+      "runtime": {
+        "candidate": 74,
+        "unknown_total": 301,
+        "unknown_stale_output": 269,
+        "unknown_no_dynamic_evidence": 29,
+        "unknown_stale_drop": 3,
+        "skipped_not_confirmed": 117,
+        "unconsumed": 1,
+        "map_clear_triggered": false,
+        "session_mismatch": 0,
+        "frame_mismatch": 0
+      },
+      "test_only_paths": [
+        "confirmed with empty cleanup_cells (not produced by D5 in this run)",
+        "confirmed status older than 100 ms at consumption (not observed at runtime)",
+        "actual frontend restart / old-session late status (online-source test only; run had one session)",
+        "session mismatch during consumption (targeted test; run had one session)",
+        "frame_id mismatch during consumption (check added after the run; no direct mismatch test; offline re-evaluation found all statuses/frames camera_init)"
+      ],
+      "notes": "candidate, unknown, stale_output and stale_drop replace/clear the latest pending snapshot and are skipped without touching LIO/VIO maps. The stale check is independent of state and uses the original D5 cloud recv time. The current frame_id check was added after the run; offline re-evaluation found all statuses and cloud frames camera_init, but no direct frame-mismatch test exists."
+    }
+  ],
+  "coverage": {
+    "published_confirmed_frames": 483,
+    "received_confirmed_frames": 473,
+    "published_unique_confirmed_cells": 2492,
+    "received_unique_confirmed_cells": 2443,
+    "executed_version_request_unique_cells": 1077,
+    "requested_cell_instances_in_executed_versions": 1709,
+    "exact_deletion_cell_instances_sum": 263,
+    "exact_deletion_cell_instances_note": "sum of per-execution unique executed_cells; global unique is <=263 because the same cell can be counted in multiple executions",
+    "fractions": {
+      "executed_statuses_over_published_confirmed": 0.520,
+      "exact_deletion_cell_instances_over_requested_instances": 0.154,
+      "exact_deletion_cell_instances_over_executed_request_unique": 0.244,
+      "exact_deletion_cell_instances_over_published_unique_cells_upper_bound": 0.106,
+      "executions_with_lio_deletion_over_executions": 0.466
+    },
+    "published_unique_cells_note": "2492 is reconstructed from node_frames confirmed_points rounded to 4 decimals; status cleanup_cells are authoritative for received statuses (2443 union). Boundary rounding can cause a small difference.",
+    "executions": {
+      "total": 251,
+      "with_lio_deletion": 117,
+      "with_zero_lio_deletion": 134,
+      "zero_lio_but_vio_deleted": 19,
+      "zero_lio_and_zero_vio": 115,
+      "with_any_deletion": 136
+    },
+    "replaced_confirmed": {
+      "count": 222,
+      "unique_cells": 1924,
+      "cells_also_in_an_executed_request": 558,
+      "cells_never_in_an_executed_request": 1366
+    },
+    "missing_confirmed": {
+      "count": 10,
+      "unique_cells": 109,
+      "cells_also_in_an_executed_request": 52,
+      "cells_never_in_an_executed_request": 57
+    },
+    "node_counts": "eligible/skipped/plane counts are per-execution node visits, not unique map nodes; candidate_nodes=301 counts nodes with target points, and the 47 no-support planes are additional; no node key is logged, so unique-node coverage cannot be computed.",
+    "lio_count_definition": "1256 counts temp_points_ entries removed, including 146 ancestor copies. Main support entries are at most 1110; exact distinct physical map points are not derivable and are <=1110. 126 VIO entries are distinct VisualPoint objects.",
+    "skipped_coverage": "47 skipped no-support planes are only those whose plane center falls in a requested cell. This is a lower bound, not complete affected-node coverage. skipped_incomplete_nodes=0 only means no node with surviving target points had supports_complete_=false; it is not proof that no support was discarded."
+  },
+  "first_confirmation_wait": {
+    "available": true,
+    "definition": "per confirmed cell, first confirmed occurrence; scan backward over candidate observations of the same cell with contiguous gaps <=0.5 s and last candidate within 0.5 s of first confirmed; wait from streak start to first confirmed",
+    "source": "run/node_frames.jsonl candidate_points/confirmed_points",
+    "total_confirmed_cells": 2492,
+    "matched": 2484,
+    "unavailable": 8,
+    "p50_sec": 0.294,
+    "p95_sec": 0.493,
+    "max_sec": 3.70,
+    "caveat": "cell re-entry/reuse can create a long tail; this is not the global first-frame interval and is separate from confirmed publication-to-consumption latency"
+  },
+  "findings": [
+    {
+      "id": "A1-R1",
+      "severity": "blocking_acceptance",
+      "title": "Item 2 is not met on the production confirmed denominator",
+      "detail": "The executed subset is 251/251 within 100 ms, but only 251/483 = 52.0% of published confirmed statuses were executed. 222 (45.96%) were replaced before execution and 10 (2.07%) were not received. The plan counts replacement and non-consumption as not met, so this cannot be reported as an overall pass.",
+      "evidence": "run/node_frames.jsonl has 483 confirmed frames; run/dyn_cleanup.jsonl has 473 confirmed receives and 251 executions; analysis/status_dispositions.jsonl; analysis/a1_summary.json."
+    },
+    {
+      "id": "A1-R2",
+      "severity": "blocking_claim_and_range",
+      "title": "VIO is not restricted to LIO exact-deletion cells; report claims the opposite",
+      "detail": "src/dyn_cleanup.cpp passes the full requested CellSet 'cells' to pruneVisualMap after filterVoxelMap; the LIO executed-cell set is only counted and is not returned. In the run, 53/126 VIO VisualPoint deletions occurred in 19 executions with lio_points_removed=0, and 34/126 occurred in 12 executions that also skipped nodes. The report's statements 'VIO 按 LIO 实际发生删点的 cell 集合精确匹配' and 'VIO 只在 LIO 实际删点 cell 内删除' are therefore false. Ownership/pointer handling itself passed source review and the targeted test.",
+      "evidence": "src/dyn_cleanup.cpp lines 254-264; src/dyn_cleanup_core.cpp lines 187-226; run/dyn_cleanup.jsonl; report lines 37, 100, 125."
+    },
+    {
+      "id": "A1-R3",
+      "severity": "limited_code_defect",
+      "title": "supports_complete_ does not cover the fourth temp_points_ discard path",
+      "detail": "The flag is set false in three swap/discard paths, but cut_octo_tree() also swaps leaves_[i]->temp_points_ when a leaf plane exceeds max_points_num_ (src/voxel_map.cpp lines ~199-205) without clearing supports_complete_. Current effect is not a false deletion because the support vector is empty (removed_here=0), but the stated 'all original support discard paths' guarantee is incomplete. The report's 'three paths' wording is accurate for the code, but the requirement is four paths.",
+      "evidence": "src/voxel_map.cpp lines 146-150, 199-205, 240-245, 280-286; include/voxel_map.h supports_complete_; tests/test_dyn_cleanup.cpp covers only explicit supports_complete_=false and empty-plane cases."
+    },
+    {
+      "id": "A1-R4",
+      "severity": "analysis_gap",
+      "title": "First-confirmation wait is not N/A; frame logs support a separate estimate",
+      "detail": "The status schema alone lacks candidate cells, but node_frames.jsonl contains candidate_points and confirmed_points. Reconstructing cells from those logs and requiring a contiguous candidate run ending within the 0.5 s confirmation window gives 2,484/2,492 confirmed cells with a valid preceding candidate; 8 are unavailable. Per-cell first candidate-to-first confirmed: p50 0.294 s, p95 0.493 s, max 3.70 s. This is separate from the confirmed publication-to-consumption latency and should not be replaced by a global first-frame interval. Cell reuse after re-entry is a caveat.",
+      "evidence": "run/node_frames.jsonl; D5 config confirm_hits=3, confirm_window=0.5 s; report line 120."
+    },
+    {
+      "id": "A1-R5",
+      "severity": "reporting_gap",
+      "title": "Coverage and count definitions are under-reported or ambiguous",
+      "detail": "The report gives 251 executions but not 117/251 with actual LIO deletion, 134/251 with zero LIO deletion, 19 VIO-only executions, or 115 no-op executions. It gives 1077 unique requested cells but not that this is only the executed-version request union: all 473 received confirmed statuses cover 2443 unique cells and all 483 published confirmed statuses cover 2492. Exact LIO deletion is 263 cell instances (sum; global unique <=263), i.e. <=10.6% of published unique cells and 15.4% of requested instances. 1366/1924 unique cells from replaced confirmed statuses and 57/109 from the 10 missing statuses never appear in an executed request. In addition, skipped_no_support_planes=47 is not a clean 'support discarded' count: the code counts any plane whose center is in a requested cell and has no target point in temp_points_, including a complete plane with no point in that particular cell. These are coverage/classification limitations, not proofs of LIO corruption.",
+      "evidence": "run/node_frames.jsonl; run/dyn_cleanup.jsonl; analysis/a1_summary.json; report lines 91-104."
+    },
+    {
+      "id": "A1-R6",
+      "severity": "attribution_caveat",
+      "title": "Missing 10 are asserted to be queue_size=1 transport drops without a transport record",
+      "detail": "No consumer callback exists for the 10, and they cluster in the final ~2.2 s. The pattern is consistent with subscriber queue_size=1 drops while the single-threaded consumer was busy, but no ROS transport counter or callback-gap record proves the mechanism. The report and analysis/missing_statuses.jsonl state the cause as fact. Keep the ledger but label the cause unproven.",
+      "evidence": "analysis/missing_statuses.jsonl; report lines 10 and 124; run/dyn_cleanup.jsonl callback gaps."
+    },
+    {
+      "id": "A1-R7",
+      "severity": "process_caveat",
+      "title": "Run source and current source are not identical; post-run checks are offline only",
+      "detail": "The successful run was produced at 23:57; src/dyn_cleanup.cpp was edited again at 00:08 (frame_id check / wall-clock session boundary). The report says only two validations were tightened and no rerun was done. Offline session_restart_check shows all recorded frames/statuses are camera_init and after the session start, so behavior for this run appears unchanged, but the current code was not the exact run binary. The report also references baseline/fastlivo_tracked_start.patch, which is not present.",
+      "evidence": "run timestamps; checks/session_restart_check.json; report line 129; baseline directory listing."
+    }
+  ],
+  "solid_evidence": [
+    "Ledger arithmetic is exact: 483 = 251 + 222 + 10; 848 = 251 + 117 + 479 + 1.",
+    "All 848 received statuses are valid, online_session, and the same session id; source_unknown/layout_unknown/source_duplicate are all 0.",
+    "D5 cloud identity is real: 1181 total clouds = 591 LIO accepted + 590 VIO rejected; 589 processed; core_errors 0.",
+    "Negative-cell floor is tested and the run contains 447 unique negative requested cells; 190 executions request negative cells and 97 of them also delete LIO points.",
+    "LIO filter rebuilds 215 planes and empties 4; empty-plane reset and ancestor-copy tests pass; parent copies are filtered with the leaf copies.",
+    "VIO pointer ownership is sound in source and the targeted test: visual_submap reset, retrieve_voxel_points cleared, feat_map VisualPoints deleted, warp_map cleared; no double-free evidence. The range mismatch is separate.",
+    "Item 3 runtime behavior is consistent: candidate/unknown/stale snapshots are skipped and do not clear the map; no map-wide clear was triggered.",
+    "Conditional latency is strong for the executed subset: action p50 0.249 ms, p95 0.410 ms, max 0.482 ms; cloud recv to action p50 72.68 ms, p95 89.17 ms, max 97.83 ms.",
+    "Failed attempt1 and attempt2 are retained separately; the success sample was not merged with them."
+  ],
+  "recommendations": [
+    "Correct the VIO claim in the report. If the rule is truly 'VIO only where LIO exact deletion succeeded', pass the LIO executed-cell set to pruneVisualMap and add a targeted test with a requested cell that has no LIO deletion.",
+    "For item 2, either (a) record it as a requirement gap and accept limited coverage, or (b) change the consumption model to accumulate confirmed cells across snapshots / consume faster, then re-run one 30 s validation. Do not present the 251/251 conditional result as overall.",
+    "Add supports_complete_=false to the cut_octo_tree leaf swap path and cover it with the targeted test; after that the completeness-flag claim is defensible.",
+    "Add the coverage denominators (2492 published unique cells, 2443 received, 1077 executed-request unique, <=263 exact-deletion cell instances) to the report, and state that 117/251 executions actually deleted LIO points.",
+    "Replace the first-confirmation N/A with the frame-log cell-level estimate and its definition/caveats, or state explicitly that only the status schema is insufficient while frame logs are sufficient.",
+    "Change the missing-10 cause wording to 'not received; cause unproven', and retain the burst/cluster observation separately.",
+    "Fix the baseline/fastlivo_tracked_start.patch reference or provide the file."
+  ],
+  "files_reviewed": [
+    "docs/stage6/tmr_preflight/tm_fast_livo_cleanup_report.md",
+    "output/s6/tmr_preflight/fast_livo_cleanup_a1/analysis/a1_summary.json",
+    "output/s6/tmr_preflight/fast_livo_cleanup_a1/analysis/status_dispositions.jsonl",
+    "output/s6/tmr_preflight/fast_livo_cleanup_a1/analysis/missing_statuses.jsonl",
+    "output/s6/tmr_preflight/fast_livo_cleanup_a1/run/dyn_cleanup.jsonl",
+    "output/s6/tmr_preflight/fast_livo_cleanup_a1/run/node_frames.jsonl",
+    "output/s6/tmr_preflight/fast_livo_cleanup_a1/run/node_summary.json",
+    "scripts/tm_dynamic_cloud_d5/ingest.py",
+    "scripts/tm_dynamic_cloud_d5/detector_node.py",
+    "scripts/tm_dynamic_cloud_d5/test_online_source.py",
+    "scripts/tm_fast_livo_cleanup_a1_run.py",
+    "FAST-LIVO2 include/dyn_cleanup*.h",
+    "FAST-LIVO2 src/dyn_cleanup*.cpp",
+    "FAST-LIVO2 include/voxel_map.h",
+    "FAST-LIVO2 src/voxel_map.cpp",
+    "FAST-LIVO2 src/LIVMapper.cpp",
+    "FAST-LIVO2 tests/test_dyn_cleanup.cpp",
+    "FAST-LIVO2 CMakeLists.txt, launch/config deltas",
+    "output/s6/tmr_preflight/fast_livo_cleanup_a1/checks/*"
+  ]
+}

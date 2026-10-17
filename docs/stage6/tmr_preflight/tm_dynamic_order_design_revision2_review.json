@@ -1,0 +1,130 @@
+{
+  "schema": "tmr-dynamic-order-revision2-independent-review-v1",
+  "date": "2026-10-23",
+  "role": "independent_reviewer",
+  "scope": {
+    "read_only_except_new_review_evidence": true,
+    "ros_started": false,
+    "gpu_used": false,
+    "bag_read": false,
+    "training_or_renderer_started": false,
+    "live_loop_wired": false,
+    "source_plan_or_previous_delivery_modified": false,
+    "design_core_scheduler_permission_commit_reopened": false,
+    "full_cpu_suite_rerun_once": true,
+    "targeted_counterexamples": ["B1", "B2", "B3"],
+    "extra_source_scan_or_generalized_tests": false
+  },
+  "verdicts": {
+    "design_ready": true,
+    "prototype_ready": true,
+    "live_implementation_ready": false,
+    "overall": "accepted_d1_scope_live_deferred",
+    "basis": [
+      "B1 is closed: only a real bool true may mean complete; non-bool, missing required fields, invalid counts, and contradictory complete/stopped/error markers are incomplete.",
+      "A valid audit-written marker and a marker without the optional path digests still read complete, so the strict validation did not become blanket rejection.",
+      "B2 is closed: the sidecar is bounded by actual UTF-8 bytes; an 837-char legal path produced 422 B, and a 688-byte Unicode path with a 1200-byte Unicode error produced 1016 B, with the reported counter equal to the file size.",
+      "B3 is closed: 10 rows plus declared total 20 now sets both truncated and incomplete; 65/64 and explicit total conflict keep their prior semantics.",
+      "The 48-check suite reproduced exactly once (48 passed, 0 failed); checks, limits, counts, and terminal measurements equal the recorded result.",
+      "The 20-file hash manifest, pre-edit snapshots, unchanged baselines, and three-stage byte-exact patch replay all verify."
+    ]
+  },
+  "contract_checks": {
+    "b1_terminal_marker": {
+      "original_counterexample_incomplete": true,
+      "non_bool_complete_incomplete": true,
+      "non_bool_cases": 4,
+      "contradictory_complete_incomplete": true,
+      "contradictory_cases": 4,
+      "missing_or_invalid_counts_incomplete": true,
+      "missing_or_invalid_cases": 18,
+      "valid_complete_marker_reads_complete": true,
+      "optional_digest_default_reads_complete": true
+    },
+    "b2_sidecar_budget": {
+      "long_path_chars": 837,
+      "long_path_marker_bytes": 422,
+      "long_path_counter_bytes": 422,
+      "long_path_complete": true,
+      "unicode_path_utf8_bytes": 688,
+      "unicode_error_utf8_bytes": 1200,
+      "unicode_marker_bytes": 1016,
+      "unicode_counter_bytes": 1016,
+      "unicode_complete": false,
+      "unicode_trace_error": 1,
+      "all_markers_within_1024": true,
+      "counter_equals_file_size": true
+    },
+    "b3_cell_summary": {
+      "pretruncated_10_total_20_truncated": true,
+      "pretruncated_10_total_20_incomplete": true,
+      "pretruncated_10_total_20_total_conflict": false,
+      "truncated_65_truncated": true,
+      "truncated_65_incomplete": true,
+      "complete_64_truncated": false,
+      "complete_64_incomplete": false,
+      "explicit_total_conflict_truncated": true,
+      "explicit_total_conflict_incomplete": true
+    }
+  },
+  "cpu_rerun": {
+    "passed": 48,
+    "failed": 0,
+    "total": 48,
+    "checks_equal_recorded": true,
+    "limits_equal_recorded": true,
+    "counts_equal_recorded": true,
+    "terminal_measurements_equal_recorded": true,
+    "timing_fields_vary_only": true
+  },
+  "integrity": {
+    "hash_manifest_files": 20,
+    "hash_manifest_all_match": true,
+    "pre_edit_snapshots_match": true,
+    "pre_edit_baseline_references_unchanged": true,
+    "patch_replay_stages": 3,
+    "patch_replay_all_rc_zero": true,
+    "patch_replay_all_byte_exact": true,
+    "stage_hashes": {
+      "initial": [
+        "89185f6d9dceb76130bda0b3d61749a79665f97e8abdbb1189a2171977ba4a2c",
+        "20dacee4f8a1537f282f652143bb08e1d9374a5ef0863698bf55a9fe9031f4c2"
+      ],
+      "revision1": [
+        "b6bc222402aaee67e60826500becd872f4c0ac12458065248ec1eac5eb34aa0a",
+        "78591852c0e827e62be6e630279a13a4142c83212538f38782f7bf02535a4960"
+      ],
+      "revision2": [
+        "b9a6070ba1674409351d7a7719799edf52f2fd5bdae37542406728705fb9730e",
+        "8b944229e3e927918bc015701341f18a24e5a4be3a494a61840999c9579bc6ea"
+      ]
+    }
+  },
+  "blockers": [],
+  "new_reproducible_regressions": [],
+  "declared_d2_boundaries_not_grounds_for_denial": [
+    "real CameraProvider acceptance adapter after split resolution and accept_train",
+    "train-only UID atomic pin/lease and eviction",
+    "GPU completion, shared lock order, and 0.1 s reachability measurement",
+    "prevention of legacy random-path duplicate writes for the same occurrence",
+    "protection of callers that bypass the new ordered entry point"
+  ],
+  "not_claimed": [
+    "SVC-D1 live implementation complete",
+    "real CameraProvider wiring or UID lease complete",
+    "GPU new-render cost or 0.1 s publish budget known",
+    "dynamic candidate quality improvement",
+    "unknown provenance root cause",
+    "protection of arbitrary direct DynamicVoxelMap.update callers",
+    "SVC-F/STOP/fixed40 or old CPU sets reopened"
+  ],
+  "evidence_directory": "output/s6/tmr_preflight/dynamic_order_design_revision2_review/",
+  "evidence_files": [
+    "independent_checks.py",
+    "independent_checks.json",
+    "cpu_output_rerun.txt",
+    "cpu_rerun.json",
+    "reviewer_checks.txt",
+    "review_evidence_manifest.json"
+  ]
+}

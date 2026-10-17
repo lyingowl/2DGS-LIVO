@@ -1,0 +1,35 @@
+{
+  "real_ros": true,
+  "source_rate": 1.0,
+  "sequence": [
+    [
+      "psnr_live_depth_s1",
+      1,
+      true
+    ],
+    [
+      "psnr_live_nodepth_s1",
+      1,
+      false
+    ],
+    [
+      "psnr_live_nodepth_s2",
+      2,
+      false
+    ],
+    [
+      "psnr_live_depth_s2",
+      2,
+      true
+    ]
+  ],
+  "protocol": "output/research_psnr_online_20261016/protocol.json",
+  "stabilize_sec": 5,
+  "measure_sec": 145,
+  "test_split": "exact image MD5: known reference holdouts; unknown images MD5 mod 8 == 0",
+  "quality": "first selection, source checkpoints, window exit and final map",
+  "projection": "production FoV projection; no offline PnP",
+  "reset_value": 0.1,
+  "window_size": 32,
+  "probe_sha256": "a7d01907beb28fbba653b154a0e31108ae89319122f5d2c129213895490ac57f"
+}

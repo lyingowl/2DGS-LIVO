@@ -1,0 +1,112 @@
+{
+  "schema": "svc-f-revision1-independent-review-v1",
+  "date": "2026-10-23",
+  "attempt": "output/s6/tmr_preflight/service_fix/attempt_20261023T035639Z",
+  "overall_verdict": "reject_block",
+  "implementation_ready": false,
+  "readiness_scope": "CPU implementation contract and production wiring only; no claim of real ROS timing, dynamic-detection quality, or runtime benefit",
+  "scope": {
+    "plan_contract": "plan.md §12.8.28 final SVC-F revision1 rework contract",
+    "production_source_modified_by_reviewer": false,
+    "plan_modified_by_reviewer": false,
+    "old_review_or_evidence_modified": false,
+    "ros_gpu_training_or_bag_run": false
+  },
+  "findings": [
+    {
+      "id": "F1-RECOVERY-001",
+      "verdict": "pass",
+      "location": ["utils/loss_log_csv.py:135-150", "scripts/test_tm_service_fix.py:f1 startup recovery"],
+      "checks": [
+        "production startup initializer preserves a compatible existing file and its row bytes",
+        "production append helper appends after resume",
+        "incompatible historical header is rejected before mutation"
+      ]
+    },
+    {
+      "id": "F2-MAP-ADMISSION-002",
+      "verdict": "pass",
+      "location": ["train_slam.py:1464-1519", "train_slam.py:643-657"],
+      "checks": [
+        "first missing evidence and subsequent missing, cross-domain, cross-stream, unmatched-future, missing-pair, repeated-source, source-order-reversal, and receive-order-reversal cases reject before map/rate/reference mutation",
+        "rejection diagnostics may increment; observation clock, cells/hits, rates, source/pair/receive references remain unchanged",
+        "StopGate rejection remains write-free"
+      ]
+    },
+    {
+      "id": "F2-STREAM-PAIR-GATE-003",
+      "verdict": "pass",
+      "location": ["ros_bridge.py:575-681", "ros_bridge.py:784-807", "scene/__init__.py:667-688", "train_slam.py:3422-3452", "train_slam.py:3683-3685", "train_slam.py:4463-4488", "utils/evidence_clock.py:59-194"],
+      "checks": [
+        "stream_id comes from the actual cloud callback bridge topic, distinct from clock_domain",
+        "pair_source_ts and pair_max_dt_sec originate in the real matched-cloud helper and are retained through Camera/provider/train/map",
+        "default bridge topic /cloud_registered is used as map expected_stream_id and a real callback/match-helper three-frame high-epoch positive reaches map admission and a fresh nonempty publish gate",
+        "source translation does not change publish age; future is relative to existing source/pair evidence, with no invented absolute jump threshold",
+        "old-camera reuse and duplicate source do not refresh evidence; source stall and any bad group member fail closed"
+      ]
+    },
+    {
+      "id": "F3-TERMINAL-IDEMPOTENCY-004",
+      "verdict": "pass",
+      "location": ["scene/__init__.py:983-989", "scene/__init__.py:1155-1247"],
+      "checks": [
+        "same object and same occurrence across different wrappers emit at most one terminal in the retained bounded lifecycle",
+        "future is not terminalized prematurely; future-to-unknown and shutdown re-entry close once",
+        "the harness checks future/unknown/shutdown dedup; its accepted-path branch stubs _process_cloud_unchecked and is not evidence that the real accepted helper works",
+        "bounded cache capacity is two times finite upstream queue capacity, or 1024 for an unbounded queue; oldest-entry eviction is the documented dedup boundary"
+      ]
+    },
+    {
+      "id": "F3-ACCEPTED-PATH-006",
+      "verdict": "fail_blocker",
+      "location": ["scene/__init__.py:1265-1292", "scripts/test_tm_service_fix.py:741-751", "revision1/pre_task_snapshot/scene/__init__.py:1204-1207"],
+      "reproduction": "Call production PointCloudProvider._process_cloud() with an admitted non-tiny cloud and do not replace _process_cloud_unchecked. R4 accepted and default-off both raise NameError: name 'emit' is not defined at the cloud_sampled emit call. R4 records dequeue only and aggregate category remains in_flight.",
+      "impact": "Revision1 removed the local emit import from _process_cloud_unchecked although the helper still calls emit; this breaks the actual accepted path. The 77-check accepted-path test replaces _process_cloud_unchecked with a lambda and masks the regression.",
+      "fix": "Restore the helper-local import (or equivalent valid binding) and rerun a real production accepted-path CPU check without stubbing _process_cloud_unchecked."
+    },
+    {
+      "id": "F3-AGGREGATION-005",
+      "verdict": "pass",
+      "location": ["utils/tmr_flow.py:407-441", "scene/__init__.py:1265-1384"],
+      "checks": [
+        "legacy stages/disposition remain and per-occurrence topic/reason plus by-topic categories are retained",
+        "queued, unknown_rejected, completed, other_rejected, queue_full_rejected, and invalid_rejected remain distinguishable",
+        "production processing exception before a terminal remains in_flight, not completed; unknown_provenance maps to rejection, not success"
+      ]
+    }
+  ],
+  "integrity": {
+    "revision1_manifest": {
+      "entries": 59,
+      "verified": 59,
+      "mismatches": 0,
+      "frozen_plan_sha256": "e7ca790ff8898bc71ceb6293b82de0a008fe953f4e04038450a3093b2717f891",
+      "current_plan_matches": true
+    },
+    "patch_replay": {
+      "sequential_increment_then_fix_byte_match": "8/8",
+      "single_full_merge_byte_match": "8/8",
+      "base_is_pristine_head": false
+    },
+    "stop_callsite_test": {
+      "checks": 22,
+      "passed": 22,
+      "original_assertions_unchanged": true,
+      "change_scope": "evidence imports and map-admission fixture inputs only"
+    },
+    "historical_gap_boundary": {
+      "original_attempt_root_hash_manifest_present": false,
+      "revision1_manifest_is_late_supplement_not_retroactive": true,
+      "untracked_tmr_boundary_current_hash_matches_recorded_key_source_hash": true
+    }
+  },
+  "independent_cpu_runs": {
+    "scripts/test_tm_service_fix.py": "pass_77_checks_gs_env",
+    "scripts/test_tm_kf_stop_callsites.py": "pass_22_checks_gs_env",
+    "default_bridge_stream_positive": "pass_real_bridge_callback_match_helper_map_and_gate",
+    "processing_failure_aggregate_probe": "pass_not_misclassified_completed",
+    "real_accepted_path_probe": "fail_NameError_emit_undefined_R4_and_default_off",
+    "evidence_directory": "output/s6/tmr_preflight/service_fix/attempt_20261023T035639Z/revision1/review_revision1/evidence"
+  },
+  "blockers": ["F3-ACCEPTED-PATH-006"]
+}

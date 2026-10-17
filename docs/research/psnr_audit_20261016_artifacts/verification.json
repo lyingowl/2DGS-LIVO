@@ -1,0 +1,6 @@
+{
+  "models": 21,
+  "evaluated_frames": 1568,
+  "maximum_sampled_psnr_roundtrip_error": 3.814697286941282e-07,
+  "selection_counts_all_sum_to_10000": true
+}

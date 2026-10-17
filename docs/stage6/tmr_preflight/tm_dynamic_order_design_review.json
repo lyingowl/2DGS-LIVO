@@ -1,0 +1,375 @@
+{
+  "schema": "tmr-dynamic-order-independent-review-v1",
+  "date": "2026-10-23",
+  "role": "independent_reviewer",
+  "scope": {
+    "read_only": true,
+    "ros_started": false,
+    "gpu_used": false,
+    "bag_read": false,
+    "training_or_renderer_started": false,
+    "source_plan_or_previous_delivery_modified": false,
+    "old_svc_f_stop_fixed40_reopened": false,
+    "cpu_suite_rerun": true,
+    "patch_replay": true,
+    "r4_ledger_read_only_query": true
+  },
+  "reviewed_artifacts": [
+    "docs/stage6/tmr_preflight/tm_dynamic_order_design_report.md",
+    "utils/dynamic_order.py",
+    "scripts/test_dynamic_order_design.py",
+    "output/s6/tmr_preflight/dynamic_order_design/task_hash_manifest.json",
+    "output/s6/tmr_preflight/dynamic_order_design/cpu_results.json",
+    "output/s6/tmr_preflight/dynamic_order_design/dynamic_order_task.patch",
+    "output/s6/tmr_preflight/dynamic_order_design/preflight_manifest.json",
+    "output/s6/tmr_preflight/dynamic_order_design/source_snapshot/",
+    "output/s6/tmr_preflight/service_runtime_r1/attempts/attempt_20261023T073003Z/ctl_s0/r4/events.sqlite3"
+  ],
+  "verdicts": {
+    "design_ready": false,
+    "prototype_ready": false,
+    "live_implementation_ready": false,
+    "overall": "revision_required",
+    "prototype_core_scheduler_ready": true,
+    "prototype_audit_ready": false,
+    "basis": [
+      "The core scheduler passes 19/19 CPU checks and the deterministic checks reproduce exactly.",
+      "The design omits an explicit train/test/held-out split gate: one entry description is before split resolution, and the 'already accepted Camera' path also includes accept_test.",
+      "The audit helper has reproducible edge failures: silent 64-cell truncation when total is omitted, propagating I/O exceptions, per-run rather than file-size budget, and a complete() check-act race.",
+      "The submitted occlusion/unknown test is a quiet-interval assertion, not an unknown-provenance injection into the map.",
+      "The live loop is not wired; GPU render cost and 0.1 s reachability remain unknown, so live_implementation_ready cannot be true."
+    ]
+  },
+  "integrity": {
+    "task_hash_manifest_files": 8,
+    "task_hash_manifest_all_match": true,
+    "preflight_source_snapshot_files": 12,
+    "preflight_source_snapshot_all_match": true,
+    "head": "630f0f9ca334084647d4ec5207d41896f2e9f18a",
+    "head_matches_preflight": true,
+    "patch_touched_paths": [
+      "utils/dynamic_order.py",
+      "scripts/test_dynamic_order_design.py"
+    ],
+    "patch_only_two_new_code_files": true,
+    "patch_replay_exact": true,
+    "cpu_rerun_passed": 19,
+    "cpu_rerun_failed": 0,
+    "cpu_rerun_boolean_checks_equal_recorded": true,
+    "cpu_rerun_limits_equal_recorded": true,
+    "cpu_rerun_timing_variance_only": true,
+    "recorded_audit_measurement": {
+      "trace_rows": 2,
+      "trace_bytes": 1443,
+      "trace_incomplete": 1,
+      "record_cost_ns_total": 124725,
+      "record_cost_ns_max": 72296,
+      "file_write_ns_total": 21100
+    },
+    "rerun_audit_measurement": {
+      "trace_rows": 2,
+      "trace_bytes": 1443,
+      "trace_incomplete": 1,
+      "record_cost_ns_total": 120318,
+      "record_cost_ns_max": 66806,
+      "file_write_ns_total": 19116
+    },
+    "status_delta": {
+      "baseline_lines": 352,
+      "current_lines": 355,
+      "added": [
+        "utils/dynamic_order.py",
+        "scripts/test_dynamic_order_design.py",
+        "docs/stage6/tmr_preflight/tm_dynamic_order_design_report.md"
+      ],
+      "submodule_status_changed_from": " m",
+      "submodule_status_changed_to": " M"
+    },
+    "freeze_stdout_included": false
+  },
+  "contract_checks": {
+    "state_machine": {
+      "one_active_one_pending": "pass",
+      "pending_replacement_counted": "pass",
+      "pending_replacement_keeps_original_receive_age": "pass",
+      "pending_expiry_100ms": "pass",
+      "active_expiry_100ms_no_commit": "pass",
+      "claimed_evidence_consumed_once": "pass"
+    },
+    "source_permission": {
+      "default_false": "pass",
+      "explicit_false_rejected": "pass",
+      "invalid_input_does_not_advance_watermarks": "pass",
+      "map_rejects_structurally_invalid_evidence": "pass",
+      "unknown_provenance_end_to_end_no_map_write": "not_proven",
+      "map_accepts_fully_formed_evidence_without_provenance_field": "confirmed_counterexample"
+    },
+    "identity": {
+      "clock_domain_checked": "pass",
+      "expected_stream_checked": "pass",
+      "pair_within_100ms_and_equals_evidence": "pass",
+      "header_and_pair_query_distinct": "pass",
+      "camera_source_strictly_advances": "pass",
+      "camera_record_linkage": "caller_contract_not_enforced_by_helper"
+    },
+    "ordering_and_reuse": {
+      "old_A_reuse_rejected": "pass",
+      "same_header_different_message_not_combined": "pass",
+      "duplicate_evidence_id_restamped_rejected": "pass",
+      "three_unique_hits_confirm_one_cell": "pass",
+      "quiet_then_remotion_reconfirms": "pass_time_boundary_only"
+    },
+    "bounds": {
+      "pending_capacity": 1,
+      "evidence_id_capacity": 4096,
+      "tail_capacity": 512,
+      "trace_max_rows": 200000,
+      "trace_max_bytes": 134217728,
+      "cell_summary_capacity": 64,
+      "4096_cache_bounded": "pass",
+      "512_tail_bounded": "pass",
+      "200k_128MiB_constants": "pass_by_construction_not_exercised_at_limit"
+    },
+    "audit": {
+      "cell_summary_65_with_explicit_total": "pass",
+      "cell_summary_65_without_total": "fail_silent_truncation",
+      "trace_budget_stops": "pass_snapshot",
+      "trace_incomplete_in_jsonl": "fail_missing_marker",
+      "prefilled_file_respects_total_file_cap": "fail_per_instance_only",
+      "write_exception_contained": "fail_propagates",
+      "basic_concurrent_audit_writes": "pass",
+      "complete_concurrent_calls": "fail_double_complete"
+    },
+    "production": {
+      "stop_gate_after_C_no_callback": "pass_cpu",
+      "frozen_thresholds": "pass",
+      "live_loop_wired": "false_as_reported",
+      "gpu_cost_acknowledged_unknown": "pass",
+      "01s_reachability_acknowledged_unknown": "pass",
+      "heldout_split_gate": "fail_missing",
+      "uid_lookup_api": "exists_read_only",
+      "uid_atomic_pin_or_lease": "missing"
+    },
+    "unknown_occurrences": {
+      "cloud_7": {
+        "first_received_event": 12,
+        "header": 1732437229.8635304,
+        "points": 8492,
+        "outcome_event": 24,
+        "outcome": "unknown_provenance"
+      },
+      "cloud_8": {
+        "first_received_event": 17,
+        "header": 1732437229.8635304,
+        "points": 1657,
+        "outcome_event": 26,
+        "outcome": "unknown_provenance"
+      },
+      "first_payload_provenance_fields_null": true,
+      "root_cause_asserted": false,
+      "report_matches_ledger": true
+    }
+  },
+  "findings": [
+    {
+      "id": "D1-F1",
+      "severity": "blocker",
+      "blocking_for": [
+        "design_ready",
+        "prototype_ready",
+        "live_implementation_ready"
+      ],
+      "contract": "only legally accepted train frames may enter the dynamic observation path; held-out/test frames must not affect training through the dynamic map",
+      "location": [
+        "docs/stage6/tmr_preflight/tm_dynamic_order_design_report.md recommended entry",
+        "scene/__init__.py:658-700",
+        "scene/__init__.py:780-793",
+        "scene/__init__.py:808",
+        "scene/__init__.py:393-402"
+      ],
+      "reproduction": "The report describes the entry as 'after camera<->cloud pairing' in one place and 'already accepted Camera' in another, but never states a split/held-out condition. In CameraProvider, LiDAR binding occurs before _resolve_frame_split(); _append_accepted_camera() accepts both train and test cameras; get_cameras_by_uids() can return test cameras or a history view.",
+      "impact": "A held-out/test frame can be offered before split determination, or accepted as accept_test, update DynamicVoxelMap, and influence training-side state. This is a data-isolation violation, not just a metric concern.",
+      "fix": "Move the entry after _resolve_frame_split() and _append_accepted_camera(); require split=='train' and is_test_frame is False; reject accept_test/history/test UIDs with a counted reason; add a CPU test that a test frame is rejected and the map is unchanged."
+    },
+    {
+      "id": "D1-F2",
+      "severity": "blocker",
+      "blocking_for": [
+        "prototype_ready",
+        "live_implementation_ready"
+      ],
+      "contract": "unknown/missing provenance must fail closed before any map write",
+      "location": [
+        "utils/dynamic_order.py:139-149",
+        "utils/evidence_clock.py:37-51",
+        "train_slam.py:1479-1485",
+        "scripts/test_dynamic_order_design.py:101-110",
+        "scripts/test_dynamic_order_design.py:261-272"
+      ],
+      "reproduction": "Build a fully formed evidence with build_evidence() and call production DynamicVoxelMap.update(): it returns True and creates a cell. The evidence has no provenance field. The 19 checks only test scheduler source_permitted=False; the occlusion check is a quiet interval with no unknown injection.",
+      "impact": "The only unknown barrier is the caller-supplied scheduler bool. A wiring bug or a direct map call can write an unknown-provenance observation. The submitted 19/19 result does not prove the acceptance criterion 'occlusion unknown no negative write'.",
+      "fix": "Derive an immutable permission token from cam.lidar_input_provenance/cloud provenance at the single offer point; make the map write accept only a controlled token; add an end-to-end CPU test with a fully formed unknown evidence and assert no offer/claim/map mutation plus a counted rejection."
+    },
+    {
+      "id": "D1-F3",
+      "severity": "major",
+      "blocking_for": [
+        "prototype_ready",
+        "live_implementation_ready"
+      ],
+      "contract": "any per-occurrence 64-cell summary truncation must explicitly affect coverage judgment; a truncated summary cannot prove all cells",
+      "location": [
+        "utils/dynamic_order.py:346-358",
+        "utils/dynamic_order.py:369-396"
+      ],
+      "reproduction": "Pass 65 cell_summaries without cell_summary_total: rows=64, cell_summary_total=64, cell_summaries_truncated=false. With cell_summary_total=65: rows=64, total=65, truncated=true.",
+      "impact": "A caller that omits the optional total silently records a complete-looking 64-cell summary; downstream coverage claims can be wrong. The 19 checks do not exercise 65 cells.",
+      "fix": "Record raw len(cell_summaries) before slicing; use it as total when no explicit total is supplied; set truncated whenever raw length > 64; require or validate cell_summary_total; add a cell_summary_scope field and a 65-cell boundary test."
+    },
+    {
+      "id": "D1-F4",
+      "severity": "major",
+      "blocking_for": [
+        "prototype_ready",
+        "live_implementation_ready"
+      ],
+      "contract": "audit file failures must not corrupt or abort the controlled work unit",
+      "location": [
+        "utils/dynamic_order.py:407-444"
+      ],
+      "reproduction": "Replace the audit stream with a writer whose write() raises OSError('disk full'); record() raises the exception; tail has 1 row, trace_rows=0, trace_incomplete=0.",
+      "impact": "A disk-full/permission error can abort a live training or service step while leaving partial audit state; default-off hides it in the CPU prototype.",
+      "fix": "Catch OSError around write/flush, set trace_incomplete, close the stream, count trace_error, and do not let audit failures propagate; define whether the work unit fails closed or continues without trace."
+    },
+    {
+      "id": "D1-F5",
+      "severity": "major",
+      "blocking_for": [
+        "prototype_ready",
+        "live_implementation_ready"
+      ],
+      "contract": "persistent trace has a stated 200k-row/128MiB budget and a file-only consumer can detect truncation",
+      "location": [
+        "utils/dynamic_order.py:330-344",
+        "utils/dynamic_order.py:422-438"
+      ],
+      "reproduction": "Pre-fill a JSONL with 1000 bytes, set max_bytes=5000, write 30 records: actual file=5648 bytes, counter trace_bytes=4648, trace_stopped=true. The persisted rows contain no trace_incomplete field; only snapshot() does.",
+      "impact": "The limit is per-instance new bytes, not total file size. Reusing a path can exceed 128MiB. A consumer reading only JSONL cannot distinguish complete from truncated.",
+      "fix": "State per-run semantics explicitly and open a fresh file by default (or seed counters from existing size/lines); write a terminal truncation marker or sidecar manifest; add a prefilled-file test and a small-budget equivalence test."
+    },
+    {
+      "id": "D1-F6",
+      "severity": "minor",
+      "blocking_for": [
+        "live_implementation_ready"
+      ],
+      "contract": "complete() must complete exactly one claimed token even under concurrent cancel/timeout/re-entry",
+      "location": [
+        "utils/dynamic_order.py:243-269"
+      ],
+      "reproduction": "Two threads call complete() for the same claimed token with a barrier after active_is_fresh(); both return completed=true and counters.completed=2.",
+      "impact": "Single-worker normal path does not trigger, but StopGate cancel/complete or timeout re-entry can double-count and make lifecycle state inconsistent.",
+      "fix": "Perform token+freshness check and active clear/counter update in one lock critical section or use an active epoch; add concurrent complete/cancel tests."
+    },
+    {
+      "id": "D1-F7",
+      "severity": "info",
+      "blocking_for": [],
+      "contract": "D2 UID lifecycle work must be scoped correctly",
+      "location": [
+        "scene/__init__.py:393-402"
+      ],
+      "reproduction": "get_cameras_by_uids() exists and returns a snapshot; with history it returns CameraHistoryView; without history it searches train+test.",
+      "impact": "A statement that no UID lookup API exists is inaccurate. The real gap is atomic pin/lease, consumption notification, eviction safety, and split filtering.",
+      "fix": "Describe D2 as adding an atomic pin/lease and eviction contract, not a lookup from scratch; do not let lookup of test/history UIDs bypass the split gate."
+    },
+    {
+      "id": "D1-F8",
+      "severity": "info",
+      "blocking_for": [],
+      "contract": "report/machine-result consistency",
+      "location": [
+        "docs/stage6/tmr_preflight/tm_dynamic_order_design_report.md:95",
+        "docs/stage6/tmr_preflight/tm_dynamic_order_design_report.md:115"
+      ],
+      "reproduction": "Body says 19/19; handoff says 16 checks; machine result and independent rerun are 19/19.",
+      "impact": "No result change; the 16 is stale text. The old report need not be edited.",
+      "fix": "Use the review errata: 19 is authoritative; do not cite 16."
+    },
+    {
+      "id": "D1-F9",
+      "severity": "info",
+      "blocking_for": [],
+      "contract": "coverage of the stated limits and cell-summary semantics",
+      "location": [
+        "scripts/test_dynamic_order_design.py:314-379",
+        "utils/dynamic_order.py:298-324"
+      ],
+      "reproduction": "The 19 checks exercise max_rows=2 and 513 tail rows; they do not run at 200k rows/128MiB. summarize_touched_cells returns hits_in_window=len(observation_ts); it does not itself apply the map window if called between updates. cell_summary_total counts unique candidate keys, not confirmed map cells.",
+      "impact": "The 200k/128MiB behavior is by construction, not empirically exercised; 'hits_in_window' and 'cell_summary_total' can be misread as confirmed-cell coverage.",
+      "fix": "Add small-budget equivalence tests at the exact branch, label cell summary scope explicitly, and document that it is candidate-touched keys, not all map cells."
+    }
+  ],
+  "design_blockers": [
+    "D1-F1"
+  ],
+  "prototype_blockers": [
+    "D1-F2",
+    "D1-F3",
+    "D1-F4",
+    "D1-F5"
+  ],
+  "prototype_hardening": [
+    "D1-F6",
+    "D1-F9"
+  ],
+  "live_blockers": [
+    "D1-F1",
+    "D1-F2",
+    "D1-F3",
+    "D1-F4",
+    "D1-F5",
+    "D1-F6",
+    "live_not_wired",
+    "gpu_cost_unknown",
+    "01s_reachability_unknown"
+  ],
+  "errata": [
+    {
+      "id": "E1",
+      "text": "Report body says 19/19; handoff says 16 checks. Machine result and independent rerun are 19/19; 16 is stale. The old report is not modified."
+    },
+    {
+      "id": "E2",
+      "text": "get_cameras_by_uids() exists; the missing D2 API is atomic pin/lease/eviction notification, not a UID lookup."
+    }
+  ],
+  "next_stage": [
+    "Design revision: add train-only split/held-out gate after _resolve_frame_split() and _append_accepted_camera(); reject test/history UIDs with a counted reason and a CPU counterexample.",
+    "Source-permission revision: derive an immutable permission token from provenance, enforce it at the single offer/map-write point, and test a fully formed unknown evidence end to end.",
+    "Prototype hardening: fix 64-cell silent truncation, audit I/O propagation, per-run/file-size semantics and JSONL truncation marker, and complete() atomicity; add 65-cell, prefilled-file, write-error, 200k/128MiB small-budget equivalence, and concurrent complete/cancel tests.",
+    "UID lifecycle: add atomic pin/lease and eviction-safe consumption; define lock order with gaussians/dynamic_voxel/provider locks; never cache images or GPU tensors.",
+    "D2 budget pilot: measure raster, queue, lock wait, candidate/backprojection, voxel update, publish latency; keep 3 hits/0.5 s/0.01 s/0.05 s/0.1 s/4 s and stop budget unchanged; do not change N0 selection.",
+    "Unknown provenance: only add a metadata-only per-channel 4096 lifecycle cache if evidence requires it; eviction must count unknown/incomplete and fail closed; do not infer root cause or guess bag record order.",
+    "Keep live_implementation_ready=false until live wiring, split/source gates, UID lease, audit hardening, and a separately registered GPU/0.1 s budget pilot are independently reviewed."
+  ],
+  "evidence_directory": "output/s6/tmr_preflight/dynamic_order_design_review/",
+  "evidence_files": [
+    "independent_checks.py",
+    "independent_checks.json",
+    "cpu_rerun.json",
+    "hash_verification.txt",
+    "patch_replay.txt",
+    "unknown_occurrence_query.txt",
+    "reviewer_checks.txt",
+    "review_evidence_manifest.json"
+  ],
+  "non_claims": [
+    "No claim that SVC-D1 is complete or that live integration exists.",
+    "No claim that dynamic candidate quality or confirmed-cell coverage improved.",
+    "No claim that the 0.1 s publish budget is achievable with a new GPU render.",
+    "No claim about the root cause of unknown provenance.",
+    "No re-review of SVC-F/STOP/fixed40 or other frozen stages.",
+    "No claim that 19/19 CPU checks cover all production paths."
+  ]
+}

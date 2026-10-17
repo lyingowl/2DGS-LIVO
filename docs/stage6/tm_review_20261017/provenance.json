@@ -1,0 +1,28 @@
+{
+  "head": "630f0f9",
+  "mode": "CPU-only independent review; no ROS/GPU training rerun",
+  "source_sha256": {
+    "train_slam.py": "a997b100fea351e847608fd81b29d1350533819a7bffcc2bbcdf5fd9bed64599",
+    "ros_bridge.py": "9a950e69917e432ea564dc5cb8caac29da4e9f67edc207509b56f9bd28c0f110",
+    "replay_bridge.py": "2418dc6e306eca643d2292a11c4077f618c299f9fdc6fa7d7e3084947a2a0503",
+    "scene/__init__.py": "a1cb227bfdbffbdff7645350ff96de94bb7d91683a1052315233445e9306bef0",
+    "scene/gaussian_model.py": "66567b28022846cf3ac6b0db19a0177cd4d3854e5c59ce3f3f8f3a7d4be4a420",
+    "utils/image_identity.py": "229e64e0d4fd60903938cbbf7a52eb5d2ba3c05ff5de4f48690c99283a74e12c",
+    "utils/frame_lifecycle.py": "87363d57d64b0c5e3a426e964f2887258791401d5addc463bbfcc3e80904cda6",
+    "utils/prequential_eval.py": "956bc2c63f9decf55dd54128149a9047bd93d29fd2f1960c7aa5bfcdddbda1fb",
+    "utils/image_utils.py": "9f7e4fd3c3eae0dcf1894e3f329ec7304eedf825a1e40e0c765e295465a9805d",
+    "scripts/s6_analyze_tm4_live.py": "9aa0ffd05fb6ebcc3cd8480b852c7eb07c91314057c79f8e299e10f609b749d7",
+    "scripts/s6_verify_tm1_acceptance.py": "37e1464371dc2c9a44e5abd4f8ea10be8ec9b9f3bb339a834e8ace29b76e929e",
+    "plan.md": "c40b854737fc20d7b04df8df3914a77bf6c8a77974a8619eb8122a4d1951b738"
+  },
+  "review_checks": [
+    "4 original CPU analyzers recomputed to separate paths",
+    "8 raw live runs counted independently",
+    "same-prediction PSNR definition counterexample",
+    "A3 conflicting-split false-pass counterexample",
+    "triple adoption false-pass counterexample",
+    "production merge and priority methods executed on CPU",
+    "11 files py_compile",
+    "3 recording counter tests passed"
+  ]
+}

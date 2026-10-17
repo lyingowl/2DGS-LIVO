@@ -1,0 +1,149 @@
+{
+  "schema": "tmr-b1-prepare-revision1-review-v1",
+  "review_id": "SVC_B1_P_REVISION1_REVIEW_20261026",
+  "task": "SVC-B1-P revision1",
+  "date": "2026-10-26",
+  "role": "independent_reviewer",
+  "snapshot": {
+    "read_at_local": "2026-10-26 03:22 PDT",
+    "scope": "final frozen package only; prior passed code paths not reopened; no ROS/bag/replay; no source/plan/report edits; original review retained",
+    "ros_started": false,
+    "bag_started": false,
+    "replay_started": false,
+    "source_edited": false,
+    "plan_edited": false,
+    "old_reports_edited": false,
+    "other_models_or_subagents_called": false
+  },
+  "can_run": true,
+  "blockers": [],
+  "verdict": {
+    "prepare_ready": true,
+    "run_allowed": true,
+    "one_off_on_pair_released": true,
+    "reason": "The final frozen package is internally consistent: code_hashes 17/17, build/test after the last source edit, both task patches reverse-apply, ROI conditional text and addendum match, and the failure/source-watermark gates are wired. No new concrete counterexample was found.",
+    "three_item_pass_possible": false,
+    "three_item_reason": "Localization remains explicitly unverified; the person domain is conditional, so only items 1 and 3 can be reported after the run."
+  },
+  "checks": {
+    "code_hashes": {
+      "path": "output/s6/tmr_preflight/fast_livo_cleanup_b1/prepare/code_hashes.json",
+      "n": 17,
+      "match": 17,
+      "mismatch": 0,
+      "generated_local": "2026-10-26 02:38",
+      "last_source_mtime": "2026-10-26 02:29:23",
+      "result": "pass"
+    },
+    "build_test": {
+      "build_log": "output/s6/tmr_preflight/fast_livo_cleanup_b1/prepare/checks_build.log",
+      "test_log": "output/s6/tmr_preflight/fast_livo_cleanup_b1/prepare/checks_test_dyn_cleanup.txt",
+      "py_compile_log": "output/s6/tmr_preflight/fast_livo_cleanup_b1/prepare/checks_py_compile.txt",
+      "build_time": "2026-10-26 02:32:34",
+      "test_time": "2026-10-26 02:32:34",
+      "py_compile_time": "2026-10-26 02:32:51",
+      "last_source_mtime": "2026-10-26 02:29:23",
+      "test_pass_lines": 70,
+      "all_checks_pass": true,
+      "result": "pass"
+    },
+    "readiness": {
+      "path": "output/s6/tmr_preflight/fast_livo_cleanup_b1/prepare/readiness.json",
+      "ready_for_b1_r": false,
+      "only_blocker": "independent re-review pending",
+      "closed_by_this_review": true,
+      "result": "pass_pending_review_closed"
+    },
+    "final_self_check": {
+      "path": "output/s6/tmr_preflight/fast_livo_cleanup_b1/prepare/final_self_check.json",
+      "time": "2026-10-26 02:40:59",
+      "code_hashes_all_match": true,
+      "build_ok": true,
+      "test_ok": true,
+      "addendum_match": true,
+      "prereg_match": true,
+      "plan_review_unchanged": true,
+      "result": "pass"
+    },
+    "task_patches": {
+      "task_2dgs": {
+        "sha256": "70b977a035358033f2101dec74bef5aadafd1e8f7a33780d99e14cbd451be4c4",
+        "reverse_apply_rc": 0
+      },
+      "task_fastlivo": {
+        "sha256": "1127a0124b92eb8ededba56a9fd06ee195dcf16a81f34792fb5e4798bab1a916",
+        "reverse_apply_rc": 0
+      },
+      "diff_stat_sha256": "6106ca9ff1e5a133b35e73d46daa693402c67817269e654b6b116e122b3a27f5",
+      "match_final_self_check": true,
+      "result": "pass"
+    },
+    "prereg": {
+      "base_sha256": "33d2ed3ad5041368782ee2b4734e9f70bad49716e5a12a4e13f0e2dac5064e63",
+      "addendum_sha256": "2275c9974c9196c759226fb311081b2f30cb8edfed2e2c85eab6c81ab229e378",
+      "addendum_hash_file": "output/s6/tmr_preflight/fast_livo_cleanup_b1/prepare/prereg_addendum_hash.json",
+      "addendum_match": true,
+      "base_prereg_unchanged": true,
+      "result": "pass"
+    },
+    "roi_conditional": {
+      "prepare_report_section": "6.1 conditional_human_label_sphere",
+      "addendum_sections": "A1/A2 conditional domain and p95<=0.2 m alignment",
+      "measurement_contract": "conditional_human_label_sphere; not real 3D person truth",
+      "readiness_b5": "conditional_human_label_sphere + addendum + B1 OFF alignment check",
+      "analyzer_output": "person_domain_kind=conditional_human_label_sphere; person_domain_usable from roi_alignment",
+      "internal_rois_kind": "person_independent (selector field; addendum/measurement/report supersede as interpretation)",
+      "result": "pass_with_naming_limitation"
+    },
+    "failure_and_source_gates": {
+      "runner_off_failure_stops_on": true,
+      "runner_archive_old_products": true,
+      "runner_bag_natural_exit_gate": true,
+      "runner_census_freshness_gate": true,
+      "runner_region_and_field_gate": true,
+      "runner_d5_error_gate": true,
+      "runner_runtime_resource_gate": true,
+      "runner_source_watermark_gate": true,
+      "analyzer_validate_pair_called": true,
+      "analyzer_valid_false_refuses_conclusions": true,
+      "analyzer_source_watermark_delta_0_1s": true,
+      "analyzer_cloud_map_ratio_0_5_2_0": true,
+      "result": "pass"
+    },
+    "localization": {
+      "status": "unverified",
+      "ate_computed": false,
+      "drift_computed": false,
+      "reason": "VRPN frame/extrinsic and world->camera_init alignment still not verified; only engineering trajectory differences are allowed",
+      "result": "accepted_limitation"
+    }
+  },
+  "limitations": [
+    "Localization is unverified; only engineering relative trajectory differences are allowed. No ATE/drift and no non-inferiority claim.",
+    "Person domain is conditional_human_label_sphere: two reference times, coarse sphere, not real 3D person truth.",
+    "Static sentinel is a coarse sentinel, not semantic static truth.",
+    "D5 confirmed-cell domain is detector-conditional, not independent truth.",
+    "unavailable_terminal_nodes is a conservative terminal-cube union; plane_centers_in_region is a node-plane count; support_entries includes ancestor/incomplete support. Use main_support_entries as the primary map metric.",
+    "One 30 s OFF/ON pair is descriptive only; no statistical power, long-term stability, or static/re-motion generalization.",
+    "B1-L's 35 missing feedback records remain root-cause-unproven; no queue-drop claim; no transport fix is inserted between OFF and ON.",
+    "No dedicated apply=false unit test; the source early-return path and 70 targeted checks are the current evidence. A minimal sentinel no-mutation test can be added later, not as a run blocker.",
+    "rois.json/roi_qualification.json retain the internal selector kind=person_independent; the addendum/measurement contract/prepare report explicitly define the interpretation as conditional_human_label_sphere. Do not use the internal kind as a claim of real 3D truth."
+  ],
+  "release": {
+    "allowed": true,
+    "command": "python3 /home/zcyf/Project/2d-gaussian-splatting/scripts/tm_fast_livo_cleanup_b1_run.py --arm both --duration 30.0 --exit-timeout 30.0",
+    "conditions": [
+      "Run exactly one authorized OFF->ON pair; no retry, no segment replacement, no extension.",
+      "If either arm fails, stop per the frozen rule and preserve the attempt.",
+      "No 2DGS/RViz and no B1-L transport fix between arms.",
+      "Do not claim all three items were accepted: localization is unverified and the person domain is conditional.",
+      "Do not modify plan.md, review.md, the original review or old experiments."
+    ]
+  },
+  "ruling": {
+    "can_run": true,
+    "remaining_blockers": [],
+    "summary": "The final frozen package is consistent enough to release the authorized OFF->ON pair. The only remaining items are interpretation limitations, not execution blockers.",
+    "original_review_retained": "docs/stage6/tmr_preflight/tm_fast_livo_cleanup_b1_prepare_review.md/json remain unchanged."
+  }
+}

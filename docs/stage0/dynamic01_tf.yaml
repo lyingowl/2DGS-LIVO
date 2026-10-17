@@ -1,0 +1,71 @@
+# S0.1 TF 链运行时记录（Dynamic01.bag 驱动 FAST-LIVO2）
+#
+# 数据来源：s01_capture.bag（本次会话录制，/tf 话题，3491 条消息）
+# 采样窗口：与 dynamic01_runtime_topics.json 一致，排除首条消息后 1.5s，稳定窗口时长 ~173s
+# 结论范围：仅记录本次单次运行观测到的事实，不代表重启/重定位场景下的行为，也不宣称变换正确性
+
+schema_version: 1
+summary: >
+  本次运行期间，/tf 话题上仅观测到一条父子帧变换；未观测到 world 帧或其它任何 frame。
+
+observed_transforms:
+  - parent_frame: camera_init
+    child_frame: aft_mapped
+    count_total: 3491
+    count_stable_window: 3460
+    source: FAST-LIVO2 src/LIVMapper.cpp 中唯一的 br.sendTransform(...) 调用（代码走查已确认，行号约1453）
+    runtime_status: confirmed（运行记录与代码走查一致）
+
+frames_not_observed:
+  - name: world
+    status: "未观测到；ros_topic_tf_contract.json 中原先登记的 world frame 在本次运行中未出现于 /tf"
+    action_required: "需要将 frames.world.status 从 'must be verified' 更新为 '运行时未观测到，非本系统产生的 frame'"
+
+stable_window:
+  start_rel_s: 1.5
+  entries: 3460
+  duration_s: 173.00293731689453
+
+step_statistics:
+  note: "对连续两条 /tf 消息之间的平移欧氏距离与旋转四元数夹角分别统计，单位 m / rad"
+  translation_step_m:
+    n: 3459
+    min: 0.0017548730879668518
+    median: 0.019325415680036387
+    p95: 0.03940076447648379
+    max: 0.06795132064699856
+  rotation_step_rad:
+    n: 3459
+    min: 0.0001257666302980585
+    median: 0.00758192422050029
+    p95: 0.020940206981802472
+    max: 0.042367302229398295
+
+largest_observed_steps:
+  note: >
+    以下为观测到的最大步长条目，仅作记录，不构成"发生跳变/重定位事件"的结论——
+    无独立证据（如 FAST-LIVO2 日志中的 relocalization/reset 标记）支持这些点是异常跳变而非正常快速运动，
+    按 plan.md 规则标注为"无结论"，不得包装为通过或失败判据。
+  translation:
+    - {delta_m: 0.06795132064699856, t_rel_s: 26.922682523727417}
+    - {delta_m: 0.06239697836543921, t_rel_s: 26.518293380737305}
+    - {delta_m: 0.060675586081190475, t_rel_s: 26.720971822738647}
+    - {delta_m: 0.060367414003096725, t_rel_s: 26.3224880695343}
+    - {delta_m: 0.05736398964505329, t_rel_s: 16.21462368965149}
+  rotation:
+    - {delta_rad: 0.042367302229398295, t_rel_s: 26.823341369628906}
+    - {delta_rad: 0.041230667441088116, t_rel_s: 26.91171932220459}
+    - {delta_rad: 0.0323304415330802, t_rel_s: 174.4117259979248}
+    - {delta_rad: 0.032264850333707934, t_rel_s: 174.5125608444214}
+    - {delta_rad: 0.032021423738617195, t_rel_s: 129.12618160247803}
+
+observations:
+  - "最大平移/旋转步长均集中出现在 t≈26-27s 附近（5 项中 4 项平移、2 项旋转都落在此区间），另有少量落在 t≈174s（接近回放结束）和 t≈129s。"
+  - "t≈26-27s 附近是否对应真实机器人快速转向/加速、还是 FAST-LIVO2 内部状态调整，本次未做进一步核查（缺少同步视频/日志标注），标注为未验证。"
+  - "t≈174s 已接近回放总时长上限（173.3s 稳定窗口末尾），不排除是回放结束前的边界效应，同样标注为未验证。"
+  - "步长本身（平移 max 6.8cm、旋转 max 2.4°）在 20Hz 更新频率下不构成明显不连续，未见离群值远超 p95 的孤立尖峰。"
+
+conclusion: >
+  TF 链在本次运行中稳定为单一 camera_init->aft_mapped 变换，未见其它 frame 注入或命名冲突。
+  未发现有充分证据支持的"跳变/重定位"事件；相关最大步长区间已记录供后续复核，
+  但受限于单次运行、无外部真值同步，暂不能判定其成因，按规则标注为无结论。

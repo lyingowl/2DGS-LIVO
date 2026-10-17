@@ -99,6 +99,8 @@ FORGETTING_FRAME_FIELDS: Tuple[str, ...] = (
     'header_ts', 'window_latest_ts', 'distance_sec', 'stratum',
     'psnr', 'ssim', 'n_gaussians', 'map_epoch',
 )
+from utils.rgb_metrics import METRIC_FIELDS
+FORGETTING_FRAME_FIELDS += METRIC_FIELDS
 
 #: name -> human-readable type, for the frozen CSV schema of
 #: ``forgetting_strata.csv``.  Kept next to the field list so the writer and

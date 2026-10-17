@@ -1,0 +1,184 @@
+{
+  "schema": "svc-d2-independent-production-wiring-review-v1",
+  "date": "2026-10-23",
+  "review": "docs/stage6/tmr_preflight/tm_dynamic_order_live_review.md",
+  "reviewed_report": "docs/stage6/tmr_preflight/tm_dynamic_order_live_report.md",
+  "reviewed_delivery": "output/s6/tmr_preflight/dynamic_order_live/delivery.md",
+  "reviewed_increment": {
+    "patch": "output/s6/tmr_preflight/dynamic_order_live/task_increment.patch",
+    "files": [
+      "scene/__init__.py",
+      "train_slam.py",
+      "utils/dynamic_order_live.py",
+      "scripts/test_dynamic_order_live.py",
+      "scripts/s6_dynamic_order_window_audit.py"
+    ],
+    "file_count": 5,
+    "replay": {
+      "applied_to_before_byte_equal_to_current_and_after": true,
+      "files": 5
+    },
+    "hash_manifest": {
+      "listed_files": 41,
+      "mismatches": 0,
+      "excluded_self_and_stdout_only": true
+    }
+  },
+  "verdicts": {
+    "production_wiring_ready": false,
+    "cpu_contracts_ready": false,
+    "report_usable": false,
+    "report_status": "report_with_errata_usable",
+    "real_gpu_budget_validated": false,
+    "real_ros_gpu_bag_run": false
+  },
+  "machine_results": {
+    "submitted_cpu_suite": {
+      "passed": 10,
+      "failed": 0,
+      "total": 10,
+      "cuda_visible_devices": "",
+      "note": "passes the submitted wiring suite; does not cover the three remaining contracts in this review"
+    },
+    "d1_regression": {
+      "passed": 48,
+      "total": 48
+    },
+    "n5_provider_regression": {
+      "passed": 7,
+      "total": 7
+    },
+    "window_audit_rerun_equal_to_submitted": true
+  },
+  "blockers": [
+    {
+      "id": "D2-B1",
+      "severity": "blocker",
+      "area": "production publish path",
+      "title": "No independent gate/publish after a new commit; publish remains coupled to the old training/AUX branch",
+      "locations": [
+        "train_slam.py:4110-4116 (poll before frame selection)",
+        "train_slam.py:5120-5195, especially 5178 (only production publish)",
+        "train_slam.py:4296,4311 (AUX skip continue before publish)",
+        "train_slam.py:4154 (no-camera continue before publish)",
+        "utils/dynamic_order_live.py (poll/commit; no publish call)"
+      ],
+      "reproduction": "Static control-flow: poll can commit at 4112; the only dynamic_voxel_pub.publish is at 5178 after the training render; AUX/no-camera continues at 4296/4311/4154 skip it. A 3-evidence CPU positive shows the production SVC-F2 gate and local publish can pass when invoked immediately (300 confirmed cells, gate_reason=null, publish_age_sec=0.005, one local publish), but the current code does not invoke it from poll.",
+      "impact": "A confirmed dynamic map update can be delayed or omitted whenever the old training branch is slow or skipped; the 0.1 s publish gate can clear an already confirmed group. This is the old random-training coupling D2 was meant to remove.",
+      "minimal_fix": "Extract the 5120-5195 publish block into a helper; call it immediately after poll returns commit_accepted (and before the listed continues), snapshotting map state under dynamic_voxel_lock, releasing the lock before gate/build/publish. Do not rely on the next successful training iteration or iteration % publish_interval."
+    },
+    {
+      "id": "D2-B2",
+      "severity": "blocker",
+      "area": "concurrency / audit identity",
+      "title": "Offer-to-map-store handoff can drop a valid observation, lose audit observation identity and leak admission/evidence entries",
+      "locations": [
+        "utils/dynamic_order_live.py:392-420 (scheduler.offer then controller map store)",
+        "utils/dynamic_order_live.py:518-560 (claim then read admission/evidence)",
+        "utils/dynamic_order_live.py:412-414 (offer audit uses post-hoc scheduler snapshot)"
+      ],
+      "reproduction": "independent_checks.py::scenario_offer_claim_interleaving interleaves one poll after scheduler.offer returns and before note_camera_accepted stores admission/evidence. Result: note accepted=true, poll reason=admission_not_permitted, map_total_updates=0, offer audit row lacks token/frame_occurrence/frame_uid/evidence_id/cloud_source_ts, admission_maps_after=1 and evidence_maps_after=1 with pending/active null.",
+      "impact": "A valid train observation is silently lost; audit cannot join the offer to its observation; repeated interleavings leak controller dictionaries without a bound.",
+      "minimal_fix": "Make offer plus admission/evidence storage atomic under one controller/scheduler lock, and make claim plus admission/evidence lookup use that same lock (or have scheduler.offer return and own the complete DynamicObservation). Audit the returned item, not a later snapshot. Clean token entries and count if admission is missing."
+    },
+    {
+      "id": "D2-B3",
+      "severity": "blocker",
+      "area": "source/provenance binding",
+      "title": "Depth/evidence and cam.lidar_input_provenance are separate nearest-cloud lookups; a cache update can mix different clouds",
+      "locations": [
+        "scene/__init__.py:726-753 (depth/evidence lookup, then separate provenance lookup)",
+        "ros_bridge.py:801-805 (depth/evidence selects best under one lock)",
+        "ros_bridge.py:762-768 (provenance independently selects best under another lock)",
+        "ros_bridge.py:726-729 (new cloud appended to the same cache)"
+      ],
+      "reproduction": "independent_checks.py::scenario_provenance_lookup_mix uses the actual ros_bridge methods: cache A ts=100.00 provenance PROV_A; first depth/evidence query returns evA/100.0; a closer cloud B ts=100.03 PROV_B is appended; the second provenance query returns PROV_B. same_record=false.",
+      "impact": "The admission/source permission can be granted from a different cloud than the depth/evidence written to the map; time proximity and caller assertions cannot repair this. D2's source-permission claim is not established until the binding is atomic.",
+      "minimal_fix": "Return best.get('input_provenance') from the same get_lidar_depth_with_metadata snapshot (or include it in the evidence record) and remove the second nearest-neighbour call from scene/__init__.py. If the API remains separate, require an exact evidence_id/cloud_ts match and fail closed instead of re-running nearest-neighbour."
+    },
+    {
+      "id": "D2-B4",
+      "severity": "blocker",
+      "area": "startup contract",
+      "title": "Live mode does not require a frozen split; missing split starts successfully and all offers are silently denied",
+      "locations": [
+        "train_slam.py:3748-3760 (checks R3, StopGate, stream; no split check)",
+        "scene/__init__.py:441-449 (no identity split => split None)",
+        "utils/dynamic_order.py:299-301 (split_not_train)"
+      ],
+      "reproduction": "Start --dynamic_order_live with an R3 ledger, StopGate and bridge cloud_topic but without --tmr_identity_split/identity split; CameraProvider returns split=None for every accepted train frame and every offer is denied split_not_train. No map write occurs, but startup does not fail closed.",
+      "impact": "A configuration error looks like a running channel with all observations rejected; the production precondition is incomplete relative to the report's split/permission claim.",
+      "minimal_fix": "At startup require camera_provider._identity_split is not None (or --tmr_identity_split non-empty) when --dynamic_order_live is set; raise SystemExit. List split in the report's startup preconditions."
+    }
+  ],
+  "errata": [
+    {
+      "id": "D2-E1",
+      "location": "tm_dynamic_order_live_report.md:37-58",
+      "reported": "130 legal observations and 223 unknown/ambiguous provenance; 5/130 windows with >=3 legal observations",
+      "correction": "130 is a reconstructable candidate count from probe matched-cloud source time plus a unique bag header; 223 is a header-ambiguous candidate count; 5/130 is a candidate availability window. The probe has no input_provenance/evidence_id fields, and the audit's admitted test is only bag_progress_sec <= 140.0. These are not actual matched-cloud provenance counts or proven production provenance rejections.",
+      "impact": "Report/audit semantics; does not create a new experiment or change the no-real-run conclusion."
+    },
+    {
+      "id": "D2-E2",
+      "location": "tm_dynamic_order_live_report.md:101",
+      "reported": "provenance = cam.lidar_input_provenance (real matched cloud)",
+      "correction": "The implementation obtains provenance with a second independent nearest-cloud lookup; until D2-B3 is fixed it cannot claim the same actual cloud as depth/evidence.",
+      "impact": "Source-permission claim is over-strong."
+    },
+    {
+      "id": "D2-E3",
+      "location": "tm_dynamic_order_live_report.md:180",
+      "reported": "publishing still follows the existing service probe",
+      "correction": "This means publishing is still coupled to the training post-render branch; D2-B1 is open and the report should not treat the CPU 10/10 as production publish readiness.",
+      "impact": "Production-readiness wording."
+    },
+    {
+      "id": "D2-E4",
+      "location": "tm_dynamic_order_live_report.md:200-205",
+      "reported": "CPU coverage list; positive ends at D1 commit",
+      "correction": "The submitted CPU suite does not cover confirmed -> production gate -> local publish, offer/claim interleaving, or depth/evidence provenance atomicity. The independent review adds these CPU counterexamples.",
+      "impact": "Coverage claim."
+    },
+    {
+      "id": "D2-E5",
+      "location": "scripts/s6_dynamic_order_window_audit.py",
+      "reported": "5/130 windows with >=3 legal observations",
+      "correction": "The script does not encode min_dt=0.01 or minspan=0.05 and uses [t,t+0.5); the map uses [latest-0.5,latest] plus thresholds. In this data all five windows still have span >=0.05 and min gap >0.19 s, so 5/130 survives a post-hoc timing check, but it remains availability, not cell hits."
+    }
+  ],
+  "passes": [
+    "default OFF: --dynamic_order_live false leaves controller/audit/N0/RNG/legacy voxel path unchanged",
+    "real CameraProvider accept_train -> offer -> lease -> production candidate helper -> D1 controlled commit",
+    "train-only UID lookup; test/history/evicted frames are rejected without fallback",
+    "pending holds no Camera; active at most one existing reference; finally release on all poll exits",
+    "original cloud receive age is preserved; replacement/expiry does not refresh it",
+    "shared StopGate render/commit gates are independent; render crossing C still rejects map; commit crossing C/D rejected",
+    "legacy random voxel write is skipped when live is on; no N0 selection/RNG change",
+    "reuse requires exact Camera UID/evidence/map_epoch and stores only CPU candidates plus scalars",
+    "LiveOrderAudit bounded at 200000 rows / 128 MiB / 512 tail / 1 KiB terminal; audit I/O errors do not block map work",
+    "startup explicitly rejects missing R3 ledger, missing shared StopGate and missing bridge stream",
+    "submitted 10/10 CPU, D1 48/48, N5 7/7 and five-file byte replay/hash all reproduce"
+  ],
+  "not_validated": [
+    "real GPU render cost, 0.1 s reachability, dynamic confirmation rate, 95% service",
+    "actual matched-cloud provenance identity per accepted frame",
+    "same-cell 3-hit confirmation or any cell starvation from the available-observation windows"
+  ],
+  "evidence": {
+    "directory": "output/s6/tmr_preflight/dynamic_order_live_review",
+    "independent_checks_script": "independent_checks.py",
+    "independent_checks_json": "independent_checks.json",
+    "independent_checks_stdout": "independent_checks_stdout.txt",
+    "cpu_10_rerun": "cpu_10_rerun.txt",
+    "d1_48_rerun": "d1_48_rerun.txt",
+    "n5_7_rerun": "n5_7_rerun.txt",
+    "window_audit_rerun": "window_audit_rerun.json"
+  },
+  "minimal_next_step": [
+    "Fix D2-B1 publish call placement and add a CPU positive that starts from a confirmed map and reaches the production gate/local publish.",
+    "Fix D2-B2 offer/claim handoff and add a deterministic interleaving check.",
+    "Fix D2-B3 same-snapshot provenance binding and add a cache-update counterexample.",
+    "Add the split startup check (D2-B4) and correct the report/audit wording (D2-E1..E5); no new ROS/GPU/bag run is authorized by this review."
+  ]
+}

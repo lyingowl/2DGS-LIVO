@@ -1,0 +1,192 @@
+{
+  "schema": "svc-d4-independent-review-v1",
+  "reviewer": "D4_REVIEW_20261025",
+  "date": "2026-10-25",
+  "scope": "D4 fix + one 60s replay, existing logs only; no new run, no full recompute",
+  "reviewed_report": "docs/stage6/tmr_preflight/tm_dynamic_order_live_fix_report.md",
+  "reviewed_diff": "output/s6/tmr_preflight/dynamic_order_live_fix/source_diff.patch",
+  "reviewed_metrics": "output/s6/tmr_preflight/dynamic_order_live_fix/analysis/d4_metrics.json",
+  "reviewed_manifest": "output/s6/tmr_preflight/dynamic_order_live_fix/run_manifest.json",
+  "verdicts": {
+    "source_fix_accepted": true,
+    "timing_usable": true,
+    "timing_closed": false,
+    "latency_fix_complete": false,
+    "original_service_gate_available": false,
+    "overall_complete": false
+  },
+  "source_fix": {
+    "root_cause_correct": true,
+    "exact_identity": "(header_time_sec, wire_seq)",
+    "wire_seq_mechanism": "pf1_handshake predicts impl.seq+1 under impl.c_lock, writes sidecar before publish, verifies message.header.seq after publish",
+    "silent_fallback_found": false,
+    "unique_stamp_downgrade_found": false,
+    "seq_mismatch_downgrade_found": false,
+    "run_hash_record_contract_retained": true,
+    "evidence": {
+      "cloud_received": 2389,
+      "cloud_missing_provenance": 0,
+      "source_unknown": 0,
+      "invalid_pair_source": 0,
+      "sidecar_cloud_records": 2391,
+      "sidecar_duplicate_header_groups": 586,
+      "sidecar_header_seq_missing": 0,
+      "sidecar_duplicate_groups_with_nonunique_wire_seq": 0,
+      "provenance_check_ok": true
+    },
+    "caveats": [
+      "sidecar has 2391 cloud records vs 2389 received; likely published-but-not-received, not evidence of wrong binding",
+      "run_manifest.json for attempt 083003 says ready_marker=true but reason says no ready marker; ready/ready.json exists, so this wording is inconsistent",
+      "attempt 083003 was launched and reached ready, then interrupted around 45s; it must count as a launch"
+    ]
+  },
+  "timing": {
+    "recv_to_accept_p50_ms": 152.2697445,
+    "recv_to_accept_p95_ms": 255.35072675,
+    "p50_breakdown_ms": {
+      "cloud_to_rgb_recv": 23.4374695,
+      "rgb_queue_wait": 50.14646,
+      "binding_total": 1.715939,
+      "lookup": 0.024751,
+      "depth_host": 1.668895,
+      "pre_accept": 0.0538265,
+      "gaussian_writer_lock_wait": 50.8678915,
+      "lock_hold_to_accept": 3.7580685,
+      "accept_append": 7.5638875
+    },
+    "supports_queue_and_writer_lock_each_about_50ms": true,
+    "component_sum_p50_ms": 137.54,
+    "difference_between_total_and_component_p50_ms": 14.73,
+    "same_observation_residual_p50_ms": 12.0,
+    "unaccounted_interval": "dequeue_to_binding_start",
+    "depth_cuda_pending_count": 156,
+    "depth_host_ms_is_pure_gpu_execution": false,
+    "render_samples": 2,
+    "render_completion_after_deadline_ms": [119.585141, 25.474382],
+    "render_rejected_before_render": false,
+    "render_rejection_actual": "render_new/claim occurred before deadline; CUDA completion was after deadline; then active expired with reason render_deadline",
+    "gpu_bottleneck_supported_by_two_renders": false
+  },
+  "cuda_cloud_cache": {
+    "hit_count": 0,
+    "reuse_count": 0,
+    "benefit_measured": false,
+    "extra_gpu_memory": "up to 30 cache records may retain one CUDA xyz tensor each; no byte budget",
+    "cross_frame_risk": "record is intended immutable, but _d4_cuda_xyz is written into the shared cache dict outside _pc_cache_lock; latent race if depth lookups ever become concurrent",
+    "recommendation": "remove this cache in D4; do not count it as a latency optimization"
+  },
+  "metrics": {
+    "metric1_valid_nonempty_publish": {
+      "valid_nonempty": 0,
+      "original_recv_denominator": 0,
+      "within_100ms_call": 0,
+      "within_100ms_return": 0,
+      "status": "N/A_no_valid_nonempty_publish",
+      "completed": false
+    },
+    "metric2_stage_counts": {
+      "cloud_received": 2389,
+      "offers": 156,
+      "admission_denied": 20,
+      "claims": 2,
+      "commits": 0,
+      "pending_expired": 153,
+      "publish": 0,
+      "status": "partial; decomposition not closed",
+      "completed": false
+    },
+    "metric3_service_gate": {
+      "original_status": "unavailable",
+      "original_reason": "missing_or_duplicate_ready_or_run_end",
+      "proxy_status": "proxy_only_not_original",
+      "proxy_timely": 3,
+      "proxy_mature": 142,
+      "proxy_ratio": 0.02112676056338028,
+      "proxy_window_sec": 54.999999735,
+      "mature_uncompleted_right_censored": 20,
+      "pass": false,
+      "completed": false
+    }
+  },
+  "report_corrections": [
+    {
+      "issue": "report says both renders were rejected before deadline",
+      "actual": "render_new/claim was before deadline; render completion was +119.6/+25.5ms after deadline; rejection reason render_deadline was emitted after completion",
+      "severity": "must_fix"
+    },
+    {
+      "issue": "report calls D3 165.9ms pending age",
+      "actual": "D3 pending_expired age p50 is 231.47529ms; 165.9ms is recv-to-accept p50 of the 122 expired samples",
+      "severity": "must_fix"
+    },
+    {
+      "issue": "report compares D3 and D4 counts/windows directly",
+      "actual": "D3 is 6 claims/129 offers over about 140s; D4 is 2 claims/156 offers over 60s; only rates are comparable and n is too small",
+      "severity": "must_fix"
+    },
+    {
+      "issue": "report implies GPU is the main residual bottleneck",
+      "actual": "only 2 render samples; CUDA completion p50 78.3ms is descriptively useful but not enough to establish a bottleneck",
+      "severity": "must_fix"
+    },
+    {
+      "issue": "report says 60s proxy window",
+      "actual": "service proxy window is 55.0s (ready+5s to common deadline), not 60s",
+      "severity": "minor"
+    },
+    {
+      "issue": "run_manifest 083003 reason says no ready marker",
+      "actual": "ready_marker=true and ready/ready.json exists; attempt was launched and interrupted, must count as a launch",
+      "severity": "must_fix_record"
+    }
+  ],
+  "actual_launches": {
+    "count": 2,
+    "attempts": [
+      {
+        "attempt": "attempt_20261025T083003Z",
+        "launched": true,
+        "reached_ready": true,
+        "status": "interrupted_about_45s_old_identity_rule",
+        "counts_as_launch": true,
+        "used_for_metrics": false
+      },
+      {
+        "attempt": "attempt_20261025T083400Z",
+        "launched": true,
+        "reached_ready": true,
+        "status": "60s_window_complete_then_fixed40_error",
+        "counts_as_launch": true,
+        "used_for_metrics": true
+      }
+    ]
+  },
+  "run_end": {
+    "available": false,
+    "reason": "post-deadline fixed-40 terminal evaluation failed: reference watermark 138.137329s > arm 59.325440s",
+    "train_rc": 1,
+    "publisher_rc": -15,
+    "handshake_ok": false,
+    "handshake_reason": "missing handshake_report.json"
+  },
+  "minimal_next_code_plan": {
+    "no_new_run": true,
+    "steps": [
+      "scene/__init__.py: remove _r3_probe.map_lock from the camera accept block; keep _cameras_lock; split a camera-only R3Probe.offer_camera using an accept lock, while offer('cloud') keeps map_lock",
+      "utils/tmr_boundary.py: serialize camera accept and terminal snapshot with the accept lock (reuse _cameras_lock where possible); keep map_lock only for the GPU/model snapshot; lock order map_lock -> accept_lock, camera path takes only accept_lock so no inversion",
+      "train_slam.py: keep existing run-end order bridge.stop_accepting -> camera_provider.stop_ingest -> terminal capture; for poll_checkpoint deadline capture, stop/join camera ingest first or set frozen under the same accept lock before reading _seen",
+      "RGB queue: do not enlarge maxsize and do not change split/eligibility/N0; removing writer-lock wait shortens ingest occupancy; if needed, move _estimate_cameras_extent/probe/history IO out of the accept critical section while keeping history before terminal",
+      "ros_bridge.py: remove _d4_cuda_xyz cache because hit rate is 0 and it has no measured benefit",
+      "run entry: use a 60s-compatible fixed-40 reference or explicit skip so run_end and handshake are written; do not rerun in this review"
+    ],
+    "expected_effect": "remove about 50ms writer-lock wait from accept and reduce RGB queue occupancy; may bring p50 closer to or below 100ms but does not by itself guarantee a valid publish or the 1s/95% service gate",
+    "must_not_claim": "do not claim latency_fix_complete or service gate pass without a new validated run"
+  },
+  "most_critical_open_item": "Real latency fix is not implemented: camera accept still waits on the Gaussian writer lock and the RGB queue remains, so there is no valid non-empty publish and no original service-gate result.",
+  "inputs_not_modified": [
+    "plan.md",
+    "source code",
+    "Coder report",
+    "run artifacts"
+  ]
+}

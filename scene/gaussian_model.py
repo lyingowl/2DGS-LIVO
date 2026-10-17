@@ -10,6 +10,12 @@
 #
 
 import torch
+from contextlib import nullcontext
+from functools import wraps
+import hashlib
+import time
+import uuid
+from dataclasses import dataclass
 import numpy as np
 from utils.general_utils import inverse_sigmoid, get_expon_lr_func, build_rotation
 from torch import nn
@@ -20,6 +26,17 @@ from utils.sh_utils import RGB2SH
 from simple_knn._C import distCUDA2
 from utils.graphics_utils import BasicPointCloud
 from utils.general_utils import strip_symmetric, build_scaling_rotation
+
+@dataclass(frozen=True)
+class OptimizerStepReceipt:
+    token: str
+    changed: bool
+    before_digest: str
+    after_digest: str
+    participants: tuple
+    selection_event_ids: tuple
+    iteration: int
+
 
 # [E-S6-R3/T-OR-1] Prune-category accounting shared by densify_and_prune() and its
 # CPU regression test (scripts/test_opacity_prune_counts.py). Kept module-level and
@@ -62,6 +79,34 @@ def opacity_quantiles(opacity):
     qs = torch.quantile(flat, torch.tensor(_PRUNE_QUANTILES, device=flat.device, dtype=torch.float32))
     return [float(q) for q in qs]
 
+
+
+def _render_signature(model):
+    # No tensor copies or device synchronization. .data writes need explicit
+    # mark_map_updated(), since PyTorch does not expose their version changes.
+    return (model.active_sh_degree, tuple((name, id(getattr(model, name)),
+            getattr(model, name)._version, tuple(getattr(model, name).shape))
+            for name in ('_xyz', '_features_dc', '_features_rest', '_opacity', '_scaling', '_rotation')))
+
+
+def _map_writer(method):
+    @wraps(method)
+    def guarded(self, *args, **kwargs):
+        lock = getattr(self, '_r3_map_lock', None)
+        if lock is None:
+            return method(self, *args, **kwargs)
+        with lock:
+            if not getattr(self, '_r3_write_allowed', lambda: True)():
+                raise RuntimeError('R3 terminal boundary forbids map mutation')
+            before, epoch = _render_signature(self), self.map_epoch
+            try:
+                return method(self, *args, **kwargs)
+            finally:
+                # Also distinguish a failed partially-mutating operation. Nested
+                # structural hooks already advance the single existing epoch.
+                if self.map_epoch == epoch and before != _render_signature(self):
+                    self.map_epoch += 1
+    return guarded
 
 class GaussianModel:
 
@@ -108,6 +153,10 @@ class GaussianModel:
         self.prune_radii = None
         self.merge_pre_densify_stats = False
         self.screen_prune_pre_densify_radii = False
+        self.merge_cycle_id = 0
+        self.merge_last_boundary = None
+        self.merge_densify_since_call = 0
+        self.last_merge_counts = None
         self.optimizer = None
         self.percent_dense = 0
         self.spatial_lr_scale = 0
@@ -115,11 +164,67 @@ class GaussianModel:
         # length/content mutations). Used by PointCloudProvider's lock-external
         # dedup to detect a stale snapshot; in-place optimizer updates of xyz
         # do not bump it (the point set is unchanged).
+        self._r3_map_lock = None  # opt-in; shared with all production R3 writers
         self.map_epoch = 0
         # E-S6-R2 Task-O3: xyz-append epoch, bumped only by extend_xyz (used to
         # bin raster tail-latency samples against structural changes).
         self._xyz_epoch = 0
         self.setup_functions()
+
+    def optimizer_step(self, _r4_context=None, **kwargs):
+        lock = self._r3_map_lock
+        if lock is None:
+            if _r4_context is not None:
+                raise RuntimeError('R4 optimizer receipts require the R3 diagnostic lock')
+            return self.optimizer.step(**kwargs)
+        with lock:
+            if not getattr(self, '_r3_write_allowed', lambda: True)():
+                raise RuntimeError('R3 terminal boundary forbids optimizer update')
+            # Diagnostic only: Adam may execute with zero effective change,
+            # and MaskedAdam writes through .data without version increments.
+            # Stream CPU checksums one parameter at a time; no second GPU map.
+            def digest():
+                checksum=hashlib.sha256()
+                for name in ('_xyz','_features_dc','_features_rest','_opacity','_scaling','_rotation'):
+                    tensor=getattr(self,name).detach().to(device='cpu',copy=True).contiguous()
+                    checksum.update(tensor.numpy().tobytes())
+                    del tensor
+                return checksum.digest()
+            # Invalidate prior receipts BEFORE another step, including failures.
+            self._r3_last_optimizer_result = None
+            self._r3_optimizer_receipt_consumed = False
+            step_index = getattr(self, '_r3_optimizer_step_index', 0) + 1
+            self._r3_optimizer_step_index = step_index
+            if not hasattr(self, '_r3_optimizer_run_token'):
+                self._r3_optimizer_run_token = uuid.uuid4().hex
+            started=time.monotonic_ns()
+            before=digest()
+            result=self.optimizer.step(**kwargs)
+            after = digest()
+            changed = before != after
+            if changed:
+                self.map_epoch += 1
+            if _r4_context is not None:
+                self._r3_last_optimizer_result = OptimizerStepReceipt(
+                    self._r3_optimizer_run_token + ':' + str(step_index), changed,
+                    before.hex(), after.hex(), tuple(_r4_context['participants']),
+                    tuple(_r4_context['selection_event_ids']), int(_r4_context['iteration']))
+            self._r3_optimizer_verification_ms=(time.monotonic_ns()-started)/1e6
+            return result
+
+    def claim_optimizer_receipt(self, receipt, participants, selections, iteration):
+        """Claim the current invocation once; copied/self-reported tokens fail."""
+        if self._r3_map_lock is None:
+            return False
+        with self._r3_map_lock:
+            if (receipt is None or receipt is not getattr(self, '_r3_last_optimizer_result', None)
+                    or getattr(self, '_r3_optimizer_receipt_consumed', True)
+                    or receipt.participants != tuple(participants)
+                    or receipt.selection_event_ids != tuple(selections)
+                    or receipt.iteration != int(iteration)):
+                return False
+            self._r3_optimizer_receipt_consumed = True
+            return True
 
     def capture(self):
         return (
@@ -135,9 +240,43 @@ class GaussianModel:
             self.denom,
             self.optimizer.state_dict(),
             self.spatial_lr_scale,
+            {
+                'stats_version': 'tmr-r2-v1',
+                'merge_pre_densify_stats': self.merge_pre_densify_stats,
+                'screen_prune_pre_densify_radii': self.screen_prune_pre_densify_radii,
+                'merge_grad_accum': self.merge_grad_accum,
+                'merge_grad_denom': self.merge_grad_denom,
+                'prune_radii': self.prune_radii,
+                'merge_cycle_id': self.merge_cycle_id,
+                'merge_last_boundary': self.merge_last_boundary,
+                'merge_densify_since_call': self.merge_densify_since_call,
+            },
         )
     
+    @_map_writer
     def restore(self, model_args, training_args):
+        # Legacy 12-field captures cannot supply continuous gated statistics.
+        if len(model_args) not in (12, 13):
+            raise ValueError('unsupported Gaussian checkpoint field count')
+        stats = model_args[12] if len(model_args) == 13 else None
+        gates = ('merge_pre_densify_stats', 'screen_prune_pre_densify_radii')
+        if stats is not None and stats.get('stats_version') != 'tmr-r2-v1':
+            raise ValueError('unsupported Gaussian statistics checkpoint version')
+        for gate in gates:
+            if getattr(training_args, gate, False) and (stats is None or not stats.get(gate)):
+                raise ValueError('checkpoint lacks continuous statistics for ' + gate)
+        if stats is not None:
+            n = model_args[1].shape[0]
+            if stats.get('merge_pre_densify_stats'):
+                for key in ('merge_grad_accum', 'merge_grad_denom'):
+                    if not isinstance(stats.get(key), torch.Tensor) or stats[key].shape != (n, 1):
+                        raise ValueError('invalid checkpoint ' + key)
+            radius = stats.get('prune_radii')
+            if radius is not None and radius.shape != (n,):
+                raise ValueError('invalid checkpoint prune_radii')
+            for key in ('merge_cycle_id', 'merge_densify_since_call'):
+                if not isinstance(stats.get(key), int) or stats[key] < 0:
+                    raise ValueError('invalid checkpoint ' + key)
         (self.active_sh_degree, 
         self._xyz, 
         self._features_dc, 
@@ -149,11 +288,20 @@ class GaussianModel:
         xyz_gradient_accum, 
         denom,
         opt_dict, 
-        self.spatial_lr_scale) = model_args
+        self.spatial_lr_scale) = model_args[:12]
         self.training_setup(training_args)
         self.xyz_gradient_accum = xyz_gradient_accum
         self.denom = denom
         self.optimizer.load_state_dict(opt_dict)
+        if stats is not None:
+            if self.merge_pre_densify_stats:
+                self.merge_grad_accum = stats['merge_grad_accum'].clone()
+                self.merge_grad_denom = stats['merge_grad_denom'].clone()
+            if self.screen_prune_pre_densify_radii and stats['prune_radii'] is not None:
+                self.prune_radii = stats['prune_radii'].clone()
+            self.merge_cycle_id = stats['merge_cycle_id']
+            self.merge_last_boundary = stats['merge_last_boundary']
+            self.merge_densify_since_call = stats['merge_densify_since_call']
 
     @property
     def get_scaling(self):
@@ -180,6 +328,7 @@ class GaussianModel:
     def get_covariance(self, scaling_modifier = 1):
         return self.covariance_activation(self.get_xyz, self.get_scaling, scaling_modifier, self._rotation)
 
+    @_map_writer
     def oneupSHdegree(self):
         if self.active_sh_degree < self.max_sh_degree:
             self.active_sh_degree += 1
@@ -244,6 +393,7 @@ class GaussianModel:
         # 2DGS convention: the surfel normal is the 3rd column of the rotation matrix.
         return build_rotation(rotation)[:, :, 2]
 
+    @_map_writer
     def create_from_pcd(self, pcd : BasicPointCloud, spatial_lr_scale : float, scale_multiplier : float = 1.0):
         self.spatial_lr_scale = spatial_lr_scale
         fused_point_cloud = torch.tensor(np.asarray(pcd.points)).float().cuda()
@@ -276,6 +426,7 @@ class GaussianModel:
         self.max_radii2D = torch.zeros((self.get_xyz.shape[0]), device="cuda")
         self.map_epoch += 1   # E-S6-R2 O2b: structural change
 
+    @_map_writer
     def extend_xyz(self, pcd : BasicPointCloud, spatial_lr_scale : float, training_args):
         new_xyz = torch.tensor(np.asarray(pcd.points)).float().cuda()
         if new_xyz.shape[0] == 0:
@@ -286,8 +437,25 @@ class GaussianModel:
         features[:, :3, 0] = new_color
         features[:, 3:, 1:] = 0.0
 
-        dist2 = torch.clamp_min(distCUDA2(torch.from_numpy(np.asarray(pcd.points)).float().cuda()), 0.0000001)
-        new_scales = torch.log(torch.sqrt(dist2))[..., None].repeat(1, 2)
+        n_new = new_xyz.shape[0]
+        if n_new < 4:
+            if n_new > 1:
+                pair = torch.cdist(new_xyz, new_xyz).pow(2)
+                pair.fill_diagonal_(float('inf'))
+                dist2 = pair.topk(min(3, n_new - 1), dim=1, largest=False).values.mean(dim=1)
+                new_scales = torch.log(torch.sqrt(torch.clamp_min(dist2, 0.0000001)))[..., None].repeat(1, 2)
+            else:
+                fallback = self.get_scaling.detach()
+                fallback = fallback[torch.isfinite(fallback)]
+                if fallback.numel() == 0:
+                    fallback = torch.tensor(max(1e-6, 0.01 * spatial_lr_scale),
+                                            dtype=new_xyz.dtype, device=new_xyz.device)
+                else:
+                    fallback = fallback.median()
+                new_scales = torch.log(torch.clamp_min(fallback, 1e-6)).reshape(1, 1).repeat(1, 2)
+        else:
+            dist2 = torch.clamp_min(distCUDA2(torch.from_numpy(np.asarray(pcd.points)).float().cuda()), 0.0000001)
+            new_scales = torch.log(torch.sqrt(dist2))[..., None].repeat(1, 2)
 
         pcd_normals = getattr(pcd, "normals", None)
         if pcd_normals is not None and np.linalg.norm(np.asarray(pcd_normals), axis=1).sum() > 0:
@@ -302,7 +470,6 @@ class GaussianModel:
         new_features_dc = features[:, :, 0:1].transpose(1, 2).contiguous()
         new_features_rest = features[:, :, 1:].transpose(1, 2).contiguous()
 
-        n_new = new_xyz.shape[0]
         self.spatial_lr_scale = spatial_lr_scale
 
         # [T9] Append to the existing optimizer state instead of rebuilding it.
@@ -380,6 +547,10 @@ class GaussianModel:
             self.merge_grad_accum = None
             self.merge_grad_denom = None
         self.prune_radii = None
+        self.merge_cycle_id = 0
+        self.merge_last_boundary = None
+        self.merge_densify_since_call = 0
+        self.last_merge_counts = None
 
         l = [
             {'params': [self._xyz], 'lr': training_args.position_lr_init * self.spatial_lr_scale, "name": "xyz"},
@@ -442,6 +613,7 @@ class GaussianModel:
         el = PlyElement.describe(elements, 'vertex')
         PlyData([el]).write(path)
 
+    @_map_writer
     def reset_opacity(self, value=0.01):
         # [E-S6-R3/T-OR-1] The 0.01 cap is now a parameter so the R2 arm (plan.md
         # §12.8.21.4) can raise it. Default keeps the pre-T-OR behaviour identical.
@@ -449,6 +621,7 @@ class GaussianModel:
         optimizable_tensors = self.replace_tensor_to_optimizer(opacities_new, "opacity")
         self._opacity = optimizable_tensors["opacity"]
 
+    @_map_writer
     def decay_opacity(self, mask, decay_rate: float):
         # In-place multiplicative opacity decay for selected Gaussians. Unlike
         # reset_opacity (which goes through replace_tensor_to_optimizer and
@@ -464,7 +637,10 @@ class GaussianModel:
         with torch.no_grad():
             decayed = torch.clamp(self.get_opacity[mask] * float(decay_rate), 1e-6, 1 - 1e-6)
             self._opacity.data[mask] = self.inverse_opacity_activation(decayed)
+            if self._r3_map_lock is not None:
+                self.map_epoch += 1
 
+    @_map_writer
     def load_ply(self, path):
         plydata = PlyData.read(path)
 
@@ -508,6 +684,7 @@ class GaussianModel:
 
         self.active_sh_degree = self.max_sh_degree
 
+    @_map_writer
     def replace_tensor_to_optimizer(self, tensor, name):
         optimizable_tensors = {}
         for group in self.optimizer.param_groups:
@@ -543,6 +720,7 @@ class GaussianModel:
                 optimizable_tensors[group["name"]] = group["params"][0]
         return optimizable_tensors
 
+    @_map_writer
     def prune_points(self, mask):
         valid_points_mask = ~mask
         optimizable_tensors = self._prune_optimizer(valid_points_mask)
@@ -567,6 +745,7 @@ class GaussianModel:
             self.prune_radii = self.prune_radii[valid_points_mask]
         self.map_epoch += 1   # E-S6-R2 O2b: structural change
 
+    @_map_writer
     def cat_tensors_to_optimizer(self, tensors_dict):
         optimizable_tensors = {}
         for group in self.optimizer.param_groups:
@@ -589,6 +768,7 @@ class GaussianModel:
 
         return optimizable_tensors
 
+    @_map_writer
     def densification_postfix(self, new_xyz, new_features_dc, new_features_rest, new_opacities,
                               new_scaling, new_rotation, inherited_merge_stats=None,
                               reset_merge_stats=False):
@@ -654,6 +834,7 @@ class GaussianModel:
             denom = denom.repeat(repeat, 1)
         return accum, denom
 
+    @_map_writer
     def densify_and_split(self, grads, grad_threshold, scene_extent, N=2):
         n_init_points = self.get_xyz.shape[0]
         # Extract points that satisfy the gradient condition
@@ -683,6 +864,7 @@ class GaussianModel:
 
         return int(selected_pts_mask.sum()), int(new_xyz.shape[0])
 
+    @_map_writer
     def densify_and_clone(self, grads, grad_threshold, scene_extent):
         # Extract points that satisfy the gradient condition
         selected_pts_mask = torch.where(torch.norm(grads, dim=-1) >= grad_threshold, True, False)
@@ -701,6 +883,7 @@ class GaussianModel:
 
         return int(new_xyz.shape[0])
 
+    @_map_writer
     def densify_and_prune(self, max_grad, min_opacity, extent, max_screen_size):
         grads = self.xyz_gradient_accum / self.denom
         grads[grads.isnan()] = 0.0
@@ -790,6 +973,7 @@ class GaussianModel:
         avg = aligned.mean(dim=0)
         return torch.nn.functional.normalize(avg, dim=0)
 
+    @_map_writer
     def append_merged_points(self, xyz, scaling, rotation, opacity, features_dc, features_rest, reset_momentum=False):
         if xyz.shape[0] == 0:
             return
@@ -829,17 +1013,11 @@ class GaussianModel:
         vectorized filters, using one presorted pass instead of a
         `torch.nonzero` call per group.
         """
+        result = dict(n_groups=0, n_reject_unobserved=0, n_reject_grad=0,
+                      n_reject_size=0, n_reject_spread=0, n_reject_normal=0,
+                      n_reject_union=0, n_merged_groups=0, n_removed=0, n_appended=0)
         if candidate_idx.numel() == 0:
-            return
-
-        # [T-M2] A point that no camera has observed accumulates a zero gradient,
-        # which is missing evidence rather than proof of stability.  When the gate
-        # is on, such points are not merge candidates at all.
-        if self.merge_pre_densify_stats and self.merge_grad_denom is not None:
-            observed = self.merge_grad_denom.reshape(-1) > 0
-            candidate_idx = candidate_idx[observed[candidate_idx]]
-            if candidate_idx.numel() == 0:
-                return
+            return result
 
         xyz = self.get_xyz
         n_total = xyz.shape[0]
@@ -852,7 +1030,8 @@ class GaussianModel:
         _, inverse = torch.unique(voxel_coords, dim=0, return_inverse=True)
         n_groups = int(inverse.max().item()) + 1 if inverse.numel() > 0 else 0
         if n_groups == 0:
-            return
+            return result
+        result['n_groups'] = n_groups
 
         def group_reduce(values, reduce, include_self=False, fill=0.0):
             flat = values.reshape(n_cand, -1)
@@ -869,7 +1048,16 @@ class GaussianModel:
         spread = group_reduce(dist_to_centroid.unsqueeze(-1), 'amax',
                                include_self=True, fill=float('-inf')).squeeze(-1)
 
-        keep_group = (counts >= min_group_points) & (spread <= max_spread_ratio * voxel_size)
+        reject_size = ~(counts >= min_group_points)
+        reject_spread = ~(spread <= max_spread_ratio * voxel_size)
+        reject_unobserved = torch.zeros(n_groups, dtype=torch.bool, device=device)
+        if self.merge_pre_densify_stats:
+            # Form groups on the COMPLETE candidate domain, then reject a whole
+            # voxel if even one member lacks observations (never drop members).
+            unobserved = (self.merge_grad_denom[candidate_idx] <= 0).to(dtype)
+            reject_unobserved = group_reduce(unobserved, 'amax').squeeze(-1) > 0
+        reject_grad = torch.zeros_like(reject_unobserved)
+        keep_group = ~(reject_size | reject_spread | reject_unobserved)
 
         # [T-M2] With the gate on, read the statistics that survived densification.
         # Reading xyz_gradient_accum here (the pre-T-M2 behaviour) always sees the
@@ -887,7 +1075,8 @@ class GaussianModel:
         if grad_threshold is not None and grad_threshold > 0:
             cand_grad = grads[candidate_idx]
             grad_mean = group_reduce(cand_grad.unsqueeze(-1), 'mean').squeeze(-1)
-            keep_group &= grad_mean <= grad_threshold
+            reject_grad = ~(grad_mean <= grad_threshold) & ~reject_unobserved
+            keep_group &= ~reject_grad
 
         # Representative point per group: the candidate with the smallest
         # position in candidate_idx, matching the original loop's
@@ -903,6 +1092,7 @@ class GaussianModel:
         f_rest = self._features_rest
         scaling = self.get_scaling
 
+        reject_normal = torch.zeros_like(keep_group)
         if normal_consistency_threshold > 0:
             # Exact pairwise-min semantics, but limit the per-group loop to
             # groups that already survived the cheap filters, and avoid a
@@ -920,10 +1110,15 @@ class GaussianModel:
                 normals_group = self._rotation_to_normals(rotation[group_global_idx])
                 if not self._merge_group_normal_consistent(normals_group, normal_consistency_threshold):
                     keep_group[g] = False
+                    reject_normal[g] = True
 
+        for name, mask in (('unobserved', reject_unobserved), ('grad', reject_grad),
+                           ('size', reject_size), ('spread', reject_spread),
+                           ('normal', reject_normal), ('union', ~keep_group)):
+            result['n_reject_' + name] = int(mask.sum().item())
         keep_idx = torch.nonzero(keep_group, as_tuple=False).squeeze(-1)
         if keep_idx.numel() == 0:
-            return
+            return result
 
         new_xyz = centroid[keep_idx]
         merged_scale_all = group_reduce(scaling[candidate_idx], 'amax',
@@ -965,6 +1160,10 @@ class GaussianModel:
             prune_mask = torch.cat([prune_mask, torch.zeros(extra, dtype=torch.bool, device=device)], dim=0)
 
         self.prune_points(prune_mask)
+        result.update(n_merged_groups=int(keep_idx.numel()),
+                      n_removed=int(remove_global_idx.numel()),
+                      n_appended=int(new_xyz.shape[0]))
+        return result
 
     def _merge_candidate_index(self, visible_mask):
         """Point indices to consider for merging, validated against the point set.
@@ -977,6 +1176,8 @@ class GaussianModel:
         n_total = self.get_xyz.shape[0]
         if visible_mask is None:
             return torch.arange(n_total, device=self.get_xyz.device)
+        if visible_mask.ndim != 1 or visible_mask.dtype != torch.bool:
+            raise RuntimeError('merge visible_mask must be a one-dimensional bool tensor')
         if visible_mask.shape[0] != n_total:
             raise RuntimeError(
                 'merge visible_mask has %d entries but the model holds %d points; '
@@ -984,20 +1185,62 @@ class GaussianModel:
                 % (visible_mask.shape[0], n_total))
         return torch.nonzero(visible_mask, as_tuple=False).squeeze(-1)
 
-    def merge_close_points(self, voxel_size, grad_threshold, min_group_points, radius_scale,
-                            max_spread_ratio, reset_momentum, debug=False, visible_mask=None,
-                            normal_consistency_threshold=0.0, avg_attributes=False):
-        candidate_idx = self._merge_candidate_index(visible_mask)
-        self._merge_close_points_impl(candidate_idx, voxel_size, grad_threshold, min_group_points,
-                                       radius_scale, max_spread_ratio, reset_momentum, debug,
-                                       normal_consistency_threshold, avg_attributes)
+    def _scheduled_merge(self, voxel_size, grad_threshold, min_group_points,
+                         radius_scale, max_spread_ratio, reset_momentum, debug,
+                         visible_mask, normal_consistency_threshold, avg_attributes,
+                         boundary_iteration, fov):
+        # Exceptions deliberately leave this cycle uncommitted; the caller must
+        # abort rather than continue with possibly partially mutated model state.
+        if self.merge_pre_densify_stats:
+            n = self.get_xyz.shape[0]
+            if (self.merge_grad_accum is None or self.merge_grad_denom is None
+                    or self.merge_grad_accum.shape != (n, 1)
+                    or self.merge_grad_denom.shape != (n, 1)):
+                raise RuntimeError('merge statistics are missing or misaligned')
+        candidates = (torch.empty(0, dtype=torch.long, device=self.get_xyz.device)
+                      if fov and visible_mask is None
+                      else self._merge_candidate_index(visible_mask))
+        result = self._merge_close_points_impl(
+            candidates, voxel_size, grad_threshold, min_group_points, radius_scale,
+            max_spread_ratio, reset_momentum, debug, normal_consistency_threshold,
+            avg_attributes)
+        cycle = self.merge_cycle_id
+        result.update(merge_call=cycle + 1, cycle_id=cycle,
+                      previous_boundary=self.merge_last_boundary,
+                      boundary_iteration=boundary_iteration,
+                      voxel_size=voxel_size, grad_threshold=grad_threshold,
+                      min_group_points=min_group_points, radius_scale=radius_scale,
+                      max_spread_ratio=max_spread_ratio,
+                      normal_consistency_threshold=normal_consistency_threshold,
+                      avg_attributes=bool(avg_attributes), reset_momentum=bool(reset_momentum),
+                      merge_pre_densify_stats=self.merge_pre_densify_stats,
+                      screen_prune_pre_densify_radii=self.screen_prune_pre_densify_radii,
+                      mode='fov' if fov else 'global', stats_version='tmr-r2-v1')
+        if self.merge_grad_accum is not None:
+            self.merge_grad_accum.zero_()
+            self.merge_grad_denom.zero_()
+        self.merge_cycle_id += 1
+        self.merge_last_boundary = boundary_iteration
+        self.merge_densify_since_call = 0
+        self.last_merge_counts = result
+        return result
 
+    @_map_writer
+    def merge_close_points(self, voxel_size, grad_threshold, min_group_points, radius_scale,
+                           max_spread_ratio, reset_momentum, debug=False, visible_mask=None,
+                           normal_consistency_threshold=0.0, avg_attributes=False,
+                           boundary_iteration=None):
+        return self._scheduled_merge(
+            voxel_size, grad_threshold, min_group_points, radius_scale, max_spread_ratio,
+            reset_momentum, debug, visible_mask, normal_consistency_threshold,
+            avg_attributes, boundary_iteration, False)
+
+    @_map_writer
     def merge_close_points_FOV(self, voxel_size, grad_threshold, min_group_points, radius_scale,
-                                max_spread_ratio, reset_momentum, debug=False, visible_mask=None,
-                                normal_consistency_threshold=0.0, avg_attributes=False):
-        if visible_mask is None:
-            return
-        candidate_idx = self._merge_candidate_index(visible_mask)
-        self._merge_close_points_impl(candidate_idx, voxel_size, grad_threshold, min_group_points,
-                                       radius_scale, max_spread_ratio, reset_momentum, debug,
-                                       normal_consistency_threshold, avg_attributes)
+                              max_spread_ratio, reset_momentum, debug=False, visible_mask=None,
+                              normal_consistency_threshold=0.0, avg_attributes=False,
+                              boundary_iteration=None):
+        return self._scheduled_merge(
+            voxel_size, grad_threshold, min_group_points, radius_scale, max_spread_ratio,
+            reset_momentum, debug, visible_mask, normal_consistency_threshold,
+            avg_attributes, boundary_iteration, True)

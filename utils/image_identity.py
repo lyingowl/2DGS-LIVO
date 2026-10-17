@@ -15,6 +15,44 @@ import hashlib
 import numpy as np
 
 
+_ENCODING_CHANNELS = {'bgr8': 3, 'rgb8': 3, 'bgra8': 4, 'rgba8': 4}
+
+
+def ros_image_channels(encoding):
+    """Explicit channel count for supported ROS encodings (no guesswork)."""
+    try:
+        return _ENCODING_CHANNELS[str(encoding)]
+    except KeyError:
+        raise ValueError('unsupported ROS image encoding: %r' % (encoding,))
+
+
+def ros_image_to_rgb(height, width, data, encoding, step=None) -> np.ndarray:
+    """Production ROS Image -> RGB uint8 conversion (no resize, no gamma).
+
+    This is the single implementation used by ``ros_bridge.img_to_numpy`` and
+    the offline current-bag index, so the payload hash and the training camera
+    identity cannot diverge.  ``step`` is the declared row stride: a padded
+    stride is rejected rather than silently folded into the image shape.
+    """
+    height, width = int(height), int(width)
+    channels = ros_image_channels(encoding)
+    row_bytes = width * channels
+    if step is not None and int(step) != row_bytes:
+        raise ValueError('unsupported ROS image row stride: step=%d expected=%d'
+                         % (int(step), row_bytes))
+    raw = np.frombuffer(data, dtype=np.uint8)
+    expected = height * row_bytes
+    if raw.size != expected:
+        raise ValueError('ROS image payload size %d != %d (tight %dx%d %s)'
+                         % (raw.size, expected, height, width, encoding))
+    image = raw.reshape(height, width, channels)
+    if encoding == 'bgr8':
+        image = image[:, :, ::-1]
+    elif encoding == 'bgra8':
+        image = image[:, :, [2, 1, 0]]
+    return image.copy()
+
+
 def image_md5_uint8(image_np) -> str:
     """MD5 of a raw uint8 (H, W, 3) RGB array in memory order."""
     arr = np.ascontiguousarray(np.asarray(image_np, dtype=np.uint8))

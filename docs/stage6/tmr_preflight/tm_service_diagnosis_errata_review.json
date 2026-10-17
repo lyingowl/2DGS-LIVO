@@ -1,0 +1,272 @@
+{
+  "schema": "tmr-svc-diagnosis-errata-review-v1",
+  "date": "2026-10-23",
+  "role": "Independent Reviewer",
+  "scope": {
+    "read": [
+      "docs/stage6/tmr_preflight/tm_service_diagnosis_review.md §5",
+      "docs/stage6/tmr_preflight/tm_service_diagnosis_errata.md",
+      "output/s6/tmr_preflight/service_diagnosis/revision1/corrections.json",
+      "output/s6/tmr_preflight/service_diagnosis/revision1/delivery.md",
+      "output/s6/tmr_preflight/service_diagnosis/revision1/hashes.sha256",
+      "output/s6/tmr_preflight/service_diagnosis/hashes.sha256"
+    ],
+    "not_done": [
+      "未重读源/attempt，未补调查",
+      "未运行 ROS/GPU/回放/CPU 实验或测试",
+      "未修改任何既有文件",
+      "未 git commit/push"
+    ]
+  },
+  "verdicts": {
+    "errata_closed": true,
+    "svc1_closed": true,
+    "svc2_closed": true,
+    "fix_design_ready": true,
+    "report_with_errata_usable": true,
+    "not_implemented_is_not_diagnosis_incomplete": true
+  },
+  "correction_check": [
+    {
+      "id": "E1",
+      "topic": "cloud 1760 / 499 / 2259",
+      "matches_prior_review_section5": true,
+      "facts": {
+        "unknown_provenance": 1760,
+        "queued_at_stop": 499,
+        "ledger_sum_only": 2259,
+        "in_flight_known": 499,
+        "label": "dequeued_no_terminal_unknown_provenance",
+        "minimal_fix": "existing cloud_outcome(reason=unknown_provenance) on non-future offer-false branch; no new event family; no retry",
+        "unchanged_identities": [
+          "5574=3710+1801+63",
+          "6466=3710+2756",
+          "4996=3211+1785",
+          "1451=1+1159+116+172+3",
+          "1451 vs admitted=1448 joined by occurrence, not equated"
+        ]
+      },
+      "verdict": "closed"
+    },
+    {
+      "id": "E2",
+      "topic": "timely 221",
+      "matches_prior_review_section5": true,
+      "facts": {
+        "last_second_exclusion_key": "rgb_received",
+        "min_receive_to_end_sec": 1.071366774,
+        "mature_uncompleted": 221,
+        "label": "deterministic_timely_failure",
+        "right_censoring_scope": "final completion time/reason only",
+        "denominator": 338,
+        "numerator": 7,
+        "verdict": "fail",
+        "shortfall_ms": 451.282235
+      },
+      "verdict": "closed"
+    },
+    {
+      "id": "E3",
+      "topic": "CSV 83/91 mapping",
+      "matches_prior_review_section5": true,
+      "facts": {
+        "header_columns": 83,
+        "data_row_columns": 91,
+        "rows": 50,
+        "reliable_range": "0-22",
+        "aux_range": "23-30",
+        "aux_count": 8,
+        "shifted_range": "31-90 = header 23-82",
+        "shift": 8,
+        "first_unreliable_index": 23,
+        "first_unreliable_column": "depth_dynamic_mask_ratio",
+        "confirmed_dynamic_voxels_row": 35,
+        "confirmed_dynamic_voxels_values": "0 in all 50 rows",
+        "source_to_publish_latency_row": 36,
+        "dynamic_candidate_points_row": 34,
+        "old_csv_old_json_preserved": true,
+        "semantics": "map state observation only; not proof of no motion"
+      },
+      "verdict": "closed"
+    },
+    {
+      "id": "E4",
+      "topic": "warning monotonicity / clear pairing",
+      "matches_prior_review_section5": true,
+      "facts": {
+        "warning": 113,
+        "empty_clear": 113,
+        "adjacent_decreases": 33,
+        "source_backsteps": 15,
+        "source_equal": 1,
+        "monotonic": false,
+        "clear_pairing": "log-level same-path call",
+        "external_ack": false,
+        "source_hz_zero_meaning": "no trailing-window update/source advance; starvation remains suspected"
+      },
+      "verdict": "closed"
+    },
+    {
+      "id": "E5",
+      "topic": "SVC-2 J1 clock design",
+      "matches_prior_review_section5": true,
+      "retractions": [
+        "global wall-source offset",
+        "source_now = now_ros - offset",
+        "0.434 s as paired measured latency",
+        "frame-0 recv_age=0.178757 s extrapolated to publish latency"
+      ],
+      "design": {
+        "status": "designed_not_implemented",
+        "contract": "same-process monotonic per-evidence association",
+        "ages": {
+          "publish_age": "publish_mono_ns - evidence_recv_mono_ns <= 0.1 s",
+          "source_age": "latest_source_ts - cell.last_source_ts <= 0.5 s",
+          "latest_source_requirement": "same LiDAR stream; its own recv age <= 0.1 s, else clock_unbound"
+        },
+        "forbidden": [
+          "source_ts - recv_mono",
+          "source_ts - wall",
+          "wall - source_ts",
+          "cross-process/unknown clock domain subtraction"
+        ],
+        "fixed_values": {
+          "publish_age_limit_sec": 0.1,
+          "source_age_limit_sec": 0.5,
+          "min_hits": 3,
+          "observation_window_sec": 0.5,
+          "min_observation_dt": 0.01,
+          "min_observation_span_sec": 0.05,
+          "lidar_depth_max_dt_sec": 0.1,
+          "lidar_stale_sec": 4.0,
+          "use_sim_time": false
+        },
+        "parameters_non_empty": true,
+        "state_bounded": true,
+        "bounded_detail": "constant-size per-cell last evidence; dedup index limited to 0.5 s window; cleanup on cell expiry/prune/stop",
+        "cross_process_rejected": true,
+        "missing_metadata_policy": "clear with clock_unbound/unknown; no wall-source fallback, no fabricated freshness",
+        "default_path_change_scope": [
+          "only metadata-missing path (legacy/replay/offline/cross-process) becomes explicit clear",
+          "live path with full evidence is gated by real publish_age/source_age (the fix itself)",
+          "source stall > 0.1 s clears by design (anti-freeze), documented not implicit"
+        ],
+        "old_camera_reuse_refreshes": false,
+        "cpu_positive_has_nonempty_evidence": true,
+        "cpu_positive_example": "publish_age=0.05, source_age=0.1, latest source recv age=0.05, 3 hits -> non-empty valid cloud",
+        "new_gate_added": false,
+        "new_threshold_added": false,
+        "new_event_family_added": false
+      },
+      "verdict": "closed"
+    },
+    {
+      "id": "E6",
+      "topic": "digest scope / no-op aggregation",
+      "matches_prior_review_section5": true,
+      "facts": {
+        "digest_tensors": [
+          "_xyz",
+          "_features_dc",
+          "_features_rest",
+          "_opacity",
+          "_scaling",
+          "_rotation"
+        ],
+        "excluded": [
+          "Adam moments",
+          "scheduler",
+          "cached grad",
+          "other non-model state"
+        ],
+        "comparison": "single step before/after only",
+        "new_event": false,
+        "noop_terminal": "skip(no_parameter_change)",
+        "aggregation": "438 = 434 + 4; 419 = 434 - 15 = 423 - 4",
+        "optimizer_completed_unchanged": 434,
+        "forbidden": "no optimizer_completed for changed=false; no no-op as effective update"
+      },
+      "verdict": "closed"
+    }
+  ],
+  "integrity": {
+    "new_manifest": {
+      "path": "output/s6/tmr_preflight/service_diagnosis/revision1/hashes.sha256",
+      "entries": 6,
+      "verified": 5,
+      "failed": [
+        {
+          "path": "docs/stage6/tmr_preflight/tm_service_diagnosis_review.md",
+          "expected": "f3e9c395c2ab4fc3e5e3d7727a923642f78a24edc12e0b3c34b7a5206b671c9e",
+          "actual": "cc34db8d55625622dbb4da3af2b1c4a457e45e343a06f05bc9a350ab14480ba4",
+          "classification": "stale_binding_from_cross_round_write_race",
+          "evidence": "manifest mtime 10:50:05 < review.md mtime 10:50:15 < review.json mtime 10:50:40",
+          "impact_on_diagnosis": "none; errata and corrections match current review §5 in all six items",
+          "action": "reissue this one line before archival; do not modify review.md or add evidence"
+        }
+      ]
+    },
+    "old_manifest": {
+      "path": "output/s6/tmr_preflight/service_diagnosis/hashes.sha256",
+      "entries": 9,
+      "verified": 9
+    },
+    "old_artifacts_unchanged": {
+      "old_hashes_sha256": "b55a7d4c5ba23b44dfe6129dbf96ada51d324b8e398fb538b4b2d957e6ab2e2b",
+      "old_delivery_sha256": "6644ba450ae675493eb3585fa888e9cf0be272fb6275f084a33bb30504220645",
+      "svc1_svc2_counts_sha256": "0e76e40e47bd34faf36d0d2b0a318e9b50b3f9f3ff0b1b6094fb2fa4533f551e",
+      "svc2_derived_corrections_sha256": "dcad5d2bc31a7b11c5f859eba389b000645131fdde1fbbaa598167b222fc48fa"
+    },
+    "original_reports": {
+      "tm_kf_service_reconciliation.md": "9097154efd4da627b2e154088ac7bd7e4edff3f14381de40a62047d9f8a8f58b",
+      "tm_dynamic_voxel_clock_diagnosis.md": "4feffc77a738c375cee3f626e7fb7bec7294482a1604d185d052ee5519a77c6e",
+      "unchanged": true
+    },
+    "source_zero_diff": {
+      "revision1_patch_bytes": 0,
+      "old_patch_bytes": 0,
+      "source_changes": false
+    }
+  },
+  "implementability": {
+    "directly_actionable": true,
+    "end_to_end_chain_closed": true,
+    "same_domain_only": true,
+    "buffer_bounded": true,
+    "cross_process_monotonic_rejected": true,
+    "fail_closed_scope_explicit": true,
+    "no_fabricated_freshness": true,
+    "cpu_positive_nonempty": true,
+    "implementation_freedom_preserved": [
+      "reason string carrier",
+      "evidence_id representation",
+      "storage layout",
+      "test harness"
+    ]
+  },
+  "open_implementation_points": [
+    "line numbers are references; resolve against current source at implementation time",
+    "reason carrier: custom cloud message field vs log/ledger",
+    "evidence_id generation and dedup-index lifetime",
+    "cell struct fields plus recv_mono stored alongside latest_observation_ts",
+    "group publish granularity and handling of cells without evidence in the group",
+    "future/out_of_order baseline (stream-last accepted source vs cell-last evidence)",
+    "exact existing cloud_outcome reason enum for the 1760 terminal and occurrence join to 1451/1448",
+    "optional machine-readable no-op boolean field and aggregation update",
+    "replay/offline CPU injection seam kept out of production default path",
+    "reissue the stale review.md hash line in the new manifest"
+  ],
+  "not_new_diagnosis_gates": true,
+  "unchanged_conclusions": [
+    "timely 7/338 fail, complete=false, shortfall=451.282235 ms",
+    "transport 953/2656 separate from bridge 1801",
+    "scene motion unknown; starvation suspected; 1760 provenance internal cause unknown; last-window 0 Hz cause unknown",
+    "no positive detection/realtime/throughput/AUX gain claimed",
+    "g=0.5 s not a throughput upper bound; AUX no benefit unchanged"
+  ],
+  "files_written": [
+    "docs/stage6/tmr_preflight/tm_service_diagnosis_errata_review.md",
+    "docs/stage6/tmr_preflight/tm_service_diagnosis_errata_review.json"
+  ],
+  "git_commit": false
+}

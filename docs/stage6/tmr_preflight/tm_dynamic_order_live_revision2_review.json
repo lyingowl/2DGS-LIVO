@@ -1,0 +1,233 @@
+{
+  "schema": "svc-d2-revision2-targeted-review-v1",
+  "date": "2026-10-23",
+  "scope": "SVC-D2 revision2 only: D2-B1-REGRESSION residual, exact-boundary regression, hash/minimal/full patch scope; B2/B3/B4 and old passes not reopened",
+  "reviewed_report": "docs/stage6/tmr_preflight/tm_dynamic_order_live_revision2_report.md",
+  "reviewed_delivery": "output/s6/tmr_preflight/dynamic_order_live/revision2/delivery.md",
+  "verdicts": {
+    "production_wiring_ready": false,
+    "cpu_contracts_ready": false,
+    "report_usable": false,
+    "report_status": "not_usable_until_boundary_fix_and_patch_contract_errata",
+    "real_gpu_budget_validated": false,
+    "real_ros_gpu_bag_run": false
+  },
+  "machine_results": {
+    "submitted_revision2_suite": {
+      "passed": 5,
+      "failed": 0,
+      "total": 5,
+      "source": "independent rerun in dynamic_order_live_revision2_review/submitted_5_rerun.txt"
+    },
+    "stall_no_pending_recv_plus_120ms": {
+      "clear_messages_added": 1,
+      "published_cells": 0,
+      "next_poll_duplicate_clear": false
+    },
+    "empty_no_candidates_recv_plus_120ms": {
+      "clear_messages_added": 1,
+      "published_cells": 0,
+      "next_poll_duplicate_clear": false
+    },
+    "fresh_recv_plus_50ms": {
+      "clear": false,
+      "republish": false,
+      "publisher_messages_unchanged": true
+    },
+    "mixed_age_earliest_expiry": {
+      "old_group_last_recv_ns": 85000000,
+      "latest_reference_recv_ns": 145000000,
+      "group_expiry_ns": 185000000,
+      "newest_member_would_expire_ns": 245000000,
+      "earliest_deadline_used": true,
+      "latest_member_renewal": false
+    },
+    "exact_100ms_boundary": {
+      "expiry_ns": 185000000,
+      "minus_1ns_metrics": false,
+      "at_expiry_metrics": true,
+      "at_expiry_published_cells": 300,
+      "at_expiry_new_message_width": 300,
+      "at_expiry_armed_after_ns": 185000000,
+      "at_expiry_expected": "no output (gate still fresh) or clear; got non-empty resend",
+      "plus_1ns_published_cells": 0,
+      "plus_1ns_clear": true,
+      "plus_1ns_armed_after": null,
+      "repeat_after_plus1_clear": false
+    },
+    "mixed_age_exact_100ms_boundary": {
+      "expiry_ns": 185000000,
+      "minus_1ns_metrics": false,
+      "at_expiry_published_cells": 2,
+      "at_expiry_new_message_width": 2,
+      "at_expiry_armed_after_ns": 185000000,
+      "plus_1ns_published_cells": 0,
+      "plus_1ns_gate_reason": "publish_late",
+      "plus_1ns_publish_age_sec": 0.100000001,
+      "plus_1ns_armed_after": null,
+      "repeat_after_plus1_clear": false
+    },
+    "publish_exception_no_false_clear": {
+      "first_publish_failed": true,
+      "first_metrics_present": false,
+      "first_armed_after_ns": 185000000,
+      "first_publisher_messages": 0,
+      "retry_published_cells": 0,
+      "retry_local_publish_ok": true,
+      "retry_armed_after": null,
+      "retry_publisher_messages": 1,
+      "repeat_after_retry_clear": false
+    },
+    "static_placement": {
+      "dispatch_line_range": [4269, 4327],
+      "live_publish_call_line": 4296,
+      "no_camera_continue_line": 4347,
+      "aux_skip_rgb_continue_line": 4502,
+      "aux_skip_continue_line": 4517,
+      "legacy_publish_line": 5347,
+      "dispatch_before_old_continues": true,
+      "live_publish_before_old_continues": true,
+      "legacy_publish_after_old_continues": true
+    },
+    "hash_and_patch": {
+      "manifest_files_checked": 66,
+      "manifest_mismatches": 0,
+      "external_report_sha_equal": true,
+      "before_edit_checked": 8,
+      "before_edit_mismatches": 0,
+      "source_snapshot_vs_current_byte_equal": 9,
+      "minimal_replay_byte_equal": 9,
+      "revision1_then_revision2_chain_midpoint_byte_equal": 8,
+      "revision1_then_revision2_chain_end_byte_equal": 9,
+      "legacy_full_patch_against_old_baseline_byte_equal": 9,
+      "legacy_full_patch_apply_to_revision2_before_returncode": 1,
+      "legacy_full_patch_is_true_revision2_dirty_baseline_patch": false
+    }
+  },
+  "status_by_blocker": {
+    "D2-B1-REGRESSION": "partial / blocker at exact 100 ms equality; +120 ms path and other required checks pass",
+    "D2-B2": "closed (not reopened)",
+    "D2-B3": "closed (not reopened)",
+    "D2-B4": "closed (not reopened)"
+  },
+  "blockers": [
+    {
+      "id": "D2-B1-REGRESSION-BOUNDARY",
+      "severity": "blocker",
+      "area": "exact stale-clear boundary / duplicate non-empty republish",
+      "title": "At exactly earliest recv + 100 ms the production dispatcher fires with >=, but the shared gate treats 100 ms as still fresh with >; the helper republishes the old non-empty group instead of clearing or staying quiet. Clear happens only at +100 ms + 1 ns.",
+      "locations": [
+        "train_slam.py:1744-1765 (expiry = min cell/reference recv + 100 ms)",
+        "train_slam.py:4288-4294 (non-commit due check uses >=; comment says a fresh group is never republished)",
+        "train_slam.py:4296 (same snapshot/gate/clear helper)",
+        "train_slam.py:4318-4327 (re-arm on non-empty local publish)",
+        "utils/evidence_clock.py:143 (reference age late only when > 100 ms)",
+        "utils/evidence_clock.py:169 (publish age late only when > 100 ms)"
+      ],
+      "reproduction": "boundary_and_exception_checks.py executes the actual production live-loop block extracted by AST, after 3 real evidences/commits and a 300-cell non-empty local publish with expiry=185,000,000 ns. 184,999,999 ns: no metrics. 185,000,000 ns: one new message of width 300, published_cells=300, gate_reason=null, publish_age=0.1 s, armed stays 185,000,000. 185,000,001 ns: one width-0 clear, published_cells=0, armed None; same-clock repeat sends nothing. Mixed-age case (old A recv 85 ms, latest reference 145 ms, expiry 185 ms, newest-member alternative 245 ms): 184,999,999 ns no output; 185,000,000 ns republishes 2 old A cells (width 2, publish_age=0.1 s); 185,000,001 ns clears with publish_late at 0.100000001 s; repeat sends nothing. Thus the earliest deadline is honored, but equality resends non-empty.",
+      "impact": "Within the accepted publish_age <= 0.1 s budget, a stalled source or empty-candidate period emits one extra stale non-empty cloud instead of no output. The report's 'recv + 100 ms clear' is actually a clear at +1 ns, and its 'while fresh never republished' comment is contradicted at equality. The submitted 5 scenarios only cover 50/120/180/200 ms, so they do not catch this boundary regression.",
+      "minimal_fix": "Change the existing live-loop due comparison from >= to strict > (or arm expiry with +1 ns), leaving the gate's <=0.1 s contract unchanged. Add CPU cases at expiry-1 ns, expiry (no output, armed unchanged), and expiry+1 ns (one clear), including a mixed-age group. No new thread, timer, or gate threshold change."
+    }
+  ],
+  "passes": [
+    {
+      "id": "B1-PLUS120MS-STALL",
+      "title": "Source stall clear at original recv + 120 ms",
+      "evidence": "Independent rerun: no_pending adds exactly one width-0 clear after a 300-cell non-empty publish; next poll adds no duplicate; armed released."
+    },
+    {
+      "id": "B1-PLUS120MS-EMPTY",
+      "title": "Empty-candidate clear at original recv + 120 ms",
+      "evidence": "Independent rerun: no_candidates adds exactly one width-0 clear; next poll adds no duplicate; armed released."
+    },
+    {
+      "id": "B1-FRESH",
+      "title": "Fresh group is not cleared early",
+      "evidence": "At recv + 50 ms no metrics and no new message; armed expiry unchanged."
+    },
+    {
+      "id": "B1-MIXED-AGE-DEADLINE",
+      "title": "Mixed-age group uses earliest cell/reference deadline",
+      "evidence": "Old A recv 85 ms plus latest reference 145 ms gives expiries 185 ms, not 245 ms; 180 ms no clear, 200 ms clear. At 185 ms + 1 ns the clear uses the earliest A cell (publish_late), not the latest member."
+    },
+    {
+      "id": "B1-NO-PRIOR-NONEMPTY",
+      "title": "No meaningless clear without a prior non-empty publish",
+      "evidence": "Controller with no prior non-empty publish: non-commit poll sends 0 messages."
+    },
+    {
+      "id": "B1-PUBLISH-EXCEPTION",
+      "title": "Publish exception is not recorded as cleared",
+      "evidence": "Injected first publish failure at expiry + 120 ms: metrics absent, armed stays 185,000,000 ns, 0 messages. Same-clock retry clears one width-0 message, local_publish_ok=true, then disarms; no duplicate."
+    },
+    {
+      "id": "B1-STATIC-PLACEMENT",
+      "title": "Dispatch remains before old continues; legacy publish timing unchanged",
+      "evidence": "Dispatch 4269-4327, live publish 4296, no-camera 4347, AUX 4502/4517, legacy 5347; all placement assertions true."
+    }
+  ],
+  "errata": [
+    {
+      "id": "R2-E1",
+      "location": "tm_dynamic_order_live_revision2_report.md:10-11",
+      "reported": "At earliest cell/reference recv + 100 ms the same main loop clears once.",
+      "correction": "At exactly +100 ms the dispatcher fires but the gate still treats 100 ms as fresh, so it republishes the old non-empty group; the clear happens at +100 ms + 1 ns. The report must not claim equality clear, and the code must avoid the equality non-empty resend."
+    },
+    {
+      "id": "R2-E2",
+      "location": "tm_dynamic_order_live_revision2_report.md:28-30",
+      "reported": "5/5 scenarios prove stale clear; mixed-age 180 ms no clear, 200 ms clear.",
+      "correction": "The five submitted scenarios pass, but none exercises the exact 185 ms equality. At 185 ms the mixed group is republished (2 cells) and only at 185,000,001 ns is it cleared. Add exact-boundary coverage before claiming B1 closed."
+    },
+    {
+      "id": "R2-E3",
+      "location": "tm_dynamic_order_live_revision2_report.md:46-47",
+      "reported": "full_patch_vs_original_dirty_baseline.patch is the original dirty-baseline complete increment with 9/9 replay.",
+      "correction": "It is valid only against the older pre-D2 baseline, which lacks utils/service_runtime_probe.py, utils/dynamic_order_live.py and the audit/tests; the patch creates those 6 files from epoch-missing headers. Applying it to revision2/before_edit fails (rc=1). Use revision1 before -> revision1 minimal -> revision2 before -> revision2 minimal as the authoritative contract; keep the full patch as an auxiliary early-baseline artifact."
+    }
+  ],
+  "application_contract": {
+    "authoritative_chain": [
+      "revision1/before_edit + revision1/minimal_fix.patch -> revision2/before_edit (8 existing files byte-equal; revision2 test absent on both sides)",
+      "revision2/before_edit + revision2/minimal_fix.patch -> current tree (9/9 byte-equal)"
+    ],
+    "direct_minimal": "revision2/before_edit + revision2/minimal_fix.patch -> current tree (9/9)",
+    "legacy_full_patch": {
+      "valid_only_against": "output/s6/tmr_preflight/dynamic_order_live/baseline/files",
+      "treats_as_new": [
+        "utils/service_runtime_probe.py",
+        "utils/dynamic_order_live.py",
+        "scripts/s6_dynamic_order_window_audit.py",
+        "scripts/test_dynamic_order_live.py",
+        "scripts/test_dynamic_order_live_revision1.py",
+        "scripts/test_dynamic_order_live_revision2.py"
+      ],
+      "apply_to_revision2_before_returncode": 1,
+      "not_true_revision2_dirty_baseline": true
+    },
+    "old_snapshots_unchanged": true
+  },
+  "evidence": {
+    "directory": "output/s6/tmr_preflight/dynamic_order_live_revision2_review",
+    "submitted_5_rerun": "submitted_5_rerun.txt",
+    "submitted_5_summary": "submitted_5_summary.json",
+    "boundary_and_exception_checks": "boundary_and_exception_checks.py",
+    "boundary_and_exception_results": "boundary_and_exception_results.json",
+    "boundary_and_exception_stdout": "boundary_and_exception_stdout.txt",
+    "hash_and_patch_audit": "verify_hash_and_patch.py",
+    "hash_and_patch_results": "hash_and_patch_results.json",
+    "hash_and_patch_stdout": "hash_and_patch_stdout.txt"
+  },
+  "not_reopened": [
+    "B2/B3/B4 acceptance",
+    "D1 / SVC-F / STOP / fixed40 old acceptance",
+    "old unknown-provenance root cause",
+    "D1/N5 and other old suites"
+  ],
+  "not_validated": [
+    "real GPU cost, 0.1 s real reachability, real ROS end-to-end latency or external ACK",
+    "dynamic confirmation rate or 95% service",
+    "actual per-frame matched-cloud provenance identity"
+  ],
+  "minimal_next_step": "Change only the existing live-loop due comparison to strict > (or arm +1 ns), add expiry-1/expiry/expiry+1 CPU cases including mixed age, and correct the report's equality-clear and full-patch-baseline wording. Re-run only the revision2 targeted suite; no broader tests."
+}

@@ -10,23 +10,22 @@ training is executed, so the checks can be re-run without a GPU.
         --reload output/s6/tm1_reload_s0 \
         --out docs/stage6/s6_tm1_acceptance.json
 
-A1  The measurement entry must not change training.  Literal criterion was
-    "points trajectory identical line-by-line", which turned out to be
-    unattainable on this GPU for any change at all: two runs of UNCHANGED code
-    with the same seed diverge in the same way (see the HEAD-vs-HEAD numbers it
-    reports).  So A1 is decided on the registered fallback: identical sampling
-    sequence, identical divergence signature, and no new artifact on the default
-    path.
-A2  Reload then re-evaluate: per-frame PSNR must match the in-training number.
-A3  Image identity must be stable and the splits must not leak.
+A1 checks the original line-by-line trajectory criterion. The historical
+    fallback is retained as descriptive evidence, never as the original pass.
+A2 preserves checkpoint-only round-trip observations; PLY remains unverified.
+A3 validates raw identities, split separation, complete joins and actual update
+    events. Missing old events yield insufficient, never a vacuous pass.
 """
 
 import argparse
 import csv
 import json
+import math
 import os
 import sys
-from collections import defaultdict
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from utils.run_integrity import audit_run_integrity, validate_identity_rows
 
 
 def read_csv(path):
@@ -70,16 +69,7 @@ def load_frames(run_dir, phase):
 
 
 def check_a1(head, head2, after, after2, out):
-    """A1 on the registered fallback (see the module docstring).
-
-    Literal criterion: the ``points`` trajectory must be line-for-line identical.
-    Measured fact: two runs of UNCHANGED code with the same seed are not identical
-    either, because the first ``densify_and_prune`` amplifies GPU float
-    nondeterminism into different clone/split selections.  So "identical" cannot be
-    a gate on this machine, and the decision moves to the divergence SIGNATURE:
-    same sampling sequence, same onset row, and a cross-code divergence no larger
-    than the same-code reproduction spread.
-    """
+    """Original A1 gate, plus a separately labelled descriptive fallback."""
     def load(run):
         rows = read_csv(os.path.join(run, 'loss_log.csv'))
         return column(rows, 'points'), column(rows, 'view_uid')
@@ -126,25 +116,26 @@ def check_a1(head, head2, after, after2, out):
         'sampling_sequence_identical': hu == au,
         'new_artifacts_on_default_path': extra,
     }
-    # Deliberately NOT gated on max relative divergence: that statistic is set by
-    # which points cross the densification threshold, so a single same-code pair
-    # cannot bound it.  What decides A1 instead is that the divergence starts at
-    # the first densify_and_prune cycle, well before any measurement code of T-M1
-    # runs at all (the first checkpoint evaluation is at iteration 1000).
+    # Historical fallback statistics are retained for traceability; they cannot
+    # change the original line-by-line trajectory criterion below.
     res['divergence_onset_iteration'] = (10 * (min(spread_onset) + 1)
                                          if spread_onset else None)
-    res['pass'] = bool(
+    res['descriptive_fallback_pass'] = bool(
         res['sampling_sequence_identical']
         and not extra
         and res['cross_code_within_row_spread']
         and onset_ok
     )
+    res['pass'] = hp == ap and hu == au and not extra
+    res['status'] = 'pass' if res['pass'] else 'failed_original_criterion'
     return res
 
 
 def check_a2(meas, reload_dir, out):
     final_by_md5, final_rows = load_frames(meas, 'final')
     reload_by_md5, reload_rows = load_frames(reload_dir, 'reload')
+    identity_errors = (validate_identity_rows(final_rows, 'A2-final')['errors']
+                       + validate_identity_rows(reload_rows, 'A2-reload')['errors'])
     shared = sorted(set(final_by_md5) & set(reload_by_md5))
     deltas = []
     per_frame = []
@@ -162,64 +153,25 @@ def check_a2(meas, reload_dir, out):
         'max_abs_psnr_error': max(deltas) if deltas else None,
         'mean_abs_psnr_error': (sum(deltas) / len(deltas)) if deltas else None,
         'tolerance': 1e-4,
-        'pass': bool(shared) and max(deltas) < 1e-4 and len(shared) == len(final_by_md5),
+        'identity_errors': identity_errors,
+        'serialization': 'checkpoint_only_PLY_unverified',
+        'original_ply_pass': None,
+        'pass': bool(shared) and not identity_errors and all(math.isfinite(d) for d in deltas) and max(deltas) < 1e-4 and len(shared) == len(final_by_md5) == len(reload_by_md5),
     }
+    os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
     out_path = os.path.join(os.path.dirname(out), 's6_tm1_a2_per_frame_roundtrip.csv')
     with open(out_path, 'w', newline='') as f:
-        writer = csv.DictWriter(f, fieldnames=list(per_frame[0].keys()))
+        writer = csv.DictWriter(f, fieldnames=list(per_frame[0].keys()) if per_frame else ['image_md5', 'frame_uid', 'split', 'psnr_in_training', 'psnr_after_reload', 'abs_error'])
         writer.writeheader()
         writer.writerows(per_frame)
     res['per_frame_csv'] = out_path
     return res
 
 
+
 def check_a3(meas, reload_dir, archived_uid_map):
-    final_by_md5, _ = load_frames(meas, 'final')
-    reload_by_md5, _ = load_frames(reload_dir, 'reload')
-    life = read_csv(os.path.join(meas, 'frame_lifecycle.csv'))
-    life_by_md5 = {r['image_md5']: r for r in life}
-
-    def mapping(rows_by_md5):
-        return {md5: row['frame_uid'] for md5, row in rows_by_md5.items()}
-
-    meas_map = mapping(final_by_md5)
-    reload_map = mapping(reload_by_md5)
-    archived = {}
-    if archived_uid_map and os.path.isfile(archived_uid_map):
-        for row in read_csv(archived_uid_map):
-            if row['image_md5']:
-                archived[row['image_md5']] = row['uid']
-
-    shared_reload = set(meas_map) & set(reload_map)
-    drift_reload = {m: (meas_map[m], reload_map[m]) for m in shared_reload
-                    if meas_map[m] != reload_map[m]}
-    shared_arch = set(meas_map) & set(archived)
-    drift_arch = {m: (meas_map[m], archived[m]) for m in shared_arch
-                  if meas_map[m] != archived[m]}
-
-    train_md5 = {m for m, r in life_by_md5.items() if r['split'] == 'train'}
-    test_md5 = {m for m, r in life_by_md5.items() if r['split'] == 'test'}
-    leak = sorted(train_md5 & test_md5)
-    trained_holdout = sorted(m for m in test_md5 if int(life_by_md5[m]['n_updates']) != 0)
-
-    res = {
-        'frames_in_lifecycle': len(life_by_md5),
-        'mapping_compared_reload': len(shared_reload),
-        'uid_drift_vs_reload': len(drift_reload),
-        'mapping_compared_archived': len(shared_arch),
-        'uid_drift_vs_archived_run': len(drift_arch),
-        'train_frames': len(train_md5),
-        'test_frames': len(test_md5),
-        'train_test_intersection': len(leak),
-        'holdout_frames_with_updates': len(trained_holdout),
-        'pass': bool(not drift_reload and not drift_arch and not leak and not trained_holdout
-                     and shared_arch and len(shared_arch) == len(meas_map)),
-    }
-    if drift_arch:
-        res['sample_drift'] = list(drift_arch.items())[:5]
-    if leak:
-        res['leaked_md5'] = leak[:5]
-    return res
+    return audit_run_integrity(meas, reload_dir=reload_dir,
+                               archived_uid_map=archived_uid_map)
 
 
 def main():

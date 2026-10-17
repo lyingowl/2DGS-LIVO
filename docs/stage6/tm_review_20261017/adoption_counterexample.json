@@ -1,0 +1,34 @@
+{
+  "synthetic_only": true,
+  "n_triple_frames": 20,
+  "primary": "regression",
+  "ctl_gain": 10,
+  "candidate_gain": 1,
+  "ctl_regression": -5,
+  "candidate_regression": -4,
+  "verdict": {
+    "adopt": true,
+    "per_seed": {
+      "0": {
+        "gain_not_below_ctl": false,
+        "not_worse_than_ctl": true,
+        "p10_not_worse_than_ctl": true,
+        "primary": "regression",
+        "primary_minus_ctl": 1.0,
+        "realtime_ok": true,
+        "regression_better_than_ctl": true,
+        "vram_not_worse_than_ctl": true
+      },
+      "1": {
+        "gain_not_below_ctl": false,
+        "not_worse_than_ctl": true,
+        "p10_not_worse_than_ctl": true,
+        "primary": "regression",
+        "primary_minus_ctl": 1.0,
+        "realtime_ok": true,
+        "regression_better_than_ctl": true,
+        "vram_not_worse_than_ctl": true
+      }
+    }
+  }
+}

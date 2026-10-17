@@ -1,0 +1,17 @@
+run_id,event,iteration,n_updates_at_exit,n_updates_after_exit,frame_uid,image_md5,split,entry_iter,first_sel_iter,n_selections,n_updates,exit_iter,exit_reason,last_iter_seen,header_ts,odom_header_ts,sync_delta_sec
+fixed,entry,0,,,0,45c340aea92f4e27f8826fe51bc9f654,train,0,-1,0,0,-1,,-1,0.0,0.0,0.0
+fixed,selected,0,,,0,45c340aea92f4e27f8826fe51bc9f654,train,0,0,1,0,-1,,-1,0.0,0.0,0.0
+fixed,optimized,0,,,0,45c340aea92f4e27f8826fe51bc9f654,train,0,0,1,1,-1,,0,0.0,0.0,0.0
+fixed,selected,2,,,0,45c340aea92f4e27f8826fe51bc9f654,train,0,0,2,1,-1,,0,0.0,0.0,0.0
+fixed,optimized,2,,,0,45c340aea92f4e27f8826fe51bc9f654,train,0,0,2,2,-1,,2,0.0,0.0,0.0
+fixed,selected,5,,,0,45c340aea92f4e27f8826fe51bc9f654,train,0,0,3,2,-1,,2,0.0,0.0,0.0
+fixed,optimized,5,,,0,45c340aea92f4e27f8826fe51bc9f654,train,0,0,3,3,-1,,5,0.0,0.0,0.0
+fixed,selected,10,,,0,45c340aea92f4e27f8826fe51bc9f654,train,0,0,4,3,-1,,5,0.0,0.0,0.0
+fixed,optimized,10,,,0,45c340aea92f4e27f8826fe51bc9f654,train,0,0,4,4,-1,,10,0.0,0.0,0.0
+fixed,selected,28,,,0,45c340aea92f4e27f8826fe51bc9f654,train,0,0,5,4,-1,,10,0.0,0.0,0.0
+fixed,optimized,28,,,0,45c340aea92f4e27f8826fe51bc9f654,train,0,0,5,5,-1,,28,0.0,0.0,0.0
+fixed,exit,32,5,0,0,45c340aea92f4e27f8826fe51bc9f654,train,0,0,5,5,32,evicted,28,0.0,0.0,0.0
+fixed,selected,38,5,0,0,45c340aea92f4e27f8826fe51bc9f654,train,0,0,6,5,32,evicted,28,0.0,0.0,0.0
+fixed,optimized,38,5,1,0,45c340aea92f4e27f8826fe51bc9f654,train,0,0,6,6,32,evicted,38,0.0,0.0,0.0
+fixed,selected,100,5,1,0,45c340aea92f4e27f8826fe51bc9f654,train,0,0,7,6,32,evicted,38,0.0,0.0,0.0
+fixed,optimized,100,5,2,0,45c340aea92f4e27f8826fe51bc9f654,train,0,0,7,7,32,evicted,100,0.0,0.0,0.0

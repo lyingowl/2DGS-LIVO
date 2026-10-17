@@ -1,0 +1,87 @@
+{
+  "accepted": 569,
+  "render_calls": 4102,
+  "updates": 4102,
+  "quality_seconds": 9.042719085817225,
+  "probes": [
+    {
+      "phase": "source_15",
+      "n": 34,
+      "source_sec": 15.023792505264282,
+      "elapsed_sec": 0.29908593598520383,
+      "render_call": 312
+    },
+    {
+      "phase": "source_30",
+      "n": 40,
+      "source_sec": 30.128620386123657,
+      "elapsed_sec": 0.26748904600390233,
+      "render_call": 632
+    },
+    {
+      "phase": "source_60",
+      "n": 49,
+      "source_sec": 60.20086407661438,
+      "elapsed_sec": 0.3688573039835319,
+      "render_call": 1410
+    },
+    {
+      "phase": "source_90",
+      "n": 60,
+      "source_sec": 90.82791256904602,
+      "elapsed_sec": 0.5420588529959787,
+      "render_call": 2161
+    },
+    {
+      "phase": "source_120",
+      "n": 72,
+      "source_sec": 120.02475380897522,
+      "elapsed_sec": 0.7066166650038213,
+      "render_call": 2848
+    },
+    {
+      "phase": "final",
+      "n": 569,
+      "source_sec": 165.4995894432068,
+      "elapsed_sec": 2.3467481060069986,
+      "render_call": 4102
+    }
+  ],
+  "protocol_file": "output/research_psnr_online_20261016/protocol.json",
+  "train_argv": [
+    "-s",
+    "dummy",
+    "-m",
+    "/home/zcyf/Project/2d-gaussian-splatting/output/s6/psnr_live_depth_s2",
+    "--calib_yaml",
+    "config/pinhole_m3dgr.yaml",
+    "--dynamic_mask_from_residual",
+    "--dynamic_mask_from_depth",
+    "--dynamic_mask_fuse",
+    "and",
+    "--dynamic_voxel_frame_id",
+    "camera_init",
+    "--publish_dynamic_voxels",
+    "--fps_log_interval_sec",
+    "5",
+    "--fps_window_sec",
+    "5",
+    "--record_replay_dir",
+    "replay",
+    "--test_iterations",
+    "999999999",
+    "--seed",
+    "2",
+    "--test_every",
+    "0",
+    "--window_size",
+    "32",
+    "--opacity_reset_value",
+    "0.1",
+    "--save_iterations",
+    "999999999",
+    "--loss_plot_interval",
+    "0"
+  ],
+  "holdout_update_violations": []
+}

@@ -1,35 +1,13 @@
 #!/usr/bin/env python3
-"""T-M4 analysis: live budget arms, paired by RGB MD5 (plan.md 12.8.23.4).
+"""T-MR R0 versioned acceptance (plan.md 12.8.24.2).
 
-Per frame the map trained on, three scores are needed to separate "fits while in
-window" from "keeps fitting after leaving it":
-
-    v_first  PSNR at the frame's first selection (prequential_eval.csv)
-    v_exit   PSNR at the last wall checkpoint where the frame was still in window
-             (eval_frames.csv, phase=wall*)
-    v_final  PSNR after the loop over every frame ever trained on (phase=final)
-
-    gain        = v_exit  - v_first   (what the in-window budget bought)
-    regression  = v_final - v_exit    (what history retention lost, expected <= 0)
-
-An in-window checkpoint only exists for frames whose window happens to cover one of
-the four wall checkpoints, so many frames have v_first and v_final but no v_exit.
-Two pairings are therefore computed, each restricted to images that all four arms AND
-both seeds produced: the triple (gain and regression separately) and the pair
-(v_final - v_first, the two effects merged).  If fewer than MIN_TRIPLE frames carry
-the triple, the pass rule runs on the pair statistic and the report says so.
-
-Frozen pass rule, all three required against ctl in BOTH seeds:
-  (i)   regression less negative than ctl
-  (ii)  gain not below ctl
-  (iii) throughput p10 and VRAM peak not worse than ctl
-Real time: the plan's "p10 throughput < 90% of the RGB input rate" divides iterations
-by frames, so the gate is taken from the bridge keyframe counters instead -- a frame
-dropped because keyframe_queue was full is the system falling behind the sensor.  Any
-arm that loses more than 10% of its input frames is not real-time and cannot be
-adopted even if better.  The literal ratio is still reported.
-
-    python3 scripts/s6_analyze_tm4_live.py --out docs/stage6/s6_tm4_live.json
+Legacy CSVs remain readable as descriptive observations. A wall checkpoint is
+never an exit event, and final-first never replaces the two independent primary
+metrics. New adoption uses same-seed ctl/candidate paired per-image differences,
+strictly improved D=exit-final and nondecreasing G=exit-first, with complete
+resource, map-size, integrity and frozen real-time conditions in both seeds.
+Unknown prerequisites propagate as null unless an independently valid condition
+is already false. Old review decisions are retained separately.
 """
 
 import argparse
@@ -37,7 +15,16 @@ import csv
 import json
 import os
 import statistics
+import math
+import numpy as np
 import sys
+from pathlib import Path
+
+sys_path_root = str(Path(__file__).resolve().parents[1])
+if sys_path_root not in sys.path:
+    sys.path.insert(0, sys_path_root)
+from utils.rgb_metrics import METRIC_VERSION, MSE_FLOOR
+from utils.run_integrity import audit_run_integrity
 
 ARMS = ['ctl', 'prio5', 'hr10', 'wrefresh']
 SEEDS = [0, 1]
@@ -84,7 +71,7 @@ def throughput(fps_rows, t_start, measure_sec):
     if not vals:
         return None, None, 0
     vals.sort()
-    p10 = vals[max(0, int(0.10 * len(vals)) - 1)] if len(vals) > 1 else vals[0]
+    p10 = float(np.quantile(vals, 0.10, method='linear'))
     return statistics.median(vals), p10, len(vals)
 
 
@@ -104,18 +91,11 @@ def vram_peak(raw_dir):
 
 
 def realtime(fps_rows, t_start, measure_sec):
-    """Keyframe hand-off accounting inside the measurement window.
+    """Descriptive synchronized-queue hand-off accounting, never service realtime.
 
-    The plan's literal gate ("p10 throughput < 90% of the RGB input rate") compares
-    iterations/s with frames/s, which are not the same unit, so the pass/fail is
-    taken from the bridge counters instead: a full keyframe_queue means the trainer
-    fell behind the sensor, and that is exactly what "not real time" means here.
-    The counters also give the input rate itself (offered per second), which replaces
-    the rostopic-hz capture: this runner only samples the /slam_2dgs/* output topics.
-
-    fps_log carries cumulative offered / enqueued / dropped totals; the delta across
-    the window gives the consumed fraction.  Returns a dict with ratio None when the
-    run has no counters (replay, or a pre-T-M4 log).
+    Counts neither Provider flush/selection nor optimizer completion or output
+    freshness. The observed sample span (rather than requested window length)
+    supplies the rate denominator. Missing counters remain unknown.
     """
     def tot(row, key):
         try:
@@ -144,57 +124,164 @@ def realtime(fps_rows, t_start, measure_sec):
     return out
 
 
+MIN_TRIPLE = 20
+ACCEPTANCE_VERSION = 'tmr_r0_v1'
+
+
+def finite(value):
+    try:
+        value = float(value)
+        return value if math.isfinite(value) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def tri_verdict(conditions):
+    """Known false dominates unknown; no truthiness coercion of missing values."""
+    values = [item['pass'] for item in conditions.values()]
+    if any(value is False for value in values):
+        return {'adopt': False, 'status': 'rejected'}
+    if not values or any(value is not True for value in values):
+        return {'adopt': None, 'status': 'insufficient'}
+    return {'adopt': True, 'status': 'accepted'}
+
+
+def condition(value, reason, **evidence):
+    return dict({'pass': value, 'reason': reason}, **evidence)
+
+
+def score_record(row, key):
+    """A scalar dB alone cannot establish the new metric contract."""
+    if str(row.get('metric_schema')) != '2' or row.get('metric_version') != METRIC_VERSION or row.get('valid') not in ('True', 'true', '1', True):
+        return None
+    sse, n, mse, score = [finite(row.get(k)) for k in ('sse_rgb', 'n_elements', 'mse_rgb', key)]
+    if any(v is None for v in (sse, n, mse, score)) or sse < 0 or n <= 0 or n != int(n):
+        return None
+    expected = -10 * math.log10(max(sse / n, MSE_FLOOR))
+    if not math.isclose(mse, sse / n, rel_tol=1e-9, abs_tol=1e-12) or abs(score - expected) > 1e-6:
+        return None
+    if not row.get('mask_id') or not row.get('mask_hash') or not row.get('eval_event_id'):
+        return None
+    return score
+
+
 def frame_values(run_dir):
-    """md5 -> {v_first, v_exit, v_final, n_updates, in_window_sec}."""
-    life = {r['image_md5']: r for r in read_csv(os.path.join(run_dir, 'frame_lifecycle.csv'))
-            if r['image_md5'] and r['split'] == 'train'}
-    frames = read_csv(os.path.join(run_dir, 'eval_frames.csv'))
-    final = {r['image_md5']: float(r['psnr']) for r in frames if r['phase'] == 'final'}
-    walls = {}
-    for r in frames:
-        if r['phase'].startswith('wall'):
-            walls.setdefault(r['image_md5'], []).append((int(r['iteration']), float(r['psnr'])))
-
-    first = {}
-    for r in read_csv(os.path.join(run_dir, 'prequential_eval.csv')):
-        md5 = r.get('image_md5') or ''
-        if md5 and r.get('first_eval') in ('1', 'True', 'true'):
-            try:
-                first[md5] = float(r['psnr_full'])
-            except (KeyError, ValueError):
-                continue
-
+    """Read both schemas; only direct, ordered, versioned triples are legal."""
+    life_rows = read_csv(os.path.join(run_dir, 'frame_lifecycle.csv'))
+    eval_rows = read_csv(os.path.join(run_dir, 'eval_frames.csv'))
+    first_rows = read_csv(os.path.join(run_dir, 'prequential_eval.csv'))
+    audit = audit_run_integrity(run_dir, require_first=True)
+    errors = audit['errors']
+    batch_valid = audit['pass']
+    life = {r['image_md5']: r for r in life_rows if r.get('image_md5') and r.get('split') == 'train'}
+    first = {r.get('image_md5'): r for r in first_rows if r.get('first_eval') in ('1', 'True', 'true')}
+    by_phase = {}
+    for row in eval_rows:
+        phase = row.get('phase')
+        if phase in ('exit', 'final'):
+            key = (row.get('image_md5'), phase)
+            if key in by_phase:
+                errors.append('ambiguous repeated ' + str(key))
+            by_phase[key] = row
     out = {}
-    for md5, rec in life.items():
-        entry = int(rec['entry_iter'])
-        exit_iter = int(rec['exit_iter'])
-        updates = int(rec['n_updates'])
-        scored = [(it, psnr) for it, psnr in walls.get(md5, [])
-                  if it >= entry and (exit_iter < 0 or it <= exit_iter)]
-        v_exit = scored[-1][1] if scored else None
-        if md5 not in final or md5 not in first:
+    for md5, lifecycle in life.items():
+        start, end = first.get(md5), by_phase.get((md5, 'final'))
+        if not start or not end:
             continue
-        rec = {'v_first': first[md5], 'v_final': final[md5],
-               'retention_proxy': final[md5] - first[md5],
-               'n_updates': updates}
-        if v_exit is not None:
-            rec.update({'v_exit': v_exit,
-                        'gain': v_exit - first[md5],
-                        'regression': final[md5] - v_exit,
-                        'n_checkpoints_in_window': len(scored)})
-        out[md5] = rec
-    return out
+        a, c = finite(start.get('psnr_full')), finite(end.get('psnr'))
+        row = {'n_updates': finite(lifecycle.get('n_updates')), 'metric_valid': False}
+        # Explicitly labelled old observation; never participates in acceptance.
+        if a is not None and c is not None:
+            row['legacy_descriptive_final_minus_first'] = c - a
+        a_new, c_new = score_record(start, 'psnr_full'), score_record(end, 'psnr')
+        if a_new is not None and c_new is not None and start['mask_hash'] == end['mask_hash'] and batch_valid:
+            row.update(v_first=a_new, v_final=c_new, final_minus_first=c_new - a_new)
+        exit_row = by_phase.get((md5, 'exit'))
+        b_new = score_record(exit_row, 'psnr') if exit_row else None
+        if b_new is not None and 'v_first' in row:
+            try:
+                entry_seq = int(lifecycle['entry_seq'])
+                first_seq, exit_seq, final_seq = [int(r['event_seq']) for r in (start, exit_row, end)]
+                ordered = entry_seq <= first_seq < exit_seq <= final_seq
+                snapshots = all(r.get('snapshot_mode') in ('frozen_copy', 'batch_lock', 'external_lock', 'training_lock')
+                                and finite(r.get('map_epoch')) is not None for r in (start, exit_row, end))
+                masks = len({r['mask_hash'] for r in (start, exit_row, end)}) == 1
+            except (KeyError, TypeError, ValueError):
+                ordered = snapshots = masks = False
+            if ordered and snapshots and masks:
+                row.update(v_exit=b_new, G=b_new - a_new, D=b_new - c_new,
+                           metric_valid=True, mask_hash=start['mask_hash'])
+        out[md5] = row
+    return {'frames': out, 'identity_errors': errors, 'run_integrity': audit,
+            'raw_counts': {'lifecycle': len(life_rows), 'first': len(first_rows), 'evaluation': len(eval_rows)}}
+
+
+def paired_seed_checks(ctl, candidate):
+    """The median is over paired differences, never a difference of medians."""
+    checks = {}
+    if ctl is None or candidate is None:
+        return {'integrity': condition(None, 'missing seed/control/candidate run')}
+    common = sorted(m for m in set(ctl['frames']) & set(candidate['frames'])
+                    if ctl['frames'][m].get('metric_valid') and candidate['frames'][m].get('metric_valid')
+                    and ctl['frames'][m].get('mask_hash') == candidate['frames'][m].get('mask_hash'))
+    legal = (len(common) >= MIN_TRIPLE and not ctl['identity_errors'] and not candidate['identity_errors']
+             and all(run.get('run_integrity', {}).get('pass') is True for run in (ctl, candidate)))
+    checks['integrity'] = condition(True if legal else None,
+                                   'legal same-image triples' if legal else 'invalid/missing metric, identity, exit, snapshot or coverage',
+                                   n=len(common), minimum=MIN_TRIPLE, image_md5=common,
+                                   ctl_errors=ctl['identity_errors'], candidate_errors=candidate['identity_errors'],
+                                   ctl_audit=ctl.get('run_integrity'), candidate_audit=candidate.get('run_integrity'))
+    for key, name, strict in [('D', 'regression_strictly_smaller', True), ('G', 'gain_not_below_ctl', False)]:
+        deltas = [candidate['frames'][m][key] - ctl['frames'][m][key] for m in common]
+        median = statistics.median(deltas) if legal else None
+        passed = ((median < 0) if strict else (median >= 0)) if median is not None else None
+        checks[name] = condition(passed, 'paired median(candidate-ctl), D=exit-final; G=exit-first',
+                                 median_delta=median, n=len(common), per_image_delta=dict(zip(common, deltas)))
+    for key, name, direction in [('throughput_p10', 'p10_not_worse_than_ctl', 'ge'),
+                                  ('vram_peak_mib', 'vram_not_worse_than_ctl', 'le')]:
+        a, b = finite(candidate.get(key)), finite(ctl.get(key))
+        passed = None if a is None or b is None else (a >= b if direction == 'ge' else a <= b)
+        checks[name] = condition(passed, 'measured resource comparison', candidate=a, ctl=b, n=1 if passed is not None else 0)
+    size_points = []
+    for progress in ('120', '150'):
+        a, b = candidate.get('map_sizes', {}).get(progress), ctl.get('map_sizes', {}).get(progress)
+        ratio = None
+        if a and b and a.get('information_watermark') and a.get('information_watermark') == b.get('information_watermark'):
+            na, nb = finite(a.get('n_gaussians')), finite(b.get('n_gaussians'))
+            if na is not None and nb is not None and na > 0 and nb > 0:
+                ratio = na / nb
+        size_points.append({'progress_sec': int(progress), 'ratio': ratio, 'limit': 1.0})
+    sizes = [p['ratio'] for p in size_points]
+    size_pass = False if any(r is not None and r > 1.0 for r in sizes) else (True if all(r is not None for r in sizes) else None)
+    checks['map_size_not_expanded'] = condition(size_pass, 'same-watermark map ratio <=1.00 at 120/150 bag seconds', points=size_points, n=sum(r is not None for r in sizes))
+    service = candidate.get('service_acceptance', {})
+    rt = service.get('pass') if (service.get('threshold_version') == 'planner_v1'
+                                 and service.get('r3_complete') is True and service.get('r4_complete') is True
+                                 and service.get('complete') is True) else None
+    if rt is not True and rt is not False:
+        rt = None
+    checks['frozen_realtime'] = condition(rt, 'R3/R4 and Planner v1 measured service gates required', evidence=service)
+    return checks
+
+
+def adoption_checks(per):
+    verdicts = {}
+    for arm in ARMS[1:]:
+        seeds = {str(seed): paired_seed_checks(per.get(('ctl', seed)), per.get((arm, seed))) for seed in SEEDS}
+        conditions = {'s%s.%s' % (seed, name): value for seed, checks in seeds.items() for name, value in checks.items()}
+        verdicts[arm] = dict(tri_verdict(conditions), per_seed=seeds,
+                            failed=[k for k, v in conditions.items() if v['pass'] is False],
+                            unknown=[k for k, v in conditions.items() if v['pass'] is None])
+    return verdicts
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__,
-                                formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--runs', default='output/s6')
-    p.add_argument('--raw', default='docs/stage6')
-    p.add_argument('--out', default='docs/stage6/s6_tm4_live.json')
-    args = p.parse_args()
-
-    per = {}
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--runs', default='output/s6')
+    parser.add_argument('--raw', default='docs/stage6')
+    parser.add_argument('--out', default='docs/stage6/s6_tm4_live.json')
+    args = parser.parse_args()
+    per, summaries = {}, {}
     for arm in ARMS:
         for seed in SEEDS:
             run_id = 'tm4_%s_s%d' % (arm, seed)
@@ -202,215 +289,44 @@ def main():
             raw_dir = os.path.join(args.raw, 's6_%s_raw_results' % run_id)
             if not os.path.isdir(run_dir):
                 continue
-            meta = {}
             meta_path = os.path.join(raw_dir, 's6_run_meta.json')
-            if os.path.exists(meta_path):
-                meta = json.load(open(meta_path))
-            fps_rows = read_csv(os.path.join(run_dir, 'fps_log.csv'))
-            if not fps_rows:
-                fps_rows = read_csv(os.path.join(raw_dir, 'fps_log.csv'))
-            t1 = meta.get('T1_epoch')
-            measure = meta.get('measure_sec') or 145
-            med, p10, n = (throughput(fps_rows, t1, measure) if t1 else (None, None, 0))
-            per[(arm, seed)] = {
-                'run_id': run_id,
-                'frames': frame_values(run_dir),
-                'train_extra_args': meta.get('train_extra_args', ''),
-                'fps_rows': fps_rows, 't1': t1, 'measure_sec': measure,
-                'throughput_median': med, 'throughput_p10': p10, 'throughput_samples': n,
-                'rgb_input_hz': rgb_input_hz(raw_dir),
-                'vram_peak_mib': vram_peak(raw_dir),
-                'peak_points': max(int_col(fps_rows, 'points')),
+            meta = json.load(open(meta_path)) if os.path.isfile(meta_path) else {}
+            fps = read_csv(os.path.join(run_dir, 'fps_log.csv')) or read_csv(os.path.join(raw_dir, 'fps_log.csv'))
+            t1, measure = meta.get('T1_epoch'), meta.get('measure_sec') or 145
+            med, p10, n = throughput(fps, t1, measure) if t1 else (None, None, 0)
+            values = frame_values(run_dir)
+            # Future R3/R4 integration writes explicit complete evidence; its
+            # absence is unknown, never a queue-full substitute for real time.
+            acceptance_path = os.path.join(run_dir, 'tmr_acceptance_inputs.json')
+            acceptance = json.load(open(acceptance_path)) if os.path.isfile(acceptance_path) else {}
+            entry = dict(values, throughput_p10=p10, vram_peak_mib=vram_peak(raw_dir),
+                         map_sizes=acceptance.get('map_sizes', {}),
+                         service_acceptance=acceptance.get('service_acceptance', {}))
+            per[(arm, seed)] = entry
+            summaries.setdefault(arm, {})[str(seed)] = {
+                'run_id': run_id, 'throughput_median': med, 'throughput_p10': p10,
+                'throughput_samples': n, 'vram_peak_mib': entry['vram_peak_mib'],
+                'queue_handoff_only': realtime(fps, t1, measure),
+                'identity_errors': values['identity_errors'], 'run_integrity': values['run_integrity'], 'raw_counts': values['raw_counts'],
+                'legal_triples': sum(r.get('metric_valid', False) for r in values['frames'].values()),
+                'new_metric_pairs': sum('final_minus_first' in r for r in values['frames'].values()),
+                'legacy_descriptive_pairs': sum('legacy_descriptive_final_minus_first' in r for r in values['frames'].values()),
+                'realtime_pass': None,
             }
-
     if not per:
         raise SystemExit('no T-M4 live runs found under %s' % args.runs)
-
-    # Two pairings, both restricted to images scored in every arm and seed:
-    #   triple  v_first + v_exit + v_final  -> separates in-window gain from the
-    #           after-exit regression, which is the point of T-M4.
-    #   pair    v_first + v_final only      -> every frame the map trained on, but
-    #           the two effects are merged into one number.
-    # An in-window wall checkpoint only lands on a frame whose window covers one of
-    # the four checkpoint times, so the triple set can be much smaller than the pair
-    # set.  Below MIN_TRIPLE the triple median is too thin to carry the pass rule, so
-    # the decision moves to the pair statistic and that substitution is recorded.
-    MIN_TRIPLE = 20
-
-    def intersect(key):
-        common = None
-        for entry in per.values():
-            keys = {m for m, v in entry['frames'].items() if key in v}
-            common = keys if common is None else (common & keys)
-        return sorted(common or [])
-
-    triple = intersect('regression')
-    pair = intersect('retention_proxy')
-    primary = 'regression' if len(triple) >= MIN_TRIPLE else 'retention_proxy'
-
-    report = {'n_triple_frames': len(triple), 'n_pair_frames': len(pair),
-              'min_triple_for_pass': MIN_TRIPLE,
-              'primary_statistic': primary,
-              'substituted_primary': primary == 'retention_proxy',
-              'note': ('triple = images with v_first (prequential), a wall checkpoint '
-                       'inside their window (v_exit) and the post-loop score (v_final), '
-                       'in all four arms and both seeds; pair = v_first + v_final only'),
-              'realtime_gate': ('1 - dropped/offered keyframes >= 0.90 (bridge counters)'
-                                ' — the plan\'s literal "p10 it/s vs RGB Hz" is a unit '
-                                'mismatch, so it is reported but not used to fail an arm'),
-              'arms': {}}
-    for (arm, seed), entry in per.items():
-        tvals = [entry['frames'][m] for m in triple]
-        pvals = [entry['frames'][m] for m in pair]
-        med_of = lambda vals, key: (statistics.median([v[key] for v in vals])
-                                    if vals else None)
-        rt = realtime(entry['fps_rows'], entry['t1'], entry['measure_sec'])
-        summary = {
-            'run_id': entry['run_id'],
-            'train_extra_args': entry['train_extra_args'],
-            'gain_median': med_of(tvals, 'gain'),
-            'regression_median': med_of(tvals, 'regression'),
-            'retention_proxy_median': med_of(pvals, 'retention_proxy'),
-            'primary_median': (med_of(tvals, 'regression') if primary == 'regression'
-                               else med_of(pvals, 'retention_proxy')),
-            'n_updates_median': med_of(pvals, 'n_updates'),
-            'throughput_median': entry['throughput_median'],
-            'throughput_p10': entry['throughput_p10'],
-            'throughput_samples': entry['throughput_samples'],
-            'rgb_input_hz': rt['offered_hz'] or entry['rgb_input_hz'],
-            'kf_offered_in_window': rt['offered'],
-            'kf_dropped_in_window': rt['dropped'],
-            'kf_consumed_fraction': rt['ratio'],
-            'kf_window_sec': rt['elapsed_sec'],
-            'vram_peak_mib': entry['vram_peak_mib'],
-            'peak_points': entry['peak_points'],
-        }
-        if rt['ratio'] is None:
-            # No counters (replay, or a run started before the bridge counters):
-            # fall back to the plan's literal wording and flag it as degraded.
-            summary['realtime_ok'] = None
-            summary['realtime_fallback'] = (
-                None if entry['throughput_p10'] is None or not entry['rgb_input_hz']
-                else entry['throughput_p10'] >= 0.9 * entry['rgb_input_hz'])
-        else:
-            summary['realtime_ok'] = rt['ratio'] >= 0.90
-            summary['realtime_fallback'] = None
-        report['arms'].setdefault(arm, {})[str(seed)] = summary
-
-    verdicts = {}
-    for arm in ARMS:
-        if arm == 'ctl' or arm not in report['arms']:
-            continue
-        checks = {}
-        for seed_s, me in report['arms'][arm].items():
-            ctl = report['arms'].get('ctl', {}).get(seed_s)
-            if not ctl or me['primary_median'] is None or ctl['primary_median'] is None:
-                checks[seed_s] = None
-                continue
-            rt = (me['realtime_ok'] if me['realtime_ok'] is not None
-                  else me['realtime_fallback'])
-            checks[seed_s] = {
-                'primary': primary,
-                'primary_minus_ctl': me['primary_median'] - ctl['primary_median'],
-                'not_worse_than_ctl': me['primary_median'] >= ctl['primary_median'],
-                'regression_better_than_ctl': (
-                    me['regression_median'] is not None
-                    and ctl['regression_median'] is not None
-                    and me['regression_median'] > ctl['regression_median']),
-                'gain_not_below_ctl': (me['gain_median'] is not None
-                                       and ctl['gain_median'] is not None
-                                       and me['gain_median'] >= ctl['gain_median']),
-                'p10_not_worse_than_ctl': (me['throughput_p10'] is not None
-                                           and ctl['throughput_p10'] is not None
-                                           and me['throughput_p10'] >= ctl['throughput_p10']),
-                'vram_not_worse_than_ctl': (me['vram_peak_mib'] is not None
-                                            and ctl['vram_peak_mib'] is not None
-                                            and me['vram_peak_mib'] <= ctl['vram_peak_mib']),
-                'realtime_ok': rt,
-            }
-        usable = [c for c in checks.values() if c]
-        verdicts[arm] = {
-            'per_seed': checks,
-            # (i)+(ii) collapse onto one number when the primary statistic was
-            # substituted, which is recorded in 'substituted_primary'.
-            'adopt': bool(len(usable) == len(SEEDS) and all(
-                c['not_worse_than_ctl'] and c['p10_not_worse_than_ctl']
-                and c['vram_not_worse_than_ctl'] and c['realtime_ok'] is True
-                for c in usable)),
-        }
-    report['verdicts'] = verdicts
-
-    # ---- post-hoc descriptive pairing -------------------------------------------
-    # The formal statistic above pools one MD5 set across all four arms AND both
-    # seeds, which is the strictest denominator I pre-registered; live keyframe
-    # acceptance differs between runs, so it collapsed to a handful of frames.
-    # Pairing inside the seed instead (which is how 12.8.23.4 words the rule --
-    # "in both seeds", each seed against its own ctl) keeps 40-80 frames.  This
-    # denominator was chosen AFTER seeing the formal result, so it is descriptive
-    # only and cannot flip an adoption decision.
-    post = {}
-    for seed_s in ('0', '1'):
-        by_arm = {}
-        for arm in ARMS:
-            entry = per.get((arm, int(seed_s)))
-            if entry:
-                by_arm[arm] = {m: v for m, v in entry['frames'].items()
-                               if 'retention_proxy' in v}
-        if 'ctl' not in by_arm or len(by_arm) < 2:
-            continue
-        shared = set.intersection(*[set(v) for v in by_arm.values()])
-        rows = {}
-        for arm, frames in by_arm.items():
-            vals = [frames[m]['retention_proxy'] for m in sorted(shared)]
-            rows[arm] = {'n': len(vals),
-                         'retention_median': (statistics.median(vals) if vals else None)}
-        ctl_med = rows['ctl']['retention_median']
-        post[seed_s] = {
-            'n_common_frames': len(shared),
-            'per_arm': rows,
-            'delta_vs_ctl': {arm: (rows[arm]['retention_median'] - ctl_med)
-                             for arm in rows if arm != 'ctl' and ctl_med is not None},
-        }
-    report['post_hoc_per_seed_pairing'] = {
-        'evidence_level': 'descriptive',
-        'why': ('denominator chosen after seeing the formal pooled result; it can '
-                'inform the next experiment but cannot adopt an arm'),
-        'per_seed': post,
-    }
-
+    report = {'acceptance_version': ACCEPTANCE_VERSION, 'metric_version': METRIC_VERSION,
+              'primary_statistics': ['paired_delta_D', 'paired_delta_G'],
+              'substituted_primary': False,
+              'legacy_review_decision': '2026-10-17 candidates remain OFF / not adopted; no retroactive validation',
+              'arms': summaries, 'verdicts': adoption_checks(per)}
     os.makedirs(os.path.dirname(args.out) or '.', exist_ok=True)
     with open(args.out, 'w') as f:
-        json.dump(report, f, indent=2, sort_keys=True)
-
-    print('triple frames: %d   pair frames: %d   primary=%s'
-          % (len(triple), len(pair), primary))
-    print('%-8s %-5s %8s %11s %11s %9s %9s %8s %7s %9s %11s' % (
-        'arm', 'seed', 'gain', 'regression', 'retention', 'updates', 'tp_p10',
-        'kf_rt', 'drop', 'vram', 'adopt'))
-    for arm in ARMS:
-        for seed in SEEDS:
-            d = report['arms'].get(arm, {}).get(str(seed))
-            if not d:
-                continue
-            print('%-8s %-5s %8s %11s %11s %9s %9s %8s %7s %9s' % (
-                arm, seed,
-                ('%+.3f' % d['gain_median']) if d['gain_median'] is not None else 'n/a',
-                ('%+.3f' % d['regression_median']) if d['regression_median'] is not None else 'n/a',
-                ('%+.3f' % d['retention_proxy_median']) if d['retention_proxy_median'] is not None else 'n/a',
-                d['n_updates_median'],
-                ('%.2f' % d['throughput_p10']) if d['throughput_p10'] is not None else 'n/a',
-                ('%.3f' % d['kf_consumed_fraction']) if d['kf_consumed_fraction'] is not None else 'n/a',
-                d['kf_dropped_in_window'],
-                d['vram_peak_mib']))
-    print()
-    for arm, v in verdicts.items():
-        print('%-8s adopt=%s  per-seed=%s' % (arm, v['adopt'], v['per_seed']))
-    print('\npost-hoc per-seed pairing (descriptive, cannot adopt):')
-    for seed_s, d in report['post_hoc_per_seed_pairing']['per_seed'].items():
-        print('  seed %s  n=%d  ctl=%.3f  %s' % (
-            seed_s, d['n_common_frames'], d['per_arm']['ctl']['retention_median'],
-            '  '.join('%s %+.3f' % (arm, dv) for arm, dv in d['delta_vs_ctl'].items())))
-    print('\n-> %s' % args.out)
+        json.dump(report, f, indent=2, sort_keys=True, allow_nan=False)
+    for arm, verdict in report['verdicts'].items():
+        print('%s: adopt=%s status=%s failed=%s unknown=%s' %
+              (arm, verdict['adopt'], verdict['status'], verdict['failed'], verdict['unknown']))
+    print('-> ' + args.out)
     return 0
 
 

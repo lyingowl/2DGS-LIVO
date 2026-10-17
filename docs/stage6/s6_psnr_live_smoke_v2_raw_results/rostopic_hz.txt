@@ -1,0 +1,106 @@
+=== /slam_2dgs/render ===
+WARNING: may be using simulated time
+subscribed to [/slam_2dgs/render]
+no new messages
+no new messages
+no new messages
+average rate: 0.406
+	min: 2.466s max: 2.466s std dev: 0.00000s window: 2
+no new messages
+no new messages
+average rate: 0.414
+	min: 2.365s max: 2.466s std dev: 0.05056s window: 3
+no new messages
+average rate: 0.400
+	min: 2.365s max: 2.667s std dev: 0.12556s window: 4
+no new messages
+no new messages
+average rate: 0.404
+	min: 2.365s max: 2.667s std dev: 0.11769s window: 5
+no new messages
+average rate: 0.406
+	min: 2.365s max: 2.667s std dev: 0.10774s window: 6
+no new messages
+
+=== /slam_2dgs/render_gt ===
+WARNING: may be using simulated time
+subscribed to [/slam_2dgs/render_gt]
+no new messages
+no new messages
+no new messages
+average rate: 0.406
+	min: 2.466s max: 2.466s std dev: 0.00000s window: 2
+no new messages
+no new messages
+average rate: 0.414
+	min: 2.365s max: 2.466s std dev: 0.05056s window: 3
+no new messages
+average rate: 0.400
+	min: 2.365s max: 2.667s std dev: 0.12556s window: 4
+no new messages
+no new messages
+average rate: 0.404
+	min: 2.365s max: 2.667s std dev: 0.11769s window: 5
+no new messages
+average rate: 0.406
+	min: 2.365s max: 2.667s std dev: 0.10774s window: 6
+no new messages
+
+=== /slam_2dgs/lidar_overlay ===
+WARNING: may be using simulated time
+subscribed to [/slam_2dgs/lidar_overlay]
+no new messages
+no new messages
+no new messages
+average rate: 0.406
+	min: 2.466s max: 2.466s std dev: 0.00000s window: 2
+no new messages
+no new messages
+average rate: 0.414
+	min: 2.365s max: 2.466s std dev: 0.05056s window: 3
+no new messages
+no new messages
+average rate: 0.400
+	min: 2.365s max: 2.667s std dev: 0.12556s window: 4
+no new messages
+average rate: 0.404
+	min: 2.365s max: 2.667s std dev: 0.11769s window: 5
+no new messages
+average rate: 0.406
+	min: 2.365s max: 2.667s std dev: 0.10774s window: 6
+no new messages
+
+=== /slam_2dgs/dynamic_voxels ===
+WARNING: may be using simulated time
+subscribed to [/slam_2dgs/dynamic_voxels]
+average rate: 23.261
+	min: 0.030s max: 0.060s std dev: 0.00920s window: 23
+average rate: 22.308
+	min: 0.030s max: 0.060s std dev: 0.00922s window: 45
+average rate: 21.171
+	min: 0.030s max: 0.181s std dev: 0.01984s window: 63
+average rate: 21.132
+	min: 0.030s max: 0.181s std dev: 0.01762s window: 85
+average rate: 21.208
+	min: 0.030s max: 0.181s std dev: 0.01609s window: 106
+average rate: 21.186
+	min: 0.030s max: 0.181s std dev: 0.01518s window: 127
+average rate: 21.203
+	min: 0.030s max: 0.181s std dev: 0.01465s window: 148
+average rate: 20.378
+	min: 0.030s max: 0.352s std dev: 0.02777s window: 163
+average rate: 20.456
+	min: 0.030s max: 0.352s std dev: 0.02639s window: 184
+average rate: 20.398
+	min: 0.030s max: 0.352s std dev: 0.02522s window: 204
+average rate: 20.513
+	min: 0.030s max: 0.352s std dev: 0.02417s window: 226
+average rate: 20.543
+	min: 0.030s max: 0.352s std dev: 0.02332s window: 247
+average rate: 20.616
+	min: 0.030s max: 0.352s std dev: 0.02254s window: 268
+average rate: 20.588
+	min: 0.030s max: 0.352s std dev: 0.02193s window: 289
+average rate: 20.635
+	min: 0.030s max: 0.352s std dev: 0.02165s window: 299
+

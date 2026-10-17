@@ -1,0 +1,123 @@
+{
+  "schema": "svc-fix-independent-review-v1",
+  "date": "2026-10-23",
+  "attempt": "output/s6/tmr_preflight/service_fix/attempt_20261023T035639Z",
+  "overall_verdict": "reject_block",
+  "scope": {
+    "plan_contract": "plan.md §12.8.28 SVC-F1/F2/F3",
+    "production_source_modified": false,
+    "plan_or_existing_evidence_modified": false,
+    "ros_gpu_bag_or_training_run": false
+  },
+  "artifact_integrity": {
+    "verdict": "partial_block",
+    "required_hash_manifest": "hashes.sha256",
+    "hash_manifest_present": false,
+    "reviewer_computed_increment_sha256": "a4094b1b3944ba124fc0a4a3d007d6a9dbac8637bffae813496e49fa1cdbd72e",
+    "baseline_patch_sidecar_matches": true,
+    "increment_replay_check": "pass",
+    "six_touched_files_byte_match_current_tree": true,
+    "baseline_key_hashes": "all reconstructed tracked files matched; utils/tmr_boundary.py was untracked and absent from reconstruction, but current file matched recorded hash"
+  },
+  "findings": [
+    {
+      "id": "F1-RECOVERY-001",
+      "contract": "F1 compatible recovery appends without truncation",
+      "verdict": "fail_blocker",
+      "location": [
+        "train_slam.py:3611-3614",
+        "utils/loss_log_csv.py:135-147"
+      ],
+      "reproduction": "Write one row under the production 91-column schema, invoke initialize_loss_log() as train_slam startup does, and read back 0 rows; review/reviewer_checks.txt.",
+      "impact": "Compatible historical rows are destroyed on resume despite append helper working in isolation.",
+      "fix": "Preserve compatible existing files and append; write a header only for a new/empty file; continue rejecting incompatible headers before mutation."
+    },
+    {
+      "id": "F2-INVALID-MAP-002",
+      "contract": "unknown, missing, future, or unallowed evidence cannot refresh reference or mutate voxel map",
+      "verdict": "fail_blocker",
+      "location": [
+        "train_slam.py:643-656",
+        "train_slam.py:1484-1529"
+      ],
+      "reproduction": "DynamicVoxelMap.update(points, 100.0, evidence=None) returns true, advances latest_observation_ts, and creates a cell. A foreign-clock record also returns true and advances map state; review/reviewer_checks.txt.",
+      "impact": "The publication gate fails closed only after map state has already changed; map membership/filter/prune consumers can observe the rejected input.",
+      "fix": "Validate evidence/source admissibility before any clock, rate, hit, cell, or reference mutation; reject without touching the map."
+    },
+    {
+      "id": "F2-STREAM-FUTURE-ORDER-003",
+      "contract": "clock domain and stream must match; future/unallowed and source/receive order reversal fail closed",
+      "verdict": "fail_blocker",
+      "location": [
+        "utils/evidence_clock.py:37-73",
+        "utils/evidence_clock.py:76-155",
+        "train_slam.py:1493-1495"
+      ],
+      "reproduction": "Same clock domain with cell stream_id=lidar-A and latest stream_id=lidar-B passes gate (reason None); source 100.2 with a receive timestamp earlier than prior source 100.1 is accepted and gate remains valid; a jump from source 100.1 to 1000000 advances latest_source_evidence. See review/reviewer_checks.txt.",
+      "impact": "The implementation has no stream identity or latest-allowed-source test; the alleged latest reference can be established by an incompatible, future, or receive-reordered observation.",
+      "fix": "Carry stable stream identity; admit reference/cell mutations only from an allowed source on that stream and reject source/receive ordering regression before mutation."
+    },
+    {
+      "id": "F3-TERMINAL-IDEMPOTENCY-004",
+      "contract": "one unknown_provenance terminal per occurrence, including duplicate/repeated callbacks and shutdown paths",
+      "verdict": "fail_blocker",
+      "location": [
+        "scene/__init__.py:1174-1188"
+      ],
+      "reproduction": "Invoke production _process_cloud() twice with the same non-pending pc_data and occurrence_id classified unknown; two unknown_provenance cloud_outcome events are emitted; review/reviewer_checks.txt.",
+      "impact": "The pending-pointer special case closes only one future-to-unknown retry and does not make terminal emission idempotent per occurrence.",
+      "fix": "Use bounded occurrence lifecycle state to suppress duplicate terminal emission and test duplicate/shutdown re-entry without an unbounded dedup set."
+    },
+    {
+      "id": "F3-AGGREGATION-005",
+      "contract": "existing aggregate separates queued, unknown rejection, and completed by topic/occurrence",
+      "verdict": "fail_blocker",
+      "location": [
+        "utils/tmr_flow.py:369-411"
+      ],
+      "reproduction": "Feed flow_integrity() rows with topic=cloud and cloud_outcome reason=unknown_provenance; summary gives generic disposition cloud_outcome and omits topic/reason fields. It has no topic aggregate. review/reviewer_checks.txt.",
+      "impact": "The unmodified aggregate cannot identify unknown rejections separately from other cloud outcomes or provide topic-level queued/unknown/completed accounting.",
+      "fix": "Extend the existing aggregation (no new event family) to preserve topic and terminal reason and explicitly report queued, unknown, and completed categories by occurrence/topic."
+    }
+  ],
+  "contract_checks": {
+    "F1": {
+      "91_default_and_100_breakdown_schema": "pass",
+      "actual_production_row_writer": "pass",
+      "historical_incompatible_header_non_destructive": "pass",
+      "compatible_startup_recovery_append": "fail"
+    },
+    "F2": {
+      "receive_stamp_before_cloud_conversion_queue": "pass",
+      "same_header_distinct_message_identity": "pass",
+      "camera_depth_cell_evidence_propagation": "pass_limited_cpu_coverage",
+      "R4_independent": "pass",
+      "valid_nonempty_production_publish_gate": "pass",
+      "whole_group_conservative_gate": "pass",
+      "late_old_camera_rejected": "pass",
+      "source_stall_and_fixed_age_checks": "pass",
+      "unknown_or_unallowed_does_not_mutate_map": "fail",
+      "stream_compatibility": "fail",
+      "future_source_admission": "fail",
+      "source_receive_ordering": "fail",
+      "stop_gate_shared_lock_callback_shutdown_cpu": "pass"
+    },
+    "F3": {
+      "unknown_terminal_attempted": "pass",
+      "future_retry_not_prematurely_rejected": "pass",
+      "accepted_path_cpu": "pass",
+      "duplicate_unknown_idempotency": "fail",
+      "shutdown_duplicate_coverage": "fail_missing_test",
+      "topic_occurrence_reason_aggregation": "fail"
+    }
+  },
+  "independent_cpu_runs": {
+    "service_fix_harness": "pass_57_checks_gs_env",
+    "reviewer_checks": "pass_with_contract_counterexamples",
+    "dynamic_voxel_ast_scripts": "fail_preexisting_helper_namespace_missing_deque_threading",
+    "baseline_status_confirms_those_scripts_preexisting": true,
+    "kf_stop_callsites": "pass_22_checks_gs_env",
+    "py_compile": "pass_six_touched_python_files"
+  },
+  "evidence_directory": "output/s6/tmr_preflight/service_fix/attempt_20261023T035639Z/review"
+}

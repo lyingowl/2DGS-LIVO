@@ -1,0 +1,212 @@
+{
+  "schema": "tmr-d7-cleanup-render-review-v1",
+  "task": "D7_RENDER_REVIEW_20261025",
+  "reviewer": "independent",
+  "reviewed_at": "2026-10-25",
+  "d6_status_preserved": "engineering_pass_closed_unchanged",
+  "d6_reopened": false,
+  "real_training_runs_used": 1,
+  "attempt": "output/s6/tmr_preflight/dynamic_cleanup_render_d7/attempts/attempt_20261025T133428Z",
+  "paired_render_valid": true,
+  "snapshot_coverage_complete": false,
+  "visual_benefit_observed": false,
+  "edge_issue_proven": false,
+  "cumulative_on_off_comparison_available": false,
+  "resource_measured": true,
+  "d7_status": "closed_with_negative_selected_batch_evidence__cumulative_unproven",
+  "verdict": {
+    "paired_render_valid": true,
+    "paired_render_valid_scope": "2 original same-snapshot pairs (uid31 vs uid31, roi_out_max vs roi_out); only the real batch mask differs. 4 cross pairs are supplementary fixed-camera views with model/camera time mismatch.",
+    "same_time_camera_pairing": "partial",
+    "snapshot_coverage_complete": false,
+    "visual_benefit_observed": false,
+    "visual_benefit_scope": "selected single batches only; not evidence that the cleanup algorithm or cumulative training gives no benefit",
+    "edge_issue_proven": false,
+    "cumulative_on_off_comparison_available": false,
+    "resource_measured": true,
+    "d7_status": "closed_with_negative_selected_batch_evidence__cumulative_unproven",
+    "summary": "Pair construction and mask/log consistency check out; two captured batches show no visible residual reduction, uid79 window is N/A, edge and cumulative ON/OFF effects are unproven. D6 engineering pass remains closed; D7 is not a full pass."
+  },
+  "evidence": {
+    "snapshots": {
+      "uid31": {
+        "version": 677,
+        "iteration": 45,
+        "bag_time_sec": 1732437238.2652855,
+        "n_total": 16513,
+        "mask_sum": 1,
+        "log_n_match": 1,
+        "log_n_deleted": 1,
+        "success": true
+      },
+      "roi_out_max": {
+        "version": 1541,
+        "iteration": 109,
+        "bag_time_sec": 1732437249.0628684,
+        "n_total": 19629,
+        "mask_sum": 14,
+        "log_n_match": 14,
+        "log_n_deleted": 14,
+        "moving_match": 5,
+        "roi_out": 9,
+        "success": true
+      },
+      "uid79": null
+    },
+    "mask_pairing": {
+      "same_snapshot_off_on": true,
+      "row_order_preserved": true,
+      "off_keeps_all_rows": true,
+      "on_removes_only_mask": true,
+      "state_rows_equal_log_n_total": true,
+      "mask_sum_equal_log_n_deleted": true
+    },
+    "activation_reload": {
+      "scaling_exp_allclose": true,
+      "opacity_sigmoid_allclose": true,
+      "rotation_normalize_allclose": true,
+      "raw_scaling_max": {
+        "uid31": 1.9856404066085815,
+        "roi_out_max": 2.819194793701172
+      },
+      "physical_scaling_max_m": {
+        "uid31": 7.28371,
+        "roi_out_max": 16.76335
+      },
+      "log_value_used_as_meter": false,
+      "active_sh_degree": 0,
+      "features_rest_all_zero": true
+    },
+    "camera_runtime": {
+      "pose_chain": "lidar_legacy",
+      "train_width": 320,
+      "train_height": 240,
+      "fx": 303.89886474609,
+      "fy": 303.917633066405,
+      "cx": 164.39886474609,
+      "cy": 122.76660919189,
+      "offline_intrinsics_match_slam_cfg": true,
+      "background": "black",
+      "resolution_ratio_correct": true
+    },
+    "camera_time_alignment": {
+      "uid31_camera_ts": 1732437239.341724,
+      "uid31_snapshot_ts": 1732437238.2652855,
+      "uid31_offset_sec": 1.0764385,
+      "roi_out_camera_ts": 1732437249.0729296,
+      "roi_out_snapshot_ts": 1732437249.0628684,
+      "roi_out_offset_sec": 0.0100612,
+      "uid79_snapshot": "N/A",
+      "cross_pair_note": "roi_out_max x uid79 uses model 19.320 s and camera 24.979 s (5.659 s apart); reference RGB shows a person's legs while the model render is nearly uniform gray. It cannot substitute for a uid79-window snapshot."
+    },
+    "uid79_window": {
+      "window_sec": [24.0, 27.0],
+      "confirmed_consumed_versions": [],
+      "observed_states": ["unknown", "candidate"],
+      "zero_mask_fallback_captured": false,
+      "other_time_substituted": false,
+      "review_result": "correctly marked N/A"
+    },
+    "resources": {
+      "detector_cpu_peak_percent": 101.851,
+      "detector_rss_peak_kb": 184208,
+      "train_cpu_peak_percent": 219.658,
+      "train_rss_peak_kb": 1406876,
+      "publisher_cpu_peak_percent": 99.873,
+      "publisher_rss_peak_kb": 68780,
+      "measured_in_same_run": true,
+      "extra_resource_run_added": false
+    }
+  },
+  "visual_findings": {
+    "uid31": {
+      "deleted": 1,
+      "deleted_center_in_frame": 0,
+      "diff_max": 0.0,
+      "diff_mean": 0.0,
+      "alpha_delta_mean": 0.0,
+      "residual": "unchanged",
+      "edge_assessable": false,
+      "background": "no_visible_damage",
+      "reason": "the only deleted center is behind the chosen reference camera; before/after are bit-identical"
+    },
+    "roi_out_max": {
+      "deleted": 14,
+      "deleted_center_in_frame": 0,
+      "deleted_left": 11,
+      "deleted_right": 2,
+      "deleted_behind": 1,
+      "diff_max": 0.006510595325380564,
+      "diff_mean": 1.959086330316495e-05,
+      "diff_pixels_gt_005": 0,
+      "residual": "unchanged",
+      "edge_assessable": false,
+      "background": "no_visible_change",
+      "reason": "all deleted centers are outside the frame; before/after are visually identical"
+    },
+    "cross_roi_out_max_uid31": {
+      "deleted_center_in_frame": 3,
+      "deleted_renderer_visible": 6,
+      "deleted_only_alpha_max": 0.02875429391860962,
+      "diff_max": 9.83277932391502e-05,
+      "residual": "unchanged",
+      "note": "center-outside is not proof of invisibility; final RGB contribution is negligible"
+    },
+    "cross_roi_out_max_uid79": {
+      "deleted_center_in_frame": 7,
+      "deleted_renderer_visible": 11,
+      "deleted_only_alpha_max": 0.35220831632614136,
+      "deleted_only_alpha_pixels_gt_005": 11841,
+      "diff_max": 0.0006278157234191895,
+      "diff_pixels_gt_005": 0,
+      "residual": "unchanged",
+      "occlusion_only_root_cause_proven": false,
+      "note": "deleted surfel footprint reaches the image, but final color is almost unchanged; occlusion, low opacity, alpha saturation and overlap are all possible; the model render is nearly uniform gray and does not reconstruct the person"
+    },
+    "alpha_saturation": {
+      "full_frame_alpha_mean_roi_out": 0.996,
+      "full_frame_alpha_pixels_gt_099_uid79_cross_fraction": 0.9829,
+      "roi_out_surfels_scale_gt_1m": 3181,
+      "roi_out_surfels_scale_gt_3m": 275,
+      "max_scale_m": 16.76335,
+      "interpretation": "giant retained surfels and near-saturated alpha make fine edge/residual assessment unreliable; not a loading error"
+    }
+  },
+  "old_d6_projection": {
+    "file": "offline_projection/roi_out_max_version_1605.png",
+    "version": 1605,
+    "deleted": 6,
+    "roi_out": 6,
+    "confirmed_points": 14,
+    "confirmed_visible": 11,
+    "red_marks_are": "confirmed cell/point coverage, not exact per-deleted-Gaussian xyz",
+    "used_as": "location reference only; not treated as false deletions or person points"
+  },
+  "deficiencies": [
+    "Only 2 of 3 intended snapshot groups exist; uid79 24-27 s has no confirmed consumed state and no zero-mask fallback.",
+    "No complete 30 s cleanup-ON/OFF training arms; the 6 pairs are single-batch mask comparisons and cannot answer cumulative map rendering benefit.",
+    "Four cross pairs use different model and camera times; they are supplementary views, not same-time evidence. In particular roi_out_max x uid79 is 5.66 s apart and the model render is nearly uniform gray with no person.",
+    "uid31 original camera is about 1.08 s after the snapshot; the deleted point is behind that chosen camera, so the result is only for the selected reference view.",
+    "Cross roi_out_max x uid79 shows a deleted footprint (alpha >0.05 on 11841 px) but near-zero RGB difference; the report's 'occluded by other Gaussians' is one plausible explanation, not a proven unique root cause.",
+    "Reconstructions are very blurry with giant surfels and near-saturated alpha; edge residual and person silhouette cannot be judged. This is not evidence that the cleanup algorithm has no benefit.",
+    "Original pairs lack deleted-only-alpha images and the uid31 crop is not centered on the person ROI; this reduces figure self-explanatory value but does not change the zero-diff fact."
+  ],
+  "conclusion": {
+    "selected_batches": "no_visible_residual_reduction",
+    "edge_issue": "not_proven_not_assessable_with_current_images",
+    "cumulative_goal": "not_proven",
+    "d6": "engineering_pass_remains_closed",
+    "full_d7_pass": false,
+    "honest_status": "D7 closes with valid negative evidence for the selected batches; the original cumulative render-benefit question remains unanswered."
+  },
+  "next_steps": [
+    "Before any future legal capture, make same-time camera/snapshot pairing, in-frame deleted footprint inside the person ROI, and non-saturated alpha hard selection conditions; record retained-surfel projection IDs and alpha contribution. Do not add a run now.",
+    "Keep the cumulative ON/OFF rendering benefit as a separate unproven question requiring true same-image ON/OFF arms or a frozen-map comparison; do not infer it from these 6 single-batch pairs."
+  ],
+  "artifacts_not_changed": [
+    "plan.md",
+    "production source",
+    "Coder report",
+    "existing D6/D7 run data"
+  ]
+}

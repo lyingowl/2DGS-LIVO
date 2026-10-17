@@ -1,0 +1,123 @@
+{
+  "schema": "svc-d2-revision1-targeted-review-v1",
+  "date": "2026-10-23",
+  "scope": "SVC-D2 revision1 only: B1..B4, errata, direct regressions",
+  "reviewed_report": "docs/stage6/tmr_preflight/tm_dynamic_order_live_revision1_report.md",
+  "reviewed_delivery": "output/s6/tmr_preflight/dynamic_order_live/revision1/delivery.md",
+  "reviewed_increment": {
+    "minimal_patch": "output/s6/tmr_preflight/dynamic_order_live/revision1/minimal_fix.patch",
+    "full_patch": "output/s6/tmr_preflight/dynamic_order_live/revision1/full_patch_vs_original_dirty_baseline.patch",
+    "source_files": 8,
+    "minimal_replay_8_of_8_byte_equal": true,
+    "full_patch_replay_8_of_8_byte_equal": true,
+    "hash_manifest_entries": 52,
+    "external_files": 1,
+    "hash_mismatches": 0,
+    "before_edit_hash_mismatches": 0
+  },
+  "verdicts": {
+    "production_wiring_ready": false,
+    "cpu_contracts_ready": false,
+    "report_usable": false,
+    "report_status": "report_with_errata_usable",
+    "real_gpu_budget_validated": false,
+    "real_ros_gpu_bag_run": false
+  },
+  "machine_results": {
+    "submitted_revision1_cpu_suite": {"passed": 4, "failed": 0, "total": 4},
+    "original_10_suite": {"passed": 10, "failed": 0, "total": 10,
+      "source": "previous accepted CPU evidence; not generalized or rerun here"},
+    "d1_regression": {"passed": 48, "total": 48,
+      "source": "previous accepted CPU evidence; not reopened"},
+    "n5_provider_regression": {"passed": 7, "total": 7,
+      "source": "previous accepted CPU evidence"},
+    "window_audit": {
+      "reconstructable_candidate_observations": 130,
+      "header_ambiguous_candidates": 223,
+      "candidate_windows_ge3": 5,
+      "candidate_windows_ge3_timing_eligible": 5,
+      "independent_recompute_equal": true
+    }
+  },
+  "status_by_blocker": {
+    "D2-B1": "partial / blocker",
+    "D2-B2": "closed",
+    "D2-B3": "closed",
+    "D2-B4": "closed"
+  },
+  "blockers": [
+    {
+      "id": "D2-B1-REGRESSION",
+      "severity": "blocker",
+      "area": "stale output clear reachability",
+      "title": "Live mode publishes only on commit_accepted and also suppresses the legacy periodic publish; a stalled source or empty candidates leave a previously published non-empty group permanently uncleared",
+      "locations": [
+        "train_slam.py:4240-4270 (poll and commit-only dispatch)",
+        "train_slam.py:4251-4265 (dispatch executes only when reason == commit_accepted)",
+        "train_slam.py:4252 (only live publish call)",
+        "train_slam.py:4290,4445,4460 (no-camera/AUX continues before this point, but they do not matter when poll is non-commit)",
+        "train_slam.py:5272-5303 (live tail suppresses the legacy iteration%interval publish)",
+        "train_slam.py:5290 (legacy publish remains legacy-only)"
+      ],
+      "reproduction": "independent_checks.py::scenario_b1_commit_dispatch_and_clear_reachability uses three real accepted evidences, real D1 commits and the exact commit_accepted branch extracted from train_slam.py by AST. The third commit publishes 300 non-empty cells. Then (a) the source stalls and poll returns no_pending at last_recv+120 ms, and (b) a later accepted frame returns empty candidates and poll returns no_candidates. In both cases the production dispatch does not run, publisher_messages stays 3, and no clear is sent. Calling the helper only as a separate sanity check at the same time clears with clock_unbound/reference_age=0.12 s; on a fresh two-group map at 200 ms the helper clears with publish_late, publish_age=0.115 s. Thus the gate can clear, but the production loop cannot reach it without a new commit.",
+      "impact": "After the last accepted non-empty publish, consumers keep a stale dynamic cloud indefinitely during a source pause or an empty-candidate period. This is a direct regression of revision1's suppression of the legacy tail publish, and it defeats the SVC-F2 stale-output contract even though the commit path is now independent.",
+      "minimal_fix": "In the existing live iteration, when poll does not return commit_accepted, still reach the shared snapshot/gate/clear path if a previously published non-empty group has become over-age (for example track last published/confirmed state and call the same helper once when latest evidence recv age exceeds 0.1 s; mark cleared until the next commit). Do not add a thread, new fixed-rate timer or OS real-time requirement. Do not claim the manually invoked clear in the submitted B1 test as production coverage."
+    }
+  ],
+  "passes": [
+    {
+      "id": "D2-B1-PLACEMENT",
+      "title": "Commit-driven publish placement and local timing fields",
+      "evidence": "The exact production branch from train_slam.py:4251-4265 was executed after real commits. Live publish line 4252 is before no-camera continue 4290 and AUX continues 4445/4460; legacy publish line 5290 remains after them. The helper snapshots under dynamic_voxel_lock, releases it before gate/build/publish, records publish_call/return nanosecond stamps, original observation recv age, and external_ack=false."
+    },
+    {
+      "id": "D2-B2",
+      "title": "Offer/claim handoff, identity and cleanup",
+      "evidence": "Two real producer/consumer threads completed 12 offers/12 commits/12 map updates with 0 handoff_missing_context, 0 audit identity gaps and 0 admission/evidence entries after completion. A blocked Provider borrow did not block offer completion (0.26 ms). Replacement removed the old token (1 entry left, offer_replaced=1), expiry and missing-context paths both cleaned to 0, and shutdown cleared both tables."
+    },
+    {
+      "id": "D2-B3",
+      "title": "One best-cloud snapshot for depth/evidence/provenance",
+      "evidence": "Real ros_bridge lookups returned A/A/A before a cache update and B/B/B after it; same-header A/C stayed on one record; legacy 3-value and 4-value returns are unchanged. Pre-attach CameraProvider (binding on, controller None) used the binding and never called get_lidar_provenance. Default off (binding false) called the legacy provenance lookup once and did not set lidar_binding."
+    },
+    {
+      "id": "D2-B4",
+      "title": "Startup requires a valid non-empty split plus R3/StopGate/stream",
+      "evidence": "The production call at train_slam.py:3888 is before controller construction (3954) and attach (3965). Missing split, empty split, missing ledger, missing gate and missing stream each raise SystemExit with an explicit reason; a valid split returns the real ledger and stream."
+    },
+    {
+      "id": "TIMING-ERRATA",
+      "title": "Timing labels and boundaries",
+      "evidence": "Independent recomputation gives 130 reconstructable candidate source times, 223 header-ambiguous candidates, 5 [t,t+0.5) windows with >=3 candidates and 5 timing-eligible under min_dt=0.01 s/min_span=0.05 s. The output labels these as candidates, not actual matched provenance or same-cell hits; actual provenance/evidence fields remain unavailable and unknown is preserved."
+    }
+  ],
+  "errata": [
+    {
+      "id": "R1-E1",
+      "location": "tm_dynamic_order_live_revision1_report.md:12,29-31",
+      "reported": "D2-B1 is closed; B1 CPU produced five local publishes including an expired clear and a no-cell clear.",
+      "correction": "Only three publishes occur on the production commit path. The expired and no-cell clears in scripts/test_dynamic_order_live_revision1.py:250-261 call _publish_dynamic_voxel_snapshot directly and prove the helper, not production reachability. With no new commit the live branch never calls it and the legacy tail publish is suppressed. The report must not claim B1 closed until the existing loop clears stale output without a new commit.",
+      "impact": "Substantive acceptance wording; the code/UAT gate remains open."
+    }
+  ],
+  "not_reopened": [
+    "D1 / SVC-F / STOP / fixed40 old acceptance",
+    "old unknown-provenance root cause",
+    "real ROS/GPU/bag execution"
+  ],
+  "not_validated": [
+    "real GPU cost, 0.1 s reachability, dynamic confirmation rate or 95% service",
+    "actual per-frame matched-cloud provenance identity",
+    "same-cell 3-hit confirmation from the candidate windows"
+  ],
+  "evidence": {
+    "directory": "output/s6/tmr_preflight/dynamic_order_live_revision1_review",
+    "independent_checks_script": "independent_checks.py",
+    "independent_checks_json": "independent_checks.json",
+    "independent_checks_stdout": "independent_checks_stdout.txt",
+    "revision1_cpu_rerun": "revision1_cpu_rerun.json",
+    "revision1_cpu_rerun_txt": "revision1_cpu_rerun.txt",
+    "window_audit_rerun": "window_audit_rerun.json"
+  },
+  "minimal_next_step": "Fix only the existing live-loop stale-output clear reachability (no new thread/frequency), add a production-path CPU check that starts from a non-empty publish and reaches clear after source stall/empty candidates, then rerun the revision1 B1 scenario. B2/B3/B4 and the timing/hash evidence need no rework."
+}

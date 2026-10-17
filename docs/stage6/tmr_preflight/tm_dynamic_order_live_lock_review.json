@@ -1,0 +1,223 @@
+{
+  "schema": "svc-d4-lock-independent-review-v1",
+  "reviewer": "D4_LOCK_REVIEW_20261025",
+  "date": "2026-10-25",
+  "scope": "single post-replay review of D4 lock fix and one 60 s replay; no new replay, no full recompute, no production/report/plan edits",
+  "inputs": {
+    "plan_tail": "plan.md D4 unified task",
+    "report": "docs/stage6/tmr_preflight/tm_dynamic_order_live_lock_report.md",
+    "source_diff": "output/s6/tmr_preflight/dynamic_order_live_lock/source_diff.patch",
+    "lock_test": "output/s6/tmr_preflight/dynamic_order_live_lock/checks/lock_accept.json",
+    "metrics": "output/s6/tmr_preflight/dynamic_order_live_lock/analysis/d4_lock_metrics.json",
+    "manifest": "output/s6/tmr_preflight/dynamic_order_live_lock/run_manifest.json",
+    "attempt": "output/s6/tmr_preflight/dynamic_order_live_lock/attempts/attempt_20261025T092519Z"
+  },
+  "verdicts": {
+    "lock_fix_accepted": true,
+    "single_replay_completed": true,
+    "service_protocol_valid": true,
+    "budget_100ms_supported": false,
+    "budget_explanation_errata": true,
+    "overall_task_complete": true
+  },
+  "verdict_notes": {
+    "lock_fix_accepted": "Camera accept no longer takes the Gaussian writer map_lock. The writer-held camera-accept test passed. Terminal lock order is map_lock -> accept_lock with no reverse order found. Acceptance is scope-limited to the tested claim.",
+    "single_replay_completed": "One actual attempt, attempt_20261025T092519Z; train_rc=0, publisher_rc=0, run_end present, handshake 4808/4808, no retry. The 54.68 s service window is incomplete, which limits the service verdict but does not invalidate replay completion.",
+    "service_protocol_valid": "The original ready+5s..finish, 1 s deadline, 95% gate was used; no proxy was substituted. Result is fail 6/152=3.947%; window_complete=false, so this is an observed-subwindow verdict, not a full 60 s service pass.",
+    "budget_100ms_supported": "False as a stable hard gate for this channel in this replay: offer-age p50=136.71 ms and recv-to-accept p50=136.59 ms, with zero valid non-empty publishes. This is not a claim that every observation is mathematically impossible within 100 ms.",
+    "budget_explanation_errata": "The report's 0.5 s minimum-span claim, the zero-sample map_wait reading, and the append-vs-total 100 ms wording are corrected in this review.",
+    "overall_task_complete": "All D4 work items are complete: lock fix, one replay, service protocol, and budget evaluation. Task completion does not mean 100 ms or 95% service passed."
+  },
+  "lock_fix": {
+    "camera_accept_takes_map_lock": false,
+    "camera_accept_metadata_lock": "R3Probe.accept_lock",
+    "cloud_offer_retains_map_lock": true,
+    "camera_accept_path": [
+      "scene/__init__.py removes _timed_lock(self._r3_probe.map_lock, ...) from the accept critical section",
+      "CameraProvider keeps _cameras_lock",
+      "R3Probe.offer_camera uses accept_lock only",
+      "R3Probe.accept_camera uses accept_lock only",
+      "_append_accepted_camera does not take map_lock"
+    ],
+    "terminal_lock_order": "map_lock -> accept_lock",
+    "reverse_order_found": false,
+    "deadlock_found": false,
+    "stop_ingest_before_terminal": true,
+    "stop_ingest_path": "poll_checkpoint calls before_terminal before taking map_lock; run-end tail stops camera/point ingest before terminal",
+    "map_lock_wait": {
+      "n": 0,
+      "p50_ms": null,
+      "interpretation": "No sample because the camera path no longer takes/instruments map_lock; this is not a measured 0 ms wait. Elimination is established by code and the lock test, not by the null timing sample."
+    },
+    "thread_test": {
+      "path": "output/s6/tmr_preflight/dynamic_order_live_lock/checks/lock_accept.json",
+      "ok": true,
+      "writer_lock_still_held_during_accept": true,
+      "camera_accept_completed_while_writer_held": true,
+      "camera_offers": 1,
+      "train_cameras": 1,
+      "proof_scope": "Real CameraProvider ingest while a writer thread holds FakeProbe.map_lock; proves the writer-held accept claim, but does not exercise real R3Probe accept_lock or terminal concurrency."
+    },
+    "residual_caveats": [
+      "The lock test uses FakeProbe and one camera; it does not prove full terminal concurrency or all lock-order interleavings.",
+      "If stop_ingest join times out, poll_checkpoint records terminal_stop_ingest_failed but still proceeds to terminal; that error path is not proven race-free.",
+      "accept_append p50=56.61 ms includes _estimate_cameras_extent, whose camera_center.cpu() implies a possible GPU synchronization; this mechanism is visible in code but was not independently timed."
+    ]
+  },
+  "single_replay": {
+    "actual_launch_count": 1,
+    "valid_60s_replay_count": 1,
+    "attempt": "attempt_20261025T092519Z",
+    "no_retry": true,
+    "train_rc": 0,
+    "publisher_rc": 0,
+    "run_end_present": true,
+    "ready_monotonic_ns": 30044112359960,
+    "deadline_ns": 30104112359695,
+    "run_end_monotonic_ns": 30104822189909,
+    "handshake": {
+      "ok": true,
+      "phase": "complete",
+      "released": true,
+      "window_stopped": true,
+      "short_window": true,
+      "published_total": 4808,
+      "expected_published_total": 4808,
+      "full_bag_record_count": 11718,
+      "fixed40_skipped": true
+    }
+  },
+  "source_and_stages": {
+    "cloud_received": 2388,
+    "cloud_missing_provenance": 0,
+    "source_unknown": 0,
+    "invalid_pair_source": 0,
+    "offers": 172,
+    "admission_denied": 29,
+    "admission_denied_reasons": {
+      "split_not_train": 29
+    },
+    "claims": 1,
+    "commits": 0,
+    "publishes": 0,
+    "valid_nonempty_publishes": 0,
+    "pending_expired": 164,
+    "offer_replaced": 7,
+    "accepted_cameras": 202,
+    "train_frames": 172,
+    "test_frames": 30,
+    "render_samples": 1,
+    "render_recv_to_return_ms": 110.215313,
+    "render_deadline_slack_ms": -10.215313
+  },
+  "stage_latency_ms": {
+    "offer_age": {
+      "n": 172,
+      "p50": 136.7098365,
+      "p95": 218.98400749999993,
+      "max": 311.36143,
+      "over_100": 129,
+      "within_100": 43
+    },
+    "recv_to_accept": {
+      "n": 172,
+      "p50": 136.590527,
+      "p95": 218.79883319999993,
+      "max": 311.232629
+    },
+    "accept_append": {
+      "n": 172,
+      "p50": 56.607765,
+      "p95": 110.95961609999998,
+      "max": 159.839592
+    },
+    "rgb_queue_wait": {
+      "n": 172,
+      "p50": 20.698771,
+      "p95": 51.30711619999999,
+      "max": 108.197785
+    },
+    "pending_expired_age": {
+      "n": 164,
+      "p50": 273.54999499999997,
+      "p95": 415.86420745,
+      "max": 473.387366
+    },
+    "map_lock_wait": {
+      "n": 0,
+      "p50": null,
+      "p95": null,
+      "max": null
+    }
+  },
+  "service_gate": {
+    "protocol": "ready+5s <= receive < finish; 1 s deadline inclusive; pass >= 95%",
+    "timely": 6,
+    "mature": 152,
+    "ratio": 0.039473684210526314,
+    "pass": false,
+    "window_sec": 54.683690167,
+    "window_complete": false,
+    "proxy_used": false,
+    "run_end_available": true,
+    "fixed40_skipped": true,
+    "scope_note": "Original gate on the observed subwindow; fail is valid for that subwindow, but no complete 60 s service verdict follows."
+  },
+  "budget": {
+    "hard_gate_100ms_supported": false,
+    "mathematically_impossible_all_observations": false,
+    "valid_completion_samples": 0,
+    "offer_age_p50_ms": 136.7098365,
+    "offer_age_p95_ms": 218.98400749999993,
+    "recv_to_accept_p50_ms": 136.590527,
+    "accept_append_p50_ms": 56.607765,
+    "pending_expired_ratio": 0.9534883720930233,
+    "within_100_at_offer": 43,
+    "over_100_at_offer": 129,
+    "publish_budget_denominator": 0,
+    "publish_budget_ratio": null,
+    "writer_wait_removed_but_total_reduction_ms": 15.679218,
+    "causal_51ms_benefit_supported": false,
+    "reasoning": "Writer wait dropped from 50.87 ms to no-sample after the fix, but recv-to-accept only moved 152.27 -> 136.59 ms while RGB queue fell and accept_append rose. The two windows differ in samples/load, so no precise causal benefit can be claimed. The 100 ms gate is not supported by this replay, but 129/172 late offers do not prove mathematical impossibility; zero valid non-empty publishes means no success promise if relaxed.",
+    "downstream_constraint": null,
+    "budget_decision": "Use downstream allowed state lag L and allowed displacement E over speed v, with required freshness <= min(L, E/v), then compare with measured p50/p95. Confirmation span is separate. No 0.5 s value is assumed."
+  },
+  "report_corrections": [
+    {
+      "issue": "Report says 3 hits / 0.5 s requires an observation span of about 0.5 s and first confirmation cannot complete within 100 ms.",
+      "actual": "0.5 s is the upper bound of the observation window, not the minimum span. min_dt is 0.01 s and min_span is 0.05 s; three same-cell hits have a mathematical minimum span of at least 0.05 s, subject to actual hit timing. No downstream 0.5 s lag requirement follows.",
+      "severity": "must_fix"
+    },
+    {
+      "issue": "Report/table presents map_lock_wait as 0 with no sample.",
+      "actual": "n=0 means the camera path no longer takes or instruments map_lock; it is not a measured zero wait. Code and the thread test establish writer-wait elimination.",
+      "severity": "must_fix"
+    },
+    {
+      "issue": "Report says accept append 56.61 ms is still above the 100 ms budget.",
+      "actual": "recv-to-accept is 136.59 ms and is above 100 ms; accept_append 56.61 ms is a component, not itself above 100 ms.",
+      "severity": "must_fix"
+    },
+    {
+      "issue": "Report recommends next checking accept append CPU/GIL/disk costs.",
+      "actual": "Withdraw this as the next step. The remaining decision is the budget requirement, not another per-round latency-optimization pass.",
+      "severity": "must_fix"
+    },
+    {
+      "issue": "Evidence freshness and first same-cell confirmation time are not separated.",
+      "actual": "Freshness is measured from the latest original recv (offer p50 136.71 ms). First same-cell confirmation is a different quantity; this replay has gate_attempts=0 and confirmed cells=0, so no confirmation sample exists and the two must not be mixed.",
+      "severity": "must_fix"
+    }
+  ],
+  "direction_after_review": {
+    "keep_100ms_threshold": true,
+    "new_replay": false,
+    "next": "budget requirement decision using downstream allowed state lag/displacement/speed constraints",
+    "not_next": "do not continue per-round latency squeezing; do not reopen append investigation as the next optimization round",
+    "unmeasured": [
+      "render/map/publish margin because there were no valid completion samples",
+      "first same-cell confirmation latency because gate_attempts=0 and confirmed cells=0",
+      "terminal-concurrency and join-timeout lock interleavings"
+    ]
+  }
+}

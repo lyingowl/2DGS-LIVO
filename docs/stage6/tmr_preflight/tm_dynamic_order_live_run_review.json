@@ -1,0 +1,200 @@
+{
+  "schema": "tmr-d3-review-v1",
+  "task": "D3_REVIEW_20261025",
+  "attempt": "output/s6/tmr_preflight/dynamic_order_live_run/attempts/attempt_20261025T072043Z",
+  "independent_results": "output/s6/tmr_preflight/dynamic_order_live_run_review/independent_results.json",
+  "verdict": "report_usable_with_errata",
+  "d3_completion": "experiment_and_review_complete_metric2_gap",
+  "report_usable_with_errata": true,
+  "experiment_completed": true,
+  "config_frozen_and_single_arm": true,
+  "trace_complete": true,
+  "source_coverage_pass": false,
+  "dynamic_effective_nonempty_pass": false,
+  "real_launches": 1,
+  "prelaunch_self_check_failures": 1,
+  "remaining_non_algorithm_retry_allowance": 2,
+  "remaining_allowance_semantics": "non-algorithm-failure retry allowance; not discretionary new-experiment credits",
+  "metric1_complete": true,
+  "metric1_valid_nonempty_publishes": 0,
+  "metric1_publish_age_ratio": "N/A",
+  "metric1_publish_age_denominator": 0,
+  "metric1_note": "zero publish calls; zero counts and all-empty clears do not establish a pass",
+  "metric2_complete": false,
+  "metric2_reason": "lock wait and GPU sync are not independently stamped; only 6 claimed observations have stage rows; map/publish not reached",
+  "metric3_complete": true,
+  "metric3_cost_subitem_complete": false,
+  "gpu_budget_pass": false,
+  "gpu_budget_reason": "no valid non-empty publish path; 123/129 offers were over 100 ms at offer or expired before claim; the remaining 6 rendered but returned at 104.49-172.33 ms; publish ratio is N/A",
+  "gpu_hardware_slow_confirmed": false,
+  "gpu_completion_evidence_valid": true,
+  "service_pass": false,
+  "service_timely": 3,
+  "service_mature": 348,
+  "service_ratio": 0.008620689655172414,
+  "service_window_complete": false,
+  "service_window_actual_sec": 134.449547127,
+  "service_window_target_sec": 134.869256735,
+  "service_window_shortfall_sec": 0.419709608,
+  "service_mature_uncompleted": 222,
+  "old_service": {
+    "timely": 6,
+    "mature": 337,
+    "ratio": 0.017804154302670624,
+    "source": "docs/stage6/tmr_preflight/tm_service_runtime_run_report.md"
+  },
+  "causal_claim_service_drop": false,
+  "counts": {
+    "accepted_cameras": 418,
+    "accepted_train": 369,
+    "accepted_test": 49,
+    "admission_denied": 289,
+    "train_denied_source_unknown": 233,
+    "train_denied_invalid_pair_source": 7,
+    "train_denied_total": 240,
+    "train_denied_fraction": 0.6504065040650406,
+    "test_split_not_train": 49,
+    "offers": 129,
+    "pending_expired": 122,
+    "render_deadline": 6,
+    "pending_at_shutdown": 1,
+    "commit_attempts": 0,
+    "committed": 0,
+    "publish_calls": 0
+  },
+  "offer_age": {
+    "n": 129,
+    "min_ms": 52.581541,
+    "p50_ms": 168.210749,
+    "p90_ms": 606.127606,
+    "max_ms": 1235.284572,
+    "offers_over_100ms_at_offer": 117,
+    "offers_le_100ms_at_offer": 12,
+    "le_100ms_outcomes": {
+      "render_new": 6,
+      "pending_expired": 6
+    },
+    "over_100ms_outcomes": {
+      "pending_expired": 116,
+      "pending_at_shutdown": 1
+    },
+    "over_budget_at_offer_or_expired_later": 123,
+    "all_offers_failed_timely": 129
+  },
+  "pending_expired": {
+    "n": 122,
+    "min_ms": 109.304089,
+    "p50_ms": 231.47529,
+    "p90_ms": 723.479424,
+    "max_ms": 1235.85066,
+    "recv_to_accept_p50_ms": 165.9154065,
+    "offer_to_check_p50_ms": 22.579906
+  },
+  "pending_at_shutdown": {
+    "token": "dynamic:129",
+    "frame_uid": "418",
+    "offer_age_ms": 472.830929,
+    "age_at_measurement_stop_ms": 543.750755,
+    "fresh": false
+  },
+  "render_rows": {
+    "n": 6,
+    "recv_to_return_ms": {
+      "min": 104.493949,
+      "max": 172.326577,
+      "p50": 124.3004855
+    },
+    "render_span_ms": {
+      "min": 9.01159,
+      "max": 119.457103,
+      "p50": 43.736891
+    },
+    "gpu_complete_to_return_ms": {
+      "min": 0.069552,
+      "max": 0.114956
+    },
+    "lock_wait_separately_stamped": false,
+    "gpu_sync_separately_stamped": false
+  },
+  "unit_errata": {
+    "report_stage_table_uses_ms": true,
+    "d3_summary_per_observation_sec_fields_are_actually_ms": true,
+    "d3_metrics_stage_timing_sec_fields_are_seconds": true,
+    "example_summary_value": 50.585,
+    "example_summary_true_ms": 50.585353,
+    "required_fix": "rename d3_summary per-observation fields to _ms or divide by 1000"
+  },
+  "trace": {
+    "rows": 552,
+    "trace_complete": true,
+    "trace_stopped": false,
+    "trace_error": null,
+    "content_sha256": "3de335a988f13f98a3f16340717c347e613387ad108adeb3f0908d12e406fe6b",
+    "terminal_trace_path_sha256": "744a53343eaf15ef941ee18f6eaeef21fe168694c265b485bd04e6e1eee28805",
+    "terminal_hash_is_path_digest_not_content": true,
+    "map_publish_not_reached_not_missing_trace": true
+  },
+  "source_checks": {
+    "accept_train_offer_same_occurrence": true,
+    "same_process_monotonic": true,
+    "trace_recv_is_cloud_receive_tap": true,
+    "trace_recv_minus_r4_cloud_received_ms_range": [
+      -20.574075,
+      -1.543804
+    ],
+    "dynamic_51_cloud_minus_camera_source_ms": 30.17115592956543,
+    "pair_within_100ms": true
+  },
+  "extra_cost": {
+    "new_renders": 6,
+    "reused_renders": 0,
+    "observation_overhead_ms": 54.73414,
+    "write_calls": 28,
+    "write_ns": 29671465,
+    "state_build_ns": 1135703,
+    "pure_gpu_cost_available": false
+  },
+  "config_checks": {
+    "only_arm_ctl_s0": true,
+    "rate_1x": true,
+    "target_progress_140": true,
+    "hard_limit_150": true,
+    "deadline_offset_sec": 139.869257,
+    "stop_margin_sec": 0.5,
+    "dynamic_order_live_true": true,
+    "min_hits_3": true,
+    "window_0.5": true,
+    "min_dt_0.01": true,
+    "min_span_0.05": true,
+    "publish_age_0.1": true,
+    "lidar_age_0.1": true,
+    "dynamic_voxel_max_age_0.5": true,
+    "use_sim_time_false": true,
+    "all_self_checks_true": true,
+    "source_hashes_all_existing_unchanged": true,
+    "new_source_files_only_runner_and_report": true
+  },
+  "key_corrections": [
+    "metric1 publish-age ratio is N/A, not 0%",
+    "122 explicit pending_expired plus 1 right-censored pending at shutdown; the pending was already 472.83 ms old at offer; use 123/129 over-budget at offer or later",
+    "117/129 offers were already over 100 ms at offer; the 6 rendered rows are a fast subset",
+    "recv-to-accept p50 for the 122 expired offers is 165.9 ms; offer-to-check p50 is 22.6 ms; wait is before offer, not before poll",
+    "d3_summary per-observation _sec fields contain milliseconds; d3_metrics _sec fields contain seconds",
+    "GPU sync dominance is unsupported because lock wait is not stamped; real GPU completion is evidenced but pure GPU cost is unknown",
+    "service 3/348 vs 6/337 is a single-run observation, not causal evidence that the new channel harmed service",
+    "remaining 2 launches are non-algorithm-failure retry allowance, not two free experiment credits"
+  ],
+  "next_steps": [
+    "diagnose the provenance lookup root cause instead of only counting 233 source_unknown",
+    "make recv-to-accept-to-claim event-driven or priority-based to reduce the pre-offer wait",
+    "add independent lock_wait and gpu_sync stamps before any new performance claim",
+    "after those fixes, obtain a new explicit run authorization; do not rerun the same configuration, sweep parameters, or lower the 3hits/0.1s thresholds"
+  ],
+  "not_claimed": [
+    "GPU hardware is too slow",
+    "dynamic detection quality passed",
+    "0.1 s publish-age compliance was measured",
+    "the new channel caused the service-gate drop",
+    "all source unknowns are explained by one proven root cause"
+  ]
+}

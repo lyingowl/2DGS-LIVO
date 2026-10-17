@@ -1,0 +1,7 @@
+digraph G {
+"camera_init" -> "aft_mapped"[label="Broadcaster: /laserMapping\nAverage rate: 20.397 Hz\nMost recent transform: 1789566220.535 ( 0.032 sec old)\nBuffer length: 4.903 sec\n"];
+edge [style=invis];
+ subgraph cluster_legend { style=bold; color=black; label ="view_frames Result";
+"Recorded at time: 1789566220.566"[ shape=plaintext ] ;
+ }->"camera_init";
+}

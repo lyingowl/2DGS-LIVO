@@ -1,3 +1,4 @@
+from contextlib import contextmanager, nullcontext
 #
 # Copyright (C) 2023, Inria
 # GRAPHDECO research group, https://team.inria.fr/graphdeco
@@ -45,7 +46,7 @@ import json
 import threading
 import time
 import traceback
-from collections import deque
+from collections import OrderedDict, deque
 from typing import List, Optional, Dict, Any
 
 import numpy as np
@@ -61,6 +62,8 @@ from scene.pose_filter_utils import (
     pose_filter_decision as _pose_filter_decision,
 )
 from utils.image_identity import attach_identity
+from utils.tmr_flow import ShutdownIncomplete
+from utils import service_runtime_probe as svc_runtime
 
 # [T8] Re-export the offline Scene class so the public offline entry points
 # (train.py / render.py / view.py, which still do `from scene import Scene`)
@@ -94,6 +97,53 @@ def _rotation_geodesic_deg(R_prev: np.ndarray, R_curr: np.ndarray) -> float:
     online and replay ingest paths share one implementation.
     """
     return _pose_rotation_geodesic_deg(R_prev, R_curr)
+
+
+@contextmanager
+def _timed_lock(lock, sink, prefix):
+    """Acquire ``lock`` and stamp wait/acquire without changing its scope.
+
+    D4 only: the provider uses the shared Gaussian writer lock before accepting
+    a camera.  Stamping here separates "waiting for the writer" from the actual
+    accept/list mutation; no lock ordering or scheduling parameter changes.
+    """
+    if lock is None:
+        sink[prefix + '_wait_start_mono_ns'] = time.monotonic_ns()
+        sink[prefix + '_acquired_mono_ns'] = time.monotonic_ns()
+        yield
+        return
+    sink[prefix + '_wait_start_mono_ns'] = time.monotonic_ns()
+    lock.acquire()
+    sink[prefix + '_acquired_mono_ns'] = time.monotonic_ns()
+    try:
+        yield
+    finally:
+        lock.release()
+
+
+def _lidar_query_ts(kf):
+    """Source-clock timestamp used to match a keyframe against the LiDAR cache.
+
+    ``ros_bridge.pc_callback`` stores clouds keyed by their header/ROS stamp.
+    Under ``time_alignment_mode=recv`` the scheduler's ``kf['ts']`` is the
+    receive wall time, which is a different clock from the bag/sensor stamp;
+    comparing them makes ``dt`` the wall-vs-source epoch gap and rejects every
+    cloud at the 0.1 s gate.
+
+    Only the proven-bad ``recv`` path is remapped to ``header_ts``.  ``header``
+    and ``offset`` already carry the source clock (``offset`` additionally
+    applies the user's explicit correction), so their existing ``ts`` is kept.
+    If no source stamp exists, fall back to ``ts`` rather than inventing one.
+    """
+    mode = str(kf.get('time_mode', '')).lower()
+    header = float(kf.get('header_ts', float('nan')))
+    if mode in ('header', 'offset') and np.isfinite(header) and header > 0.0:
+        ts = float(kf.get('ts', header))
+        if np.isfinite(ts) and ts > 0.0:
+            return ts
+    if np.isfinite(header) and header > 0.0:
+        return header
+    return float(kf.get('ts', 0.0))
 
 
 def _keyframe_to_camera(kf: Dict[str, Any], cam_id: int,
@@ -148,12 +198,28 @@ def _keyframe_to_camera(kf: Dict[str, Any], cam_id: int,
     )
 
     # 保存时间戳，供 get_lidar_depth_at 做时间对齐
+    cam.input_provenance = kf.get('input_provenance')
+    cam.lidar_input_provenance = None
+    # SVC-D2 B3: optional same-snapshot depth/evidence/provenance identity.
+    cam.lidar_binding = None
+    if 'flow_occurrence_id' in kf:
+        cam.flow_occurrence_id = kf['flow_occurrence_id']
     cam.ts = kf.get('ts', 0.0)
     # T-S6 fix (review §AW/§AX): the online camera must expose the message
     # header timestamp and the matched LiDAR cloud timestamp so the downstream
     # dynamic-voxel observation clock is real instead of silently NaN.
     cam.header_ts = float(kf.get('header_ts', cam.ts))
+    # Keep the scheduler clock (``ts``; may be receive time under
+    # time_alignment_mode=recv) separate from the source clock.  LiDAR depth
+    # matching must use the source time because ros_bridge caches clouds by
+    # their header stamp; ``lidar_query_ts`` records exactly which clock was
+    # used for the match.
+    cam.recv_ts = float(kf.get('recv_ts', float('nan')))
+    cam.lidar_query_ts = float('nan')
     cam.lidar_cloud_ts = float('nan')
+    # SVC-F2: receive-stamped evidence copied from the matched cloud.  It is
+    # never re-stamped when this camera is selected or reused.
+    cam.lidar_evidence = None
     # 记录生效内参与原始图像分辨率，便于日志诊断
     cam.fx = fx_eff
     cam.fy = fy_eff
@@ -228,7 +294,27 @@ class CameraProvider:
         frame_lifecycle=None,
         iteration_ref=None,
         evict_by_updates: bool = False,
+        history_enabled: bool = False,
+        history_include_depth: bool = False,
+        fixed_review_uids=(),
+        r3_probe=None,
+        flow=None,
+        identity_split_manifest=None,
+        pair_live=None,
+        dynamic_order_live=None,
+        dynamic_order_binding=None,
     ):
+        self._flow = flow
+        # SVC-D2: default None = OFF.  The production controller is attached
+        # after the real train acceptance path; it never owns a Camera until a
+        # lease lookup succeeds, and pending entries never retain one.
+        self._dynamic_order_live = dynamic_order_live
+        # B3: once live mode is requested, ingest must use the one-snapshot
+        # binding even before the controller is attached (startup frames).
+        self._dynamic_order_binding = bool(dynamic_order_binding)
+        # [PAIR-LIVE-1] None = OFF.  Decisions below are passive annotations;
+        # they never change acceptance, eviction, flush or window semantics.
+        self._pair_live = pair_live
         self.model_path     = model_path
         self.cameras_extent = 5.0           # updated live as cameras arrive
 
@@ -239,6 +325,14 @@ class CameraProvider:
         self._height = height
         self._window_size = window_size
         self._test_every  = test_every
+        # Frozen source-RGB split map (M2V2).  When absent the legacy arrival
+        # count remains; when present every accepted RGB must match its frozen
+        # record index + image MD5, otherwise it is unknown and rejected.
+        if identity_split_manifest:
+            from utils.source_identity import SourceSplitIndex
+            self._identity_split = SourceSplitIndex.load(identity_split_manifest)
+        else:
+            self._identity_split = None
         self._max_pose_step_m = float(max_pose_step_m)
         self._max_pose_rot_deg = float(max_pose_rot_deg)
         self._max_keyframe_age_sec = float(max_keyframe_age_sec)
@@ -249,6 +343,7 @@ class CameraProvider:
         # [T-S6-R3-Q0] diagnostic-only frame-identity recording (None = OFF)
         self._probe = frame_identity_probe
         # [T-M1, plan 12.8.23.1 item 5] per-frame lifecycle recorder (None = OFF)
+        self._r3_probe = r3_probe
         self._frame_lifecycle = frame_lifecycle
         # The ingest thread runs beside the training loop, so lifecycle events are
         # stamped with the training iteration through this shared holder.
@@ -263,9 +358,15 @@ class CameraProvider:
         _maxlen = window_size if window_size > 0 else None
         self._train_cameras: deque = deque(maxlen=_maxlen)
         self._test_cameras:  list  = []          # kept forever (small subset)
-        # Every frame ever taken into the training window, evicted ones included
-        # (T-M1 history re-evaluation).  References only, no copies.
-        self._train_history: List[Any] = []
+        # R1: no historical Camera container or disk I/O on the default path.
+        self._history = None
+        self._history_all = bool(history_enabled)
+        self._fixed_review_uids = frozenset(int(u) for u in fixed_review_uids)
+        self._ingest_error = None
+        if self._history_all or self._fixed_review_uids:
+            from utils.camera_history import CameraHistory
+            self._history = CameraHistory(os.path.join(model_path, 'camera_history'),
+                                          include_depth=history_include_depth)
 
         self._cam_id_counter: int = 0
         self._total_ingested: int = 0
@@ -291,30 +392,160 @@ class CameraProvider:
 
     def get_train_cameras(self, scale: float = 1.0) -> List[Camera]:
         """Return a snapshot of the current local training window."""
+        self._check_ingest_error()
         with self._cameras_lock:
             return list(self._train_cameras)          # shallow copy
 
+    def get_train_priority_cameras(self):
+        """Live train window in acceptance order for the N5 priority path.
+
+        This is the same deque used by ``get_train_cameras``: it contains only
+        accepted train frames (test frames are kept separately), and eviction
+        removes a frame before it can appear here.  The returned list is a
+        transient snapshot; the caller must not retain it as history.  No
+        acceptance, eviction, flush or window parameter is changed by this API.
+        """
+        self._check_ingest_error()
+        with self._cameras_lock:
+            return list(self._train_cameras)
+
     def get_test_cameras(self, scale: float = 1.0) -> List[Camera]:
         """Return all accumulated test cameras."""
+        self._check_ingest_error()
         with self._cameras_lock:
             return list(self._test_cameras)
 
-    def get_history_train_cameras(self, scale: float = 1.0) -> List[Camera]:
-        """Every frame ever trained on, including those evicted from the window."""
-        return list(self._train_history)
+    def get_history_train_cameras(self, scale: float = 1.0):
+        """Lazy complete history, only when explicitly enabled before ingestion."""
+        self._check_ingest_error()
+        if not self._history_all:
+            raise RuntimeError('full camera history was not enabled')
+        from utils.camera_history import CameraHistoryView
+        return CameraHistoryView(self._history)
 
-    def get_cameras_by_uids(self, uids) -> List[Camera]:
-        """Fixed review set, resolved over everything ingested so far.
+    def get_cameras_by_uids(self, uids):
+        """Frozen set in requested order, including already-evicted disk frames."""
+        self._check_ingest_error()
+        if self._history is not None:
+            from utils.camera_history import CameraHistoryView
+            return CameraHistoryView(self._history, uids=uids)
+        with self._cameras_lock:
+            by_uid = {int(getattr(c, 'frame_uid', c.uid)): c
+                      for c in list(self._train_cameras) + list(self._test_cameras)}
+            return [by_uid[int(u)] for u in uids if int(u) in by_uid]
 
-        Unlike replay, the live provider only knows frames that have already
-        arrived, so a requested uid that has not been ingested yet is simply
-        absent rather than scored against an untrained region.
+    def borrow_train_camera(self, uid):
+        """Return one current train-window Camera by frozen UID, or None.
+
+        This is the SVC-D2 lease lookup.  It holds ``_cameras_lock`` only for
+        the lookup and never copies image/depth tensors.  Test and history
+        frames are deliberately absent; an evicted frame is a lease failure,
+        not a fallback to test/history or an arrival-order guess.
         """
-        wanted = [int(u) for u in uids]
-        by_uid = {}
-        for cam in list(self._train_history) + list(self._test_cameras):
-            by_uid.setdefault(int(getattr(cam, 'frame_uid', getattr(cam, 'uid', -1))), cam)
-        return [by_uid[u] for u in wanted if u in by_uid]
+        self._check_ingest_error()
+        try:
+            target = int(uid)
+        except (TypeError, ValueError):
+            return None
+        with self._cameras_lock:
+            for camera in self._train_cameras:
+                if int(getattr(camera, 'frame_uid', camera.uid)) == target:
+                    return camera
+        return None
+
+    def sample_history_train_camera(self, randint):
+        self._check_ingest_error()
+        if not self._history_all:
+            raise RuntimeError('history replay requires complete disk history')
+        with self._cameras_lock:
+            exclude = tuple(self._history.uid(c) for c in self._train_cameras)
+            uid = self._history.sample_uid(exclude, randint)
+        return self._history.camera(uid) if uid is not None else None
+
+    def _check_ingest_error(self):
+        if self._ingest_error is not None:
+            raise RuntimeError('camera ingestion failed') from self._ingest_error
+
+    def _resolve_frame_split(self, cam):
+        """Frozen source split or (None, reason); never an arrival-count fallback."""
+        if self._identity_split is None:
+            return None, 'legacy_arrival_count'
+        identity, reason = self._identity_split.resolve(
+            cam.image_md5, getattr(cam, 'input_provenance', None))
+        if identity is None:
+            return None, reason
+        return identity['split'], None
+
+    def attach_dynamic_order_live(self, controller):
+        """Attach SVC-D2 after startup and offer already-accepted train frames.
+
+        Frames accepted before the controller was constructed are replayed once
+        through the same real split/admission path; expired observations are
+        rejected by the original receive-age check, not renewed.
+        """
+        self._dynamic_order_live = controller
+        if controller is None:
+            return
+        for camera in self.get_train_cameras():
+            split, _ = self._resolve_frame_split(camera)
+            self._notify_dynamic_order(
+                camera, split=split, is_test_frame=False,
+                iteration=self._lf_iteration())
+
+    def _notify_dynamic_order(self, cam, *, split, is_test_frame, iteration):
+        """Offer a genuinely accepted frame; never blocks on GPU/map locks."""
+        controller = getattr(self, '_dynamic_order_live', None)
+        if controller is None:
+            return None
+        try:
+            return controller.note_camera_accepted(
+                cam, split=split, is_test_frame=is_test_frame, history=False,
+                accept_event='accept_train', iteration=iteration)
+        except BaseException as exc:
+            # A scheduling/audit defect must not kill camera ingestion.  The
+            # controller fails closed for this frame and records its own
+            # counters; the legacy map path is a separate opt-in.
+            rospy.logerr_throttle(
+                2.0, '[SVC-D2] dynamic-order admission failed closed: %s', exc)
+            return None
+
+    def _append_accepted_camera(self, cam, is_test_frame, iteration):
+        """Actual accepted-frame/eviction interface. Caller owns _cameras_lock.
+
+        Used by ingestion and the fixed-map R1 stress path, after pose filtering.
+        It never changes selection order or consumes RNG.
+        """
+        from utils.tmr_flow import emit
+        emit(getattr(self, '_flow', None), 'accept_test' if is_test_frame else 'accept_train', cam,
+             iteration=iteration, frame_uid=int(getattr(cam, 'frame_uid', cam.uid)))
+        if self._history is not None and (self._history_all
+                or int(getattr(cam, 'frame_uid', cam.uid)) in self._fixed_review_uids):
+            self._history.add(cam, 'test' if is_test_frame else 'train')
+        r3_probe = getattr(self, '_r3_probe', None)
+        if r3_probe is not None:
+            r3_probe.accept_camera(cam, 'test' if is_test_frame else 'train')
+        if is_test_frame:
+            # Pre-existing holdout policy is intentionally preserved. Its complete
+            # Camera retention is a separate legacy limitation, not an R1 PASS.
+            self._test_cameras.append(cam)
+            if self._frame_lifecycle is not None:
+                self._frame_lifecycle.note_holdout(cam, iteration)
+        else:
+            evicted = None
+            maxlen = self._train_cameras.maxlen
+            if maxlen is not None and len(self._train_cameras) >= maxlen:
+                if self._evict_by_updates:
+                    evicted = self._frame_lifecycle.most_updated(list(self._train_cameras))
+                    if evicted is not None:
+                        self._train_cameras.remove(evicted)
+                if evicted is None:
+                    evicted = self._train_cameras[0]
+            self._train_cameras.append(cam)
+            if self._frame_lifecycle is not None:
+                if evicted is not None:
+                    self._frame_lifecycle.note_exit(evicted, iteration, 'evicted')
+                self._frame_lifecycle.note_entry(cam, iteration, 'train')
+        self.cameras_extent = _estimate_cameras_extent(list(self._train_cameras))
 
     def _lf_iteration(self) -> int:
         """Current training iteration for lifecycle stamps, -1 when unavailable."""
@@ -329,34 +560,101 @@ class CameraProvider:
     def has_cameras(self) -> bool:
         return len(self._train_cameras) > 0
 
+    def _measurement_closed(self):
+        """Shared OFF/ON stop: no new camera may enter after C or the deadline."""
+        probe = getattr(self, '_r3_probe', None)
+        gate = getattr(probe, 'stop_gate', None)
+        if gate is not None and getattr(gate, 'enabled', False) and gate.bound:
+            state = gate.state_at()
+            if state != 'OPEN':
+                return 'stop_gate_' + state.lower()
+        if probe is not None and probe.stop_requested():
+            return 'r3_common_deadline'
+        flow = getattr(self, '_flow', None)
+        if flow is not None and getattr(flow, 'common_deadline_reached', lambda: False)():
+            return 'r4_common_deadline'
+        return None
+
     def wait_for_first_frame(self, timeout: float = 30.0) -> bool:
         """Block until at least one camera is available. Returns False on timeout."""
         deadline = time.time() + timeout
         while time.time() < deadline and not rospy.is_shutdown():
-            if self.has_cameras():
+            if self.has_cameras() or len(self._test_cameras) > 0:
                 return True
             time.sleep(0.05)
         return False
 
+    def _pair_note(self, kf, decision, reason=None, iteration=None, cam=None,
+                   extra=None):
+        """[PAIR-LIVE-1] Attach the provider decision to the sync pair record.
+
+        The pair record is written in ``ros_bridge.sync_callback`` before this
+        thread sees the frame, so flush/low-motion/accept/reject can link back
+        without changing any admission rule.
+        """
+        recorder = getattr(self, '_pair_live', None)
+        if recorder is None or not isinstance(kf, dict):
+            return None
+        pair_id = kf.get('pair_live_id')
+        if not pair_id:
+            return None
+        uid = None
+        if cam is not None:
+            uid = int(getattr(cam, 'frame_uid', getattr(cam, 'uid', -1)))
+        try:
+            return recorder.note_decision(
+                pair_id, decision, reason=reason, iteration=iteration, uid=uid,
+                camera=cam, extra=extra)
+        except Exception as exc:
+            # Evidence becomes invalid, but the provider decision is already
+            # made and must not be rolled back or interrupted.
+            try:
+                recorder.record_error('decision_' + str(decision), exc)
+            except Exception:
+                pass
+            rospy.logwarn_throttle(
+                2.0, '[PAIR-LIVE] decision record failed at %s: %s',
+                decision, exc)
+            return None
+
     # ── ingestion thread ────────────────────────────────────────────────────
 
     def _ingest_loop(self):
+        try:
+            self._ingest_loop_impl()
+        except BaseException as exc:
+            self._ingest_error = exc
+            self._stop_event.set()
+            rospy.logerr('[CameraProvider] ingestion failed: %s', exc)
+
+    def _ingest_loop_impl(self):
+        from utils.tmr_flow import emit
+        flow = getattr(self, '_flow', None)
         while not self._stop_event.is_set() and not rospy.is_shutdown():
-            try:
-                kf = self._kf_queue.get(timeout=0.1)
-            except Exception:
-                continue                              # timeout – loop again
+            pending_retry = getattr(self, '_r3_pending_kf', None) is not None
+            if pending_retry:
+                time.sleep(.01)
+                kf = self._r3_pending_kf
+            else:
+                try:
+                    kf = self._kf_queue.get(timeout=0.1)
+                except Exception:
+                    continue                              # timeout – loop again
 
             # [T-S6-R3-Q0 W-3] When no probe is attached this loop keeps the
             # original behaviour exactly (count only, no retained kf objects);
             # the flushed list is materialised only for the diagnostic probe.
             flushed = None if self._probe is None else []
             dropped = 0
-            while not self._kf_queue.empty():
+            while not pending_retry and not self._kf_queue.empty():
                 if flushed is not None:
                     flushed.append(kf)
                 try:
+                    previous_kf = kf
                     kf = self._kf_queue.get_nowait()
+                    emit(flow, 'flush', previous_kf, reason='Provider_keep_latest')
+                    self._pair_note(previous_kf, 'flushed',
+                                    reason='Provider_keep_latest')
                     dropped += 1
                 except Exception:
                     if flushed is not None:
@@ -371,6 +669,29 @@ class CameraProvider:
                     '[CameraProvider] Flushed %d stale frames, keeping latest ts=%.3f',
                     dropped, float(kf.get('ts', 0))
                 )
+
+            if not pending_retry:
+                kf['dequeued_mono_ns'] = time.monotonic_ns()
+                emit(flow, 'dequeued', kf, topic='rgb')
+            if flow is not None and flow.expired():
+                emit(flow, 'policy_reject', kf, reason='measurement_budget_end')
+                self._pair_note(kf, 'rejected', reason='measurement_budget_end')
+                if pending_retry:
+                    # The R3 pending keyframe is retained for a target-advance
+                    # retry.  Once the shared budget is closed it must not be
+                    # replayed in this loop: emit one terminal decision and end
+                    # ingestion instead of spinning on the same occurrence.
+                    self._r3_pending_kf = None
+                    break
+                continue
+            closed = self._measurement_closed()
+            if closed is not None:
+                emit(flow, 'policy_reject', kf, reason=closed)
+                self._pair_note(kf, 'rejected', reason=closed)
+                if pending_retry:
+                    self._r3_pending_kf = None
+                    break
+                continue
 
             # T-S6 fix (review §AW): use the same clock the message stamps come
             # from. Under ROS sim time `time.time()` (wall) is epochs away from
@@ -389,6 +710,14 @@ class CameraProvider:
             )
 
             if self._max_keyframe_age_sec > 0 and keyframe_age > self._max_keyframe_age_sec:
+                emit(flow, 'policy_reject', kf, reason='stale')
+                self._pair_note(kf, 'rejected', reason='stale',
+                                extra={'keyframe_age_sec': float(keyframe_age),
+                                       'recv_age_sec': float(recv_age)})
+                if pending_retry and self._r3_probe is not None:
+                    with self._r3_probe.map_lock:
+                        self._r3_probe.ledger.discard_pending('rgb',kf,'stale_after_boundary_wait')
+                    self._r3_pending_kf=None
                 if self._probe is not None:
                     self._probe.record_drop('stale', kf)
                 rospy.logwarn_throttle(
@@ -404,23 +733,70 @@ class CameraProvider:
                 self._cx, self._cy,
                 self._width, self._height,
             )
+            camera_ready_mono_ns = time.monotonic_ns()
+            d4_timing = {
+                'rgb_recv_mono_ns': kf.get('rgb_recv_mono_ns'),
+                'queue_enqueue_mono_ns': kf.get('queue_enqueue_mono_ns'),
+                'dequeued_mono_ns': kf.get('dequeued_mono_ns'),
+                'camera_ready_mono_ns': camera_ready_mono_ns,
+            }
 
             # 绑定当前时刻最近的点云深度图，供训练时直接用
             if self._bridge is not None:
+                svc_runtime.bump('lidar_bind_attempt')
                 try:
                     K_np = np.array([
                         [cam.fx, 0, cam.cx],
                         [0, cam.fy, cam.cy],
                         [0, 0, 1]
                     ], dtype=np.float32)
-                    lidar_depth, lidar_dt, cloud_ts = self._bridge.get_lidar_depth_with_metadata(
-                        query_ts=float(kf.get('ts', 0.0)),
-                        pose=kf['pose'],          # w2c，与 get_lidar_depth_at 约定一致
-                        K=K_np,
-                        H=cam.image_height_input,
-                        W=cam.image_width_input,
-                        max_dt=self._lidar_depth_max_dt,
-                    )
+                    # Source-clock query: ros_bridge caches clouds by
+                    # header/ROS stamp (ros_bridge.py pc_callback ``ts``), while
+                    # ``kf['ts']`` can be receive time when
+                    # time_alignment_mode=recv.  Mixing the two clocks made the
+                    # nearest-cloud dt equal to the wall-vs-bag epoch gap and
+                    # silently disabled every LiDAR depth binding.  Query with
+                    # header_ts, keep the 0.1 s gate, and record recv separately.
+                    lidar_query_ts = _lidar_query_ts(kf)
+                    cam.lidar_query_ts = lidar_query_ts
+                    lidar_binding = None
+                    d4_timing['binding_start_mono_ns'] = time.monotonic_ns()
+                    if (self._dynamic_order_live is not None
+                            or self._dynamic_order_binding):
+                        # SVC-D2 B3: depth/evidence/provenance come from the
+                        # same single best-cloud snapshot.  No second nearest
+                        # lookup is allowed on this path.
+                        (lidar_depth, lidar_dt, cloud_ts, lidar_evidence,
+                         lidar_binding) = self._bridge.get_lidar_depth_with_metadata(
+                            query_ts=lidar_query_ts,
+                            pose=kf['pose'],
+                            K=K_np,
+                            H=cam.image_height_input,
+                            W=cam.image_width_input,
+                            max_dt=self._lidar_depth_max_dt,
+                            return_evidence=True,
+                            return_binding=True,
+                        )
+                        d4_timing['binding_return_mono_ns'] = time.monotonic_ns()
+                        if isinstance(lidar_binding, dict):
+                            for _key in ('lookup_start_mono_ns', 'lookup_end_mono_ns',
+                                         'depth_start_mono_ns', 'depth_end_mono_ns'):
+                                d4_timing[_key] = lidar_binding.get(_key)
+                            d4_timing['depth_cuda_pending'] = bool(
+                                lidar_binding.get('depth_cuda_pending'))
+                            d4_timing['depth_cuda_reused'] = bool(
+                                lidar_binding.get('depth_cuda_reused'))
+                    else:
+                        # Legacy default 4-value contract is unchanged.
+                        lidar_depth, lidar_dt, cloud_ts, lidar_evidence = self._bridge.get_lidar_depth_with_metadata(
+                            query_ts=lidar_query_ts,
+                            pose=kf['pose'],          # w2c，与 get_lidar_depth_at 约定一致
+                            K=K_np,
+                            H=cam.image_height_input,
+                            W=cam.image_width_input,
+                            max_dt=self._lidar_depth_max_dt,
+                            return_evidence=True,
+                        )
                     cam.lidar_depth = lidar_depth
                     cam.lidar_depth_dt = float(lidar_dt) if lidar_dt is not None else 0.0
                     # T-S6 fix (review §AW/§AX): expose the matched LiDAR cloud
@@ -428,13 +804,70 @@ class CameraProvider:
                     # LiDAR sensor clock instead of silently falling back to NaN.
                     if lidar_depth is not None and cloud_ts is not None:
                         cam.lidar_cloud_ts = float(cloud_ts)
+                    if lidar_depth is not None and lidar_evidence is not None:
+                        # Copy the receive-stamped evidence once.  Reusing this
+                        # camera later references the same record; it never
+                        # refreshes the receive age.
+                        cam.lidar_evidence = dict(lidar_evidence)
+                        cam.lidar_evidence['source_ts'] = float(cloud_ts)
+                    if lidar_depth is not None:
+                        if lidar_binding is not None:
+                            # Same snapshot as depth/evidence; this is the only
+                            # provenance source in the new SVC-D2 mode.
+                            cam.lidar_input_provenance = (
+                                lidar_binding.get('input_provenance'))
+                            cam.lidar_binding = dict(lidar_binding)
+                        else:
+                            # Legacy mode preserves the pre-existing lookup.
+                            get_prov = getattr(self._bridge, 'get_lidar_provenance', None)
+                            if get_prov is not None:
+                                cam.lidar_input_provenance = get_prov(
+                                    query_ts=lidar_query_ts,
+                                    max_dt=self._lidar_depth_max_dt)
+                    if lidar_depth is not None and lidar_evidence is not None:
+                        svc_runtime.bump('lidar_bind_ok')
+                    else:
+                        svc_runtime.bump('lidar_bind_no_match')
                 except Exception as e:
+                    svc_runtime.bump('lidar_bind_error')
                     rospy.logwarn_throttle(5.0, '[CameraProvider] lidar_depth bind failed: %s', e)
                     cam.lidar_depth = None
+                    cam.lidar_input_provenance = None
 
             pose_drop_reason = None
             is_test_frame = False
-            with self._cameras_lock:
+            dynamic_order_cam = None
+            dynamic_order_split = None
+            accept_start_mono_ns = None
+            accept_end_mono_ns = None
+            accept_lock_timing = {}
+            # D4_LOCK: camera acceptance only touches camera/probe metadata.
+            # It must not wait for the Gaussian writer map_lock; R3Probe owns
+            # a separate accept_lock for this metadata, and terminal capture
+            # uses the fixed map_lock -> accept_lock order.
+            with _timed_lock(self._cameras_lock, accept_lock_timing, 'cameras_lock'):
+                # The pre-lock check above can race terminal capture: this
+                # recheck uses the same frame/map locks as terminal and must
+                # reject before offer()/acceptance, for OFF/R4 as well.
+                closed = self._measurement_closed()
+                if closed is not None:
+                    emit(flow, 'policy_reject', kf, reason=closed)
+                    self._pair_note(kf, 'rejected', reason=closed, cam=cam)
+                    if pending_retry:
+                        self._r3_pending_kf = None
+                        break
+                    continue
+                if self._r3_probe is not None:
+                    if not self._r3_probe.offer_camera(cam):
+                        _r3_status = self._r3_probe.ledger.classify('rgb', cam)['status']
+                        self._pair_note(kf, 'rejected', reason='r3_' + str(_r3_status),
+                                        cam=cam)
+                        if _r3_status == 'future':
+                            self._r3_pending_kf = kf
+                        else:
+                            self._r3_pending_kf = None
+                        continue
+                    self._r3_pending_kf = None
                 cur_center = cam.camera_center.detach().cpu().numpy().copy()
                 cur_w2c_R = cam.R.T.astype(np.float64)
 
@@ -483,11 +916,26 @@ class CameraProvider:
                             )
 
                 if pose_drop_reason is None:
+                    if self._identity_split is not None:
+                        split, identity_reason = self._resolve_frame_split(cam)
+                        if split is None:
+                            emit(flow, 'policy_reject', kf,
+                                 reason='identity_' + str(identity_reason))
+                            self._pair_note(kf, 'rejected',
+                                            reason='identity_' + str(identity_reason),
+                                            cam=cam)
+                            if self._probe is not None:
+                                self._probe.record_drop('identity_' + str(identity_reason), kf)
+                            continue
+                        is_test_frame = split == 'test'
+                    else:
+                        is_test_frame = (self._test_every > 0
+                                         and (self._total_ingested + 1) % self._test_every == 0)
+                    dynamic_order_split = (split if self._identity_split is not None
+                                           else None)
                     self._total_ingested += 1
                     self._prev_cam_center = cur_center
                     self._prev_w2c_R = cur_w2c_R
-                    is_test_frame = (self._test_every > 0
-                                     and self._total_ingested % self._test_every == 0)
 
                     if self._total_ingested == 1:
                         rospy.loginfo(
@@ -498,48 +946,38 @@ class CameraProvider:
                             cam.fx, cam.fy, cam.cx, cam.cy,
                         )
 
-                    # Sparse test set: every N-th frame is held out from training
-                    # instead of also being trained on, so get_test_cameras()
-                    # measures held-out generalization rather than leaking frames
-                    # that were just fit (mirrors the same divert-not-duplicate
-                    # fix applied to ReplayCameraProvider in replay_bridge.py).
-                    if is_test_frame:
-                        self._test_cameras.append(cam)
-                        if self._frame_lifecycle is not None:
-                            self._frame_lifecycle.note_holdout(cam, self._lf_iteration())
-                    else:
-                        # The deque evicts silently once maxlen is hit, so capture
-                        # the outgoing frame first: window exit is one of the five
-                        # lifecycle events T-M1 has to report.
-                        maxlen = self._train_cameras.maxlen
-                        evicted = None
-                        if maxlen is not None and len(self._train_cameras) >= maxlen:
-                            if self._evict_by_updates:
-                                evicted = self._frame_lifecycle.most_updated(
-                                    list(self._train_cameras))
-                                if evicted is not None:
-                                    # Removing explicitly keeps the deque below maxlen
-                                    # so the incoming append cannot evict a second frame.
-                                    self._train_cameras.remove(evicted)
-                            else:
-                                evicted = self._train_cameras[0]
-                        self._train_cameras.append(cam)
-                        self._train_history.append(cam)
-                        if self._frame_lifecycle is not None:
-                            _iter = self._lf_iteration()
-                            if evicted is not None:
-                                self._frame_lifecycle.note_exit(evicted, _iter, 'evicted')
-                            self._frame_lifecycle.note_entry(cam, _iter, 'train')
+                    accept_start_mono_ns = time.monotonic_ns()
+                    self._append_accepted_camera(cam, is_test_frame, self._lf_iteration())
+                    accept_end_mono_ns = time.monotonic_ns()
+                    dynamic_order_cam = cam
+                    self._pair_note(
+                        kf, 'accepted',
+                        reason=('test' if is_test_frame else 'train'),
+                        iteration=self._lf_iteration(), cam=cam,
+                        extra={'split': 'test' if is_test_frame else 'train'})
 
-                    # Recompute scene radius estimate
-                    self.cameras_extent = _estimate_cameras_extent(
-                        list(self._train_cameras)
-                    )
+            d4_timing.update(accept_lock_timing)
+            d4_timing['accept_start_mono_ns'] = accept_start_mono_ns
+            d4_timing['accept_end_mono_ns'] = accept_end_mono_ns
+            cam.d4_timing = d4_timing
 
             if pose_drop_reason is not None:
+                emit(flow, 'policy_reject', kf, reason=pose_drop_reason)
+                self._pair_note(kf, 'rejected', reason=pose_drop_reason, cam=cam)
                 if self._probe is not None:
                     self._probe.record_drop(pose_drop_reason, kf)
                 continue
+
+            # SVC-D2: this call is outside _cameras_lock.  The admission uses
+            # the frozen split and actual accept_train branch above, then the
+            # BoundaryLedger classifies the camera's real matched-cloud
+            # provenance.  The controller's short offer lock is not taken
+            # while waiting for a Gaussian/GPU lock.
+            if dynamic_order_cam is not None:
+                self._notify_dynamic_order(dynamic_order_cam,
+                                           split=dynamic_order_split,
+                                           is_test_frame=is_test_frame,
+                                           iteration=self._lf_iteration())
 
             if self._recorder is not None:
                 try:
@@ -560,11 +998,29 @@ class CameraProvider:
 
     # ── lifecycle ───────────────────────────────────────────────────────────
 
-    def shutdown(self):
+    def stop_ingest(self, timeout=5.0):
+        """Stop this provider's consumer thread and wait for in-flight work.
+
+        RUN-END-A: this is the only bounded producer join.  A live thread after
+        the timeout means a map/queue writer may still exist, so callers must
+        not close the R3/R4 ledgers or the provider's database handles.
+        """
         self._stop_event.set()
-        self._ingest_thread.join(timeout=2.0)
+        self._ingest_thread.join(timeout=float(timeout))
+        if self._ingest_thread.is_alive():
+            raise ShutdownIncomplete(
+                'camera_ingestion_did_not_stop_within_%.3fs' % float(timeout))
+
+    def shutdown(self):
+        self.stop_ingest(timeout=5.0)
         if self._probe is not None:
             self._probe.close()
+        if self._history is not None:
+            self._history.close()
+        with self._cameras_lock:
+            self._train_cameras.clear()
+            self._test_cameras.clear()
+        self._check_ingest_error()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -664,7 +1120,9 @@ class PointCloudProvider:
         recorder=None,
         lock_profile=None,
         lockfree_dedup: bool = False,
+        model_initialized: bool = False,
     ):
+        self._r3_probe = getattr(gaussians, '_r3_probe', getattr(slam_args, '_r3_probe', None))
         self._pc_queue          = pointcloud_queue
         self.gaussians          = gaussians
         self._lock              = gaussians_lock
@@ -689,6 +1147,13 @@ class PointCloudProvider:
         self._lockfree_dedup = bool(lockfree_dedup)
         self._lockfree_recheck_count = 0
         self._dynamic_voxel_filter = None
+        # Bound terminal idempotency to the upstream queue lifecycle.  The
+        # oldest completed occurrences can be forgotten only after they have
+        # fallen beyond the queue plus one in-flight window.
+        queue_capacity = int(getattr(pointcloud_queue, 'maxsize', 0) or 0)
+        self._cloud_terminal_capacity = max(1, 2 * queue_capacity) if queue_capacity else 1024
+        self._cloud_terminal_ids = OrderedDict()
+        self._cloud_terminal_lock = threading.Lock()
 
         # 合并后的 training_setup 参数：opt 提供学习率等，slam_args 提供
         # use_masked_adam 等训练器选项。两者不重叠，用 SimpleNamespace 合并。
@@ -709,7 +1174,8 @@ class PointCloudProvider:
         self._pointcloud_gray_keep_prob = float(pointcloud_gray_keep_prob)
         self._pointcloud_gray_std_thresh = float(pointcloud_gray_std_thresh)
 
-        self._initialized: bool = False
+        # Set before the ingest thread starts: restored maps must never bootstrap.
+        self._initialized: bool = bool(model_initialized)
         self._total_received: int = 0
 
         # [T0] 点云消费链路永久计数器（plan.md §7.11.6 T0 要求）。
@@ -794,27 +1260,33 @@ class PointCloudProvider:
 
     def _ingest_loop(self):
         while not self._stop_event.is_set() and not rospy.is_shutdown():
-            try:
-                pc_data = self._pc_queue.get(timeout=0.1)
-            except Exception:
-                continue
-
-            # [T0] 录制必须发生在任何训练侧过滤之前。run_002 中 min_new_points
-            # 过滤先于 save_pointcloud 执行，点数低于阈值的点云被静默排除出录制集
-            # （run_002 录得 count 最小值恰好等于阈值 100，是该过滤生效的直接证据）。
-            # 修复后：录制完整性不再依赖训练侧过滤条件；过滤只影响 bootstrap/extend。
-            if self._recorder is not None:
+            pending_retry = getattr(self, '_r3_pending_cloud', None) is not None
+            if pending_retry:
+                time.sleep(.01)
+                pc_data = self._r3_pending_cloud
+            else:
                 try:
-                    self._recorder.save_pointcloud(pc_data)
-                    self._stats['saved_to_recorder'] += 1
-                except Exception as exc:
-                    self._stats['recorder_errors'] += 1
-                    rospy.logwarn_throttle(5.0, '[PointCloudProvider] replay record pointcloud failed: %s', exc)
+                    pc_data = self._pc_queue.get(timeout=0.1)
+                except Exception:
+                    continue
 
-            self._stats['dequeued'] += 1
-            self._stats['last_dequeue_wall'] = time.time()
-            self._total_received += 1
-            self._heartbeat()
+            if not pending_retry:
+                # [T0] 录制必须发生在任何训练侧过滤之前。run_002 中 min_new_points
+                # 过滤先于 save_pointcloud 执行，点数低于阈值的点云被静默排除出录制集
+                # （run_002 录得 count 最小值恰好等于阈值 100，是该过滤生效的直接证据）。
+                # 修复后：录制完整性不再依赖训练侧过滤条件；过滤只影响 bootstrap/extend。
+                if self._recorder is not None:
+                    try:
+                        self._recorder.save_pointcloud(pc_data)
+                        self._stats['saved_to_recorder'] += 1
+                    except Exception as exc:
+                        self._stats['recorder_errors'] += 1
+                        rospy.logwarn_throttle(5.0, '[PointCloudProvider] replay record pointcloud failed: %s', exc)
+
+                self._stats['dequeued'] += 1
+                self._stats['last_dequeue_wall'] = time.time()
+                self._total_received += 1
+                self._heartbeat()
 
             try:
                 self._process_cloud(pc_data)
@@ -830,9 +1302,139 @@ class PointCloudProvider:
                     self._stats['last_error'].strip().splitlines()[-1],
                 )
 
+    def _measurement_closed(self):
+        """Shared OFF/ON stop: no new cloud may enter after C or the deadline."""
+        probe = getattr(self, '_r3_probe', None)
+        gate = getattr(probe, 'stop_gate', None)
+        if gate is None:
+            gate = getattr(getattr(self, 'gaussians', None), '_stop_gate', None)
+        if gate is not None and getattr(gate, 'enabled', False) and gate.bound:
+            state = gate.state_at()
+            if state != 'OPEN':
+                return 'stop_gate_' + state.lower()
+        if probe is not None and probe.stop_requested():
+            return 'r3_common_deadline'
+        flow = getattr(getattr(self, 'gaussians', None), '_r4_flow', None)
+        if flow is not None and getattr(flow, 'common_deadline_reached', lambda: False)():
+            return 'r4_common_deadline'
+        return None
+
+    @staticmethod
+    def _cloud_occurrence_key(pc_data):
+        from utils.tmr_flow import occurrence
+        oid = occurrence(pc_data)
+        if oid:
+            return ('occurrence', str(oid))
+        evidence_id = pc_data.get('evidence_id') if isinstance(pc_data, dict) else None
+        if evidence_id:
+            return ('evidence', str(evidence_id))
+        # Legacy/offline data without either stable identity is not promoted to
+        # an occurrence contract; this fallback only deduplicates same-object
+        # re-entry during its in-memory lifetime.
+        return ('object', id(pc_data))
+
+    def _cloud_terminal_seen(self, pc_data):
+        flow = getattr(getattr(self, 'gaussians', None), '_r4_flow', None)
+        if flow is None:
+            return False
+        key = self._cloud_occurrence_key(pc_data)
+        with self._cloud_terminal_lock:
+            return key in self._cloud_terminal_ids
+
+    def _emit_cloud_terminal(self, flow, pc_data, **details):
+        """Emit at most one existing cloud_outcome per bounded occurrence."""
+        from utils.tmr_flow import emit
+        if flow is None:
+            return None
+        key = self._cloud_occurrence_key(pc_data)
+        with self._cloud_terminal_lock:
+            if key in self._cloud_terminal_ids:
+                return None
+            self._cloud_terminal_ids[key] = True
+            self._cloud_terminal_ids.move_to_end(key)
+            while len(self._cloud_terminal_ids) > self._cloud_terminal_capacity:
+                self._cloud_terminal_ids.popitem(last=False)
+        details.setdefault('topic', 'cloud')
+        return emit(flow, 'cloud_outcome', pc_data, **details)
+
     def _process_cloud(self, pc_data: Dict[str, Any]):
+        from utils.tmr_flow import emit
+        flow = getattr(getattr(self, 'gaussians', None), '_r4_flow', None)
+        if self._cloud_terminal_seen(pc_data):
+            return
+        pending = getattr(self, '_r3_pending_cloud', None)
+        is_pending = (pending is pc_data or
+                      (pending is not None and
+                       self._cloud_occurrence_key(pending) == self._cloud_occurrence_key(pc_data)))
+        if flow is not None and not is_pending:
+            emit(flow, 'dequeued', pc_data, topic='cloud', point_count=int(pc_data['count']),
+                 source_time=float(pc_data.get('ts', 0.)))
+        if flow is not None and flow.expired():
+            self._emit_cloud_terminal(flow, pc_data, reason='measurement_budget_end')
+            return
+        closed = self._measurement_closed()
+        if closed is not None:
+            self._emit_cloud_terminal(flow, pc_data, reason=closed)
+            return
+        probe = getattr(self, '_r3_probe', None)
+        if probe is None:
+            return self._process_cloud_unchecked(pc_data)
+        # Diagnostic serialization also covers sampling/pending aggregates: no
+        # post-target component can enter bootstrap or a later pending batch.
+        with probe.map_lock:
+            # Recheck under the same lock used by terminal capture.  Without
+            # this, a thread that passed the pre-lock check can still add a
+            # cloud after the deadline.
+            if self._cloud_terminal_seen(pc_data):
+                return
+            closed = self._measurement_closed()
+            if closed is not None:
+                self._emit_cloud_terminal(flow, pc_data, reason=closed)
+                return
+            if not probe.offer('cloud', pc_data):
+                status = probe.ledger.classify('cloud', pc_data)['status']
+                if status == 'future':
+                    if not is_pending:
+                        self._r3_pending_cloud = pc_data
+                elif status == 'unknown':
+                    # SVC-F3: an unknown-provenance input is rejected here,
+                    # after dequeue and before bootstrap/extend.  Close its
+                    # existing occurrence exactly once instead of leaving it
+                    # indistinguishable from an in-flight message.  If this
+                    # cloud was retained as a future pending retry, release it
+                    # as well so the next loop cannot emit a second terminal.
+                    self._emit_cloud_terminal(
+                        flow, pc_data, reason='unknown_provenance',
+                        source_association_status='unknown')
+                    pending = getattr(self, '_r3_pending_cloud', None)
+                    if (pending is pc_data or
+                            (pending is not None and
+                             self._cloud_occurrence_key(pending) == self._cloud_occurrence_key(pc_data))):
+                        self._r3_pending_cloud = None
+                return
+            pending = getattr(self, '_r3_pending_cloud', None)
+            if (pending is pc_data or
+                    (pending is not None and
+                     self._cloud_occurrence_key(pending) == self._cloud_occurrence_key(pc_data))):
+                self._r3_pending_cloud = None
+            return self._process_cloud_unchecked(pc_data)
+
+    @contextmanager
+    def _map_write(self, kind):
+        """Record a point-cloud map write with the shared R3 mutation ledger."""
+        probe = getattr(self, '_r3_probe', None)
+        if probe is None:
+            yield None
+            return
+        with probe.map_mutation(kind) as token:
+            yield token
+
+    def _process_cloud_unchecked(self, pc_data: Dict[str, Any]):
         """[T0] Split from _ingest_loop so a per-cloud failure cannot kill the thread."""
+        from utils.tmr_flow import emit
+        flow = getattr(getattr(self, 'gaussians', None), '_r4_flow', None)
         if pc_data['count'] < self._min_new_points:
+            self._emit_cloud_terminal(flow, pc_data, reason='tiny', input_points=int(pc_data['count']))
             self._stats['skipped_tiny'] += 1
             rospy.logdebug('[PointCloudProvider] Skipping tiny cloud (%d pts)',
                            pc_data['count'])
@@ -855,13 +1457,18 @@ class PointCloudProvider:
         extent = self._cameras_extent_fn()
 
         xyz, rgb, normals = self._sample_pointcloud(xyz, rgb, normals, extent)
+        emit(flow, 'cloud_sampled', pc_data, input_points=int(pc_data['count']), sampled_points=len(xyz),
+             source_time=float(pc_data.get('ts', 0.)), constituent_watermark_status='unknown unless R3 provenance supplied')
         if len(xyz) == 0:
+            self._emit_cloud_terminal(flow, pc_data, reason='sampled_empty', sampled_points=0)
             self._stats['sampled_empty'] += 1
             rospy.logdebug('[PointCloudProvider] All points dropped after sampling.')
             return
 
         if self._lockfree_dedup:
             self._process_cloud_lockfree(xyz, rgb, normals, extent)
+            self._emit_cloud_terminal(flow, pc_data, reason='lockfree_processed', sampled_points=len(xyz),
+                                      map_points=int(self.gaussians.get_xyz.shape[0]))
             return
 
         _lp = self._lock_profile
@@ -872,10 +1479,26 @@ class PointCloudProvider:
                 _lp.record_ingest_wait((time.time() - _t_wait0) * 1000.0)
                 _t_hold0 = time.time()
             try:
+                # OFF/R4 has no R3 offer() gate; the shared lock must recheck
+                # the deadline before bootstrap/extend.
+                closed = self._measurement_closed()
+                if closed is not None:
+                    self._emit_cloud_terminal(flow, pc_data, reason=closed)
+                    return
                 if not self._initialized:
-                    self._bootstrap(xyz, rgb, normals, extent)
+                    with self._map_write('pointcloud_bootstrap') as _map_token:
+                        if _map_token is not None and not _map_token.get('allowed', True):
+                            self._emit_cloud_terminal(
+                                flow, pc_data,
+                                reason=(_map_token.get('gate_reason')
+                                        or 'map_write_rejected_after_deadline'))
+                            return
+                        self._bootstrap(xyz, rgb, normals, extent)
+                    self._emit_cloud_terminal(flow, pc_data, reason='bootstrap', sampled_points=len(xyz),
+                                              map_points=int(self.gaussians.get_xyz.shape[0]))
                 else:
                     if not self._enable_online_extend:
+                        self._emit_cloud_terminal(flow, pc_data, reason='extend_disabled', sampled_points=len(xyz))
                         self._stats['extend_disabled'] += 1
                         rospy.logdebug_throttle(
                             2.0,
@@ -889,6 +1512,9 @@ class PointCloudProvider:
                     if self._ema_loss_fn is not None:
                         current_loss = self._ema_loss_fn()
                         if current_loss > self._loss_threshold:
+                            self._emit_cloud_terminal(
+                                flow, pc_data, reason='loss_gate', sampled_points=len(xyz),
+                                loss=float(current_loss), threshold=float(self._loss_threshold))
                             self._stats['loss_gate_skip'] += 1
                             rospy.logwarn_throttle(
                                 2.0,
@@ -901,6 +1527,10 @@ class PointCloudProvider:
                     # loss 正常，追加到 pending 缓冲
                     self._pending_pcd_list.append((xyz, rgb, normals))
                     self._pending_total += len(xyz)
+                    self._emit_cloud_terminal(
+                        flow, pc_data, reason='pending_aggregate', sampled_points=len(xyz),
+                        pending_points=self._pending_total,
+                        map_points=int(self.gaussians.get_xyz.shape[0]))
 
                     if self._pending_total >= 500:
                         all_xyz = np.concatenate([p[0] for p in self._pending_pcd_list])
@@ -908,7 +1538,14 @@ class PointCloudProvider:
                         all_nrm = np.concatenate([p[2] for p in self._pending_pcd_list])
                         self._pending_pcd_list = []
                         self._pending_total = 0
-                        self._extend(all_xyz, all_rgb, all_nrm)
+                        with self._map_write('pointcloud_extend') as _map_token:
+                            if _map_token is not None and not _map_token.get('allowed', True):
+                                self._emit_cloud_terminal(
+                                    flow, pc_data,
+                                    reason=(_map_token.get('gate_reason')
+                                            or 'map_write_rejected_after_deadline'))
+                                return
+                            self._extend(all_xyz, all_rgb, all_nrm)
                 self._stats['processed'] += 1
             finally:
                 if _lp is not None:
@@ -935,8 +1572,14 @@ class PointCloudProvider:
                 _lp.record_ingest_wait((time.time() - _t_wait0) * 1000.0)
                 _t_hold0 = time.time()
             try:
+                closed = self._measurement_closed()
+                if closed is not None:
+                    return
                 if not self._initialized:
-                    self._bootstrap(xyz, rgb, normals, extent)
+                    with self._map_write('pointcloud_bootstrap') as _map_token:
+                        if _map_token is not None and not _map_token.get('allowed', True):
+                            return
+                        self._bootstrap(xyz, rgb, normals, extent)
                     self._stats['processed'] += 1
                     return
                 if not self._enable_online_extend:
@@ -1003,6 +1646,9 @@ class PointCloudProvider:
                 _lp.record_ingest_wait((time.time() - _t_wait1) * 1000.0)
                 _t_hold1 = time.time()
             try:
+                closed = self._measurement_closed()
+                if closed is not None:
+                    return
                 recheck_ms = 0.0
                 if int(getattr(self.gaussians, 'map_epoch', 0)) != epoch0:
                     self._lockfree_recheck_count += 1
@@ -1028,7 +1674,10 @@ class PointCloudProvider:
                 )
                 extent_now = self._cameras_extent_fn()
                 _t0 = time.time()
-                self.gaussians.extend_xyz(pcd_new, extent_now, self._training_setup_args)
+                with self._map_write('pointcloud_extend') as _map_token:
+                    if _map_token is not None and not _map_token.get('allowed', True):
+                        return
+                    self.gaussians.extend_xyz(pcd_new, extent_now, self._training_setup_args)
                 _commit_ms = (time.time() - _t0) * 1000.0
                 if _lp is not None:
                     _lp.record_extend(
@@ -1105,9 +1754,8 @@ class PointCloudProvider:
           Build a KD-tree over existing Gaussian centres, discard incoming
           points that already have a neighbour within ``dedup_radius`` metres.
 
-        After appending, the optimizer must be rebuilt because tensor sizes
-        changed – we call training_setup() again which re-creates Adam states.
-        This is the same pattern used by densify_and_prune() internally.
+        ``extend_xyz`` appends the new rows to the existing optimizer state in
+        place, so momentum for already-trained Gaussians is preserved.
         """
         _lp = self._lock_profile
         _t_ext0 = time.time()
@@ -1135,51 +1783,20 @@ class PointCloudProvider:
         )
         extent = self._cameras_extent_fn()
 
-        # extend_xyz appends new Gaussian parameters and rebuilds the
-        # optimizer parameter groups.  If GaussianModel does not yet have
-        # this method, see the stub below.
-        if hasattr(self.gaussians, 'extend_xyz'):
-            _t0 = time.time()
-            # [T9] Pass the merged training args (opt + slam_args, including
-            # use_masked_adam) instead of plain opt, so an extend that does
-            # rebuild the optimizer keeps the MaskedAdam configuration.  With
-            # the current GaussianModel.extend_xyz the optimizer state is
-            # appended in place anyway; this argument is kept for the defensive
-            # no-optimizer branch.
-            self.gaussians.extend_xyz(pcd_new, extent, self._training_setup_args)
-            _commit_ms = (time.time() - _t0) * 1000.0
-            if _lp is not None:
-                _lp.record_extend((time.time() - _t_ext0) * 1000.0,
-                                  copy_dedup_ms=_copy_dedup_ms,
-                                  commit_ms=_commit_ms, committed=True,
-                                  copy_ms=_copy_ms, dedup_ms=_dedup_ms)
-            rospy.logwarn('[EXTEND] %.0fms added=%d total=%d',
-                _commit_ms,
-                len(new_xyz),
-                self.gaussians.get_xyz.shape[0])
-        else:
-            # fallback：直接跳过，不做全量重建
-            # 代价是新点暂时不加入，但不会破坏训练状态
-            rospy.logwarn_throttle(
-                10.0,
-                '[PointCloudProvider] extend_xyz() not found, skipping new points. '
-                'Implement GaussianModel.extend_xyz() to enable online map growth.'
-            )
-            return
-            # all_xyz = np.concatenate([existing_xyz, new_xyz], axis=0)
-            # all_rgb = np.concatenate([
-            #     self.gaussians._features_dc.detach().cpu().numpy().reshape(-1, 3),
-            #     new_rgb
-            # ], axis=0)
-            # all_nrm = np.concatenate([
-            #     np.zeros_like(existing_xyz),   # existing normals unknown here
-            #     new_nrm
-            # ], axis=0)
-            # pcd_all = BasicPointCloud(all_xyz.astype(np.float32),
-            #                           all_rgb.astype(np.float32),
-            #                           all_nrm.astype(np.float32))
-            # self.gaussians.create_from_pcd(pcd_all, extent)
-            # self.gaussians.training_setup(self._opt)
+        # extend_xyz appends the new Gaussian parameters and the matching
+        # optimizer/statistics rows in place.
+        _t0 = time.time()
+        self.gaussians.extend_xyz(pcd_new, extent, self._training_setup_args)
+        _commit_ms = (time.time() - _t0) * 1000.0
+        if _lp is not None:
+            _lp.record_extend((time.time() - _t_ext0) * 1000.0,
+                              copy_dedup_ms=_copy_dedup_ms,
+                              commit_ms=_commit_ms, committed=True,
+                              copy_ms=_copy_ms, dedup_ms=_dedup_ms)
+        rospy.logwarn('[EXTEND] %.0fms added=%d total=%d',
+            _commit_ms,
+            len(new_xyz),
+            self.gaussians.get_xyz.shape[0])
 
         rospy.loginfo(
             '[PointCloudProvider] Extended with %d new points (total ~%d).',
@@ -1194,6 +1811,22 @@ class PointCloudProvider:
         # self._point_frame_counts = np.concatenate([
         #     self._point_frame_counts, np.zeros(n_new, dtype=np.int32)
         # ])
+
+    def note_gaussian_prune(self, info=None):
+        """SVC-D6: record that a hard prune changed the live dedup basis.
+
+        There is no persistent occupancy cache: both dedup paths rebuild their
+        voxel keys from ``gaussians.get_xyz`` and ``prune_points`` advances
+        ``map_epoch``, so the lock-free path re-dedups instead of reusing the
+        deleted point's old occupancy.  This hook makes the invariant explicit
+        and keeps a counter for the run summary.
+        """
+        self._prune_generation = int(getattr(self, '_prune_generation', 0)) + 1
+        self._last_prune_info = dict(info or {})
+        if self._lockfree_dedup:
+            # Force the epoch recheck even if a future prune path forgets to
+            # advance map_epoch: the next commit cannot trust an older snapshot.
+            self._dedup_epoch_floor = int(getattr(self.gaussians, 'map_epoch', 0))
 
     def _deduplicate(
         self,
@@ -1387,6 +2020,13 @@ class PointCloudProvider:
 
     # ── lifecycle ───────────────────────────────────────────────────────────
 
-    def shutdown(self):
+    def stop_ingest(self, timeout=5.0):
+        """Stop the cloud consumer and wait for any in-flight map write."""
         self._stop_event.set()
-        self._ingest_thread.join(timeout=2.0)
+        self._ingest_thread.join(timeout=float(timeout))
+        if self._ingest_thread.is_alive():
+            raise ShutdownIncomplete(
+                'cloud_ingestion_did_not_stop_within_%.3fs' % float(timeout))
+
+    def shutdown(self):
+        self.stop_ingest(timeout=5.0)

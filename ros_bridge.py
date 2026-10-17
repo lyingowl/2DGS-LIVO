@@ -7,6 +7,27 @@ import message_filters
 from queue import Queue
 import struct
 import threading
+import time
+from collections import OrderedDict
+from utils.tmr_flow import emit, ShutdownIncomplete
+from utils.tmr_handshake import BagRecordProvenanceReader, topic_key
+from utils.evidence_clock import build_evidence, new_clock_domain
+from utils import service_runtime_probe as svc_runtime
+
+# SVC-F2: every cloud callback gets a stable evidence id and the receive time
+# is stamped here, in the actual ROS receive entry, before conversion/queueing.
+# This process-wide domain is what makes a monotonic age meaningful.
+PROCESS_CLOCK_DOMAIN = new_clock_domain()
+_PROCESS_EVIDENCE_SEQ = 0
+_PROCESS_EVIDENCE_LOCK = threading.Lock()
+
+
+def next_evidence_id() -> str:
+    global _PROCESS_EVIDENCE_SEQ
+    with _PROCESS_EVIDENCE_LOCK:
+        _PROCESS_EVIDENCE_SEQ += 1
+        seq = _PROCESS_EVIDENCE_SEQ
+    return 'ev-%s-%d' % (PROCESS_CLOCK_DOMAIN, seq)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # [E-S6-R3/P1] 位姿链门控（默认 lidar_legacy = 改动前行为，逐字节不变）
@@ -78,7 +99,26 @@ def compose_w2c(T_lidar_camera, T_world_body, pose_chain='lidar_legacy', T_imu_l
 
 class SLAMDataBridge:
     def __init__(self, T_lidar_camera=np.eye(4), verbose_logs: bool = False,
-                 pose_chain: str = 'lidar_legacy', T_imu_lidar=None):
+                 pose_chain: str = 'lidar_legacy', T_imu_lidar=None, flow=None,
+                 bag_provenance_file=None, bag_run_id=None, bag_sha256=None,
+                 pair_live=None):
+        self._flow = flow
+        # [PAIR-LIVE-1] execution provenance.  None means completely OFF: no
+        # receive tap, no per-message metadata, no file.  The recorder only
+        # reads message fields; it never rewrites payload/header/seq.
+        self._pair_live = pair_live
+        self._pair_live_error_count = 0
+        self._pair_live_last_error = None
+        if flow is not None:
+            self._flow_inputs = OrderedDict()
+            self._flow_lock = threading.RLock()
+        # PF1 record-level sidecar: one declared boundary per published bag
+        # record.  Independent of ROS headers/ATS; the reader matches per-topic
+        # publication order and returns None on a run/hash mismatch.
+        self._bag_provenance = (
+            BagRecordProvenanceReader(bag_provenance_file, run_id=bag_run_id,
+                                      bag_sha256=bag_sha256)
+            if bag_provenance_file else None)
         self._verbose_logs = bool(verbose_logs)
         # [E-S6-R3/P1] 位姿链门控；默认 lidar_legacy 时 odom_to_matrix 走改动前原式
         if pose_chain not in POSE_CHAIN_CHOICES:
@@ -107,6 +147,18 @@ class SLAMDataBridge:
         self._pc_cache_maxlen = 30
         self._pc_cache_lock = threading.Lock()
 
+        # RUN-END-A: callback admission gate.  Subscriptions are unregistered
+        # first, then this gate waits for callbacks that already started.  A
+        # callback arriving after the gate closes is counted and returns before
+        # touching the flow ledger, reader or any queue.
+        self._callback_cond = threading.Condition(threading.Lock())
+        self._callbacks_active = 0
+        self._accepting_callbacks = True
+        self._late_callbacks = {}
+        self._stop_lock = threading.Lock()
+        self._stopped = False
+        self._stop_timeout_sec = None
+
         # 时间对齐配置：'header' 使用消息头时间（默认），'recv' 使用接收时刻，'offset' 使用 header+time_offset_sec
         self.time_alignment_mode = rospy.get_param('~time_alignment_mode', 'header')
         self.time_offset_sec = rospy.get_param('~time_offset_sec', 0.0)
@@ -120,6 +172,17 @@ class SLAMDataBridge:
         # 使用 message_filters.Subscriber 包装原始订阅器
         self.img_sub = message_filters.Subscriber(self.image_topic, Image)
         self.odom_sub = message_filters.Subscriber(self.odom_topic, Odometry)
+
+        # Register before ATS so receive is observed before a synchronous match.
+        if flow is not None:
+            self.img_sub.registerCallback(lambda msg: self._flow_receive('rgb', msg))
+            self.odom_sub.registerCallback(lambda msg: self._flow_receive('odom', msg))
+        # [PAIR-LIVE-1] Receive tap must run before ATS, otherwise a synchronous
+        # match can release the message object first.  It is registered after
+        # the R4 flow tap and before ApproximateTimeSynchronizer.
+        if pair_live is not None:
+            self.img_sub.registerCallback(lambda msg: self._pair_receive('rgb', msg))
+            self.odom_sub.registerCallback(lambda msg: self._pair_receive('odom', msg))
 
         # ApproximateTimeSynchronizer: 允许时间戳有微小差异 (slop 单位为秒)
         self.ts = message_filters.ApproximateTimeSynchronizer(
@@ -183,14 +246,11 @@ class SLAMDataBridge:
         height = img_msg.height
         width = img_msg.width
         
-        # 将字节流转换为 numpy 数组
-        img_np = np.frombuffer(img_msg.data, dtype=np.uint8).reshape(height, width, -1)
-        
-        # 如果是 BGR (OpenCV 默认)，转换为 RGB
-        if img_msg.encoding == 'bgr8':
-            img_np = img_np[:, :, ::-1]
-            
-        return img_np.copy()
+        # One production conversion shared with the offline identity index.
+        # The declared row stride is validated/rejected there, never ignored.
+        from utils.image_identity import ros_image_to_rgb
+        return ros_image_to_rgb(height, width, img_msg.data, img_msg.encoding,
+                                getattr(img_msg, 'step', None))
 
     def odom_to_matrix(self, odom_msg):
         """将 nav_msgs/Odometry 转换为 4x4 变换矩阵 (World -> Camera)"""
@@ -231,8 +291,180 @@ class SLAMDataBridge:
                 return None
             return self._pc_cache[-1]   # 最新一帧
 
+    def _enter_callback(self, kind):
+        with self._callback_cond:
+            if not self._accepting_callbacks:
+                self._late_callbacks[kind] = self._late_callbacks.get(kind, 0) + 1
+                return False
+            self._callbacks_active += 1
+            return True
+
+    def _leave_callback(self):
+        with self._callback_cond:
+            self._callbacks_active -= 1
+            if self._callbacks_active <= 0:
+                self._callback_cond.notify_all()
+
+    def _run_callback(self, kind, fn, *args, **kwargs):
+        if not self._enter_callback(kind):
+            return None
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            self._leave_callback()
+
+    def callback_stats(self):
+        with self._callback_cond:
+            return dict(accepting=bool(self._accepting_callbacks),
+                        active=int(self._callbacks_active),
+                        late=dict(self._late_callbacks),
+                        late_total=sum(self._late_callbacks.values()),
+                        stopped=bool(self._stopped),
+                        stop_timeout_sec=self._stop_timeout_sec,
+                        semantics='late callbacks are admitted=False and never touch flow/reader/queues')
+
+    def stop_accepting(self, timeout=5.0):
+        """Stop new ROS callbacks and drain callbacks already in flight.
+
+        Idempotent.  The timeout covers only callback drain; it never extends
+        the optimization budget.  On expiry a ShutdownIncomplete is raised so
+        the caller must not close the ledger/reader under an active writer.
+        """
+        timeout = float(timeout)
+        if timeout < 0 or not (timeout == timeout):
+            raise ValueError('timeout must be finite and non-negative')
+        with self._stop_lock:
+            if not self._stopped:
+                self._stopped = True
+                self._stop_timeout_sec = timeout
+                with self._callback_cond:
+                    self._accepting_callbacks = False
+                for name in ('img_sub', 'odom_sub', 'pc_sub'):
+                    subscription = getattr(self, name, None)
+                    if subscription is not None:
+                        try:
+                            subscription.unregister()
+                        except Exception:
+                            pass
+            with self._callback_cond:
+                deadline = time.monotonic() + timeout
+                while self._callbacks_active > 0:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise ShutdownIncomplete(
+                            'bridge_callback_drain_timeout active=%d timeout=%.3fs'
+                            % (self._callbacks_active, timeout))
+                    self._callback_cond.wait(remaining)
+            return self.callback_stats()
+
+    def _pair_recorder_failure(self, where, exc):
+        """A recorder fault must never break ATS or the acceptance path.
+
+        The fault is recorded as invalid evidence instead; a partially
+        recorded run cannot be frozen as a valid reference.
+        """
+        self._pair_live_error_count += 1
+        self._pair_live_last_error = '%s: %s: %s' % (
+            str(where), type(exc).__name__, str(exc)[:400])
+        recorder = getattr(self, '_pair_live', None)
+        if recorder is not None:
+            try:
+                recorder.record_error(where, exc)
+            except Exception:
+                pass
+        try:
+            rospy.logwarn_throttle(
+                2.0, '[PAIR-LIVE] recorder fault at %s: %s (evidence invalid)',
+                where, exc)
+        except Exception:
+            pass
+        return None
+
+    def _pair_receive(self, kind, msg):
+        """[PAIR-LIVE-1] Copy-only receive tap under the RUN-END callback gate.
+
+        A callback arriving after ``stop_accepting`` is counted by
+        ``_run_callback`` and never reaches the recorder, so the bounded cache
+        cannot grow after shutdown.  Any recorder exception is contained here:
+        the ATS still receives the untouched message.
+        """
+        recorder = getattr(self, '_pair_live', None)
+        if recorder is None:
+            return None
+        try:
+            return self._run_callback('pair_receive_' + str(kind),
+                                      recorder.observe, kind, msg)
+        except Exception as exc:
+            return self._pair_recorder_failure('observe_' + str(kind), exc)
+
+    def pair_live_stats(self):
+        recorder = getattr(self, '_pair_live', None)
+        state = {}
+        if recorder is not None:
+            try:
+                state = recorder.evidence_state()
+            except Exception as exc:
+                self._pair_recorder_failure('evidence_state', exc)
+        return dict(
+            recorder_errors=int(self._pair_live_error_count),
+            last_error=self._pair_live_last_error,
+            evidence_valid=bool(state.get('evidence_valid', True)
+                                and self._pair_live_error_count == 0),
+            recorder_state=state,
+        )
+
+    def _flow_receive(self, topic, msg):
+        return self._run_callback('flow_receive_' + str(topic),
+                                  self._flow_receive_impl, topic, msg)
+
+    def _flow_receive_impl(self, topic, msg):
+        with self._flow_lock:
+            oid = self._flow.new_occurrence(topic)
+            old = self._flow_inputs.pop(id(msg), None)
+            if old is not None:
+                self._flow.event('sync_observation_lost', old[0], reason='receive_object_id_reused_after_ATS_release')
+            provenance = (self._bag_provenance.next(
+                              topic, msg.header.stamp.to_sec(),
+                              header_seq=getattr(getattr(msg, 'header', None),
+                                                'seq', None))
+                          if self._bag_provenance is not None else None)
+            self._flow_inputs[id(msg)] = (oid, topic, provenance)
+            self._flow.event(topic+'_received', oid, source_time=msg.header.stamp.to_sec(),
+                             source_publication_time=(None if provenance is None else provenance.get('publication_time')),
+                             bag_progress_sec=(None if provenance is None else provenance.get('bag_progress_sec')),
+                             provenance_scope=(None if provenance is None else provenance.get('scope')))
+            # Only IDs are retained, bounded independently of the ATS queue.
+            # ATS offers no timeout callback; do not invent timeout semantics.
+            while len(self._flow_inputs) > 64:
+                old, kind = self._flow_inputs.popitem(last=False)[1][:2]
+                self._flow.event('sync_observation_lost', old, topic=kind,
+                                 reason='receive_tap_cache_eviction; ATS outcome not directly observable')
+            return oid
+
     def sync_callback(self, img_msg, odom_msg):
+        return self._run_callback('sync_callback', self._sync_callback_impl,
+                                  img_msg, odom_msg)
+
+    def _sync_callback_impl(self, img_msg, odom_msg):
         """同步回调：当图像和位姿对齐时触发"""
+        flow = getattr(self, '_flow', None)
+        flow_id = None
+        # D4: original image-pair receive stamp, before queueing/decoding.
+        recv_mono_ns = time.monotonic_ns()
+        # The receive-tap records are optional: flow may be disabled while the
+        # PAIR-LIVE tap is on.  Keep the downstream provenance branch safe.
+        rgb = None
+        odom = None
+        if flow is not None:
+            with self._flow_lock:
+                rgb = self._flow_inputs.pop(id(img_msg), None)
+                odom = self._flow_inputs.pop(id(odom_msg), None)
+                flow_id = rgb[0] if rgb else None
+                for pair, kind in ((rgb, 'rgb'), (odom, 'odom')):
+                    flow.event('synced', pair[0] if pair else None, topic=kind,
+                               rgb_occurrence_id=flow_id,
+                               odom_occurrence_id=odom[0] if odom else None,
+                               missing_receive_tap=pair is None)
         if not self._first_image_logged:
             rospy.loginfo(
                 '[SLAMDataBridge] First image received: topic=%s width=%d height=%d encoding=%s step=%d frame_id=%s',
@@ -277,6 +509,21 @@ class SLAMDataBridge:
         else:
             chosen_ts = img_ts
 
+        # [PAIR-LIVE-1] Record the actual ATS-selected pair before enqueue; the
+        # provider's low-motion/flush/accept/reject decisions attach to this id.
+        # This is read-only: image_rgb and pose_m are the values already used by
+        # the production path, and no message field is modified.
+        pair_live_id = None
+        if getattr(self, '_pair_live', None) is not None:
+            try:
+                pair_live_id = self._pair_live.record_pair(
+                    img_msg, odom_msg, image_rgb=img_rgb, w2c=pose_m,
+                    chosen_ts=chosen_ts, recv_ts=recv_ts,
+                    time_mode=self.time_alignment_mode)
+            except Exception as exc:
+                self._pair_recorder_failure('record_pair', exc)
+                pair_live_id = None
+
         data = {
             'image': img_rgb,        # (H, W, 3)
             'pose': pose_m,         # (4, 4)
@@ -284,10 +531,24 @@ class SLAMDataBridge:
             'header_ts': img_ts,
             'odom_header_ts': odom_ts,
             'recv_ts': recv_ts,
+            'rgb_recv_mono_ns': recv_mono_ns,
             'time_mode': self.time_alignment_mode,
         }
-        
+        if flow is not None:
+            data['flow_occurrence_id'] = flow_id
+        if pair_live_id is not None:
+            data['pair_live_id'] = pair_live_id
+        # Record-level boundary of the exact RGB bag record that produced this
+        # camera; odom provenance stays separate and is not mixed into the
+        # camera identity.  Message-internal composition is left unknown.
+        if rgb is not None and len(rgb) > 2 and rgb[2] is not None:
+            data['input_provenance'] = rgb[2]
+        else:
+            data['input_provenance'] = None
+
         if not self.keyframe_queue.full():
+            data['queue_enqueue_mono_ns'] = time.monotonic_ns()
+            emit(flow, 'enqueued', data, topic='rgb', queue_size=self.keyframe_queue.qsize()+1)
             self.keyframe_queue.put(data)
             with self._kf_lock:
                 self._kf_stats['offered'] += 1
@@ -299,6 +560,13 @@ class SLAMDataBridge:
                     self.keyframe_queue.qsize(), self.time_alignment_mode, chosen_ts, img_ts, recv_ts,
                 )
         else:
+            emit(flow, 'drop_full', data, topic='rgb')
+            if pair_live_id is not None:
+                try:
+                    self._pair_live.note_decision(
+                        pair_live_id, 'dropped', reason='keyframe_queue_full')
+                except Exception as exc:
+                    self._pair_recorder_failure('decision_dropped', exc)
             with self._kf_lock:
                 self._kf_stats['offered'] += 1
                 self._kf_stats['dropped_queue_full'] += 1
@@ -309,12 +577,37 @@ class SLAMDataBridge:
             )
 
     def pc_callback(self, pc_msg):
+        return self._run_callback('pc_callback', self._pc_callback_impl, pc_msg)
+
+    def _pc_callback_impl(self, pc_msg):
+        # SVC-F2: stamp the actual receive entry before parsing/conversion and
+        # before the cloud can be queued.  Never re-stamp on camera selection.
+        evidence_recv_mono_ns = time.monotonic_ns()
+        evidence_id = next_evidence_id()
+        evidence_clock_domain = PROCESS_CLOCK_DOMAIN
+        evidence_stream_id = str(getattr(self, 'cloud_topic', '') or '')
+        svc_runtime.bump('cloud_recv')
+        flow = getattr(self, '_flow', None)
+        flow_id = flow.new_occurrence('cloud') if flow is not None else None
+        cloud_provenance = (self._bag_provenance.next(
+                                self.cloud_topic, pc_msg.header.stamp.to_sec(),
+                                header_seq=getattr(getattr(pc_msg, 'header', None),
+                                                  'seq', None))
+                            if self._bag_provenance is not None else None)
+        if flow is not None:
+            flow.event('cloud_received', flow_id, source_time=pc_msg.header.stamp.to_sec(),
+                       source_publication_time=(None if cloud_provenance is None else cloud_provenance.get('publication_time')),
+                       bag_progress_sec=(None if cloud_provenance is None else cloud_provenance.get('bag_progress_sec')),
+                       provenance_scope=(None if cloud_provenance is None else cloud_provenance.get('scope')))
         # [T0] 计数器：所有分支都必须留下可审计的痕迹。
         self._pc_stats['received'] += 1
         self._pc_stats['last_recv_wall'] = rospy.Time.now().to_sec()
 
         if pc_msg.point_step <= 0 or len(pc_msg.data) == 0:
+            if flow is not None:
+                flow.event('bridge_invalid', flow_id, reason='invalid_empty')
             self._pc_stats['invalid_empty'] += 1
+            svc_runtime.bump('cloud_invalid')
             rospy.logwarn_throttle(2.0,
                 '[SLAMDataBridge] Empty/invalid pointcloud: point_step=%d data_len=%d width=%d height=%d',
                 pc_msg.point_step, len(pc_msg.data), pc_msg.width, pc_msg.height)
@@ -336,7 +629,10 @@ class SLAMDataBridge:
                         list(raw_4bytes), as_uint32, as_float, r, g, b)
 
         if not all(k in field_map for k in ('x', 'y', 'z')):
+            if flow is not None:
+                flow.event('bridge_invalid', flow_id, reason='missing_xyz')
             self._pc_stats['missing_fields'] += 1
+            svc_runtime.bump('cloud_invalid')
             rospy.logwarn_throttle(2.0, '[SLAMDataBridge] Missing xyz fields: %s', sorted(field_map.keys()))
             return
 
@@ -387,18 +683,33 @@ class SLAMDataBridge:
             'ts':        ts,
             'header_ts': ts,
             'recv_ts':   recv_ts,
+            'recv_mono_ns': int(evidence_recv_mono_ns),
+            'evidence_id': evidence_id,
+            'clock_domain': evidence_clock_domain,
+            'stream_id': evidence_stream_id,
+            'evidence_source_ts': float(ts),
         }
+        pc_data['evidence'] = build_evidence(
+            evidence_id, evidence_recv_mono_ns, evidence_clock_domain, ts,
+            evidence_stream_id)
+        if flow is not None:
+            pc_data['flow_occurrence_id'] = flow_id
+        pc_data['input_provenance'] = cloud_provenance
 
         # [T0] 入队不再静默：满队列丢弃必须计数并留下节流告警。
         # run_002 期间队列长期处于饱和状态（写盘滞后 0→60s 单调增长），
         # 此分支是点云从未被录制的主要丢失路径之一。
         if not self.pointcloud_queue.full():
+            emit(flow, 'enqueued', pc_data, topic='cloud', point_count=n, source_time=ts, queue_size=self.pointcloud_queue.qsize()+1)
             self.pointcloud_queue.put(pc_data)
             self._pc_stats['enqueued'] += 1
+            svc_runtime.bump('cloud_enqueued')
             if self._verbose_logs:
                 rospy.loginfo(f"Parsed {n} points (RGB: {has_rgb}, Normals: {has_normals})")
         else:
+            emit(flow, 'drop_full', pc_data, topic='cloud', point_count=n)
             self._pc_stats['dropped_queue_full'] += 1
+            svc_runtime.bump('cloud_drop_full')
             rospy.logwarn_throttle(
                 5.0,
                 '[SLAMDataBridge] pointcloud_queue full (max=%d). Dropped cloud ts=%.6f count=%d. '
@@ -449,6 +760,21 @@ class SLAMDataBridge:
                 cam_pos_world[0], cam_pos_world[1], cam_pos_world[2], dist,
             )
 
+    def get_lidar_provenance(self, query_ts, max_dt=0.3):
+        """Record-level provenance of the cloud matched to ``query_ts``.
+
+        Returns ``None`` when no cloud is within ``max_dt`` or the cloud has no
+        declared record boundary; the caller then treats the auxiliary depth as
+        unknown instead of inventing a source.
+        """
+        with self._pc_cache_lock:
+            if not self._pc_cache:
+                return None
+            best = min(self._pc_cache, key=lambda x: abs(x['ts'] - query_ts))
+        if abs(best['ts'] - query_ts) > max_dt:
+            return None
+        return best.get('input_provenance')
+
     def get_lidar_depth_at(self, query_ts, pose, K, H, W, max_dt=0.3):
         """
         找到与 query_ts 时间最近的点云，投影成深度图返回。
@@ -469,19 +795,79 @@ class SLAMDataBridge:
             query_ts, pose, K, H, W, max_dt=max_dt)
         return depth
 
-    def get_lidar_depth_with_metadata(self, query_ts, pose, K, H, W, max_dt=0.3):
+    def get_lidar_depth_with_metadata(self, query_ts, pose, K, H, W, max_dt=0.3,
+                                      return_evidence=False, return_binding=False):
         """Return projected depth together with nearest-cloud timing metadata.
 
         The legacy :meth:`get_lidar_depth_at` API deliberately remains depth-only.
         ``cloud_ts`` and ``dt`` are ``None`` when no cloud is available; when the
         nearest cloud exceeds ``max_dt``, the timestamps are still returned so
-        callers can log the rejection reason.
+        callers can log the rejection reason.  With ``return_evidence=True`` a
+        fourth value carries the cloud's receive-stamped evidence record (or
+        ``None`` for legacy/replay data).
+
+        With ``return_binding=True`` one additional value carries the *same*
+        selected cache record's provenance and identity.  That binding is taken
+        from the single ``best`` selection under ``_pc_cache_lock``; callers in
+        the new SVC-D2 path must not run a second nearest-neighbour provenance
+        lookup.  The legacy 3-value and 4-value contracts are unchanged when
+        this opt-in is false.
         """
+        lookup_start_mono_ns = time.monotonic_ns()
         with self._pc_cache_lock:
             if not self._pc_cache:
-                return None, None, None
+                values = [None, None, None]
+                if return_evidence:
+                    values.append(None)
+                if return_binding:
+                    values.append(None)
+                return tuple(values)
             # The dict and its arrays are immutable after pc_callback creates it.
             best = min(self._pc_cache, key=lambda x: abs(x['ts'] - query_ts))
+        lookup_end_mono_ns = time.monotonic_ns()
+
+        best_evidence = None
+        if best.get('evidence_id') and best.get('recv_mono_ns') is not None:
+            best_evidence = build_evidence(
+                best['evidence_id'], best['recv_mono_ns'],
+                best.get('clock_domain'), best['ts'],
+                best.get('stream_id', ''), pair_source_ts=query_ts,
+                pair_max_dt_sec=max_dt)
+
+        provenance = best.get('input_provenance')
+        binding = {
+            'schema': 'tmr-lidar-cloud-binding-v1',
+            'cloud_ts': float(best['ts']),
+            'dt_sec': abs(float(best['ts']) - float(query_ts)),
+            'evidence_id': best.get('evidence_id'),
+            'stream_id': best.get('stream_id'),
+            'clock_domain': best.get('clock_domain'),
+            'recv_mono_ns': best.get('recv_mono_ns'),
+            'pair_source_ts': float(query_ts),
+            'lookup_start_mono_ns': lookup_start_mono_ns,
+            'lookup_end_mono_ns': lookup_end_mono_ns,
+            'depth_start_mono_ns': None,
+            'depth_end_mono_ns': None,
+            'input_provenance': (dict(provenance)
+                                 if isinstance(provenance, dict) else provenance),
+        }
+        if isinstance(provenance, dict):
+            # Compact stable identity for audit/joins; the full provenance stays
+            # on this camera binding only, never on every dynamic cell.
+            binding.update({
+                'input_id': provenance.get('input_id'),
+                'bag_run_id': provenance.get('bag_run_id'),
+                'bag_sha256': provenance.get('bag_sha256'),
+                'bag_record_index': provenance.get('bag_record_index'),
+            })
+
+        def _as_return(depth):
+            values = [depth, abs(best['ts'] - query_ts), best['ts']]
+            if return_evidence:
+                values.append(best_evidence)
+            if return_binding:
+                values.append(binding)
+            return tuple(values)
 
         # 找时间最近的点云
         dt = abs(best['ts'] - query_ts)
@@ -499,10 +885,14 @@ class SLAMDataBridge:
                 f'[SLAMDataBridge] No lidar cloud within {max_dt}s of keyframe '
                 f'(closest dt={dt:.3f}s). Skipping depth map.'
             )
-            return None, dt, best['ts']
+            return _as_return(None)
 
+        binding['depth_start_mono_ns'] = time.monotonic_ns()
         points_np = best['xyz']   # (N, 3) world coords
-        points_t  = torch.from_numpy(points_np).float().cuda()
+        # D4_CACHE_CLEANUP: the zero-hit CUDA cache was removed after the run.
+        # Keep the old log field for analysis compatibility, always false.
+        points_t = torch.from_numpy(points_np).float().cuda()
+        binding['depth_cuda_reused'] = False
         # pose 已经是 world->camera，直接使用，不再取逆
         pose_t    = torch.from_numpy(pose.astype(np.float32)).cuda()
         K_t       = torch.from_numpy(K).float().cuda()
@@ -516,7 +906,9 @@ class SLAMDataBridge:
             )
 
         depth = project_lidar_to_depth(points_t, pose_t, K_t, H, W, verbose_logs=self._verbose_logs)
-        return depth, dt, best['ts']
+        binding['depth_end_mono_ns'] = time.monotonic_ns()
+        binding['depth_cuda_pending'] = bool(depth is not None and depth.is_cuda)
+        return _as_return(depth)
 
     def _pc_cache_size(self):
         with self._pc_cache_lock:

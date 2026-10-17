@@ -1,0 +1,37 @@
+{
+  "merge": {
+    "group_size": 3,
+    "unobserved_members": 1,
+    "merged_output_count": 1,
+    "pruned_masks": [
+      [
+        true,
+        true,
+        false
+      ]
+    ],
+    "expected_per_plan": "reject the entire voxel group; merged_output_count=0",
+    "stats_after_rejected_merge_attempt": [
+      [
+        1.0
+      ],
+      [
+        1.0
+      ],
+      [
+        1.0
+      ]
+    ]
+  },
+  "priority": {
+    "cached_stack": [
+      0
+    ],
+    "current_provider_window": [
+      0,
+      1
+    ],
+    "chosen_uid": 0,
+    "unseen_new_uid": 1
+  }
+}

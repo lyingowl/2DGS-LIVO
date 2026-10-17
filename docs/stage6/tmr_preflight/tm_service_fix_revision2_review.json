@@ -1,0 +1,74 @@
+{
+  "schema": "svc-f-revision2-independent-review-v1",
+  "date": "2026-10-23",
+  "attempt": "output/s6/tmr_preflight/service_fix/attempt_20261023T035639Z",
+  "revision": "revision2",
+  "overall_verdict": "pass",
+  "blocker_closed": true,
+  "implementation_ready": true,
+  "readiness_scope": "CPU-verifiable implementation contract and production helper wiring only; no claim of real ROS timing, dynamic-detection quality, or runtime benefit",
+  "scope": {
+    "only_blocker_reviewed": "F3-ACCEPTED-PATH-006",
+    "reviewed_source_paths": [
+      "scene/__init__.py",
+      "scripts/test_tm_service_fix.py"
+    ],
+    "production_source_modified_by_reviewer": false,
+    "plan_modified_by_reviewer": false,
+    "revision1_artifacts_modified": false,
+    "ros_gpu_bag_or_training_run": false,
+    "commit_created": false,
+    "coder_self_attestation_used_as_evidence": false
+  },
+  "findings": [
+    {
+      "id": "F3-ACCEPTED-PATH-006",
+      "verdict": "pass_closed",
+      "source": "scene/__init__.py:1265-1294",
+      "checks": [
+        "_process_cloud_unchecked has its helper-local from utils.tmr_flow import emit binding before the cloud_sampled emit call",
+        "four newly added assertions exercise real accepted and default-off provider processing without replacing _process_cloud_unchecked or _bootstrap",
+        "real R4 accepted path reaches bootstrap, records dequeued/cloud_sampled/cloud_outcome, and emits exactly one bootstrap terminal",
+        "real default-off path bootstraps and increments processed without an exception or fabricated R4 terminal"
+      ],
+      "independent_run": {
+        "command": "conda run -n gs_env python scripts/test_tm_service_fix.py",
+        "checks": 81,
+        "passed": 81,
+        "result": "pass"
+      }
+    },
+    {
+      "id": "REVISION1_OTHER_FIVE_PASS_CONTRACTS",
+      "verdict": "referenced_not_reopened",
+      "reference": "docs/stage6/tmr_preflight/tm_service_fix_revision1_review.md/json",
+      "items": [
+        "F1 recovery",
+        "F2 map admission",
+        "F2 stream/pair/freshness gate",
+        "F3 terminal idempotency",
+        "F3 aggregation"
+      ]
+    }
+  ],
+  "integrity": {
+    "revision2_manifest_entries": 14,
+    "revision2_manifest_verified": 14,
+    "revision2_manifest_mismatches": 0,
+    "unlisted_revision2_files": 0,
+    "revision2_source_delta_from_frozen_revision1": [
+      "scene/__init__.py",
+      "scripts/test_tm_service_fix.py"
+    ],
+    "minimal_fix_patch_paths_match_delta": true,
+    "existing_replay_evidence": {
+      "rerun": false,
+      "standalone_full_merge_byte_match": "8/8",
+      "sequential_replay_byte_match": "8/8",
+      "mismatches": []
+    },
+    "frozen_revision1_artifacts_checked": true,
+    "evidence_directory": "output/s6/tmr_preflight/service_fix/attempt_20261023T035639Z/revision2_review"
+  },
+  "blockers": []
+}

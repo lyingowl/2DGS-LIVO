@@ -1,0 +1,228 @@
+{
+  "schema": "tmr-dynamic-order-revision1-independent-review-v1",
+  "date": "2026-10-23",
+  "role": "independent_reviewer",
+  "scope": {
+    "read_only": true,
+    "ros_started": false,
+    "gpu_used": false,
+    "bag_read": false,
+    "training_or_renderer_started": false,
+    "source_plan_or_previous_delivery_modified": false,
+    "old_svc_f_stop_fixed40_reopened": false,
+    "old_unknown_occurrence_queried": false,
+    "live_loop_wired": false,
+    "cpu_suite_rerun": true,
+    "patch_replay": true
+  },
+  "verdicts": {
+    "design_ready": true,
+    "prototype_ready": false,
+    "live_implementation_ready": false,
+    "overall": "prototype_revision_required",
+    "prototype_core_scheduler_ready": true,
+    "prototype_audit_ready": false,
+    "basis": [
+      "F1 split/held-out/history/unaccepted admission and F2 data-driven provenance permission are present and independently reproduced, including a real BoundaryLedger admitted classification.",
+      "F2 unknown full evidence cannot reach the real DynamicVoxelMap; permission/frame/evidence/receive-age mismatches and StopGate rejection do not write.",
+      "F6 concurrent complete/complete-cancel is atomic in 200+200 independent repeats.",
+      "F3/F9 65/64, conflicting total, candidate-touched keys, hit-window and small-budget equivalents pass; the pre-truncated summary sets truncated but not incomplete.",
+      "F5 still has two reproducible sidecar defects: a semantically invalid marker with trace_complete=\"false\" is read as complete, and the declared 1 KiB sidecar budget is exceeded (1986 B) on a legal 832-char path.",
+      "The live loop remains unwired; GPU render cost and 0.1 s reachability remain unknown, so live_implementation_ready is false."
+    ]
+  },
+  "integrity": {
+    "hash_manifest_files": 19,
+    "hash_manifest_all_match": true,
+    "pre_edit_files": 8,
+    "pre_edit_snapshots_match": true,
+    "old_baseline_delivery_unchanged": true,
+    "first_patch_replay_exact": true,
+    "first_patch_sha256": [
+      "89185f6d9dceb76130bda0b3d61749a79665f97e8abdbb1189a2171977ba4a2c",
+      "20dacee4f8a1537f282f652143bb08e1d9374a5ef0863698bf55a9fe9031f4c2"
+    ],
+    "revision1_patch_replay_exact": true,
+    "revision1_patch_sha256": [
+      "b6bc222402aaee67e60826500becd872f4c0ac12458065248ec1eac5eb34aa0a",
+      "78591852c0e827e62be6e630279a13a4142c83212538f38782f7bf02535a4960"
+    ],
+    "cpu_rerun_passed": 38,
+    "cpu_rerun_failed": 0,
+    "cpu_rerun_checks_equal_recorded": true,
+    "cpu_rerun_limits_equal_recorded": true,
+    "cpu_rerun_timing_variance_only": true,
+    "head": "630f0f9ca334084647d4ec5207d41896f2e9f18a"
+  },
+  "contract_checks": {
+    "f1_train_only_admission": {
+      "result": "pass",
+      "test_with_accept_train": "split_not_train",
+      "test_with_accept_test": "not_accepted",
+      "heldout": "heldout_not_train",
+      "history": "history_not_train",
+      "unaccepted": "not_accepted",
+      "real_boundary_ledger_admitted_binding": "pass",
+      "unknown_classification": "source_unknown",
+      "wrong_run": "source_run_mismatch"
+    },
+    "f2_controlled_commit": {
+      "unique_new_map_write_helper": true,
+      "map_update_calls_in_module": 1,
+      "unknown_full_offer_claim_commit_no_write": "pass",
+      "wrong_permission_rejected": "admission_not_permitted",
+      "wrong_evidence_rejected": "invalid_identity",
+      "original_receive_age_rejected": "active_expired",
+      "stop_gate_rejected": "stop_gate",
+      "map_state_unchanged_in_all_rejections": true,
+      "legacy_generic_map_api_unchanged": true
+    },
+    "f3_cell_summary": {
+      "65_without_total_truncated": true,
+      "64_without_total_complete": true,
+      "conflicting_total_incomplete": true,
+      "pretruncated_truncated": true,
+      "pretruncated_incomplete": false,
+      "candidate_touched_scope": "pass",
+      "hit_window_excludes_stale_hits": "pass",
+      "hit_total_first_last_span_retained": true
+    },
+    "f4_io": {
+      "write_oserror_contained": true,
+      "flush_oserror_contained": true,
+      "trace_error_set": true,
+      "trace_incomplete_set": true,
+      "terminal_incomplete": true
+    },
+    "f5_trace_terminal": {
+      "exclusive_create": "pass",
+      "missing_marker_incomplete": true,
+      "invalid_json_incomplete": true,
+      "wrong_schema_incomplete": true,
+      "semantically_invalid_type_incomplete": false,
+      "row_budget_never_exceeded": true,
+      "byte_budget_never_exceeded": true,
+      "sidecar_independent_of_jsonl_budget": true,
+      "sidecar_1kib_budget_enforced": false,
+      "sidecar_long_path_measured_bytes": 1986,
+      "sidecar_long_path_declared_bytes": 1024
+    },
+    "f6_concurrency": {
+      "complete_atomic_repeats": 200,
+      "complete_atomic_failures": 0,
+      "complete_cancel_repeats": 200,
+      "complete_cancel_failures": 0,
+      "single_winner": true
+    },
+    "f9_bounds": {
+      "cell_summary_capacity": 64,
+      "trace_max_rows": 200000,
+      "trace_max_bytes": 134217728,
+      "constants_and_min_caps": "pass",
+      "small_budget_equivalent": "pass",
+      "full_128mib_not_written": true
+    },
+    "d2_and_live": {
+      "live_loop_wired": false,
+      "gpu_cost_known": false,
+      "publish_0_1s_reachability_known": false,
+      "true_camera_provider_adapter": false,
+      "train_only_uid_lease": false,
+      "cuda_completion_and_lock_order": false,
+      "legacy_random_path_duplicate_write_prevented": false,
+      "live_implementation_ready": false
+    }
+  },
+  "blockers": [
+    {
+      "id": "D1R1-F5-B1",
+      "severity": "prototype_blocker",
+      "title": "Semantically invalid sidecar is read as complete",
+      "location": "utils/dynamic_order.py:730-751 (key line 746)",
+      "counterexample": "sidecar {\"schema\":\"tmr-dynamic-order-trace-terminal-v1\",\"trace_complete\":\"false\"} -> read_trace_terminal().complete == True, reason == None",
+      "expected": "Only a real boolean true may mean complete; any non-boolean or contradictory marker is incomplete.",
+      "fix": "Require payload.get('trace_complete') is True and validate/reject other types; treat trace_error with trace_complete=true as incomplete.",
+      "impact": "A read-only consumer can treat a truncated/IO-failed trace as complete when the marker is malformed."
+    },
+    {
+      "id": "D1R1-F5-B2",
+      "severity": "prototype_blocker",
+      "title": "Declared 1 KiB sidecar budget is not enforced",
+      "location": "utils/dynamic_order.py:950-990",
+      "counterexample": "A legal 832-char trace path (four nested 200-char directories) produced trace_terminal_marker_bytes=1986 and a 1986-byte sidecar while marker_budget_bytes=1024.",
+      "expected": "The sidecar must be <= 1024 bytes, or the 1 KiB claim must be replaced by an explicit path-length precondition and a truthful reported budget.",
+      "fix": "Omit/truncate path fields or enforce a final len(data) <= TRACE_TERMINAL_MAX_BYTES with a compact fallback; report the actual byte count.",
+      "impact": "The report/code claim 'at most 1 KiB' is false for legal long paths; the sidecar remains bounded by OS path limits, so this is not a data-safety failure."
+    }
+  ],
+  "non_blocking_residuals": [
+    {
+      "id": "D1R1-F3-B3",
+      "severity": "field_semantics",
+      "title": "Pre-truncated summary leaves cell_summaries_incomplete=false",
+      "location": "utils/dynamic_order.py:846-856 and :883",
+      "counterexample": "10 supplied rows + cell_summary_total=20 -> cell_summaries_truncated=true, cell_summaries_incomplete=false, cell_summary_total_conflict=false.",
+      "note": "No complete illusion because truncated is explicit and source_count/total differ; if the contract literally requires incomplete for pre-truncation, set it from declared_total > source_cell_count as well."
+    },
+    {
+      "id": "D1R1-F4-NAN",
+      "severity": "d2_hardening",
+      "title": "Non-finite audit ages raise ValueError before I/O",
+      "location": "utils/dynamic_order.py:825-893 (json.dumps allow_nan=False)",
+      "counterexample": "record(..., publish_age_sec=float('nan')) raises ValueError('Out of range float values are not JSON compliant: nan').",
+      "note": "evaluate_publish_gate returns NaN ages for no_confirmed_cells; D2 must map non-finite ages to null or catch ValueError. This is not an I/O failure and is outside F4's scope."
+    },
+    {
+      "id": "D1R1-F1-CALLER",
+      "severity": "d2_wiring",
+      "title": "admit_train_frame still trusts caller-supplied split/accepted booleans",
+      "location": "utils/dynamic_order.py:282-331",
+      "note": "The helper cannot know the provider state. D2 must call it only after real _resolve_frame_split and accept_train, derive values from the provider, and not use get_cameras_by_uids() directly to bypass the split gate."
+    },
+    {
+      "id": "D1R1-F5-EXACT",
+      "severity": "semantics",
+      "title": "Exact-fit row/byte budget marks the trace incomplete",
+      "location": "utils/dynamic_order.py:911-942",
+      "note": "The budget is never exceeded and the exact-fit line is written; reaching the limit sets trace_incomplete and trace_stop_reason=budget_rows/bytes. Conservative, not an overrun."
+    }
+  ],
+  "verified_deliverables": {
+    "report": "docs/stage6/tmr_preflight/tm_dynamic_order_design_revision1_report.md",
+    "source": "utils/dynamic_order.py",
+    "cpu_checks": "scripts/test_dynamic_order_design.py",
+    "revision_patch": "output/s6/tmr_preflight/dynamic_order_design/revision1/revision1_task.patch",
+    "baseline_patch": "output/s6/tmr_preflight/dynamic_order_design/dynamic_order_task.patch",
+    "hash_manifest": "output/s6/tmr_preflight/dynamic_order_design/revision1/hash_manifest.json",
+    "delivery": "output/s6/tmr_preflight/dynamic_order_design/revision1/delivery.md"
+  },
+  "d2_requirements_confirmed_in_report": [
+    "real CameraProvider acceptance adapter after split resolution and accept_train",
+    "train-only UID atomic pin/lease and eviction contract",
+    "GPU completion and lock order with the existing shared lock",
+    "prevent the legacy random dynamic path from writing the same occurrence twice",
+    "keep live_implementation_ready=false and GPU cost unknown until measured",
+    "preserve 1 active + 1 pending, 4096 IDs, 512 tail, 3 hits/0.5 s/0.01 s/0.05 s/0.1 s/4 s and stop budget"
+  ],
+  "not_claimed": [
+    "SVC-D1 complete",
+    "prototype fully accepted",
+    "live wiring complete",
+    "GPU new-render cost negligible",
+    "0.1 s publish budget reachable",
+    "dynamic candidate quality improvement",
+    "unknown provenance root cause",
+    "protection of arbitrary direct DynamicVoxelMap.update callers"
+  ],
+  "evidence_directory": "output/s6/tmr_preflight/dynamic_order_design_revision1_review/",
+  "evidence_files": [
+    "independent_checks.py",
+    "independent_checks.json",
+    "cpu_rerun.json",
+    "hash_verification.txt",
+    "patch_replay.txt",
+    "blocker_repro.txt",
+    "reviewer_checks.txt",
+    "review_evidence_manifest.json"
+  ]
+}

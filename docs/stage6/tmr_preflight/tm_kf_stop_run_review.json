@@ -1,0 +1,154 @@
+{
+  "schema": "tmr-kf-stop-run-independent-review-v1",
+  "date": "2026-10-22",
+  "attempt": "output/s6/tmr_preflight/kf_stop_gate/attempts/attempt_20261022T143722Z",
+  "reviewed_artifacts": [
+    "docs/stage6/tmr_preflight/tm_kf_stop_run_report.md",
+    "output/s6/tmr_preflight/kf_stop_run/delivery.md",
+    "output/s6/tmr_preflight/kf_stop_run/hashes.sha256",
+    "attempt raw stop_gate/R3/R4/terminal/commands/handshake/ROS master logs"
+  ],
+  "review_boundary": {
+    "read_only": true,
+    "preparation_tests_repeated": false,
+    "ros_or_gpu_started_by_reviewer": false,
+    "attempt_modified": false,
+    "source_plan_report_or_frozen_package_modified": false,
+    "retry": false
+  },
+  "verdicts": {
+    "mechanism_acceptance": {
+      "status": "pass_limited_to_this_ctl_s0",
+      "raw_gate_events": 2983,
+      "starts": 1489,
+      "completions": 1489,
+      "token_pairs": "1489/1489 unique start-completion pairs",
+      "failed_aborted_rejected_unknown_completion": 0,
+      "new_starts_after_C": 0,
+      "new_starts_after_D": 0,
+      "completion_after_D": 0,
+      "active_at_cutoff_deadline_final": [0, 0, 0],
+      "completion_after_C": 1,
+      "cross_C_operation": {
+        "kind": "optimizer_step",
+        "token": "iter:1437",
+        "started_before_C_ms": 73.831,
+        "completed_after_C_ms": 18.082,
+        "completed_before_D_ms": 481.918
+      },
+      "bootstrap_pre_bound_started_completed": 1,
+      "map_mutation_rows": 612,
+      "map_mutation_failures_or_after_D": 0,
+      "final_state": "CLOSED",
+      "map_write_queue_depth": null
+    },
+    "quality_endpoint_legal": {
+      "status": "pass_protocol_legality_only",
+      "r3_terminal_receipt": "complete",
+      "r3_receipts": 438,
+      "supported_terminal_measurements": 59,
+      "fixed40": "40/40 valid",
+      "alternatives": "2/2 valid, records 4136 and 8224",
+      "snapshot_digest": "3ae934f74a151dac5c65fcbce0f7c492ced4ba4dbd82d701186dd6a8210de63d",
+      "map_content_digest": "94d77a6910df9013130960425ff8a77fa036af13baf7ca35af740365f0b2c0d6",
+      "map_epoch": 1055,
+      "terminal_consumed_watermark_progress_sec": 138.600041866,
+      "fixed40_rgb_odom_watermark_progress_sec": 138.137328609,
+      "paired_quality_comparison_or_aux_effect": "not established"
+    },
+    "realtime_service": {
+      "status": "fail_or_insufficient",
+      "r4_realtime_pass": false,
+      "measured_realtime": false,
+      "r4_window": {
+        "elapsed_sec": 134.4179745,
+        "target_sec": 134.869256735,
+        "complete": false,
+        "measurement_stop_after_C_ms": 48.718,
+        "measurement_stop_before_D_ms": 451.282
+      },
+      "accepted_train_test": [359, 59],
+      "train_timely": {
+        "numerator": 7,
+        "denominator": 338,
+        "status": "fail",
+        "deadline_sec": 1.0
+      },
+      "right_censored_last_second": 3,
+      "transport_drop": {
+        "numerator": 953,
+        "denominator": 2656,
+        "status": "fail"
+      },
+      "cloud_queue_full_drops": 1801,
+      "cloud_queue_max": 500,
+      "preview_freshness": "9/9 pass",
+      "preview_rate_gap": "insufficient; max gap 33.432 s",
+      "resource_integrity_window": "insufficient",
+      "dynamic_voxel_latency_warnings": 113,
+      "dynamic_voxel_latency_sec_approx": [60242617, 60242629],
+      "empty_clear_clouds": true,
+      "positive_dynamic_voxel_publication": "not evidenced"
+    },
+    "report_usable": {
+      "status": "usable_after_minimal_erratum",
+      "required_erratum": "Prefix=8; post-prefix released=11710/11710; total published indices=0..11717, i.e. 11718. Do not state released=published=11718.",
+      "optimizer_count_reconciliation": "419 = 434 R4 optimizer_completed events minus 15 before the service window start; four in-window optimizer_sync_completed events lack optimizer_completed stages (iterations 1000, 1100, 1300, 1400), reason unresolved.",
+      "no_quality_causal_claim": true
+    }
+  },
+  "timing": {
+    "ready_ns_authoritative_r4_r3": 136545502999794,
+    "deadline_ns": 136685372256529,
+    "cutoff_ns": 136684872256529,
+    "margin_ns": 500000000,
+    "target_offset_sec": 139.869257,
+    "actual_offset_sec": 139.869256735,
+    "offset_delta_ns": -265,
+    "training_measurement_stop_ns": 136684920974294,
+    "drain_wait_ms": 442.486894
+  },
+  "optimizer_count_semantics": {
+    "stop_gate_and_torch_sync_completion": 438,
+    "r4_optimizer_completed_events": 434,
+    "integrity_completed_steps": 419,
+    "pre_service_window_optimizer_completed": 15,
+    "sync_completed_without_optimizer_completed": 4,
+    "unmatched_iterations": [1000, 1100, 1300, 1400],
+    "four_stage_gap_reason": "unknown; do not infer or merge these counts"
+  },
+  "execution_and_integrity": {
+    "train_rc": 0,
+    "publisher_rc": 0,
+    "runner_ok": true,
+    "handshake_phase": "complete",
+    "handshake_failure": null,
+    "publisher_grace_sec": 10.0,
+    "prefix_records": 8,
+    "post_prefix_released": "11710/11710",
+    "published_indices_total": 11718,
+    "train_cleanup_to_publisher_complete_sec": 2.257,
+    "task_master_uri": "http://127.0.0.1:52123",
+    "use_sim_time": false,
+    "recv_mode": true,
+    "recv_age_sec": 0.178757,
+    "external_anchor_sha256": "e75e9927b596e51c9e4a761c79d333a549be5ba1152f22383063f90ba6b4c2d4",
+    "r2_total_patch_sha256": "1dd20f9814799e6c6d3e9360c8079efb48bc886cd4270dd2ea096db7b850129e",
+    "execution_noop_patch_bytes": 0,
+    "hashes_sha256_entries_verified": "17/17",
+    "named_sources": "9/9 current hashes match",
+    "consumed_sources": "16/16 current hashes match",
+    "frozen_inputs": "6/6 current hashes match",
+    "attempt_inventory": "109/109 files and hashes match; no extras or missing files"
+  },
+  "remaining_uncertainties": [
+    "R4 integrity is partial with upstream/source dispositions and message-internal bag composition unknown.",
+    "Map-write queue depth remains unknown; do not substitute optimizer pending.",
+    "Four sync-completed optimizer events lack matching R4 optimizer_completed stages; reason unresolved.",
+    "Dynamic-voxel latency/empty-clear behavior is uninvestigated; no positive dynamic publication evidence.",
+    "R4 realtime/service failed or insufficient; this single ctl arm has no paired control.",
+    "The run proves this constrained attempt only, not a future workload bound for margin g=0.5 s."
+  ],
+  "planner_direction": "Record only the constrained mechanism and legal endpoint as passed. Retain service failure/insufficient and dynamic voxel/source-boundary issues as unresolved. Reconcile the four R4 event-stage omissions and correct the handshake count wording. Do not attribute service loss or quality gain to the 0.5 s margin; no paired quality comparison exists.",
+  "stop": true
+}

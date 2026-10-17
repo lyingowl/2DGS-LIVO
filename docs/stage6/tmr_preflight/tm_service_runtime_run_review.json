@@ -1,0 +1,39 @@
+{
+  "schema": "svc-r2-independent-result-review-v1",
+  "attempt": "output/s6/tmr_preflight/service_runtime_r1/attempts/attempt_20261023T073003Z",
+  "report": "docs/stage6/tmr_preflight/tm_service_runtime_run_report.md",
+  "review": "docs/stage6/tmr_preflight/tm_service_runtime_run_review.md",
+  "evidence": "output/s6/tmr_preflight/service_runtime_result_review/independent_checks.json",
+  "report_valid": "report_with_errata_usable",
+  "stopgate_pass": true,
+  "service_pass": false,
+  "dynamic_coverage": {
+    "status": "unverified_no_effective_local_nonempty_attempt",
+    "confirmed_candidates": 0,
+    "nonempty_local_publish_attempts": 0,
+    "age_observed": false,
+    "call_over_budget_observed": false,
+    "clock_unbound_zero_is_path_proof": false
+  },
+  "errata": [
+    {
+      "section": 7,
+      "field": "eval_started_monotonic_ns",
+      "reported": 197448952864,
+      "correct": 197448952892864,
+      "semantic_correction": "host monotonic ns; fixed-40 evaluation starts 2.268824281 s after deadline and lasts 0.350386644 s; explicitly excluded from the budget",
+      "impact": "text transcription only; fixed-40 terminal epoch/digest remain valid"
+    },
+    {
+      "section": 7,
+      "field": "CSV contract evidence",
+      "correction": "add independent F1 loss_log.csv evidence: 91-column header and all 40 data rows exactly 91 columns; dynamic columns exist but accepted_out_of_order is not dropped_out_of_order",
+      "impact": "omission supplemented here; no experiment rerun or frozen-report rewrite required"
+    }
+  ],
+  "next_step": [
+    "Do not repeat the same configuration or relax thresholds on this evidence.",
+    "Before any future run, specify an occurrence-level dynamic trace joining frame/source/receive/evidence/cell/update decision/gate/publish and age.",
+    "Treat random historical camera reuse versus monotonic source advancement as a demonstrated conflict path, not a proven unique cause; keep unknown provenance root cause explicitly unknown."
+  ]
+}

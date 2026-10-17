@@ -1,0 +1,266 @@
+{
+  "schema": "tmr-a1-final-independent-review-v1",
+  "review_id": "SVC_A1_REVISION1_REVIEW_20261026",
+  "date": "2026-10-26",
+  "reviewed": {
+    "run": "output/s6/tmr_preflight/fast_livo_cleanup_a1/final_run",
+    "analysis": [
+      "analysis/final_summary.json",
+      "analysis/final_status_dispositions.jsonl",
+      "analysis/final_missing_statuses.jsonl",
+      "analysis/first_confirmation_wait.json"
+    ],
+    "code": [
+      "scripts/tm_dynamic_cloud_d5/ingest.py",
+      "scripts/tm_dynamic_cloud_d5/detector_node.py",
+      "scripts/tm_fast_livo_cleanup_a1_run.py",
+      "FAST-LIVO2 include/src dyn_cleanup_core*",
+      "FAST-LIVO2 src/dyn_cleanup.cpp",
+      "FAST-LIVO2 include/voxel_map.h and src/voxel_map.cpp",
+      "FAST-LIVO2 src/LIVMapper.cpp",
+      "FAST-LIVO2 tests/test_dyn_cleanup.cpp"
+    ],
+    "mode": "read-only; no ROS/bag/training run by reviewer; no code/plan/report/log edits; existing check outputs used"
+  },
+  "verdict": {
+    "engineering_credible_limited": true,
+    "full_three_item_pass": false,
+    "r2_closed": true,
+    "r3_closed": true,
+    "consume_point_safe": true,
+    "run_code_matches_current": true,
+    "summary": "R2/R3 are closed in source, tests and final data; the final 30 s data and ledger are credible for the conservative limited scope. Item 1 behavior passes with set-level evidence; item 2 executes 449/483 = 92.96% of production confirmed, with 1 stale and 33 not received, so it is not 100% overall; item 3 passes. No new blocking implementation defect. Remaining limitations are the 33 missing confirmed + 1 candidate + 1 unknown stale_clear records, the 1 stale confirmed, and limited coverage; the missing cause is unproven and no further replay is required."
+  },
+  "r2": {
+    "code": "LioPruneRegion is generated only when !ancestor_copy (node has no children); pruneVisualMap requires VisualPoint::pos_ to match both the deleted 0.1 m cell and the primary node cube. Ancestor copies do not generate regions.",
+    "same_cell_split_test": {
+      "test": "testVioSameCellSplit",
+      "checks": [
+        "split_eligible_and_skipped",
+        "split_only_complete_region",
+        "split_vio_only_complete_side",
+        "split_vio_kept_incomplete_side"
+      ],
+      "passed": true
+    },
+    "no_lio_no_delete_test": {
+      "test": "testVioNoLioNoDelete",
+      "checks": ["no_lio_deletion_no_region", "vio_no_lio_no_delete", "vio_no_lio_point_kept"],
+      "passed": true
+    },
+    "final_data": {
+      "executions": 449,
+      "with_lio_deletion": 259,
+      "zero_lio": 190,
+      "vio_only": 0,
+      "noop": 190,
+      "zero_lio_with_vio_positive": 0,
+      "vio_positive_with_zero_regions": 0,
+      "ancestor_only_executions": 9,
+      "ancestor_only_with_regions_positive": 0,
+      "vio_points_removed": 110,
+      "vio_prune_regions": 3191
+    },
+    "ancestor_only_note": "No dedicated deterministic ancestor-only unit case is present, but the code branch is explicit and the final run has 9 ancestor-only deletion executions with 0 prune regions and 0 VIO-only executions. This closes the range behavior for this run; keep the unit-test gap as a minor evidence limitation."
+  },
+  "r3": {
+    "code": "src/voxel_map.cpp cut_octo_tree() leaf temp_points_ swap now sets leaves_[i]->supports_complete_=false.",
+    "test": "testCutDropCompleteness with cut_drop_plane_was_plane, cut_drop_completeness_false, cut_drop_path_exercised",
+    "passed": true,
+    "note": "All four discard/swap paths now maintain the flag: init_octo_tree, cut_octo_tree leaf, UpdateOctoTree plane, and UpdateOctoTree max-layer."
+  },
+  "consume_point": {
+    "placement": "ros::spinOnce() -> maybePublishSession() -> dyn_cleanup_.consume(..., lidar_map_inited) -> sync_packages() wait -> handleFirstFrame/processImu/stateEstimationAndMapping",
+    "single_threaded": "main.cpp uses ros::spinOnce in LIVMapper::run; no AsyncSpinner/MultiThreadedSpinner; statusCallback and consume are serialized.",
+    "map_ready": "consume() returns before reading/taking latest_ when !map_ready; pending remains latest-only until the first map is initialized.",
+    "final_run": {
+      "received_status": 821,
+      "consumer_replaced": 0,
+      "consumer_unconsumed": 0,
+      "session_match": "821/821",
+      "frame_id": "camera_init for all received statuses",
+      "confirmed_skipped_stale": 1
+    },
+    "semantics": "session/frame/cell-size/empty/candidate/unknown/stale paths remain before execution; no map-wide clear was triggered."
+  },
+  "code_identity": {
+    "code_hashes_count": 14,
+    "mismatches": [],
+    "code_hashes_time": "2026-10-26 00:35:51",
+    "run_log_time": "2026-10-26 00:36:26",
+    "source_mtime_range": "2026-10-26 00:29:07 to 00:33:10",
+    "result": "all 14 run files hash-match current source; source was frozen before code_hashes and final_run; no post-run source changes detected",
+    "checks": {
+      "final_build": "pass",
+      "final_test_dyn_cleanup": "ALL_CHECKS_PASS failures=0",
+      "final_test_online_source": "ok",
+      "final_test_schema": "ok",
+      "final_test_freshness": "ok"
+    }
+  },
+  "acceptance": [
+    {
+      "item": 1,
+      "title": "frame/session/coordinate and actual execution range",
+      "status": "pass_behavior_set_level",
+      "evidence": {
+        "received_status": 821,
+        "session_match": "821/821",
+        "frame_id": "camera_init",
+        "source_unknown": 0,
+        "source_duplicate": 0,
+        "cloud_messages": 1185,
+        "lio_accepted": 593,
+        "vio_rejected": 592,
+        "unique_requested_cells": 2352,
+        "unique_negative_cells": 1053,
+        "executions_with_negative_cells": 367,
+        "executions_with_negative_and_lio_deletion": 232,
+        "eligible_node_visits": 843,
+        "skipped_unreconstructable_terminal_node_visits": 5129,
+        "skipped_incomplete_node_visits": 0,
+        "lio_support_entries": 3554,
+        "lio_ancestor_copy_entries": 363,
+        "lio_primary_support_entries": 3191,
+        "vio_points_removed": 110
+      },
+      "limitations": [
+        "per-cell deletion keys are still not logged; negative-cell evidence is request-set-level",
+        "skip count is terminal-node visits, not unique map nodes",
+        "published unique confirmed cell count 2581 is a 4-decimal reconstruction estimate, not the authoritative published cell universe; received 2352 comes from actual status integer cells",
+        "803/2352=34.1% is a conservative upper bound using the known received denominator; 803/2581=31.1% is only a conditional estimate based on the reconstructed denominator and is not a strict published-cell coverage upper bound"
+      ]
+    },
+    {
+      "item": 2,
+      "title": "publish to consume-complete latency on the production confirmed denominator",
+      "status": "limited_92_96_not_full",
+      "ledger": {
+        "published_confirmed": 483,
+        "received_confirmed": 450,
+        "executed_confirmed": 449,
+        "stale_confirmed": 1,
+        "missing_confirmed": 33,
+        "executed_fraction": 0.9296066252587992,
+        "stale_fraction": 0.002070393374741201,
+        "missing_fraction": 0.06832298136645963,
+        "equation": "483 = 449 + 1 + 33"
+      },
+      "latency_ms": {
+        "all_executed_timely": true,
+        "executed": 449,
+        "status_send_call_to_return": {"n": 821, "p50": 0.099, "p95": 0.169, "max": 0.584},
+        "publish_to_recv_all_received": {"n": 821, "p50": 0.804, "p95": 16.860, "max": 30.027},
+        "publish_to_recv_confirmed_received": {"n": 450, "p50": 1.084, "p95": 6.873, "max": 23.465},
+        "publish_to_action_executed": {"n": 449, "p50": 1.499, "p95": 7.485, "max": 23.824},
+        "cloud_recv_to_action_executed": {"n": 449, "p50": 55.324, "p95": 89.060, "max": 97.559},
+        "action_only_executed": {"n": 449, "p50": 0.196, "p95": 0.416, "max": 0.695}
+      },
+      "missing": {
+        "confirmed": 33,
+        "candidate": 1,
+        "unknown_stale_clear": 1,
+        "total": 35,
+        "cause": "unproven: no consumer callback record and no ROS transport counter; no queue-drop attribution",
+        "note": "33 missing confirmed are the production-denominator gap; 1 candidate and 1 unknown stale_clear are additional missing statuses"
+      },
+      "note": "449/450 would be a conditional received-confirmed fraction (99.78%) and is not the production denominator; the report correctly uses 449/483."
+    },
+    {
+      "item": 3,
+      "title": "empty/candidate/unknown/stale and session isolation",
+      "status": "pass",
+      "runtime": {
+        "candidate": 69,
+        "unknown": 302,
+        "unknown_reasons": {"stale_output": 267, "no_dynamic_evidence": 30, "stale_drop": 5},
+        "skipped_decisions": {"not_confirmed": 371, "stale": 1},
+        "confirmed_stale": 1,
+        "confirmed_stale_age_ms": 100.258672,
+        "map_clear_triggered": false,
+        "consumer_replaced": 0,
+        "consumer_unconsumed": 0
+      },
+      "test_only_or_not_naturally_exercised": [
+        "confirmed with empty cleanup_cells",
+        "session mismatch / frame mismatch",
+        "actual frontend restart with old-session late status"
+      ]
+    }
+  ],
+  "coverage": {
+    "executions": 449,
+    "with_lio_deletion": 259,
+    "zero_lio": 190,
+    "vio_only": 0,
+    "noop": 190,
+    "requested_cell_instances": 4804,
+    "requested_unique_cells": 2352,
+    "executed_cell_instances": 803,
+    "executed_cell_instances_note": "primary-support cells only; sum of per-execution unique cells; global unique <=803",
+    "fractions": {
+      "over_requested_instances": 0.16715237302248126,
+      "over_received_request_unique_conservative_upper": 0.3414115646258503,
+      "over_reconstructed_published_unique_conditional": 0.3111197210383572
+    },
+    "published_confirmed_unique_cells_reconstructed_estimate": 2581,
+    "received_confirmed_unique_cells": 2352,
+    "missing_confirmed_unique_cells_reconstructed_estimate": 320,
+    "unique_cell_notes": [
+      "2581 is reconstructed from node_frames confirmed_points (4-decimal points); rounding can move 0.1 m boundary cells, so it is not the authoritative published cell universe. Received 2352 uses status integer cleanup_cells.",
+      "803 is primary-support cell instances summed over executions with global unique <=803. Because the published set contains the received set, 803/2352=34.1% is a conservative upper bound using the known received denominator; 803/2581=31.1% is only a conditional estimate based on the reconstructed denominator.",
+      "320 is the reconstructed union of the 33 missing confirmed status cell sets; 2581-2352=229 is only an arithmetic difference of reconstructed counts, not a precise set difference or a strict set partition with 320."
+    ],
+    "node_counts": {
+      "eligible": 843,
+      "skipped_unreconstructable_terminal": 5129,
+      "skipped_incomplete": 0,
+      "note": "per-execution node visits, not unique map nodes"
+    },
+    "planes": {"rebuilt": 593, "emptied": 2, "degenerate": 13},
+    "first_confirmation_wait": {
+      "available": true,
+      "total_confirmed_cells": 2581,
+      "cell_counts_are_reconstructed_estimates": true,
+      "total_confirmed_cells_note": "2581/2577/4 are reconstructed from 4-decimal confirmed_points and candidate_points; not an authoritative published cell universe",
+      "matched": 2577,
+      "unavailable": 4,
+      "p50_sec": 0.292932218,
+      "p95_sec": 0.495395992,
+      "max_sec": 2.207209998,
+      "definition": "per confirmed cell, first confirmed; strictly earlier candidate observations, contiguous gaps <=0.5 s, last candidate within 0.5 s; from streak start",
+      "caveat": "observed candidate-to-confirmed estimate; cell reuse/re-entry creates a long tail; not physical object motion onset; separate from publication-to-consumption latency"
+    }
+  },
+  "report_corrections": [
+    {
+      "severity": "minor",
+      "issue": "The 2581 published-cell denominator is reconstructed from 4-decimal confirmed_points; rounding can move 0.1 m boundary cells, so it is not an authoritative published cell universe. 803/2581=31.1% can only be a conditional estimate based on that reconstructed denominator, not a strict published-cell coverage upper bound.",
+      "action": "Do not call 31.1% the overall published-cell upper bound. Keep 803/2352=34.1% as the conservative upper bound using the known received request denominator; label 803 as primary-support cell instances."
+    },
+    {
+      "severity": "minor",
+      "issue": "Published/received/missing unique cells 2581/2352/320 can look inconsistent because 2581-2352 = 229, while 320 is the reconstructed union of missing-status cells and may overlap received cells.",
+      "action": "State that 2581/320 and the first-confirmation cell counts are 4-decimal log reconstruction estimates; 229 is only an arithmetic difference of reconstructed counts, not a precise set difference or a strict partition with 320."
+    },
+    {
+      "severity": "minor",
+      "issue": "803 executed cell instances are primary-support cells only, while LIO entries include 363 ancestor copies.",
+      "action": "Label 803 as primary-support cell instances in the coverage table."
+    },
+    {
+      "severity": "info",
+      "issue": "plane_rebuild_degenerate=13 is present in the run but omitted from the plane table.",
+      "action": "Optional: list 13 degenerate (1-2 point, non-plane) rebuilds; they are legal and not empty-node failures."
+    }
+  ],
+  "remaining": {
+    "confirmed_missing": 33,
+    "candidate_missing": 1,
+    "unknown_missing": 1,
+    "confirmed_stale": 1,
+    "cause": "unproven",
+    "coverage": "limited: 34.1% is a conservative upper bound using the known received request denominator; 31.1% is only a conditional estimate based on the reconstructed 2581 denominator, not a strict published-cell coverage upper bound",
+    "recommendation": "Accept as the conservative limited-scope final result; do not claim three items at 100%; no further replay is required for this task."
+  }
+}

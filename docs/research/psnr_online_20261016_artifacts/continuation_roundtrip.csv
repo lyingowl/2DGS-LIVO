@@ -1,0 +1,5 @@
+run,n,max_psnr_error,passed
+psnr_live_depth_s1,83,0.0,True
+psnr_live_depth_s2,90,0.0,True
+psnr_live_nodepth_s1,89,0.0,True
+psnr_live_nodepth_s2,93,0.0,True

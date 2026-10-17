@@ -1,0 +1,289 @@
+{
+  "schema": "tmr-b1-completed-pair-review-v1",
+  "review_id": "SVC_B1_COMPLETED_PAIR_REVIEW_20261026",
+  "task": "SVC-B1 completed OFF/ON pair result",
+  "date": "2026-10-26",
+  "role": "independent_reviewer",
+  "snapshot": {
+    "read_at_local": "2026-10-26 03:46 PDT",
+    "scope": "off/on/analysis raw artifacts, validator_fix.patch and completed_pair_report; no ROS/bag, no broad tests, no source edits, old reviews/failure report preserved",
+    "ros_started": false,
+    "bag_started": false,
+    "replay_started": false,
+    "source_edited": false
+  },
+  "pair_valid": true,
+  "result_admissible": true,
+  "can_run": true,
+  "can_run_scope": "pair already completed; result admissible for descriptive B1; no further replay in this review",
+  "blockers": [],
+  "verdict": {
+    "three_item_full_acceptance": false,
+    "one_pair_descriptive": true,
+    "summary": "The pair is technically valid and the reports match the raw artifacts, but it does not show a consistent person-domain map benefit, localization is unverified, and the small timing change is descriptive only.",
+    "completed_pair_report_cross_check": "matches raw analysis/paired_summary at the 03:46 snapshot; the report was updated after 03:42 and rechecked, with no contradiction found"
+  },
+  "native_and_validator": {
+    "native_fastlivo_d5_unchanged": true,
+    "only_validators_changed": true,
+    "off_code_hashes": {
+      "runner": "be65fda0046eae36ad4a31c3ce5706808cfd298e4d0becd56e9ca2da33ecbf97",
+      "analyzer": "8ded2d56eaa7fa566a5a3404612261c27b046910c2e2c2ea0d274d2b7a6b5b0a"
+    },
+    "on_code_hashes": {
+      "runner": "157be313bac552aa3a8c623da7d8273bee4c5a727c3e1434562e4a9da2416ea8",
+      "analyzer": "695d76cc1250c5a9805a5d39064c0e8b9a549e1d56b10ec76201f6b7164b698c"
+    },
+    "off_on_shared_native_entries": 15,
+    "validator_fix_reverse_apply_rc": 0,
+    "validator_fix_note": "runner flushes Sampler before resource check; analyzer accepts only the saved OFF resource false negative with exact hashes/counts",
+    "cxx_rebuilt": false,
+    "seventy_tests_rerun": false,
+    "result": "pass"
+  },
+  "off_preservation_and_revalidation": {
+    "off_exit": {
+      "ok": false,
+      "reason": "FAST-LIVO2 resource samples missing",
+      "sha256": "1c4a4d6408ea42123e7c20eb414d5db21938f314960b9ca0340b08f5b3f5e156"
+    },
+    "off_resource_samples": {
+      "sha256": "5d32bb1149af9c7ff387402311de5e4ea9bf8c24b8bc008b4bfe66cd72d97d11",
+      "rows": 67,
+      "fastlivo_pid_rows": 66,
+      "fastlivo_rss_rows": 66,
+      "fastlivo_cpu_n": 65,
+      "d5_pid_rows": 67,
+      "d5_rss_rows": 66,
+      "d5_cpu_n": 65
+    },
+    "pair_stopped": {
+      "sha256": "ab62cc90da30f2057eacc46eca0c58abf8435cf8fbb5002b4ce2e53a61d330c3",
+      "preserved": true
+    },
+    "revalidation": {
+      "path": "off/resource_revalidation.json",
+      "schema": "tmr-b1-resource-revalidation-v1",
+      "original_exit_sha256_match": true,
+      "resource_samples_sha256_match": true,
+      "original_reason_exact": true,
+      "resource_gate_pass": true,
+      "all_other_gates_pass": true,
+      "accepted_for_pair": true,
+      "counts_match": true,
+      "generic_override": false,
+      "applicable_arm": "off only",
+      "other_gates_still_enforced": [
+        "census freshness and exact region names",
+        "D5 errors and session",
+        "runtime nonempty",
+        "source watermark deltas",
+        "cloud/map count ratios",
+        "ON normal exit"
+      ]
+    },
+    "negative_checks": {
+      "actual_accept": true,
+      "wrong_exit_hash_reject": true,
+      "wrong_resource_hash_reject": true,
+      "empty_resource_reject": true,
+      "wrong_counts_reject": true,
+      "reviewer_in_memory_check": "actual true; wrong exit/resource/count/accepted flags all false",
+      "result": "pass"
+    }
+  },
+  "source_pair": {
+    "started_lidar_stamp": ["1732437229.341162", "1732437229.341162"],
+    "last_source_stamp": ["1732437259.2746551", "1732437259.2746551"],
+    "start_delta_s": 0.0,
+    "end_delta_s": 0.0,
+    "cloud_publish_count": [1185, 1185],
+    "cloud_ratio": 1.0,
+    "map_processing_count": [1781, 1781],
+    "map_ratio": 1.0,
+    "d5_cloud_messages": [1185, 1185],
+    "d5_processed": [591, 591],
+    "d5_core_errors": [0, 0],
+    "d5_publish_errors": [0, 0],
+    "confirmed_nonempty": [487, 480],
+    "timely": [589, 589],
+    "session_switches": [1, 1],
+    "analysis_valid": true,
+    "validation_warning": "off exit.ok=false accepted only via exact resource revalidation",
+    "result": "pass"
+  },
+  "census_direct_recalculation": {
+    "source": "direct off/census.json and on/census.json",
+    "person_uid31": {
+      "main_support_entries": [279, 520],
+      "main_delta": 241,
+      "support_entries": [546, 677],
+      "ancestor_copy_entries": [267, 157],
+      "plane_centers_in_region": [39, 39],
+      "plane_nodes_intersecting": [93, 99],
+      "unavailable_terminal_nodes": [64, 56],
+      "planes_on_unavailable_terminal_nodes": [64, 54],
+      "visual_points": [133, 106]
+    },
+    "person_uid79": {
+      "main_support_entries": [264, 213],
+      "main_delta": -51,
+      "support_entries": [362, 298],
+      "ancestor_copy_entries": [98, 85],
+      "plane_centers_in_region": [55, 54],
+      "plane_nodes_intersecting": [140, 141],
+      "unavailable_terminal_nodes": [113, 110],
+      "planes_on_unavailable_terminal_nodes": [113, 110],
+      "visual_points": [53, 46]
+    },
+    "static_sentinel": {
+      "main_support_entries": [38, 37],
+      "main_delta": -1,
+      "support_entries": [56, 55],
+      "ancestor_copy_entries": [18, 18],
+      "plane_centers_in_region": [35, 35],
+      "plane_nodes_intersecting": [82, 82],
+      "unavailable_terminal_nodes": [69, 69],
+      "planes_on_unavailable_terminal_nodes": [69, 69],
+      "visual_points": [0, 0]
+    },
+    "two_person_total_main": {
+      "off": 543,
+      "on": 733,
+      "delta": 190
+    },
+    "two_person_total_support": {
+      "off": 908,
+      "on": 975,
+      "delta": 67
+    },
+    "d5_conditional_domain": {
+      "cells_in_domain": [2562, 2562],
+      "main_entries": [1134, 604],
+      "main_delta": -530,
+      "support_entries": [1699, 758],
+      "ancestor_entries": [565, 154],
+      "plane_centers": [193, 172],
+      "truth_status": "detector-conditional, not independent truth"
+    },
+    "global": {
+      "nodes": [6006, 6034],
+      "main_support_entries": [26749, 26700],
+      "ancestor_copy_entries": [8635, 8135],
+      "planes": [3892, 3887],
+      "visual_points": [4191, 4133]
+    },
+    "result": "data valid; person domains inconsistent; no map-quality benefit claim"
+  },
+  "timing_and_resources": {
+    "frontend_all": {
+      "p50_ms": [2.2796, 2.21569],
+      "p50_rel": -0.02803562028426036,
+      "p95_ms": [20.5472, 20.3923],
+      "p95_rel": -0.007538740071639998,
+      "max_ms": [32.3853, 31.4407],
+      "total_ms": [8219.450606, 8067.95945],
+      "total_rel": -0.018430812868370443,
+      "events": [1781, 1781]
+    },
+    "lio": {
+      "p50_ms": [2.51714, 2.46031],
+      "p95_ms": [23.5487, 23.96875]
+    },
+    "vio": {
+      "p50_ms": [1.97828, 1.983895],
+      "p95_ms": [4.61894, 4.527212]
+    },
+    "post_decision_action_ms": {
+      "off_p50_p95_max": [0.00015, 0.000271, 0.000671],
+      "on_p50_p95_max": [0.193512, 0.401669, 0.772325]
+    },
+    "cleanup_total_age_ms": {
+      "off_p50_p95_max": [53.176748, 74.6602985, 98.21085],
+      "on_p50_p95_max": [53.3650205, 75.11587155, 96.676201]
+    },
+    "resources": {
+      "fastlivo_cpu_p50_p95_max_pct": [[127.85855491285427, 143.87211305649757, 159.82692387384535], [129.8528193704692, 145.83927201914761, 161.827766621066]],
+      "fastlivo_rss_p50_p95_max_kb": [[192536.0, 230492.0, 230512.0], [189100.0, 235464.0, 235484.0]],
+      "d5_cpu_p50_p95_max_pct": [[69.92264721796718, 85.89674783823193, 99.88854446694724], [66.92420373393199, 85.40072159636173, 95.893596458931]],
+      "d5_rss_p50_p95_max_kb": [[168308.0, 169056.0, 169120.0], [168460.0, 168836.0, 168908.0]]
+    },
+    "result": "descriptive only; no speedup or statistical non-inferiority claim"
+  },
+  "coverage": {
+    "d5_confirmed_nonempty": [487, 480],
+    "d5_received_confirmed_events": [473, 471],
+    "d5_executed": [472, 470],
+    "d5_missing_confirmed": [14, 9],
+    "off_skipped": 472,
+    "unconsumed": [0, 0],
+    "note": "missing is descriptive only; cause unproven; no queue-drop claim"
+  },
+  "localization": {
+    "ate_status": "unverified",
+    "ate_rmse_m": null,
+    "drift_status": "unverified",
+    "n_common": 1185,
+    "relative_position_difference_m": {
+      "p50": 0.008389488899807894,
+      "p95": 0.024248871870705967,
+      "max": 0.06624780600895397
+    },
+    "endpoint_difference_m": 0.0016325133996390553,
+    "max_step_off_on_m": [0.0435280300036655, 0.0440368984375603],
+    "interpretation": "engineering-only relative trajectory; not ATE and not no-harm evidence"
+  },
+  "three_item_conclusion": {
+    "item_1_person_map": {
+      "status": "no_consistent_benefit",
+      "summary": "uid31 main +241, uid79 -51, static -1; two-person total +190; D5 conditional main -530 is not truth"
+    },
+    "item_2_localization": {
+      "status": "unverified",
+      "summary": "no ATE/drift; relative trajectory only"
+    },
+    "item_3_timing": {
+      "status": "descriptive_only",
+      "summary": "front-end p50 -2.80%, p95 -0.75%, total -1.84%; ON cleanup p50 0.1935 ms; no acceleration or statistical non-inferiority"
+    },
+    "overall": "pair valid and result admissible for descriptive B1; not three-item acceptance"
+  },
+  "new_issues_or_scope_limits": [
+    "person_uid31 and uid79 move in opposite directions; fixed spheres/common endpoint do not guarantee a one-way reduction; cause not decomposed in this round",
+    "D5 confirmed 487 vs 480 and missing 14 vs 9 are descriptive; no queue-drop or transport-improvement claim",
+    "static sentinel -1 is near noise and does not prove static protection",
+    "front-end p50 -2.80% is not acceleration; LIO p95 +1.78%, VIO p50 +0.28%; one pair has no statistical power",
+    "rois.json retains internal kind=person_independent; reports use conditional_human_label_sphere and must not treat the internal field as real 3D truth",
+    "completed_pair_report's 'item 3 did not trigger the +5% attention line' is a descriptive reminder, not a non-inferiority/acceptance result",
+    "B1-L remains unexpanded; no queue fix and no new replay"
+  ],
+  "completed_pair_report": {
+    "path": "docs/stage6/tmr_preflight/tm_fast_livo_cleanup_b1_completed_pair_report.md",
+    "exists": true,
+    "cross_checked": true,
+    "matches_raw_analysis": true,
+    "claims_allowed": [
+      "pair valid",
+      "source watermarks equal",
+      "person domains inconsistent",
+      "D5 conditional domain reduction only",
+      "localization unverified",
+      "timing descriptive only"
+    ],
+    "claims_not_allowed": [
+      "three-item acceptance",
+      "person pollution reduction",
+      "map quality improvement",
+      "localization no-harm",
+      "statistical non-inferiority",
+      "long-term real-time claim"
+    ]
+  },
+  "ruling": {
+    "pair_valid": true,
+    "result_admissible": true,
+    "remaining_blockers": [],
+    "reason": "The raw artifacts support a valid descriptive pair. No new execution blocker; the person-domain result is inconsistent, localization remains unverified, and timing is single-pair descriptive.",
+    "next_step": "Planner may close B1 as a descriptive pair with the stated limits; no further B1 replay, B1-L expansion, or queue fix is authorized by this review."
+  }
+}
