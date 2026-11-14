@@ -480,15 +480,42 @@ def topic_key(topic):
     return _topic_key(topic)
 
 
+PUBLISH_BOUNDARY_SLOP_SEC = 1e-9
+
+
+def select_published_count(prefix_count, remaining_progress_sec, stop_progress_sec,
+                           slop_sec=PUBLISH_BOUNDARY_SLOP_SEC):
+    """Count the records the publisher releases for one target progress.
+
+    This is the single implementation of the PF1 selection rule ``progress <=
+    stop + slop`` over the frozen prefix plus the remaining records.  The live
+    publisher feeds record times relative to the shared origin; the CPU runner
+    feeds the same per-record ``bag_progress_sec`` index.  Keeping one function
+    prevents the expected count from drifting away from what is published.
+    """
+    stop = float(stop_progress_sec)
+    count = int(prefix_count)
+    for progress in remaining_progress_sec:
+        if float(progress) <= stop + slop_sec:
+            count += 1
+    return count
+
+
 def write_release_plan(directory, *, run_id, bag_path, bag_sha256, origin_sec,
                        prefix, remaining, rate=1.0, target_progress_sec=140.0,
-                       hard_limit_sec=150.0, prepared_at_unix=None):
+                       hard_limit_sec=150.0, prepared_at_unix=None,
+                       deadline_offset_sec=None):
     """Write the frozen PF1 release plan read by the backend before ready.
 
     ``first_remaining_progress_sec`` is the shared-origin progress of the exact
     first record the state machine releases after ready; it is measured from the
     bag record order (never guessed from the prefix end) and pins the common
     optimization deadline.
+
+    ``deadline_offset_sec`` is opt-in: when set, the plan carries an explicit
+    ``ready + offset`` training budget independent of the input target.  When
+    omitted, the legacy ``(target - first)/rate`` formula and the absence of the
+    field are preserved.
     """
     import time as _time
     directory = Path(directory)
@@ -525,6 +552,12 @@ def write_release_plan(directory, *, run_id, bag_path, bag_sha256, origin_sec,
         provenance_semantics='record-level bag boundary; message-internal source composition unknown',
         prepared_at_unix=(_time.time() if prepared_at_unix is None else float(prepared_at_unix)),
     )
+    if deadline_offset_sec is not None:
+        offset = float(deadline_offset_sec)
+        if not math.isfinite(offset) or offset <= 0:
+            raise ValueError('deadline_offset_sec must be finite and positive')
+        payload['deadline_offset_sec'] = offset
+        payload['deadline_definition'] = 'ready + deadline_offset_sec (explicit budget)'
     target = directory / RELEASE_PLAN_FILE
     tmp = directory / (RELEASE_PLAN_FILE + '.tmp')
     tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + '\n')

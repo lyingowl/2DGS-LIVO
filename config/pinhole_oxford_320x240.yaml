@@ -1,0 +1,59 @@
+# Oxford Spires experimental profile, one-time 320x240 derivation of the
+# long-term user entry config/pinhole_oxford.yaml (640x480, fx=fy=320).
+#
+# Derivation (exact 0.5 scale of the user base profile):
+#   fx=fy=320*0.5=160, cx=319.5*0.5=159.5, cy=239.5*0.5=119.5,
+#   width=640*0.5=320, height=480*0.5=240.
+# Principal point follows the same pixel-centre convention as the base file
+# ((W-1)/2, (H-1)/2), not a different +0.5 convention.
+#
+# Raw fisheye K/D remain the user's official 699-series values; the virtual
+# pinhole target is a separate camera domain and is never mixed with the
+# official NVS processed camera (which keeps its own K).
+
+intrinsics:
+  fx: 160.0
+  fy: 160.0
+  cx: 159.5
+  cy: 119.5
+  width: 320
+  height: 240
+
+image_preprocess:
+  mode: fisheye_to_pinhole
+  src_model: equidistant
+  src_width: 1440
+  src_height: 1080
+  src_scale: 1.0
+  src_fx: 699.3743
+  src_fy: 698.0469
+  src_cx: 712.873
+  src_cy: 559.5695
+  k1: -0.04128087844961968
+  k2: 0.0006219036160906912
+  k3: -0.0009998671538287006
+  k4: -8.250639409450494e-05
+  # Derived target; must match intrinsics above.
+  dst_width: 320
+  dst_height: 240
+  dst_fx: 160.0
+  dst_fy: 160.0
+  dst_cx: 159.5
+  dst_cy: 119.5
+
+# Extrinsics are copied verbatim from config/pinhole_oxford.yaml, which
+# matches FAST-LIVO2 config/oxford_spires.yaml:
+#   T_lidar_camera = T_cl (p_cam = T_cl * p_lidar)
+#   T_imu_lidar    = T_il (p_imu = T_il * p_lidar)
+# and the backend composes T_cw = T_cl * inv(T_il) * inv(T_wi).
+T_lidar_camera:
+  - [0.009769443369467168, 0.9999460020163569, 0.0035427429705001123, 0.00035060884033447846]
+  - [0.007671197638838445, 0.003467861351881818, -0.9999645627043141, -0.079574053851818]
+  - [-0.9999228523756403, 0.009796274248324188, -0.007636904334543504, -0.053826061545697405]
+  - [0.0, 0.0, 0.0, 1.0]
+
+T_imu_lidar:
+  - [-0.0179010935, -0.9998395, 0.000724771588, -0.00298737408]
+  - [0.999839311, -0.0179003915, 0.000963774848, -0.0162174455]
+  - [-0.000950646466, 0.000741907749, 0.999999273, 0.0837937008]
+  - [0.0, 0.0, 0.0, 1.0]

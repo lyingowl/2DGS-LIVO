@@ -1,0 +1,11 @@
+test_deadline_still_locks_and_checkpoints (__main__.PollFastPathTest) ... ok
+test_frozen_without_deadline_skips_map_lock (__main__.PollFastPathTest) ... ok
+test_future_deadline_without_pending_skips_map_lock (__main__.PollFastPathTest) ... ok
+test_no_work_skips_map_lock (__main__.PollFastPathTest) ... ok
+test_pending_snapshot_still_locks_and_checkpoints (__main__.PollFastPathTest) ... ok
+test_wall_budget_still_locks_and_freezes (__main__.PollFastPathTest) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.000s
+
+OK

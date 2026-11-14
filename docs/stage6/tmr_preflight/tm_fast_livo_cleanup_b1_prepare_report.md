@@ -117,7 +117,7 @@ OFF 臂 confirmed cleanup cells 并集，固定于 OFF 后、ON 前；两臂复�
 
 **未验证。** 已检查：
 
-- `review_history.md`：历史 `rosbag info` 列出 `/vrpn_client_node/UGV/pose`（52,134 条），但无源时间/外参验证。
+- `research/archive/legacy/review_history.md`：历史 `rosbag info` 列出 `/vrpn_client_node/UGV/pose`（52,134 条），但无源时间/外参验证。
 - `docs/dataset_registry.md`：明确 VRPN 坐标变换、时间戳关联和覆盖未验证，不能用于定位评估。
 - `docs/stage0/dynamic01_tf.yaml`：运行时 `/tf` 只有 `camera_init→aft_mapped`，没有 world/UGV VRPN frame。
 - `docs/stage0/dynamic01_runtime_topics.json`：`/aft_mapped_to_init` 在 `camera_init`，派生发布时间不是源观测时间。

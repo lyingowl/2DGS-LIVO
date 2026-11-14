@@ -1,0 +1,24 @@
+# Pre-existing broken links at 2026-11-14 reorganization (legacy; do not add to this list)
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> review.md#q1-序贯评测实现复审2026-10-07
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> review_history.md#br-e-s6-r3-q1-序贯评测实现复审reviewer2026-10-07
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/tm_fast_livo_cleanup_b1_completed_pair_report.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/tm_fast_livo_cleanup_b1_completed_pair_review.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_prepare_report.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_map_pilot_report.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_m3_report.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_r30_report.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_r3_review.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_r3_report.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_r4_report.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_r4_ratio_note.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_r4_ratio_review.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_r5_report.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_r5_review.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> scripts/tm_dynamic_cloud_d5/REPLAY.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_r6_report.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_r6_review.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_r7_report.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_r7_review.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_r8_report.md
+docs/stage6/s6_e_s6_r2_r3_full_protocol_history.md -> docs/stage6/tmr_preflight/b2_r8_review.md
+docs/stage3/rb_depth_completion_survey_task.md -> url

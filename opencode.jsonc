@@ -1,0 +1,31 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // Keep the main ChatGPT/OpenAI session recoverable for long research tasks.
+  // Native compaction is used only when the selected OpenAI model supports it.
+  "compaction": {
+    "auto": true,
+    "keep": {
+      "tokens": 30000
+    },
+    "buffer": "20%"
+  },
+
+  "providers": {
+    "openai": {
+      "settings": {
+        "compaction": {
+          "type": "native"
+        }
+      }
+    }
+  },
+
+  // These files are the durable project memory for every model and agent.
+  "instructions": [
+    "research/objective.md",
+    "research/current_state.md",
+    "research/decisions.md",
+    "research/handoff.md"
+  ]
+}

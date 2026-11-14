@@ -1,0 +1,11 @@
+test_both_unavailable_returns_unavailable (__main__.ResourceNVMLTest) ... ok
+test_nvml_init_failure_falls_back_to_nvidia_smi (__main__.ResourceNVMLTest) ... ok
+test_nvml_query_failure_falls_back_to_nvidia_smi (__main__.ResourceNVMLTest) ... ok
+test_nvml_success_does_not_spawn_subprocess (__main__.ResourceNVMLTest) ... ok
+test_resource_fields_and_peak_are_unchanged (__main__.ResourceNVMLTest) ... ok
+test_resource_unavailable_status_is_preserved (__main__.ResourceNVMLTest) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.017s
+
+OK

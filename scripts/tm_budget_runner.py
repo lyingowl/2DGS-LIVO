@@ -43,6 +43,10 @@ MANIFEST = PREFLIGHT / 'pf1_current_bag' / 'manifest.json'
 RECORD_COVERAGE = PREFLIGHT / 'pf1_current_bag' / 'record_coverage.csv'
 DATASET = ROOT / 'data/m3dgr'  # placeholder dataset path; overridable
 
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from utils.tmr_handshake import select_published_count  # noqa: E402
+
 TARGETS_SEC = (120.0, 140.0)
 HARD_LIMIT_SEC = 150.0
 RATE = 1.0
@@ -91,6 +95,41 @@ def load_bag_facts(preflight=PREFLIGHT):
         targets_sec=list(manifest.get('targets_sec') or TARGETS_SEC),
         manifest_path=str(MANIFEST),
         record_coverage_path=str(RECORD_COVERAGE),
+    )
+
+
+def published_window(facts, target_progress_sec, record_coverage_path=None):
+    """Expected published records for one target, using the publisher's rule.
+
+    The per-record index is the same frozen ``record_coverage.csv`` the run
+    facts were built from.  ``select_published_count`` is the shared
+    implementation used by ``pf1_handshake`` at runtime, so the expected count
+    cannot silently drift from the records actually released.
+    """
+    path = Path(record_coverage_path or facts.get('record_coverage_path')
+                or RECORD_COVERAGE)
+    with open(path) as stream:
+        rows = list(csv.DictReader(stream))
+    total = int(facts['record_count'])
+    if len(rows) != total:
+        raise ValueError('record coverage rows %d != bag record count %d'
+                         % (len(rows), total))
+    prefix_count = int(facts['prefix_last_index']) + 1
+    remaining = rows[prefix_count:]
+    expected = select_published_count(
+        prefix_count, (float(row['bag_progress_sec']) for row in remaining),
+        float(target_progress_sec))
+    return dict(
+        schema='tmr-pf1-published-window-v1',
+        target_progress_sec=float(target_progress_sec),
+        prefix_count=prefix_count,
+        full_bag_record_count=total,
+        expected_published_total=int(expected),
+        excluded_after_target=total - int(expected),
+        last_published_index=(int(expected) - 1 if expected else None),
+        first_excluded_index=(int(expected) if expected < total else None),
+        first_excluded_progress_sec=(float(rows[expected]['bag_progress_sec'])
+                                     if expected < total else None),
     )
 
 
@@ -221,8 +260,9 @@ def arm_overrides():
         prequential_run_id='',
         # old wall-clock quality eval off
         eval_wall_sec=None,
-        # baseline point-cloud/dedup settings preserved
-        use_exact_vectorized_dedup=False,
+        # GS-S4 baseline: use the reviewed element-wise-equivalent exact
+        # vectorized dedup (69/69 evidence in GS-S3), no --loop_dedup.
+        use_exact_vectorized_dedup=True,
         # baseline dynamic mask + publishing preserved
         dynamic_mask_from_depth=True,
         dynamic_mask_from_residual=True,

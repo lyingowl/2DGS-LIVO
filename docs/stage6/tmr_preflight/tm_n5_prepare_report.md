@@ -1,6 +1,6 @@
 # N5 Provider 优先级实现、terminal 终点与服务采纳接线修订报告（M3-P）
 
-状态：**首版独立审查阻断的最小返工与最终 review 仅剩的 P1-C2 terminal 停止门均已收口，仅重跑无设备 CPU 检查；未启动 GPU、ROS、publisher 或训练，四跑仍未执行。** 本报告是 `tm_n5_prepare_report.md` 的修订版，不覆盖 `tm_n5_prepare_independent_review.md`，也不修改 `plan.md`、`review.md`、`review_history.md` 或旧 raw 证据。首版报告、预注册、patch、命令与 CPU 日志保留在 `output/s6/tmr_preflight/n5_prepare/revision_before/`；本轮修改前的两份源码 dirty 基线也保存在同一目录。terminal 停止门修改前的基线另存于 `output/s6/tmr_preflight/n5_prepare/terminal_stop_before/`，收口见 §11。
+状态：**首版独立审查阻断的最小返工与最终 review 仅剩的 P1-C2 terminal 停止门均已收口，仅重跑无设备 CPU 检查；未启动 GPU、ROS、publisher 或训练，四跑仍未执行。** 本报告是 `tm_n5_prepare_report.md` 的修订版，不覆盖 `tm_n5_prepare_independent_review.md`，也不修改 `plan.md`、`review.md`、`research/archive/legacy/review_history.md` 或旧 raw 证据。首版报告、预注册、patch、命令与 CPU 日志保留在 `output/s6/tmr_preflight/n5_prepare/revision_before/`；本轮修改前的两份源码 dirty 基线也保存在同一目录。terminal 停止门修改前的基线另存于 `output/s6/tmr_preflight/n5_prepare/terminal_stop_before/`，收口见 §11。
 
 ## 1. 首版失败事实与本次结论
 

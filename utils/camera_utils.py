@@ -48,10 +48,27 @@ def loadCam(args, id, cam_info, resolution_scale):
         loaded_mask = None
         gt_image = resized_image_rgb
 
+    # Scale the calibrated principal point to the *actual* output image size
+    # exactly once. FoV is resize-invariant, so the effective focal lengths are
+    # recovered from the output size; cx/cy use the same sx/sy ratio.
+    intrinsics = None
+    if getattr(cam_info, 'cx', None) is not None and getattr(cam_info, 'cy', None) is not None:
+        out_h, out_w = gt_image.shape[1], gt_image.shape[2]
+        sx = float(out_w) / float(cam_info.width)
+        sy = float(out_h) / float(cam_info.height)
+        intrinsics = {
+            'fx': fov2focal(cam_info.FovX, out_w),
+            'fy': fov2focal(cam_info.FovY, out_h),
+            'cx': float(cam_info.cx) * sx,
+            'cy': float(cam_info.cy) * sy,
+            'width': out_w, 'height': out_h,
+        }
+
     return Camera(colmap_id=cam_info.uid, R=cam_info.R, T=cam_info.T, 
                   FoVx=cam_info.FovX, FoVy=cam_info.FovY, 
                   image=gt_image, gt_alpha_mask=loaded_mask,
-                  image_name=cam_info.image_name, uid=id, data_device=args.data_device)
+                  image_name=cam_info.image_name, uid=id, data_device=args.data_device,
+                  intrinsics=intrinsics)
 
 def cameraList_from_camInfos(cam_infos, resolution_scale, args):
     camera_list = []
@@ -79,6 +96,10 @@ def camera_to_JSON(id, camera : Camera):
         'position': pos.tolist(),
         'rotation': serializable_array_2d,
         'fy' : fov2focal(camera.FovY, camera.height),
-        'fx' : fov2focal(camera.FovX, camera.width)
+        'fx' : fov2focal(camera.FovX, camera.width),
+        'cx' : (float(camera.cx) if getattr(camera, 'cx', None) is not None
+                else (float(camera.width) - 1.0) * 0.5),
+        'cy' : (float(camera.cy) if getattr(camera, 'cy', None) is not None
+                else (float(camera.height) - 1.0) * 0.5),
     }
     return camera_entry

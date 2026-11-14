@@ -1,130 +1,58 @@
-# Review.md — 当前有效审查结论
+# Review.md — 当前有效审查结论（索引）
 
-本文件只保留当前有效裁定。完整逐轮记录见 [review_history.md](review_history.md)，最新审查见 [T-M1～T-M4独立审查报告](docs/stage6/e_s6_tm1_tm4_review_20261017.md)，此前证据按各节日期追溯。已被后续修复覆盖的历史意见不再作为现行阻塞。
+> 2026-11-14 瘦身：原 132 KB 累积正文已**逐字**归档至 [review_before_slim_20261114.md](research/archive/legacy/review_before_slim_20261114.md)（更早轮次见 [review_history.md](research/archive/legacy/review_history.md)）。
+> 本文件今后只放**最近一轮**独立审查结论的摘要（≤ 1 屏）+ 下表索引；每轮关闭后，把上一轮摘要从这里移入归档并在表中追加一行。
+> 自 GS-A5 起的审查（GS-A5…A8、TB-N、OFF-Q、EXT-G1、CROSS-*、DYN-V1、AUDIT-18+、Oxford）不在本文件中，其审查文件见 [实验索引](research/experiments/INDEX.md) 与各 `docs/**/*_review*.md`。
+> 命名/章节规范见 [research/naming.md](research/naming.md)。
 
-## T-M1～T-M4 最新Coder交付复审（2026-10-17）
+## 最近一轮
 
-审查基准为 `7caadbc..630f0f9`、`plan.md` §12.8.23、四份T-M交付报告及原始replay/live数据。本轮独立复算四个分析器，核对8组真实live日志，执行CPU计数、采纳逻辑及生产方法反例。**T-M3将在线入口默认重置值改为0.1的窄范围结论可以接受；T-M2/T-M4继续保持候选默认OFF、不采纳。T-M1的测量验收不能笼统写全部通过，T-M4的充分实时与机制归因需要返工。** 下文10月15日“默认仍为0.01、待裁定”的记录保留其历史时点；当前实现和默认值以本节及T-M3提交为准。详细证据、复算命令和后续动作见 [T-M1～T-M4独立审查报告](docs/stage6/e_s6_tm1_tm4_review_20261017.md)，机器可读证据见 [审查产物](docs/stage6/tm_review_20261017/)。
+- 暂无新增（项目因主模型额度耗尽暂停；恢复后的第一轮审查写在此处）。
 
-| Coder任务 | 已复算的结果 | 本轮审查裁定 |
-|---|---|---|
-| T-M1生产测量 | 488帧checkpoint恢复PSNR差0；实际427 train/61 test，留出零更新 | 工程交付可保留；A1事后替代、A2未测PLY、A3验证器可假通过，需分级登记 |
-| T-M2统计生命周期 | mergegate相对ctl −0.265/+0.322dB；radiigate −0.348/+0.049dB；屏幕剪枝32549/31833点 | 两门控不采纳；混合无观测组、统计清零周期/resume和离窗回退尚未交齐 |
-| T-M3重置复核 | 同21张固定图像post-prune +3.970/+4.146dB，recovery +6.239/+5.982dB；留出同向 | 接受Dynamic01 replay范围内默认0.1；不外推为长期稳定、跨场景或Q1通过 |
-| T-M4在线预算 | 8次live；三元同图交集1帧、二元24帧；三个候选均未满足采纳口径 | 暂不采纳合理；主质量指标、实时解释和机制结论存在下述问题 |
+## 归档索引（原文顺序，标题含日期/审查者/范围）
 
-**P1：首次与最终PSNR定义混用，影响T-M4主指标。** `prequential_eval.subset_psnr()`先对RGB全体求MSE再取log；`training_report()`调用CHW输入的 `utils.image_utils.psnr(...).mean()`，先按通道取log再平均。分析器把两者直接相减作为入窗增益及二元保持量。CPU反例在预测完全不变、通道MSE=0.01/0.04/0.09时会产生 **+1.502393dB假增益**；偏差随图像和模型变化，不能假设臂间自动抵消。应统一公式并补保存首评误差统计/快照，再重算或重测。T-M2/T-M3同入口两臂比较的数值可保留。
-
-**P1：零queue-full丢弃只说明入队交接，没有证明端到端实时。** 八组测量窗内Provider另主动flush **52–91帧**，还有明确的low_motion选择；不能把它们和queue-full、上游同步丢失、后端完成更新混成同一个计数。记录中的offered约2790实际来自约140s样本跨度，报告除以145称19.2Hz也需更正。p10实现29样本取了第2小值；nearest-rank应第3小，线性分位数介于第3/4，修正后仍只有0～1.08iter/s。评测停滞是真实负载，不能据“无区分度”只保留中位数。现结论应收紧为“queue-full交接门槛满足，端到端实时性未验证”；本轮并未据flush就反判所有臂不实时。
-
-**P1：wall评测不是冻结地图的同批快照，尚缺真正exit评测与固定信息水位。** 单组 `wall30` 中ctl s0点数从25899变为27021，s1从17878变为20583，说明逐相机解锁期间PointCloudProvider持续扩图。最后一个窗内wall分数也可能早于离窗多秒，不能当作离窗分数。应补快照epoch、评测时刻、点云水位及直接exit事件取分；约120s固定进度、近期/累计留出和HIST-FROZEN也应分别交付，不能只以合并后的 `v_final-v_first`替代全部主指标。
-
-**P1：离窗预算和FIFO解释与原始计数不符。** 报告使用的 `n_updates` 是最终累计值，每组有210–350张已离窗图像后来仍被优化。按逐次optimized事件重算，ctl离窗前均值为 **3.602/4.069**，prio5为 **3.725/3.829**，hr10为 **3.019/3.026**，wrefresh为 **3.877/3.863**，不能沿用表中4.27等最终值作为离窗预算。wrefresh逐出序列有 **84/79次相邻UID倒序**，ctl为0；“已退化FIFO”缺少依据。prio5只优先旧缓存栈内的新帧，新到Provider帧尚未入栈时仍不可选，也没有兑现原设想的入窗前5次强制优先。保持不采纳决定，修正机制解释。
-
-**P1：默认关闭测量仍有生产资源回归。** `CameraProvider`无条件 `_train_history.append(cam)`，保存完整相机强引用，滑窗逐出后RGB、深度及设备状态不能释放，内存随累计接受帧数增长；预算计数字典也默认增长。“没有新CSV”不能证明默认OFF路径无新增行为。历史功能应门控并限制缓存大小，保存必要CPU数据，补默认路径长程内存检查；当前未证实OOM，不能把资源风险写成已发生崩溃。
-
-**P1/P2：T-M2与验收器还有可复现实现缺口。** 合并前只删除denom=0候选，未按冻结要求拒绝整个混合体素组；CPU生产方法反例中“两点已观测+一点无观测”仍发生合并。专用统计仅在成功合并append时清零，空/全拒绝组持续累积，capture/restore也不保存新统计。A3先按MD5折叠行再检查train/test交集，注入一条同MD5的冲突test行仍判 `pass=true`；实际原数据本轮未发现泄漏。T-M4的 `adopt`表达式还漏用了triple模式的gain约束：20帧合成反例中候选入窗增益下降9dB、其余门槛满足，仍返回 `adopt=true`。本次pair分支全部拒绝，未因此发生错误采纳，但脚本修复前不能复用验收。
-
-**后续顺序**：先修指标一致性、默认历史缓存、验收假通过和统计周期；随后冻结地图评测、exit计数与信息水位、分层丢弃及端到端延迟，再决定是否新增GPU实验。T-M3当前默认0.1保留。CAL21在本套件全为RGB留出审查帧，应纠正“当前窗口训练拟合”的叫法；静态独立序列和充足新视角泛化仍缺。本轮未重跑ROS/GPU，未改算法、`plan.md`或`paper_evidence.md`；H6、阶段6关闭未通过及阶段7/8不解锁均不变。
-
-## 训练失效归因审查（2026-10-15）
-
-本轮审查基准为 `docs/train_slam_quality_issues_20261015.md`、当前 `plan.md` 的阶段账本与阶段 5/6 的验收协议，代码基准为该审计记录的 `1a744f7`，并复核了 `output/rev_geom/G_ctl_s1`、`G_noopreset_s1`、`G_normfrom0_s1` 及 `output/s6/r3q1b_human_s1` 的原始 CSV、配置和日志。结论是：**应立即把透明度重置/剪枝调度和验收协议修订提交 Planner；本轮不直接修改 `plan.md`，也不改判阶段状态。** 审计文档可以作为 Planner 输入，但提交前必须修正下述几个过强或不准确的表述。
-
-**P0：透明度重置与剪枝阈值的冲突已被代码和对照运行共同证实。** `train_slam.py` 在第 3000 次迭代调用 `reset_opacity()`，实现把每个已有高斯的不透明度压到不超过 `0.01`；第 3100 次 densify/prune 又以 `opacity_cull=0.05` 剪枝。对照运行的点数从 275,681 降到 15,556，另一条同样重置的臂从 277,943 降到 11,001，而将 `opacity_reset_interval` 改为 100000 的臂没有同类坍塌，说明这是当前训练失效的首要候选根因。审计文档把它写成“必然删除全部高斯”过强：重置到剪枝之间仍有约 100 次优化，可见点可能恢复 opacity，增量摄入也可能引入未经历重置的新点；densify 本身复制父点 opacity，不能单凭复制保证存活；实际产物也明确留下了 11,001–15,556 个点。因此应改为“在当前配置下造成近乎全图剪枝/地图坍塌”。
-
-这里还有一个会影响因果归因的隐藏变量：`opacity_reset_interval` 同时控制第 3000 次之后的 `size_threshold=20` 尺度剪枝（同时启用屏幕半径与世界尺度判据）。`G_noopreset_s1` 与默认臂的差异不只是“是否重置透明度”，还改变了尺寸剪枝的启用时点；所以约 13.7 dB 的差异是强烈的失效证据，却不是已经隔离的修复收益。Planner 应先冻结修法方向，先固定尺度剪枝时点，单独验证透明度重置的影响，再预注册一种修法；降低 `opacity_cull` 会改变所有周期的剪枝，提高重置上限也不会抬升原本低于该上限的点，二者均不能仅凭阈值大小就宣称有效，并将透明度剪枝和尺寸剪枝解耦或至少逐点记录两类剪枝原因。验收应包含重置前、重置后首个剪枝周期和恢复期的点数、opacity 分布、保留/删除原因以及固定留出指标，不能只看最终 PSNR。
-
-**P1：留出证据的缺口需要改写，而不是写成完全不存在。** 三个 `prequential_eval.csv` 各有 488 行，其中 116 行的首次评测迭代不小于 3000；接受集掩膜覆盖的 post-reset 行有 10 行，其中 9 行发生在第 3100 次剪枝之后，三臂的 UID 和迭代可对齐。这些行是有限的诊断证据，不能替代固定留出集，但“没有任何一条重置后的留出证据”不准确。另一方面，`eval_log_full.csv` 的第 5000 次结果是固定 5 个训练视角，默认臂 5.399 dB、禁用重置臂 19.119 dB，约 13.7 dB 只能称训练视角收益，不能称独立留出收益。
-
-现有 prequential 评测只在帧首次被选中时评一次，不能回答同一帧在重置前后是否退化；post-reset 的十行还受单 seed、首次选择时刻和地图规模变化影响。Planner 应新增一条预注册的固定 UID 留出协议，在重置前、重置后首个剪枝周期和恢复期分别冻结地图快照，对同一批 UID 重复评测，并固定掩膜有效域与训练信息水位。这样才能区分“重置造成坍塌”与“重置后重新学习不足”，也才能把修复收益从训练集数字中分离出来。
-
-**P1：几何正则的归因可以保留为否证，但范围要收紧。** 将 `lambda_normal_from_iter` 从 7000 改为 0 的臂在同一重置冲突下第 5000 次为 5.405 dB，对照为 5.399 dB，不能解释坍塌；本轮三臂的 `lambda_dist=0.0` 使其加权畸变正则恒为零。因此这组结果只能否定“提前启用 normal regularization 能解释本次重置崩溃”，不能证明该正则在修复透明度调度后没有质量作用。Planner 若保留该问题，应在重置问题隔离后再测，不要用当前坍塌臂对其做正向或负向方法结论。
-
-**P1：在线点云队列的丢弃是真实工程风险，但当前文档把它和地图覆盖损失、具体根因连得过快。** `rb_g4_004` 日志确实记录 `recv=5800`、`enq=2297`、`drop_full=3440`、`invalid=63`，队列长期为 500；这能证明大量点云没有进入队列，不能直接证明地图空间覆盖减少了 59%，也不能只凭该计数确定是训练吞吐、消费线程、采样、loss gate 或写盘中的哪一层造成。应提交 Planner 登记为“观测丢失/覆盖风险”，要求按云帧 UID、点数、时间范围、接收/入队/消费/采样/`loss_gate_skip` 原因和空间覆盖分别统计，再设计背压或丢弃策略的对照实验。相机队列 flush、点云队列满和点云 loss gate 也应分开报告。
-
-**P2：两个测量定义需要改成诊断限制。** `low/high` 是同一残差图按自身 0.8 分位数切分，不能当作静态/动态标签，相关 PSNR 只能描述“残差低/高分区”，不能支持动态物体归因。M-detector 的标签契约则不是读取端错配：源码和接口文档都规定 `0=static、1=dynamic、2=unknown`，无有效投影标为 unknown 是冻结设计。对 488 张 dense mask 的独立统计为 static 2.0516%、dynamic 0.0031%、unknown 97.9453%；真正的问题是有效域极窄、dynamic 几乎没有支持，不能把约 2% 像素上的 static PSNR 外推到整幅图。审计文档应删除“标签约定与读取端不一致”的结论，改成“契约一致但覆盖不足”；坐标链、runner 参数透传和源配对的既有疑点仍应按当前 review/plan 的独立条目处理，不能与此混为标签编码错误。
-
-离线导入问题需要区分解释器与运行环境。本轮默认 `python` 在 `/opt/ros/noetic` 找到 rospy，但因缺少 `rospkg` 失败；使用审计指定的 `/home/zcyf/anaconda3/envs/gs_env/bin/python`，上述 ROS 模块和 rospkg 均可找到，导入越过 rospy 后在 `network_gui` 创建 socket 时遭本次沙箱权限限制。因此当前证据不支持“本机已无 ROS 安装”或“gs_env 全部缺失”的表述，也不能拿沙箱 socket 错误当训练故障。源码确实在离线分支之前硬导入 ROS；`_install_offline_rospy_fallbacks()` 只替换已导入模块的日志等函数，不提供缺失模块。应归为离线环境依赖问题，由 Planner 决定是否正式支持无 ROS 安装，不把函数名称当作已有支持承诺。
-
-复现材料也需要补归档。三臂配置的 commit 相同、参数差异与报告一致，`/tmp/run_geom_gate.sh` 和 `/tmp/rostub` 当前存在，但这些临时文件没有随产物稳定归档，commit 也不能代表 dirty 工作树。旧对照与新对照接近只能支持结果近似复现，不能证明“桩件未改变语义”；一次 0.78 dB 差异也不足以建立通用的 1 dB 噪声门槛。应归档启动脚本、桩件、源码差异/哈希和环境版本，并在冻结方案上做独立重复。
-
-**P2：动态人物与 loss-mask 的结论需要降级为条件性解释。** 前景占比、人工掩膜分层 PSNR 和残差图支持“人物区域会拉低整帧指标并产生 ghost”这一描述，但当前人工矩形标签与检测框不能构成移除动态物体后的反事实训练；动态物体还可能通过遮挡、位姿和鬼影污染标签外区域。由分层中位 PSNR 与平均面积不能直接计算精确的全帧 MSE 贡献，因此“仅影响 1–2 dB、已排除为主因”也应降级为未验证。若要做误差分解，需逐帧在线性 MSE 域按像素数加权，再转换为 dB。`--exclude_dynamic_from_rgb_loss` 的复合改变则确实存在：开启后同时关闭整幅 SSIM 以及 normal/dist 正则，并限制深度损失。计划 §11.4 已登记这一行为，因此不能写成计划完全隐瞒；方法上仍不能把 Arm-1 的结果归因于“仅排除动态像素”，只能称为固定掩膜下的复合 loss intervention。后续若要比较 mask 本身，应保持 loss 项一致或分别报告每个项的消融，否则阶段 5 的条件性结论不得外推为通用方法收益。
-
-对当前项目阶段的解释：`plan.md` §5 仍将阶段 6 标为已关闭未通过，H6 未通过，阶段 7/8 未启动。当前工作属于 §12.8 E-S6-R3 的速度诊断与质量测量补证，目标是明确实际吞吐瓶颈、得到非循环且可解释的后端质量指标。本报告提出的是该诊断工作的基础训练稳定性问题，不代表项目已进入前端过滤或历史地图删除。最新 §12.8.20.14–17 已登记 acceptance、序贯点云和覆盖率分类交付，Q1 是否通过仍待裁定；下文 10 月 9 日的“未启动 acceptance / runner 未透传”等记录应按其历史时点阅读，不覆盖最新计划中的后续交付，本轮也不替这些交付补作独立验收。
-
-后续若利用本次 40 帧 acceptance 结果选择重置阈值、正则权重或其它超参数，就已将该集合用于开发，不能继续把它当作未经选择的最终独立验收。Planner 应先冻结诊断/验收分工和新的验证范围，保留失败臂；固定留出帧还须从 RGB 训练中排除，明确几何与颜色辅助信息的可用截止时间。静态地图面对动态内容本就存在表示限制，同一场景上的调参改善不能证明跨场景有效。
-
-本轮只做了源码、计划、日志和 CSV 的静态复核、现有产物重算及导入检查，没有修改训练代码、没有重跑 ROS/GPU，也没有向 `paper_evidence.md` 写入新的通过结论。Planner 若接收本审查，先处理透明度/尺寸剪枝调度和 post-reset 固定留出验收，再决定是否安排正则、队列与离线导入的独立返工；在这些修订完成前，训练失效的诊断可以提交为“近乎全图坍塌已复现，重置/尺度剪枝耦合为优先归因候选”，不能提交为已完成的在线质量或泛化结论。
-
-## E-S6-R3/T-OR 最新修改独立复审（2026-10-15）
-
-本轮复核基准为 `39deb71` 的冻结计划、`eae9bfb` 的 T-OR-1 代码、`7caadbc` 的 T-OR-2/3 产物，以及最新 `plan.md` §12.8.21、选修法报告和 acceptance 重测报告。结论是：**T-OR-1、T-OR-2、T-OR-3、T-OR-4 可接受为已完成但有限定；训练坍塌修复达到窄范围阶段目标；Q1 和阶段 6 整体目标仍未达成。**
-
-代码层面，`opacity_reset_value` 已参数化，`size_prune_from_iter` 已与透明度重置解耦，`prune_log.csv` 记录了三类剪枝、union 和 opacity 分位数，默认点数轨迹与旧基线一致。计划曾写“`size_prune_from_iter` 默认等于当前 `opacity_reset_interval`”，实现实际固定默认值 3000；这对 R3 的公共前提是必要的，但文案必须同步，否则用户只改 `--opacity_reset_interval` 时会误以为尺寸剪枝时点自动联动。200 iter 默认等价性实验没有执行任何 densify/prune/reset，不能单独证明新剪枝路径等价；该限制已在 Coder 报告中登记，当前只能把 CPU 掩膜等价测试和 620 iter smoke 作为补充证据。
-
-T-OR-2 证明默认配置会在第 3100 次周期后发生严重坍塌，R1/R2/R3 均能避免大部分点被删除。它没有唯一确定机制：R2 与 R3 都解除坍塌，R1 则保留大量 opacity=0.01 的近透明点；`op_p50` 在剪枝后钉在重置上限 0.1，说明滑窗外点可能被冻结。R2 保留了这批点，却没有恢复其可见性或可优化性，因此“机制假设支持成立”应改为“与观测一致并获得支持性证据”。
-
-选修法的判据 1 在看到 R0 两个结果后从点数比改成 post/pre PSNR 下降 5 dB。报告已披露这是事后修订，但这不能再作为严格预注册验收证据。R1 与 R2/R3 的排序贴近 0.5 dB 并列线，仅差 0.043 dB，post 组每个 seed 约 5 帧；R2 是按登记规则作出的工程选择，不能称统计上稳定的最优修法。长程 floater、跨场景表现和更大 post 样本均未验证。
-
-T-OR-3 的 acceptance 重测足以确认 R2 消除了当前 Dynamic01 replay 配置中的 post-reset 低质量地板：pre 层几乎不变，post 层从约 6 dB 提升到 15–17 dB，iter 3100 点数比提高到 0.885/0.890，40 帧 masked 行和 seed 停止条件满足。它不能支持更宽的 Q1 结论：post 层只有 8/9 帧，两 seed 的 post 中位差 2.08 dB；prequential 每个 UID 只在首次选中时评测，不能测同一 UID 在重置前后的变化；`replay_holdout_cloud_mode=exclude` 只排除与评分帧同时刻的部分点云，剩余 bootstrap 点云的未来信息水位仍未完全隔离。
-
-最新交付达到的阶段目标应表述为：“在 Dynamic01 离线 replay、5000 iter、当前滑窗配置下，定位并缓解第一个透明度重置后的地图坍塌；R2 使 acceptance post-reset 质量脱离约 6 dB 地板。”不能表述为训练方法已验证有效、在线动态质量已通过或 Q1 已通过。既有 live 开销对照仍为 `all_budgets_pass=false`，固定 UID 重复评测、冻结点长期影响、跨场景验证和未来辅助信息的严格隔离仍未完成。阶段 6 继续保持已关闭未通过，H6 不变，阶段 7/8 不解锁。
-
-本轮只复核最新提交、配置、剪枝日志、三列 JSON、报告和静态测试记录，没有修改代码或 `plan.md`。
-
-## Q1-R 与遗忘分层最新复审（2026-10-09）
-
-审查基准为 `plan.md` §12.8.14–§12.8.17、Coder 提交 `7b5e6d3`、`3d0e1db`、`b238d19` 及全部新增原始产物。**固定有效域更正、覆盖率数字、开销超线登记和 F 分层“两个检查点均无结论”可以接受；Q1 仍未通过，遗忘因果归因仍未完成。** H6 维持 NOT PASSED，阶段 6 关闭未通过，阶段 7 不解锁，不入 `paper_evidence.md`。
-
-**P1：F 仍是横截面相关，不是遗忘的直接测量。** 同一地图快照、统一统计量和两 seed 相同帧集合消除了部分比较混淆，但近/中/远层仍是不同物理帧，视角难度、遮挡、动态内容、纹理和训练曝光量未控制。远层较低可以由从未学好或场景难度解释，不能直接归因于遗忘；平层也不能证明没有遗忘。F 两检查点的样本不足应保留为“无结论”，不能通过放宽阈值凑出 F-1。
-
-**P1：holdout 隔离仍未消除未来辅助信息。** human 只排除 142/2689 个点云，mdet 排除 2299/2689 个；其余点云仍是全时段一次性 bootstrap。human 隔离前后 dynamic 中位变化为 +0.136/+0.230 dB，报告的“全部小于0.2 dB”不准确；即便变化很小，也只能说明共时排除敏感性，不能证明未来初始化不是驱动因素。
-
-**P1：M-detector 新坐标链仍未闭合。** FAST-LIVO2 的 world 点云已经由 IMU 位姿变换；新版 relay 又施加一次 IMU←LiDAR 外参。实际算式反例仍有 0.051088 m 相机坐标误差。新必填 `--fast-livo2-config` 也没有由 `s6_run_mdetector_replay.py` 透传，官方入口会直接 exit=2，旧 mask 产物不能证明修复已运行。
-
-**P1：uid、源配对和输入边界仍有缺口。** uid verifier 只检查 probe 端 LiDAR 是否有限，不比较映射表的 LiDAR 值；人为将一行改错 100 秒仍得到 `complete=true`。原始 M-detector 流有 cloud_only=5077、78 个空标签且 77 个在内部；非法标签值会被静默转成 static，不能把集合交集称为完整身份证明。
-
-**P1：覆盖率机制结论过强。** 新分析器的摄入顺序 reversal=0，不能覆盖首评选择顺序的 132/126 次倒退；停顿区间内仍有 32/41 个 train 帧后来被评测，因此“停顿期间每帧都被逐出”不成立。停顿是主要机制候选，114/113 个缺口仍需逐帧原因分类。
-
-固定原始共同域的 r=15 结果复算一致：TP=307、FP=13、FN=4989、Recall=0.057968、IoU=0.057826；应称固定原始共同域，不能称所有指标分母恒定。human calibration 仍不是 acceptance，M-detector 982 个动态像素只分布在 90/427 帧。上述工程和负结果可以保留，但不能作为在线动态质量结论。
-
-**决策建议**：先修 relay 变换重复、runner 参数透传、uid 两端值比较和非法标签处理，再统一报告/Plan 的撤回口径；随后重新冻结可识别遗忘量和信息水位。不要为了凑够近层 5 帧追加 GPU run，不要据旧 71.5% 或当前 F 形态安装 SAM/推进 acceptance。完整证据见 [review_history.md §BT](review_history.md#bt-q1-r-返工与-t-s6-r3-f-分层诊断独立复审reviewer2026-10-09)。
-
-本轮顺序/唯一性、F 分层和 mask selftest、十文件语法检查通过，并复算了隔离三列、固定域、覆盖率、源配对和坐标反例；未重跑 ROS/GPU。仅修改审查文档。
-
-## E-S6-R3/G1 补充实验独立复审（2026-10-14）
-
-审查基准是最新 `plan.md` §12.8.20.9–§12.8.20.14、实现提交 `61da92a`、结果提交 `846772d`、预注册 `docs/stage6/e_s6_r3_task_g1_supplement_prereg.md`、四个原始 run 和 `s6_g1s_summary.json`。代码 smoke、配置落盘和四个进程均可运行，但补充实验**不能按预注册验收，H-G1s 只能记为未通过/无结论，不能把它升级成在线方法有效性结论**。
-
-代码层面，`ReplayCameraProvider.advance()` 正确返回新进入窗口帧的时间戳，`ReplayPointCloudProvider` 也确实把首帧之后的点云放入 pending 并按 `cloud_ts <= frame_ts` 消费；四个 `slam_cfg.json` 的开关与臂配置一致，日志显示 B 臂从 2 个 bootstrap 点云开始、A 臂一次性读取 626 个点云。这里有两个需要修正的实现风险。第一，预注册声称复用了 `_neighbourhood_novel_mask` 的 3×3×3 语义，但实际 `ReplayPointCloudProvider._simple_deduplicate()` 只比较同一量化体素（`replay_bridge.py:680–707`），与主路径邻域去重不等价；因此 B 臂改变的不只是时间摄入策略，还改变了去重规则和点保留集合。第二，`advance()` 在取得 pending 列表后先从队列移除，再执行采样、锁内快照和 `extend_xyz()`；中途异常会丢失这一批点云，且没有失败计数、重试或非零退出。测试只覆盖了正常路径，未覆盖空点云、NaN 时间戳、扩容异常、非单调相机时间和点云时间戳倒退。另一个边界是 `first_camera_ts` 来自 `_all_cameras[0]`，而真正进入训练窗口还要经过 test holdout/pose filter；因此“首帧前 bootstrap”只是相对全量回放的时间切分，并不等于严格的观测可用性边界。
-
-方法论层面的主要问题更严重。预注册要求每个 run 的 iter1000 测试帧数至少 8，但四个 run 都只有 6 帧；报告已经承认这一失败，却仍计算均值 ΔPSNR 并写出“假设被拒绝”。在实际结果中两对使用同一 6 帧集合，ΔPSNR 为 −0.307 和 −0.058 dB，平均 −0.183 dB，仅比 −0.171 dB 守卫差 0.012 dB，远小于该样本量和单 seed 设计能支持的精度。因此质量结果应为“预注册有效性失败后的描述性负结果”，不能作为可靠拒绝证据。
-
-更关键的是，A/B 不是单因素对照。A 臂把全时间段 626 个点云（1,777,191 原始点、72,356 采样点）在训练前一次性 bootstrap；B 臂只用首帧前 2 个点云（1,841 原始点、533 采样点），后续逐帧加入。两臂从初始化地图、初始高斯数、优化器状态、点云采样批次和地图增长时点都不同；B 臂还因 `_simple_deduplicate()` 的弱化语义得到约 136.7K 高斯，A 臂约 109K。B 慢约 43–48% 很可能主要来自高斯数、反向传播和 `extend_xyz` 扩容次数增加，而不是“序贯摄入”本身；同理 B 的 −0.183 dB 不能区分因果摄入时序、初始化信息量、去重差异、采样随机性或地图规模。实验没有固定同一最终点集、同一 bootstrap 预算或同一地图大小的对照，也没有报告每次扩容失败/丢弃/点数轨迹的可比统计。
-
-存在明确的时间泄漏/评估偏差风险。B 臂在 `advance()` 中按新训练帧时间戳把同一时刻及此前点云加入地图；随后该帧会被加入训练窗口，并在 iter1000 的 test 评估中使用。虽然这比全时段预加载更接近序贯，但测试帧的点云在其后续训练帧进入时可能已经进入地图，且 held-out 只是在窗口中不训练 RGB，不是对几何或颜色信息的独立留出。A 臂则直接把未来点云作为初始化辅助信息。两臂因此比较的是两种信息水位，而不是单纯“是否逐帧摄入”。报告没有对每个测试 uid 的最后训练时间、对应点云摄入截止时间和首次评估时地图 epoch 做审计，不能声称 held-out PSNR 验证了未来预测或在线泛化。
-
-计划与报告的“拒绝”措辞需要降级。可接受的窄结论是：在 `output/s6/r3q0_run001/replay`、50 帧、单 seed、6 帧 test、当前采样和两种不同去重/初始化语义下，序贯臂观察到更高点数、更慢迭代和略低 iter1000 PSNR；预注册质量门槛因测试帧数不足未满足，速度差异也未隔离高斯规模与扩容工作量。不能据此把 `--freeze_map_after_bootstrap` 作为已验证的默认方法，也不能把 live 路径或完整在线系统外推。建议先修复 B/A 的去重语义和共同初始化/点数预算，再按预注册要求生成至少 8 个独立且严格定义的 held-out 帧，记录逐帧信息水位、地图 epoch、点云摄入/丢弃/异常，并把最终结论标为“未通过验收/无因果结论”。H6、阶段 6 和阶段 7状态不应因此改变；本轮不写入 `paper_evidence.md`。
-
-本轮复核了实现 diff、四份配置与原始日志、`eval_log_full.csv`、点云/关键帧时间范围和预注册门槛；未重跑 ROS/GPU。
-
-## Q1-R 之前的审查
-
-Q1 原始交付与 B-1/B-2/B-3 的历史裁定见 [review_history.md §BS](review_history.md#bs-e-s6-r3-q1-最新交付独立复审reviewer2026-10-08)，Q0 W1–W4 见 §BQ。旧的 smoke、未安装 M-detector 等状态已被后续交付覆盖。
-
-## 仍有效的历史边界
-
-速度侧最新有效定位为O4b的 `prep_zeros_alloc_ms` 调用区间，具体allocator/设备等待/调度机制尚未隔离，buffer reuse收益未验证；不能继续把旧host optimizer残差当成主要耗时。见 [review_history.md §BO](review_history.md#bo-e-s6-r2-task-o4b-调用级归因复审reviewer2026-09-30)。阶段三优化运行17.1/17.2 FPS低于18 FPS目标的负结果仍有效，阶段状态不因Q1改变。
-
-## Q0 W1–W4 返工复审（2026-10-07）
-
-W1–W4已接受，旧候选split错位及量化时间称exact等阻塞已由返工覆盖，详见review_history.md §BQ。固定manifest只支持受限后端诊断；calibration与acceptance分离、外部标签和unknown独立报告的要求仍有效。候选脚本CPU-only环境说明不准确的问题见该节P2，不影响已生成产物。
-
-## Q1 序贯评测实现复审（2026-10-07）
-
-历史实现审查见review_history.md §BR。旧B-1/B-2及“尚无正式run、未安装M-detector”的状态由本轮覆盖，当前裁定以2026-10-08和§BS为准。
-
-## 现行方法论底线
-
-代码交付、实验成功和因果假设验证分别判定。必须登记初始化/摄入信息来源、物理帧集合、时间顺序、训练预算、标签有效域、统计分母和配置偏差；共有数据泄漏不会因多seed结果接近而消失。历史性能归因与已关闭返工只按review_history对应章节追溯，不自动恢复为当前阻塞。
+| 审查 | 原文 |
+|---|---|
+| GS-B8 独立审查：Arm D 解锁 + 轻量 R4，两 seed 四跑（2026-11-03，只读 CPU，四项，无算法阻断） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b8-独立审查arm-d-解锁--轻量-r4两-seed-四跑2026-11-03只读-cpu四项无算法阻断) |
+| GS-B6 独立审查：两 seed、两对四跑（2026-11-03，只读 CPU，四项限缩，无算法阻断） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b6-独立审查两-seed两对四跑2026-11-03只读-cpu四项限缩无算法阻断) |
+| GS-B5 独立审查：在线 32 代表视角回放与 B1 重复对照（2026-11-02，只读 CPU，无算法阻断；四项文档返修已定点关闭） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b5-独立审查在线-32-代表视角回放与-b1-重复对照2026-11-02只读-cpu无算法阻断四项文档返修已定点关闭) |
+| GS-B4 独立审查：噪声修正 + 全历史/代表池离线回放（2026-11-02，只读 CPU，条件通过 → 同会话返修关闭） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b4-独立审查噪声修正--全历史代表池离线回放2026-11-02只读-cpu条件通过--同会话返修关闭) |
+| GS-B3 R1/R2/R3 独立审查（2026-11-02，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b3-r1r2r3-独立审查2026-11-02只读-cpu) |
+| GS-B2 + D2-A′ 独立审查（2026-11-02，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b2--d2-a-独立审查2026-11-02只读-cpu) |
+| GS-B1 独立审查（2026-11-02，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b1-独立审查2026-11-02只读-cpu) |
+| GS-Q6-D 独立审查（2026-11-02，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-q6-d-独立审查2026-11-02只读-cpu) |
+| GS-Q5 大尺度低 opacity 盘片贡献对照独立审查（2026-11-01，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-q5-大尺度低-opacity-盘片贡献对照独立审查2026-11-01只读-cpu) |
+| GS-Q4 固定终点全图诊断独立审查（2026-11-01，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-q4-固定终点全图诊断独立审查2026-11-01只读-cpu) |
+| GS-Q3 同终点质量读数独立审查（2026-10-31，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-q3-同终点质量读数独立审查2026-10-31只读-cpu) |
+| GS-S3 同轮返修关闭（2026-10-30，CPU-only） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-s3-同轮返修关闭2026-10-30cpu-only) |
+| GS-S2 新帧单次首更优先独立审查（2026-10-30） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-s2-新帧单次首更优先独立审查2026-10-30) |
+| GS-Q2 修后固定40图质量基线独立审查（2026-10-30） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-q2-修后固定40图质量基线独立审查2026-10-30) |
+| GS-P1 标定主点投影独立审查（2026-10-30） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-p1-标定主点投影独立审查2026-10-30) |
+| GS-Q1-R2 CUDA 就绪后单次补齐独立复核（2026-10-30） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-q1-r2-cuda-就绪后单次补齐独立复核2026-10-30) |
+| GS-Q1-R 160 s 端点补齐独立复核（2026-10-30） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-q1-r-160-s-端点补齐独立复核2026-10-30) |
+| GS-Q1 独立复核摘要（2026-10-29） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-q1-独立复核摘要2026-10-29) |
+| B2-R8 收口摘要（2026-10-29） | [archive](research/archive/legacy/review_before_slim_20261114.md#b2-r8-收口摘要2026-10-29) |
+| B2-R7 最新审查（2026-10-29） | [archive](research/archive/legacy/review_before_slim_20261114.md#b2-r7-最新审查2026-10-29) |
+| B2-R6 最新审查（2026-10-29，最终） | [archive](research/archive/legacy/review_before_slim_20261114.md#b2-r6-最新审查2026-10-29最终) |
+| B2-R5 最新审查（2026-10-28） | [archive](research/archive/legacy/review_before_slim_20261114.md#b2-r5-最新审查2026-10-28) |
+| B2-R4 最新审查（2026-10-28） | [archive](research/archive/legacy/review_before_slim_20261114.md#b2-r4-最新审查2026-10-28) |
+| B2-R3 审查（2026-10-28，历史） | [archive](research/archive/legacy/review_before_slim_20261114.md#b2-r3-审查2026-10-28历史) |
+| T-M1～T-M4 最新Coder交付复审（2026-10-17） | [archive](research/archive/legacy/review_before_slim_20261114.md#t-m1t-m4-最新coder交付复审2026-10-17) |
+| 训练失效归因审查（2026-10-15） | [archive](research/archive/legacy/review_before_slim_20261114.md#训练失效归因审查2026-10-15) |
+| E-S6-R3/T-OR 最新修改独立复审（2026-10-15） | [archive](research/archive/legacy/review_before_slim_20261114.md#e-s6-r3t-or-最新修改独立复审2026-10-15) |
+| Q1-R 与遗忘分层最新复审（2026-10-09） | [archive](research/archive/legacy/review_before_slim_20261114.md#q1-r-与遗忘分层最新复审2026-10-09) |
+| E-S6-R3/G1 补充实验独立复审（2026-10-14） | [archive](research/archive/legacy/review_before_slim_20261114.md#e-s6-r3g1-补充实验独立复审2026-10-14) |
+| Q1-R 之前的审查 | [archive](research/archive/legacy/review_before_slim_20261114.md#q1-r-之前的审查) |
+| 仍有效的历史边界 | [archive](research/archive/legacy/review_before_slim_20261114.md#仍有效的历史边界) |
+| Q0 W1–W4 返工复审（2026-10-07） | [archive](research/archive/legacy/review_before_slim_20261114.md#q0-w1w4-返工复审2026-10-07) |
+| Q1 序贯评测实现复审（2026-10-07） | [archive](research/archive/legacy/review_before_slim_20261114.md#q1-序贯评测实现复审2026-10-07) |
+| 现行方法论底线 | [archive](research/archive/legacy/review_before_slim_20261114.md#现行方法论底线) |
+| GS-S1 独立审查（2026-10-30，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-s1-独立审查2026-10-30只读-cpu) |
+| GS-S4 独立审查（2026-10-31，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-s4-独立审查2026-10-31只读-cpu) |
+| GS-B7 独立四项审查（2026-11-03，Claude Sonnet 5.5，只读） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b7-独立四项审查2026-11-03claude-sonnet-55只读) |
+| GS-B9 独立四项审查（2026-11-03，Claude Code Haiku 5.5，safe-mode，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b9-独立四项审查2026-11-03claude-code-haiku-55safe-mode只读-cpu) |
+| GS-B10 独立四项审查（2026-11-03，Claude Code Haiku 5.5，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b10-独立四项审查2026-11-03claude-code-haiku-55只读-cpu) |
+| GS-A1 独立审查（2026-11-04，Claude Code Haiku，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-a1-独立审查2026-11-04claude-code-haiku只读-cpu) |
+| GS-A2 独立四项审查（2026-11-05，临时代权：agy Gemini 3.8 Flash，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-a2-独立四项审查2026-11-05临时代权agy-gemini-38-flash只读-cpu) |
+| GS-A3 独立四项审查（2026-11-05，临时代权：agy Gemini 3.8 Flash，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-a3-独立四项审查2026-11-05临时代权agy-gemini-38-flash只读-cpu) |
+| GS-A4 独立四项审查（2026-11-06，临时代权：agy Gemini 3.8 Flash，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-a4-独立四项审查2026-11-06临时代权agy-gemini-38-flash只读-cpu) |

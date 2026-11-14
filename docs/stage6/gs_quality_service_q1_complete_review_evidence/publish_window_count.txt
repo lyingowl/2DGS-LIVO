@@ -1,0 +1,8 @@
+records 11718 max_progress 146.516043
+target 120 records<=T 9590
+target 140 records<=T 11190
+target 150 records<=T 11718
+target 159.5 records<=T 11718
+target 160 records<=T 11718
+records beyond 140 s: index 11190 .. 11717 count 528 progress 140.009371 .. 146.516043
+monotone True

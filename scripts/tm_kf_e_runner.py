@@ -73,8 +73,9 @@ def _arm_paths(run_id, runs_root):
                 terminal_eval_dir=run_dir / 'terminal_fixed40')
 
 
-def build_r3_manifest(facts, run_id, identity):
-    manifest = n5.build_r3_manifest(facts, run_id, identity)
+def build_r3_manifest(facts, run_id, identity, deadline_offset_sec=None):
+    manifest = n5.build_r3_manifest(facts, run_id, identity,
+                                    deadline_offset_sec=deadline_offset_sec)
     manifest['terminal_post_eval'] = dict(
         source='in-process terminal_fixed40/measurements.csv',
         identities='fixed 40 from the real ROS reference run; independent of training Provider',
@@ -123,7 +124,9 @@ def write_armed_runs(run_ids, cfg, facts, dataset, runs_root, identity):
         plan = base.build_release_plan(facts, run_id, TARGETS_SEC)
         paths['release_plan'].write_text(json.dumps(plan, indent=2, sort_keys=True) + '\n')
         paths['r3_manifest'].write_text(json.dumps(
-            build_r3_manifest(facts, run_id, identity), indent=2, sort_keys=True) + '\n')
+            build_r3_manifest(facts, run_id, identity,
+                              deadline_offset_sec=plan.get('deadline_offset_sec')),
+            indent=2, sort_keys=True) + '\n')
         arm_cfg = _arm_cfg(paths, run_id, cfg, dataset)
         paths['config'].write_text(json.dumps(arm_cfg, indent=2, sort_keys=True) + '\n')
         written[run_id] = {k: str(v) for k, v in paths.items() if k != 'log'}
@@ -227,13 +230,15 @@ def prepare(package=PACKAGE, terminal_eval_manifest=None, dataset=ROOT,
                          no_persisted_map_dependency=True),
         comparison=dict(
             primary='per-seed paired whole-image PSNR on the frozen 40 (cand-ctl)',
-            min_median_gain_db=0.2, seeds_required=(0, 1),
+            min_median_gain_db=0.2,
+            seeds_required=tuple(sorted({SEED_BY_ARM[r] for r in run_ids})),
             service='accept_train and effective completion >= 95% of ctl',
             denominator='fixed 40; no frame deletion; missing/over-watermark => invalid'),
+        input_window=base.published_window(facts, TARGETS_SEC[-1]),
         run_control=dict(publisher_grace_sec=PUBLISHER_GRACE_SEC,
                          first_failure_stops=True, no_retry=True,
                          optimization_sec_per_arm=DEADLINE_OFFSET_SEC,
-                         total_optimization_sec=DEADLINE_OFFSET_SEC * 4),
+                         total_optimization_sec=DEADLINE_OFFSET_SEC * len(run_ids)),
     )
     (package / 'prepare.json').write_text(json.dumps(report, indent=2, sort_keys=True) + '\n')
     (package / 'bag_facts.json').write_text(json.dumps(facts, indent=2, sort_keys=True) + '\n')
@@ -529,8 +534,13 @@ def _write_json(path, payload):
 
 
 def run(package=PACKAGE, execute=False, arm=None, _launch=None, _sleep=None,
-        _max_polls=None, _master_factory=None):
-    """Serial four-arm execution with one fresh attempt and fail-closed stops."""
+        _max_polls=None, _master_factory=None, expected_published_total=None):
+    """Serial four-arm execution with one fresh attempt and fail-closed stops.
+
+    ``expected_published_total`` overrides the legacy full-bag handshake
+    expectation with the target-window count computed by the caller; the
+    default keeps the original ``facts['record_count']`` behavior.
+    """
     if not execute:
         raise SystemExit('refusing to start a GPU run without --execute')
     package = Path(package).resolve()
@@ -578,7 +588,9 @@ def run(package=PACKAGE, execute=False, arm=None, _launch=None, _sleep=None,
                 max_polls=_max_polls)
             outcome['run_id'] = run_id
             handshake = base.handshake_report_status(
-                commands['paths'][run_id], int(facts['record_count']))
+                commands['paths'][run_id],
+                (int(expected_published_total) if expected_published_total is not None
+                 else int(facts['record_count'])))
             outcome['handshake'] = handshake
             outcome['publisher_grace_sec'] = PUBLISHER_GRACE_SEC
             if outcome['status'] == 'ok' and not handshake['ok']:

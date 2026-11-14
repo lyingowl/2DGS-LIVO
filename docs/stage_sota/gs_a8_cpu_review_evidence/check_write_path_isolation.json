@@ -1,0 +1,63 @@
+{
+  "schema": "gs-a8-cpu-review-write-path-v1",
+  "n": 5,
+  "failed": 0,
+  "checks": [
+    {
+      "name": "real_block_executed",
+      "ok": true,
+      "detail": {
+        "lines": "7124-7190",
+        "written": [
+          "gs_a5_runtime_summary.json",
+          "gs_a7_runtime_summary.json"
+        ]
+      }
+    },
+    {
+      "name": "failing_provider_still_writes_all_summaries",
+      "ok": true,
+      "detail": {
+        "written": [
+          "gs_a5_runtime_summary.json",
+          "gs_a7_runtime_summary.json"
+        ]
+      }
+    },
+    {
+      "name": "failure_isolated_to_error_field",
+      "ok": true,
+      "detail": {
+        "train_admitted": null,
+        "error": "AttributeError: 'CameraProvider' object has no attribute '_a7_train_rows'"
+      }
+    },
+    {
+      "name": "other_fields_intact_under_failure",
+      "ok": true,
+      "detail": {
+        "arm": "A8",
+        "mode": "p1_clean",
+        "final_points": 7
+      }
+    },
+    {
+      "name": "healthy_provider_populates_summary",
+      "ok": true,
+      "detail": {
+        "train_admitted": {
+          "fixed40_in_train_events": 0,
+          "frozen_split_counts": {
+            "train": 3
+          },
+          "schema": "gs-a7-train-identities-v1",
+          "test_in_train_events": 0,
+          "train_admitted_events": 3,
+          "train_admitted_unique_md5": 3,
+          "train_admitted_unique_uid": 3
+        },
+        "error": null
+      }
+    }
+  ]
+}

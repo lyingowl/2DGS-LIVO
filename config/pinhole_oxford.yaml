@@ -1,0 +1,42 @@
+# 2DGS backend calibration for Oxford Spires (rectified virtual pinhole from cam0).
+# Extrinsics match FAST-LIVO2 oxford_spires.yaml directly:
+#   T_lidar_camera = [Rcl | Pcl]         (p_cam = T_lidar_camera * p_lidar)
+#   T_imu_lidar    = [extrinsic_R | T]   (p_imu = T_imu_lidar * p_lidar)
+
+intrinsics:
+  fx: 320.0
+  fy: 320.0
+  cx: 319.5
+  cy: 239.5
+  width: 640
+  height: 480
+
+# Preprocessing branch in SLAMDataBridge (ros_bridge.py):
+# rectifies raw 1440x1080 Equidistant fisheye /rgb_img from FAST-LIVO2
+# into 640x480 pinhole matching `intrinsics` above.
+image_preprocess:
+  mode: fisheye_to_pinhole
+  src_model: equidistant
+  src_width: 1440
+  src_height: 1080
+  src_scale: 1.0
+  src_fx: 699.3743
+  src_fy: 698.0469
+  src_cx: 712.873
+  src_cy: 559.5695
+  k1: -0.04128087844961968
+  k2: 0.0006219036160906912
+  k3: -0.0009998671538287006
+  k4: -8.250639409450494e-05
+
+T_lidar_camera:
+  - [0.009769443369467168, 0.9999460020163569, 0.0035427429705001123, 0.00035060884033447846]
+  - [0.007671197638838445, 0.003467861351881818, -0.9999645627043141, -0.079574053851818]
+  - [-0.9999228523756403, 0.009796274248324188, -0.007636904334543504, -0.053826061545697405]
+  - [0.0, 0.0, 0.0, 1.0]
+
+T_imu_lidar:
+  - [-0.0179010935, -0.999839500, 0.000724771588, -0.00298737408]
+  - [0.999839311, -0.0179003915, 0.000963774848, -0.0162174455]
+  - [-0.000950646466, 0.000741907749, 0.999999273, 0.0837937008]
+  - [0.0, 0.0, 0.0, 1.0]

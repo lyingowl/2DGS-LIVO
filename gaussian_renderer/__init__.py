@@ -100,10 +100,16 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
     = raster event end -> return (host ``time.time()`` only, no extra sync).
     """
     _pd = timing_detail is not None and timing_detail.prep_call_detail
-    _t_entry = time.time() if timing_detail is not None else None
+    # GS-B7: the B7-1 profiler asks for its monotonic host clock; the legacy
+    # TimingDetail path keeps ``time.time`` exactly as before.
+    _now = (time.monotonic
+            if (timing_detail is not None
+                and getattr(timing_detail, 'monotonic_clock', False))
+            else time.time)
+    _t_entry = _now() if timing_detail is not None else None
  
     # ① Create zero tensor. We will use it to make pytorch return gradients of the 2D (screen-space) means
-    _t_pd = time.time() if _pd else None
+    _t_pd = _now() if _pd else None
     if _SCREENSPACE_MODE == 'reuse':
         # E-S6-R2 Task-O4c V1: reuse buffer, keep ``+ 0`` / retain_grad as-is.
         screenspace_points = _reused_screenspace(pc)
@@ -117,10 +123,10 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
     except:
         pass
     if _pd:
-        timing_detail.prep_zeros_alloc_ms = (time.time() - _t_pd) * 1000.0
+        timing_detail.prep_zeros_alloc_ms = (_now() - _t_pd) * 1000.0
 
     # ② Set up rasterization configuration
-    _t_pd = time.time() if _pd else None
+    _t_pd = _now() if _pd else None
     tanfovx = math.tan(viewpoint_camera.FoVx * 0.5)
     tanfovy = math.tan(viewpoint_camera.FoVy * 0.5)
 
@@ -142,19 +148,19 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
 
     rasterizer = GaussianRasterizer(raster_settings=raster_settings)
     if _pd:
-        timing_detail.prep_settings_ctor_ms = (time.time() - _t_pd) * 1000.0
+        timing_detail.prep_settings_ctor_ms = (_now() - _t_pd) * 1000.0
 
     # ③ basic attributes
-    _t_pd = time.time() if _pd else None
+    _t_pd = _now() if _pd else None
     means3D = pc.get_xyz
     means2D = screenspace_points
     opacity = pc.get_opacity
     if _pd:
-        timing_detail.prep_attr_base_ms = (time.time() - _t_pd) * 1000.0
+        timing_detail.prep_attr_base_ms = (_now() - _t_pd) * 1000.0
 
     # ④ If precomputed 3d covariance is provided, use it. If not, then it will be computed from
     # scaling / rotation by the rasterizer.
-    _t_pd = time.time() if _pd else None
+    _t_pd = _now() if _pd else None
     scales = None
     rotations = None
     cov3D_precomp = None
@@ -174,11 +180,11 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
         scales = pc.get_scaling
         rotations = pc.get_rotation
     if _pd:
-        timing_detail.prep_attr_geom_ms = (time.time() - _t_pd) * 1000.0
+        timing_detail.prep_attr_geom_ms = (_now() - _t_pd) * 1000.0
     
     # ⑤ If precomputed colors are provided, use them. Otherwise, if it is desired to precompute colors
     # from SHs in Python, do it. If not, then SH -> RGB conversion will be done by rasterizer.
-    _t_pd = time.time() if _pd else None
+    _t_pd = _now() if _pd else None
     pipe.convert_SHs_python = False
     shs = None
     colors_precomp = None
@@ -194,11 +200,11 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
     else:
         colors_precomp = override_color
     if _pd:
-        timing_detail.prep_features_ms = (time.time() - _t_pd) * 1000.0
+        timing_detail.prep_features_ms = (_now() - _t_pd) * 1000.0
     
     if timing_detail is not None:
         timing_detail.evt_raster_start.record()
-        timing_detail.render_prep_wall_ms = (time.time() - _t_entry) * 1000.0
+        timing_detail.render_prep_wall_ms = (_now() - _t_entry) * 1000.0
         if _pd:
             # E-S6-R2 Task-O4b: unassigned gap by construction (five calls above
             # do not cover the whole prep segment; the remainder is reported as
@@ -222,7 +228,7 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
     )
     if timing_detail is not None:
         timing_detail.evt_raster_end.record()
-        _t_raster_end = time.time()
+        _t_raster_end = _now()
     
     # Those Gaussians that were frustum culled or had a radius of 0 were not visible.
     # They will be excluded from value updates used in the splitting criteria.
@@ -275,6 +281,6 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
     })
 
     if timing_detail is not None:
-        timing_detail.render_post_wall_ms = (time.time() - _t_raster_end) * 1000.0
+        timing_detail.render_post_wall_ms = (_now() - _t_raster_end) * 1000.0
 
     return rets

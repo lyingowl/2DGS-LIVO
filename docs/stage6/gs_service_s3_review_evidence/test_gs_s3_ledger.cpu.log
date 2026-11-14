@@ -1,0 +1,10 @@
+test_concurrent_writers_no_loss_no_duplicate (__main__.FlowLedgerS3Test) ... ok
+test_integrity_matches_in_memory_rows (__main__.FlowLedgerS3Test) ... ok
+test_pragma_wal_normal (__main__.FlowLedgerS3Test) ... ok
+test_round_trip_preserves_every_field (__main__.FlowLedgerS3Test) ... ok
+test_wal_commit_is_far_cheaper_than_default (__main__.FlowLedgerS3Test) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.454s
+
+OK

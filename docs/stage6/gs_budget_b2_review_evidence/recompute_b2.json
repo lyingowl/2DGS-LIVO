@@ -1,0 +1,96 @@
+{
+  "schema": "gs-b2-review-recompute-v1",
+  "reviewed_at_utc": "2026-11-02",
+  "scope": "plan.md 12.8.51 (GS-B2 online selection + D2-A' offline full-loss). Read-only CPU; no CUDA probe, no GPU init, no training/render/ROS/bag, no new attempt.",
+  "package": {
+    "path": "output/s6/gs_budget_b2/",
+    "head": "ffda461daa70106ea71cb4cbd12809f98724eaaf",
+    "sha256sums": "1108/1108 OK (settled tree; an earlier pass read STATUS.md mid-write and reported 1 mismatch, re-check after the package finished writing was clean)",
+    "task_diff_sha256": "610f40f979961c053b03fcf657b0a9076fec9455b323475788a48b241831811c",
+    "task_diff_equals_task_patch": true,
+    "patched_files": ["train_slam.py", "scene/train_budget_priority.py", "scripts/gs_b2_cpu_check.py", "scripts/gs_b2_depth_inputs.py", "scripts/gs_b2_dump_clouds.py", "scripts/gs_b2_build_depth.py", "scripts/gs_b2_runner.py", "scripts/gs_b2_eval_render.py", "scripts/gs_b2_analyze.py", "scripts/gs_b2_a_prime.py", "docs/stage6/gs_budget_b2_report.md", "output/s6/gs_budget_b2/README.md", "output/s6/gs_budget_b2/STATUS.md"],
+    "production_hunks": {"train_slam.py": "+93/-0", "scene/train_budget_priority.py": "+161/-0"},
+    "patch_closure": {
+      "method": "baseline/train_slam.py.before + production hunks applied with patch -p1",
+      "train_slam.py": "5b0c7e7c... -> 68fccdb5da5c9959bfb406cb85d2bf9140e5993b08b51e6be91d958931526936",
+      "scene/train_budget_priority.py": "8e83ff5f37c90f5e27210ce12dd54cad77de7f8d56eeaad3c92fe6848ae557df",
+      "matches_runtime_source_sha": true,
+      "matches_current_worktree": true
+    }
+  },
+  "b2_online": {
+    "attempts": {"online": 1, "startup_retry": 1, "startup_retry_started_processes": false, "rc": {"publisher": 0, "train": 0}, "handshake": "11190/11190"},
+    "service_window_sec": 154.644790239,
+    "window_definition": "ready+5s .. measurement_stop",
+    "valid_completions_in_window": 2214,
+    "valid_completions_total": 2293,
+    "iter_per_sec": 14.316680158305452,
+    "completion_filter": "unique step_token, completion_evidence=cuda_event_synchronize, finite_loss=true, effective_gradient=true",
+    "accept_train": 82,
+    "accept_test": 236,
+    "policy_reject_low_motion": 1641,
+    "policy_reject_rate_limit": 811,
+    "selection_tags": {"underbudget": 1570, "provider_priority": 82, "legacy_empty": 660, "sum": 2312},
+    "per_frame_updates_over_82_admitted": {"min": 22, "p10": 23, "median": 26, "mean": 27.963, "max": 57, "ge_20": "82/82"},
+    "module_attempts_per_frame": {"min": 20, "median": 20, "mean": 20.146, "max": 21},
+    "first_update_latency_sec": {"n_with_completion": 82, "n_admitted": 82, "le_1s": "82/82", "min": 0.041, "p50": 0.105, "max": 0.229},
+    "admission_age_sec": {"n": 82, "min": 20.908, "p10": 35.084, "median": 92.188, "mean": 91.327, "max": 159.047, "[0,10]": 0, "(10,30]": 5, ">30": 77},
+    "terminal": {"iteration": 2312, "n_gaussians": 135091, "checkpoint_sha256": "52844c81f21ab25f1c64917bd4cf743c8485bbb82a4e4d50324f8a80abac2078", "per_image_sha256": "09936db84f5fe66fb65535fab9e27d5e7402ade93abad6b351451c0caac9f1fb"}
+  },
+  "b2_phantom_attempt": {
+    "module_selected": 1652,
+    "r4_budget_tag_underbudget": 1570,
+    "difference": 82,
+    "provider_priority_wins": 82,
+    "arithmetic_identity": "1652 - 1570 == 82 == count(budget_tag=provider_priority)",
+    "exit_events": 0,
+    "additional_effect": "underbudget_candidate() also charges _stalled for the uid it picks even when provider_priority wins that iteration, so the 3-strike exit gate is fed by phantom attempts; exit_events=0 shows no exit fired this run but does not show the counter is clean"
+  },
+  "b2_quality": {
+    "source": "endpoint_eval/per_image.csv, paired with B1 own per_image.csv by image_md5+source_time (98/98 last_train intersect)",
+    "fixed40": {"b2": 15.1186, "b1": 16.5057, "q4": 14.5924, "delta_vs_q4": 0.5262, "delta_vs_b1": -1.3871, "improved_vs_b1": 9, "declined_vs_b1": 31},
+    "last98": {"b2": 15.1884, "b1": 16.1993, "q4": 15.2221, "delta_vs_q4": -0.0337, "delta_vs_b1": -1.0109, "improved_vs_b1": 15, "declined_vs_b1": 83},
+    "tail43": {"b2": 15.6623, "q4": 17.6136, "delta_vs_q4": -1.9513, "delta_vs_b1": -0.7321},
+    "segments_vs_q4": {"105-115s": {"n": 21, "b2": 1.8721, "b1": 3.9122, "b2_minus_b1": -2.0401}, "115-125s": {"n": 34, "b2": 1.2145, "b1": 1.9424, "b2_minus_b1": -0.7278}, "125-140s": {"n": 43, "b2": -1.9513, "b1": -1.2192, "b2_minus_b1": -0.7321}},
+    "segment_correction": "report 5.1 lists B1 as +2.348 / +1.682 for 105-115s / 115-125s; B1's own per_image.csv and the B1 report both give +3.912 / +1.942. Values 2.348 / 1.682 could not be reproduced by any window/trim/decision/filter variant tried.",
+    "leakage": {"fixed40_md5_intersect_accepted_train": 0, "last98_accepted_train": 3},
+    "last98_decisions": {"accepted": 3, "rate_limit": 43, "low_motion": 50, "not_seen": 2},
+    "b1_last98_classify": {"train": 3, "unknown": 89, "absent": 6},
+    "b2_last98_classify": {"train": 3, "unknown": 93, "absent": 2},
+    "b1_b2_unknown_overlap": 88
+  },
+  "monitoring": {
+    "buckets": {"S4": 31, "B1": 31, "B2": 31, "min_span_sec": 4.603, "partial_span_used": true},
+    "fps_log_points_writer": "train_slam.py:5903 main_loop_tracker.tick(_iter_total_sec, data_wait_this_iter, int(gaussians.get_xyz.shape[0]))",
+    "fps_log_points_is": "current Gaussian count per sampled tick, not a provider point count",
+    "fps_log_last_row_points": {"B2": 135091, "B1": 144202, "S4": 68476},
+    "correction": "report 3.2 and analysis.json fps_vs_points.points_note both describe the column as provider point count; the writer and the final rows show it is the Gaussian count"
+  },
+  "a_prime": {
+    "checkpoint": {"sha256_starts": "0bf04911", "iteration": 2359, "n_gaussians": 68476},
+    "sequence_sha256": "ace3324b988da21569f5f3abf7a9583c46b6154ab0d4750e17cca31940d3827e",
+    "steps": {"attempted": 3000, "effective_gaussian_updates": 3000, "depth_skipped": 0, "finite_loss": 3000, "finite_grad": 3000},
+    "lambda_depth": {"early_0.1_steps": 640, "late_0.05_steps": 2360, "global_steps": "2360..5359 contiguous, 3000 unique"},
+    "lambda_normal": 0,
+    "lambda_dist": 0,
+    "normal_reason": "cfg lambda_normal=0.05 with lambda_normal_from_iter=7000; this run stops at global 5359",
+    "depth": {"frames": 394, "zero_valid_frames": 0, "dt_max_sec": 0.0302, "dt_gate_sec": 0.1, "stamps_with_multiple_candidates": 266, "candidate_files_total": 726, "loss_log_compared": 175, "loss_log_exact": 175, "cloud_ts_mismatch": 0, "unique_uids": 175},
+    "depth_function_sha256": "92a71cd81a792ae98b1aade3bdc39eb48866efec3ee341aec8036eff1f1bba3e",
+    "step0_repro": {"rows": 434, "mismatch_vs_q4": 0, "mismatch_vs_d2_a": 0, "independent_check_mismatch": 0},
+    "curve_raw_psnr": {"0": {"train": 14.3996, "eval": 14.5924}, "500": {"train": 17.1146, "eval": 17.5198}, "1000": {"train": 17.6008, "eval": 17.9683}, "1500": {"train": 17.8206, "eval": 18.2082}, "2000": {"train": 18.0042, "eval": 18.5764}, "2500": {"train": 18.0111, "eval": 18.4428}, "3000": {"train": 18.0555, "eval": 18.6361}},
+    "vs_A": {"eval": 0.1125, "train": -0.0376, "arm_A_endpoint": {"eval": 18.5236, "train": 18.0931}},
+    "wall_fields": {"run_summary_total_wall_sec": 98.542316198349, "meaning": "final_A_prime.pth mtime minus started_unix", "attempt_span_started_to_finished_unix": 260.8255627155304, "wall_limit_sec": 1800, "peak_gpu_bytes": null, "eval_sec": null},
+    "runtime_driver_script": {"recorded_at_prepare_and_run": "18e92c5b5a2603333068c0d4cad7229f3d3b594cba9fd58f92a11f602cf1a94b", "current_file_and_patch": "48fa4ad9d07eaab42c6c4d1f422cec6d6b19779161f78a707df33d2132f94d61", "archived_runtime_copy_present": false}
+  },
+  "verdict": {
+    "implementation": "B2 selector wired at the intended point (after provider priority, before legacy stack), defaults off, counts only R4 optimizer_completed; A' loss path matches the production term set for this configuration. No blocking implementation defect beyond the phantom-attempt accounting.",
+    "readings": "Key B2 numbers and the A' curve reproduce exactly; two report statements (5.1 B1 bins, 3.2 points source) are wrong and one plan-required metric (first-update numerator/denominator) is missing.",
+    "interpretation": "B2 does not meet the plan's retention criterion (fixed-40 -1.39 dB and last-98 -1.01 dB vs B1). A' shows no geometric suppression (eval +0.11 dB vs A) but does not establish step count as the sole cause of the online gap."
+  },
+  "scope_limits": [
+    "No CUDA availability query, GPU initialisation, training, render, ROS or bag access.",
+    "No torch checkpoint tensors were loaded; hashes and CSV/JSONL records were sufficient.",
+    "SSIM pixels were not recomputed; SSIM values are read as recorded.",
+    "Only the fields that could change a conclusion were recomputed once; historical runs were not re-audited."
+  ]
+}

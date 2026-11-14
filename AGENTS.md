@@ -147,3 +147,10 @@ This repository is based on 3D Gaussian Splatting but represents geometry as ori
 - The renderer currently forces `pipe.convert_SHs_python = False` inside `gaussian_renderer.render`, so SH-to-RGB normally happens in the CUDA rasterizer.
 - `get_combined_args()` merges command-line arguments with the saved `<model_path>/cfg_args`; render/evaluation commands may inherit training-time settings from the model directory.
 - Do not assume the current working tree is the pristine upstream 2DGS layout: this checkout contains ROS/SLAM modifications, MaskedAdam work, diagnostics, and a replaced `scene/__init__.py`.
+
+## Research workflow and documentation layout
+
+- Process rules, roles, experiment lifecycle and naming: `research/protocol.md`. Orientation order: `research/README.md` → `research/current_state.md` → `plan.md` → `progress.md`.
+- Experiment lookup: `research/experiments/INDEX.md`; chronology: `research/timeline.md`; docs map: `docs/README.md`.
+- Superseded plan snapshots, old audit/review logs and old root logs live under `research/archive/` (read-only history, not current state). Do not add new files to the repo root.
+- After editing markdown links or moving docs, run `python research/tools/check_links.py` (must report `new_broken=0`).

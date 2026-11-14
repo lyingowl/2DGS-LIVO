@@ -3,6 +3,7 @@ import numpy as np
 import torch
 from sensor_msgs.msg import Image, PointCloud2
 from nav_msgs.msg import Odometry
+from std_msgs.msg import String
 import message_filters
 from queue import Queue
 import struct
@@ -101,7 +102,9 @@ class SLAMDataBridge:
     def __init__(self, T_lidar_camera=np.eye(4), verbose_logs: bool = False,
                  pose_chain: str = 'lidar_legacy', T_imu_lidar=None, flow=None,
                  bag_provenance_file=None, bag_run_id=None, bag_sha256=None,
-                 pair_live=None):
+                 pair_live=None, image_preprocess=None, dst_intrinsics=None,
+                 oxford_profile=None, oxford_split_index=None,
+                 oxford_recorder=None):
         self._flow = flow
         # [PAIR-LIVE-1] execution provenance.  None means completely OFF: no
         # receive tap, no per-message metadata, no file.  The recorder only
@@ -109,7 +112,11 @@ class SLAMDataBridge:
         self._pair_live = pair_live
         self._pair_live_error_count = 0
         self._pair_live_last_error = None
-        if flow is not None:
+        # GS-S4: the R3 camera-admission boundary consumes record-level
+        # provenance.  Keep the receive tap available when a bag sidecar exists
+        # even without the R4 ledger (probe mode); R4 events are still emitted
+        # only when ``flow`` is present.
+        if flow is not None or bag_provenance_file:
             self._flow_inputs = OrderedDict()
             self._flow_lock = threading.RLock()
         # PF1 record-level sidecar: one declared boundary per published bag
@@ -128,6 +135,7 @@ class SLAMDataBridge:
         self.pose_chain = pose_chain
         self.T_imu_lidar = None if T_imu_lidar is None else np.asarray(T_imu_lidar, dtype=np.float64)
         self._T_lidar_imu = None if self.T_imu_lidar is None else np.linalg.inv(self.T_imu_lidar)
+        self._init_image_preprocess(image_preprocess, dst_intrinsics)
         # 1. 缓存队列：存放处理后的 Tensor/Numpy 数据
         self.T_lidar_camera = T_lidar_camera  # LiDAR 到 Camera 的固定变换矩阵 (根据实际安装调整)
         self._pose_lock = threading.Lock()
@@ -163,6 +171,42 @@ class SLAMDataBridge:
         self.time_alignment_mode = rospy.get_param('~time_alignment_mode', 'header')
         self.time_offset_sec = rospy.get_param('~time_offset_sec', 0.0)
 
+        # Oxford explicit profile.  None = legacy path, unchanged.
+        self._oxford = None
+        self._oxford_split = oxford_split_index
+        self._oxford_recorder = oxford_recorder
+        self._dst_intrinsics = dict(dst_intrinsics) if dst_intrinsics else None
+        self._last_image_source_ts = None
+        self._last_cloud_source_ts = None
+        self._oxford_stats = dict(
+            image_received=0, image_unknown_uid=0, image_test=0,
+            cloud_received=0, cloud_unknown_uid=0, cloud_heldout_uid=0,
+            cloud_rejected_points=0, cloud_accepted=0,
+            meta_received=0, meta_invalid=0, cloud_meta_conflict=0,
+            cloud_pending=0, cloud_pending_flushed=0,
+            cloud_pending_expired=0, cloud_duplicate=0,
+        )
+        if oxford_profile:
+            from utils.oxford_source import SourceMetaCache
+            self._oxford = dict(oxford_profile)
+            self._oxford_meta = SourceMetaCache(
+                capacity=int(self._oxford.get('meta_cache_capacity', 4096)))
+            topic = str(self._oxford.get('source_meta_topic',
+                                         '/slam_2dgs/source_meta'))
+            self._oxford_meta_sub = rospy.Subscriber(
+                topic, String, self._oxford_meta_callback, queue_size=200)
+            rospy.loginfo('[SLAMDataBridge] Oxford profile enabled: split=%s '
+                          'meta_topic=%s recorder=%s',
+                          getattr(self._oxford_split, 'path', None),
+                          topic, oxford_recorder is not None)
+            # Cross-topic ordering: a cloud may arrive before its sidecar.
+            # Bounded pending (16 clouds / 0.25 s wall), never a blind match.
+            self._oxford_pending = OrderedDict()
+            self._oxford_pending_lock = threading.Lock()
+            self._oxford_pending_limit = 16
+            self._oxford_pending_ttl = 0.25
+            self._oxford_seen_clouds = OrderedDict()
+
         # [T0] 点云链路永久计数器：run_002 录制截断后按 plan.md §7.11.6 T0 要求加入，
         # 用于在下一次录制中区分「发布端停发 / 队列满静默丢弃 / 消费端停摆」。
         # 各分支含义见 docs/stage1/run002_cloud_truncation_rootcause.md 的检测指南。
@@ -174,7 +218,9 @@ class SLAMDataBridge:
         self.odom_sub = message_filters.Subscriber(self.odom_topic, Odometry)
 
         # Register before ATS so receive is observed before a synchronous match.
-        if flow is not None:
+        # With a bag sidecar this tap also runs in R3-only probe mode (flow is
+        # None); it then records provenance without writing R4 events.
+        if flow is not None or self._bag_provenance is not None:
             self.img_sub.registerCallback(lambda msg: self._flow_receive('rgb', msg))
             self.odom_sub.registerCallback(lambda msg: self._flow_receive('odom', msg))
         # [PAIR-LIVE-1] Receive tap must run before ATS, otherwise a synchronous
@@ -210,6 +256,7 @@ class SLAMDataBridge:
             'missing_fields': 0,      # 缺 x/y/z 字段的消息
             'enqueued': 0,            # 成功进入 pointcloud_queue 的数量
             'dropped_queue_full': 0,  # 因队列满被静默丢弃的数量（run_002 主要丢失路径之一）
+            'dropped_source_identity': 0,  # Oxford: whole cloud rejected for unknown/heldout colour source
             'last_recv_wall': None,   # 最近一次收到消息的 wall time
         }
 
@@ -240,6 +287,172 @@ class SLAMDataBridge:
                 .format(s.get('offered', 0), s.get('enqueued', 0),
                         s.get('dropped_queue_full', 0)))
 
+    def _oxford_cloud_key(self, pc_msg):
+        from utils.oxford_source import cloud_uid_from_header
+        return cloud_uid_from_header(pc_msg.header, pc_msg.width, pc_msg.height)
+
+    def _oxford_pending_gc(self, now=None):
+        if not getattr(self, '_oxford', None):
+            return
+        now = time.monotonic() if now is None else now
+        expired = []
+        with self._oxford_pending_lock:
+            for key, item in list(self._oxford_pending.items()):
+                if now - item[1] > self._oxford_pending_ttl:
+                    expired.append(self._oxford_pending.pop(key))
+        for _item in expired:
+            self._oxford_stats['cloud_pending_expired'] += 1
+            self._oxford_stats['cloud_unknown_uid'] += 1
+
+    def _oxford_seen_cloud(self, key, now=None):
+        if not hasattr(self, '_oxford_seen_clouds'):
+            return False
+        now = time.monotonic() if now is None else now
+        if key in self._oxford_seen_clouds:
+            return True
+        self._oxford_seen_clouds[key] = now
+        while len(self._oxford_seen_clouds) > 512:
+            self._oxford_seen_clouds.popitem(last=False)
+        return False
+
+    def _oxford_pending_take(self, key):
+        with self._oxford_pending_lock:
+            return self._oxford_pending.pop(key, None)
+
+    def _oxford_image_identity(self, img_msg):
+        """Return (uid, split, meta) for the actual /rgb_img source header."""
+        from utils.oxford_source import cam0_uid_from_stamp
+        stamp = img_msg.header.stamp
+        if int(stamp.secs) <= 0 and int(stamp.nsecs) <= 0:
+            return None, 'unknown', None
+        uid = cam0_uid_from_stamp(stamp)
+        meta = self._oxford_meta.get('image', uid)
+        if self._oxford_split is None:
+            return uid, 'unknown', meta
+        split, _reason = self._oxford_split.classify(uid)
+        return uid, split, meta
+
+    def _oxford_meta_source_time(self, kind, uid):
+        meta = self._oxford_meta.get(kind, uid) if uid else None
+        return meta
+
+    def _oxford_meta_callback(self, msg):
+        """Cache one bounded source-metadata record; never infer missing data."""
+        from utils.oxford_source import parse_source_meta
+        meta = parse_source_meta(getattr(msg, 'data', None))
+        if meta is None:
+            self._oxford_stats['meta_invalid'] += 1
+            return
+        pending = None
+        with self._oxford_pending_lock:
+            if meta.get('kind') == 'cloud':
+                previous = self._oxford_meta.get('cloud', meta.get('id'))
+                if (previous is not None and
+                        previous.get('color_source_uid') != meta.get('color_source_uid')):
+                    self._oxford_stats['cloud_meta_conflict'] += 1
+                    self._oxford_stats['cloud_unknown_uid'] += 1
+                    return
+            self._oxford_meta.put(meta)
+            self._oxford_stats['meta_received'] += 1
+            if meta.get('kind') == 'cloud':
+                pending = self._oxford_pending.pop(meta.get('id'), None)
+        if pending is not None:
+            self._oxford_stats['cloud_pending_flushed'] += 1
+            _msg, _recv, _mono, _ros = pending
+            self._pc_callback_impl(_msg, _oxford_from_pending=True,
+                                   _oxford_recv_mono_ns=_mono,
+                                   _oxford_recv_ros=_ros)
+
+    def oxford_stats(self):
+        if getattr(self, '_oxford', None):
+            self._oxford_pending_gc()
+        out = dict(self._oxford_stats)
+        # Current gauge, read under the same lock as insert/take.  The
+        # ``cloud_pending`` counter above remains cumulative (events offered).
+        if hasattr(self, '_oxford_pending_lock'):
+            with self._oxford_pending_lock:
+                out['cloud_pending_count'] = len(self._oxford_pending)
+        else:
+            out['cloud_pending_count'] = 0
+        out['last_image_source_ts'] = self._last_image_source_ts
+        out['last_cloud_source_ts'] = self._last_cloud_source_ts
+        if self._oxford is not None:
+            out['meta_cache'] = self._oxford_meta.stats()
+        if self._oxford_recorder is not None:
+            out['replay'] = self._oxford_recorder.stats()
+        return out
+
+    def _init_image_preprocess(self, image_preprocess=None, dst_intrinsics=None):
+        """Initialize optional dataset-specific image preprocessing branch.
+
+        When ``image_preprocess`` is None or mode is 'none', no preprocessing is
+        applied and ``img_to_numpy`` behaves identically to the legacy path.
+        """
+        self._image_preprocess_mode = None
+        self._remap_x = None
+        self._remap_y = None
+        self._preprocess_dst_size = None
+        if not image_preprocess:
+            return
+        mode = str(image_preprocess.get('mode', 'none') or 'none').strip().lower()
+        if mode in ('', 'none'):
+            return
+        if mode != 'fisheye_to_pinhole':
+            raise ValueError(f'[SLAMDataBridge] unsupported image_preprocess mode={mode!r}')
+
+        import cv2
+        src_scale = float(image_preprocess.get('src_scale', 1.0))
+        K_src = np.array([
+            [float(image_preprocess['src_fx']) * src_scale, 0.0, float(image_preprocess['src_cx']) * src_scale],
+            [0.0, float(image_preprocess['src_fy']) * src_scale, float(image_preprocess['src_cy']) * src_scale],
+            [0.0, 0.0, 1.0],
+        ], dtype=np.float64)
+        D_src = np.array([
+            float(image_preprocess.get('k1', 0.0)),
+            float(image_preprocess.get('k2', 0.0)),
+            float(image_preprocess.get('k3', 0.0)),
+            float(image_preprocess.get('k4', 0.0)),
+        ], dtype=np.float64)
+
+        dst = dst_intrinsics or {}
+        dst_w = int(image_preprocess.get('dst_width', dst.get('width')))
+        dst_h = int(image_preprocess.get('dst_height', dst.get('height')))
+        dst_fx = float(image_preprocess.get('dst_fx', dst.get('fx')))
+        dst_fy = float(image_preprocess.get('dst_fy', dst.get('fy')))
+        dst_cx = float(image_preprocess.get('dst_cx', dst.get('cx', (dst_w - 1) * 0.5)))
+        dst_cy = float(image_preprocess.get('dst_cy', dst.get('cy', (dst_h - 1) * 0.5)))
+        K_dst = np.array([
+            [dst_fx, 0.0, dst_cx],
+            [0.0, dst_fy, dst_cy],
+            [0.0, 0.0, 1.0],
+        ], dtype=np.float64)
+
+        self._remap_x, self._remap_y = cv2.fisheye.initUndistortRectifyMap(
+            K_src, D_src, np.eye(3), K_dst, (dst_w, dst_h), cv2.CV_32FC1
+        )
+        self._preprocess_dst_size = (dst_w, dst_h)
+        self._image_preprocess_mode = 'fisheye_to_pinhole'
+        rospy.loginfo(
+            '[SLAMDataBridge] image_preprocess=fisheye_to_pinhole src=%sx%s -> dst=%dx%d fx=%.1f fy=%.1f',
+            image_preprocess.get('src_width', '?'), image_preprocess.get('src_height', '?'),
+            dst_w, dst_h, dst_fx, dst_fy,
+        )
+
+    def _preprocess_image(self, img_rgb):
+        """Apply configured image preprocessing (no-op when disabled)."""
+        mode = getattr(self, '_image_preprocess_mode', None)
+        if mode == 'fisheye_to_pinhole':
+            import cv2
+            return cv2.remap(
+                img_rgb,
+                self._remap_x,
+                self._remap_y,
+                interpolation=cv2.INTER_LINEAR,
+                borderMode=cv2.BORDER_CONSTANT,
+                borderValue=(0, 0, 0),
+            )
+        return img_rgb
+
     def img_to_numpy(self, img_msg):
         """替代 cv_bridge: 将 sensor_msgs/Image 转换为 RGB numpy 数组"""
         # 假设输入是 rgb8 或 bgr8
@@ -249,8 +462,9 @@ class SLAMDataBridge:
         # One production conversion shared with the offline identity index.
         # The declared row stride is validated/rejected there, never ignored.
         from utils.image_identity import ros_image_to_rgb
-        return ros_image_to_rgb(height, width, img_msg.data, img_msg.encoding,
-                                getattr(img_msg, 'step', None))
+        img_rgb = ros_image_to_rgb(height, width, img_msg.data, img_msg.encoding,
+                                   getattr(img_msg, 'step', None))
+        return self._preprocess_image(img_rgb)
 
     def odom_to_matrix(self, odom_msg):
         """将 nav_msgs/Odometry 转换为 4x4 变换矩阵 (World -> Camera)"""
@@ -419,9 +633,10 @@ class SLAMDataBridge:
 
     def _flow_receive_impl(self, topic, msg):
         with self._flow_lock:
-            oid = self._flow.new_occurrence(topic)
+            oid = (self._flow.new_occurrence(topic)
+                   if self._flow is not None else None)
             old = self._flow_inputs.pop(id(msg), None)
-            if old is not None:
+            if old is not None and self._flow is not None:
                 self._flow.event('sync_observation_lost', old[0], reason='receive_object_id_reused_after_ATS_release')
             provenance = (self._bag_provenance.next(
                               topic, msg.header.stamp.to_sec(),
@@ -429,16 +644,18 @@ class SLAMDataBridge:
                                                 'seq', None))
                           if self._bag_provenance is not None else None)
             self._flow_inputs[id(msg)] = (oid, topic, provenance)
-            self._flow.event(topic+'_received', oid, source_time=msg.header.stamp.to_sec(),
-                             source_publication_time=(None if provenance is None else provenance.get('publication_time')),
-                             bag_progress_sec=(None if provenance is None else provenance.get('bag_progress_sec')),
-                             provenance_scope=(None if provenance is None else provenance.get('scope')))
+            if self._flow is not None:
+                self._flow.event(topic+'_received', oid, source_time=msg.header.stamp.to_sec(),
+                                 source_publication_time=(None if provenance is None else provenance.get('publication_time')),
+                                 bag_progress_sec=(None if provenance is None else provenance.get('bag_progress_sec')),
+                                 provenance_scope=(None if provenance is None else provenance.get('scope')))
             # Only IDs are retained, bounded independently of the ATS queue.
             # ATS offers no timeout callback; do not invent timeout semantics.
             while len(self._flow_inputs) > 64:
                 old, kind = self._flow_inputs.popitem(last=False)[1][:2]
-                self._flow.event('sync_observation_lost', old, topic=kind,
-                                 reason='receive_tap_cache_eviction; ATS outcome not directly observable')
+                if self._flow is not None:
+                    self._flow.event('sync_observation_lost', old, topic=kind,
+                                     reason='receive_tap_cache_eviction; ATS outcome not directly observable')
             return oid
 
     def sync_callback(self, img_msg, odom_msg):
@@ -455,16 +672,17 @@ class SLAMDataBridge:
         # PAIR-LIVE tap is on.  Keep the downstream provenance branch safe.
         rgb = None
         odom = None
-        if flow is not None:
+        if getattr(self, '_flow_inputs', None) is not None:
             with self._flow_lock:
                 rgb = self._flow_inputs.pop(id(img_msg), None)
                 odom = self._flow_inputs.pop(id(odom_msg), None)
                 flow_id = rgb[0] if rgb else None
-                for pair, kind in ((rgb, 'rgb'), (odom, 'odom')):
-                    flow.event('synced', pair[0] if pair else None, topic=kind,
-                               rgb_occurrence_id=flow_id,
-                               odom_occurrence_id=odom[0] if odom else None,
-                               missing_receive_tap=pair is None)
+                if flow is not None:
+                    for pair, kind in ((rgb, 'rgb'), (odom, 'odom')):
+                        flow.event('synced', pair[0] if pair else None, topic=kind,
+                                   rgb_occurrence_id=flow_id,
+                                   odom_occurrence_id=odom[0] if odom else None,
+                                   missing_receive_tap=pair is None)
         if not self._first_image_logged:
             rospy.loginfo(
                 '[SLAMDataBridge] First image received: topic=%s width=%d height=%d encoding=%s step=%d frame_id=%s',
@@ -486,7 +704,6 @@ class SLAMDataBridge:
 
         img_rgb = self.img_to_numpy(img_msg)
         pose_m = self.odom_to_matrix(odom_msg)
-
 
         if self._verbose_logs and not hasattr(self, '_pose_debug_done'):
             self._pose_debug_done = True
@@ -546,6 +763,44 @@ class SLAMDataBridge:
         else:
             data['input_provenance'] = None
 
+        # Oxford explicit profile: bind the actual source identity of the image
+        # that the frontend used for VIO.  Test frames stay available to the
+        # provider's holdout list, but they never enter training/history/replay.
+        if self._oxford is not None:
+            self._oxford_stats['image_received'] += 1
+            uid, split, meta = self._oxford_image_identity(img_msg)
+            if uid is None:
+                self._oxford_stats['image_unknown_uid'] += 1
+                emit(flow, 'policy_reject', data, reason='oxford_missing_source_uid')
+                return
+            if split == 'unknown':
+                self._oxford_stats['image_unknown_uid'] += 1
+                emit(flow, 'policy_reject', data, reason='oxford_unknown_source_uid')
+                return
+            if split == 'test':
+                self._oxford_stats['image_test'] += 1
+            self._last_image_source_ts = float(img_ts)
+            publication_ns = (int(meta.get('publication_ns', 0))
+                              if meta else 0)
+            data['oxford'] = {
+                'source_uid': uid,
+                'split': split,
+                'source_header_ns': int(img_msg.header.stamp.to_nsec()),
+                'publication_ns': publication_ns,
+                'image_domain': 'fisheye_raw',
+                'replay_schema': 'oxford-a6-replay-v1',
+            }
+            if self._oxford_recorder is not None:
+                K = self._dst_intrinsics
+                if K:
+                    try:
+                        self._oxford_recorder.save_keyframe(
+                            data, K, image_np=img_rgb)
+                    except Exception as exc:
+                        rospy.logwarn_throttle(
+                            5.0,
+                            '[SLAMDataBridge] Oxford replay keyframe failed: %s', exc)
+
         if not self.keyframe_queue.full():
             data['queue_enqueue_mono_ns'] = time.monotonic_ns()
             emit(flow, 'enqueued', data, topic='rgb', queue_size=self.keyframe_queue.qsize()+1)
@@ -579,14 +834,42 @@ class SLAMDataBridge:
     def pc_callback(self, pc_msg):
         return self._run_callback('pc_callback', self._pc_callback_impl, pc_msg)
 
-    def _pc_callback_impl(self, pc_msg):
+    def _pc_callback_impl(self, pc_msg, _oxford_from_pending=False,
+                          _oxford_recv_mono_ns=None, _oxford_recv_ros=None):
         # SVC-F2: stamp the actual receive entry before parsing/conversion and
         # before the cloud can be queued.  Never re-stamp on camera selection.
-        evidence_recv_mono_ns = time.monotonic_ns()
+        # A cloud held for its sidecar keeps the ORIGINAL receive stamps.
+        evidence_recv_mono_ns = (time.monotonic_ns() if _oxford_recv_mono_ns is None
+                                 else int(_oxford_recv_mono_ns))
         evidence_id = next_evidence_id()
         evidence_clock_domain = PROCESS_CLOCK_DOMAIN
         evidence_stream_id = str(getattr(self, 'cloud_topic', '') or '')
         svc_runtime.bump('cloud_recv')
+        _ox_key = None
+        if getattr(self, '_oxford', None):
+            self._oxford_pending_gc()
+            _ox_key = self._oxford_cloud_key(pc_msg)
+            if not _oxford_from_pending:
+                if self._oxford_seen_cloud(_ox_key):
+                    self._oxford_stats['cloud_duplicate'] += 1
+                    return
+                # Cache check and pending insert are one critical section with
+                # the meta callback's put+take; no gap can lose a matching pair.
+                with self._oxford_pending_lock:
+                    if self._oxford_meta.get('cloud', _ox_key) is None:
+                        if _ox_key in self._oxford_pending:
+                            self._oxford_stats['cloud_duplicate'] += 1
+                            return
+                        if len(self._oxford_pending) >= self._oxford_pending_limit:
+                            # Evict the oldest; it is unknown, not matched later.
+                            self._oxford_pending.popitem(last=False)
+                            self._oxford_stats['cloud_pending_expired'] += 1
+                            self._oxford_stats['cloud_unknown_uid'] += 1
+                        self._oxford_pending[_ox_key] = (
+                            pc_msg, time.monotonic(), evidence_recv_mono_ns,
+                            rospy.Time.now().to_sec())
+                        self._oxford_stats['cloud_pending'] += 1
+                        return
         flow = getattr(self, '_flow', None)
         flow_id = flow.new_occurrence('cloud') if flow is not None else None
         cloud_provenance = (self._bag_provenance.next(
@@ -601,7 +884,9 @@ class SLAMDataBridge:
                        provenance_scope=(None if cloud_provenance is None else cloud_provenance.get('scope')))
         # [T0] 计数器：所有分支都必须留下可审计的痕迹。
         self._pc_stats['received'] += 1
-        self._pc_stats['last_recv_wall'] = rospy.Time.now().to_sec()
+        self._pc_stats['last_recv_wall'] = (rospy.Time.now().to_sec()
+                                            if _oxford_recv_ros is None
+                                            else float(_oxford_recv_ros))
 
         if pc_msg.point_step <= 0 or len(pc_msg.data) == 0:
             if flow is not None:
@@ -673,7 +958,8 @@ class SLAMDataBridge:
         # 导致录制的 replay 点云 ts 全部退化成默认值 0.0，
         # offline 回放时"最近点云"匹配完全失效。
         ts      = pc_msg.header.stamp.to_sec()
-        recv_ts = rospy.Time.now().to_sec()
+        recv_ts = (rospy.Time.now().to_sec() if _oxford_recv_ros is None
+                   else float(_oxford_recv_ros))
 
         pc_data = {
             'xyz':       xyz,   # 全局坐标
@@ -695,6 +981,59 @@ class SLAMDataBridge:
         if flow is not None:
             pc_data['flow_occurrence_id'] = flow_id
         pc_data['input_provenance'] = cloud_provenance
+
+        # Oxford explicit profile: prove the colour source of this world cloud
+        # before it can enter the persistent queue, bootstrap, extend, cache or
+        # replay.  Unknown/held-out colour source rejects the whole cloud.
+        if self._oxford is not None:
+            from utils.oxford_source import cloud_source_gate, cloud_uid_from_header
+            self._oxford_stats['cloud_received'] += 1
+            # roscpp overwrites header.seq; bind with the serialized header
+            # stamp/frame/dimensions instead, identical to the C++ producer.
+            cloud_uid = cloud_uid_from_header(pc_msg.header, pc_msg.width,
+                                              pc_msg.height)
+            meta = self._oxford_meta.get('cloud', cloud_uid)
+            color_uid = (meta.get('color_source_uid') if meta else None) or None
+            color_split = None
+            if color_uid and self._oxford_split is not None:
+                color_split, _reason = self._oxford_split.classify(color_uid)
+            ox = {
+                'source_uid': cloud_uid,
+                'color_source_uid': color_uid,
+                'color_source_split': color_split,
+                'source_header_ns': int(meta.get('source_header_ns', 0)) if meta else 0,
+                'publication_ns': int(meta.get('publication_ns', 0)) if meta else 0,
+                'scan_begin_ns': int(meta.get('scan_begin_ns', 0)) if meta else 0,
+                'scan_end_ns': int(meta.get('scan_end_ns', 0)) if meta else 0,
+                'reference_ns': int(meta.get('source_header_ns', 0)) if meta else 0,
+                'has_color': bool(meta.get('has_color', False)) if meta else False,
+            }
+            self._last_cloud_source_ts = float(ts)
+            pc_data['oxford'] = ox
+            ok, reason = cloud_source_gate(pc_data, self._oxford_split)
+            if not ok:
+                if reason == 'heldout_color_source_uid':
+                    self._oxford_stats['cloud_heldout_uid'] += 1
+                else:
+                    self._oxford_stats['cloud_unknown_uid'] += 1
+                self._oxford_stats['cloud_rejected_points'] += int(n)
+                self._pc_stats['dropped_source_identity'] = (
+                    self._pc_stats.get('dropped_source_identity', 0) + 1)
+                emit(flow, 'bridge_invalid', pc_data, reason='oxford_' + str(reason))
+                rospy.logwarn_throttle(
+                    2.0,
+                    '[SLAMDataBridge] Oxford cloud rejected: %s dropped_points=%d '
+                    'cloud=%s color_uid=%s',
+                    reason, n, cloud_uid, color_uid)
+                return
+            self._oxford_stats['cloud_accepted'] += 1
+            if self._oxford_recorder is not None:
+                try:
+                    self._oxford_recorder.save_pointcloud(pc_data)
+                except Exception as exc:
+                    rospy.logwarn_throttle(
+                        5.0,
+                        '[SLAMDataBridge] Oxford replay cloud failed: %s', exc)
 
         # [T0] 入队不再静默：满队列丢弃必须计数并留下节流告警。
         # run_002 期间队列长期处于饱和状态（写盘滞后 0→60s 单调增长），

@@ -1,0 +1,2 @@
+target 140.0 phase complete published_total 11190 last_index 11189 window_stopped True first_excluded_by_stop 11190
+target 160.0 phase complete published_total 11718 last_index 11717 window_stopped False first_excluded_by_stop 11718

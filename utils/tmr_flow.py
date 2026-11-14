@@ -20,6 +20,44 @@ SCHEMA = 'tmr-r4-flow-v1'
 THRESHOLDS = 'planner-12.8.24.10-v1'
 NS = 10**9
 
+_NVML_MODULE = None
+_NVML_HANDLE = None
+_NVML_STATUS = None  # None = uninitialized, 'ok', 'unavailable'
+
+
+def _nvml_whole_card_sample():
+    """Whole-card used/total bytes via NVML, GPU index 0.
+
+    Index 0 is the same card the legacy ``nvidia-smi`` query returned first, so
+    the sampled quantity and units are unchanged.  NVML is initialized once; an
+    import/init failure permanently disables this path so the caller falls back
+    to the legacy subprocess exactly as before.  A transient query failure also
+    returns ``(None, None, 0)`` so the caller can use the same fallback.
+
+    GS-S4: the third return value is the measured duration of the actual
+    ``nvmlDeviceGetMemoryInfo`` call only.  One-time import/``nvmlInit``/handle
+    resolution and the ``nvidia-smi`` fallback are deliberately excluded.
+    """
+    global _NVML_MODULE, _NVML_HANDLE, _NVML_STATUS
+    if _NVML_STATUS == 'unavailable':
+        return None, None, 0
+    if _NVML_MODULE is None:
+        try:
+            import pynvml as _pynvml
+            _pynvml.nvmlInit()
+            _NVML_MODULE = _pynvml
+            _NVML_HANDLE = _pynvml.nvmlDeviceGetHandleByIndex(0)
+            _NVML_STATUS = 'ok'
+        except Exception:
+            _NVML_STATUS = 'unavailable'
+            return None, None, 0
+    _t_query0 = time.perf_counter_ns()
+    try:
+        info = _NVML_MODULE.nvmlDeviceGetMemoryInfo(_NVML_HANDLE)
+        return int(info.used), int(info.total), time.perf_counter_ns() - _t_query0
+    except Exception:
+        return None, None, time.perf_counter_ns() - _t_query0
+
 
 class ShutdownIncomplete(RuntimeError):
     """A producer did not quiesce inside the bounded shutdown window."""
@@ -52,6 +90,14 @@ class FlowLedger:
         self.run_id = run_id or uuid.uuid4().hex
         self.lock = threading.RLock()
         self.db = sqlite3.connect(str(self.directory / 'events.sqlite3'), check_same_thread=False)
+        # GS-S3: one INSERT+commit per event under a single RLock is the shared
+        # bottleneck for both the ROS receive/admission path and the training
+        # loop.  WAL keeps every event, event_id, monotonic_ns and payload
+        # byte-identical and preserves crash consistency; synchronous=NORMAL
+        # only drops the per-commit fsync (power-loss durability of the last
+        # transactions), it does not change any counter or ordering semantics.
+        self.db.execute('PRAGMA journal_mode=WAL')
+        self.db.execute('PRAGMA synchronous=NORMAL')
         self.db.execute('CREATE TABLE IF NOT EXISTS events (event_id INTEGER PRIMARY KEY, stage TEXT, occurrence_id TEXT, monotonic_ns INTEGER, payload TEXT)')
         if self.db.execute('SELECT count(*) FROM events').fetchone()[0]:
             raise FileExistsError('R4 requires an empty ledger')
@@ -68,6 +114,11 @@ class FlowLedger:
         self._whole_card_samples = 0
         self._whole_card_peak_bytes = None
         self._whole_card_total_bytes = None
+        # GS-S4: cumulative duration of actual NVML query calls only (init and
+        # nvidia-smi fallback excluded).  This is a process-local diagnostic
+        # attribute; the R4 event/ledger schema is unchanged.
+        self.nvml_query_ns = 0
+        self.nvml_query_n = 0
         # RUN-END-A: a closed ledger is terminal.  Late events are counted and
         # dropped instead of touching a closed sqlite connection.
         self._closed = False
@@ -134,12 +185,14 @@ class FlowLedger:
 
     def bind_common_deadline(self, ready_ns, first_remaining_progress_sec, *,
                              target_progress_sec=140.0, rate=1.0, hard_limit_sec=150.0,
-                             release_plan=None):
+                             release_plan=None, deadline_offset_sec=None):
         """Share the R3 optimization deadline with the R4/OFF arm.
 
-        OFF has no quality probe, so its completion/resource observation must
+        Off has no quality probe, so its completion/resource observation must
         stop at exactly the same instant as ON: ready + (target - first released
-        record)/rate.  The 150s wall-clock alarm is a hard failure guard only.
+        record)/rate, or an explicit ``deadline_offset_sec`` when the task-local
+        release plan pins the budget.  The 150s wall-clock alarm is a hard
+        failure guard only.
         """
         ready_ns = int(ready_ns)
         first = float(first_remaining_progress_sec)
@@ -148,11 +201,17 @@ class FlowLedger:
         hard = float(hard_limit_sec)
         if not math.isfinite(first) or rate <= 0 or target <= 0 or hard <= 0:
             raise ValueError('invalid common deadline inputs')
-        if hard + 1e-9 < (target - first) / rate:
+        if deadline_offset_sec is None:
+            offset = (target - first) / rate
+        else:
+            offset = float(deadline_offset_sec)
+            if not math.isfinite(offset) or offset <= 0:
+                raise ValueError('invalid explicit deadline offset')
+        if hard + 1e-9 < offset:
             raise ValueError('hard limit is earlier than the common deadline')
         self.ready_ns = ready_ns
         self.common_target_sec = target
-        self.common_deadline_ns = ready_ns + int(round((target - first) / rate * 1e9))
+        self.common_deadline_ns = ready_ns + int(round(offset * 1e9))
         self.hard_limit_ns = ready_ns + int(round(hard * 1e9))
         self.release_plan = release_plan
         self.event('deadline_bound', common_deadline_ns=self.common_deadline_ns,
@@ -184,14 +243,49 @@ class FlowLedger:
         event = torch.cuda.Event()
         event.record(torch.cuda.current_stream(model.get_xyz.device))
         event.synchronize()
+        light = bool(getattr(model, '_r4_light_audit', False))
+        if light:
+            # GS-B8-1b: the invocation/participant/selection identity and the
+            # real GPU completion are recorded, but no parameter digests exist
+            # and no byte-level change is claimed.
+            verified=self.event('optimizer_step_verified', iteration=iteration,
+                                step_token=step_result.token, audit_mode='light',
+                                parameter_change_verified=False,
+                                changed=None,
+                                participant_occurrence_ids=participants,
+                                selection_event_ids=selections,
+                                completion_evidence='cuda_event_synchronize')
+            if finite_loss and effective_gradient:
+                self.rgb_update_seq += 1
+                return emit(self, 'optimizer_completed', camera, iteration=iteration,
+                            rgb_update_seq=self.rgb_update_seq, step_token=step_result.token,
+                            optimizer_verification_event_id=verified['event_id'],
+                            audit_mode='light', parameter_change_verified=False,
+                            map_epoch=int(getattr(model, 'map_epoch',
+                                                  getattr(model, '_xyz_epoch', 0))),
+                            participant_occurrence_ids=[occurrence(camera)],
+                            selection_event_ids=[selection_event_id],
+                            completion_evidence='cuda_event_synchronize',
+                            finite_loss=True, effective_gradient=True)
+            return emit(self, 'skip', camera,
+                        reason='nonfinite_or_no_effective_gradient',
+                        iteration=iteration, step_token=step_result.token,
+                        optimizer_verification_event_id=verified['event_id'],
+                        audit_mode='light', parameter_change_verified=False,
+                        finite_loss=bool(finite_loss),
+                        effective_gradient=bool(effective_gradient))
         verified=self.event('optimizer_step_verified', iteration=iteration,
                             step_token=step_result.token, changed=step_result.changed,
                             before_digest=step_result.before_digest, after_digest=step_result.after_digest,
                             participant_occurrence_ids=participants,selection_event_ids=selections,
                             completion_evidence='cuda_event_synchronize')
         if not step_result.changed:
+            # GS-B8: the common ON/OFF comparison counts finite-loss, effective-
+            # gradient, GPU-completed invocations; a byte-unchanged OFF step is
+            # therefore described here (it is still not credited as an update).
             return emit(self, 'skip', camera, reason='no_parameter_change', iteration=iteration,
-                        step_token=step_result.token, optimizer_verification_event_id=verified['event_id'])
+                        step_token=step_result.token, optimizer_verification_event_id=verified['event_id'],
+                        finite_loss=bool(finite_loss), effective_gradient=bool(effective_gradient))
         if finite_loss and effective_gradient:
             self.rgb_update_seq += 1
             return emit(self, 'optimizer_completed', camera, iteration=iteration,
@@ -221,19 +315,30 @@ class FlowLedger:
 
     @staticmethod
     def _whole_card_sample():
-        """1Hz whole-device sample; a sampled peak is a lower bound, not true peak."""
+        """1Hz whole-device sample; a sampled peak is a lower bound, not true peak.
+
+        GS-S3 CPU follow-up: prefer the in-process NVML query (no subprocess on
+        the training main thread).  The legacy ``nvidia-smi`` call remains the
+        fallback when NVML is missing, cannot initialize, or fails a query.
+
+        GS-S4 returns the measured NVML query duration as the fourth element;
+        the fallback path reports zero because it is not an NVML query.
+        """
+        used, total, query_ns = _nvml_whole_card_sample()
+        if used is not None and total is not None:
+            return used, total, 'sampled_1hz_lower_bound', int(query_ns)
         try:
             proc = subprocess.run(
                 ['nvidia-smi', '--query-gpu=memory.used,memory.total',
                  '--format=csv,noheader,nounits'],
                 capture_output=True, text=True, timeout=1.0, check=False)
             if proc.returncode != 0:
-                return None, None, 'unavailable: nvidia-smi rc=%s' % proc.returncode
+                return None, None, 'unavailable: nvidia-smi rc=%s' % proc.returncode, 0
             first = next((line for line in proc.stdout.splitlines() if line.strip()), '')
             used, total = [int(part.strip()) for part in first.split(',')[:2]]
-            return used * 1024 * 1024, total * 1024 * 1024, 'sampled_1hz_lower_bound'
+            return used * 1024 * 1024, total * 1024 * 1024, 'sampled_1hz_lower_bound', 0
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            return None, None, 'unavailable: %s' % type(exc).__name__
+            return None, None, 'unavailable: %s' % type(exc).__name__, 0
 
     def resource(self, model, force=False):
         if not force and self.clock()-self.last_resource_ns < NS:
@@ -241,7 +346,10 @@ class FlowLedger:
         import psutil
         import torch
         self.last_resource_ns = self.clock()
-        whole_used, whole_total, whole_status = self._whole_card_sample()
+        whole_used, whole_total, whole_status, nvml_query_ns = self._whole_card_sample()
+        self.nvml_query_ns += int(nvml_query_ns)
+        if nvml_query_ns:
+            self.nvml_query_n += 1
         self._whole_card_samples += 1
         if whole_used is not None:
             self._whole_card_peak_bytes = max(self._whole_card_peak_bytes or 0, whole_used)
@@ -334,13 +442,29 @@ def flow_integrity(rows):
             unknown.append('ATS disposition unknown:'+str(r.get('occurrence_id')))
         if r['stage']=='optimizer_completed':
             verification=event_index.get(r.get('optimizer_verification_event_id'))
-            if (not verification or verification['stage']!='optimizer_step_verified'
-                    or verification.get('changed') is not True
-                    or not verification.get('before_digest') or verification.get('before_digest')==verification.get('after_digest')
-                    or verification.get('step_token')!=r.get('step_token')
-                    or verification.get('participant_occurrence_ids')!=r.get('participant_occurrence_ids')
-                    or verification.get('selection_event_ids')!=r.get('selection_event_ids')
-                    or verification['event_id']>=r['event_id'] or verification['monotonic_ns']>r['monotonic_ns']):
+            common_invalid=(not verification
+                            or verification['stage']!='optimizer_step_verified'
+                            or verification.get('step_token')!=r.get('step_token')
+                            or verification.get('participant_occurrence_ids')!=r.get('participant_occurrence_ids')
+                            or verification.get('selection_event_ids')!=r.get('selection_event_ids')
+                            or verification['event_id']>=r['event_id']
+                            or verification['monotonic_ns']>r['monotonic_ns'])
+            light=(r.get('audit_mode')=='light')
+            if common_invalid:
+                errors.append('optimizer changed receipt missing/invalid')
+            elif light:
+                # GS-B8-1b: light receipts explicitly do not verify parameter
+                # change; a digest or changed=True would be a fabricated claim.
+                if (verification.get('audit_mode')!='light'
+                        or verification.get('parameter_change_verified') is not False
+                        or r.get('parameter_change_verified') is not False
+                        or verification.get('changed') is not None
+                        or 'before_digest' in verification
+                        or 'after_digest' in verification):
+                    errors.append('light optimizer receipt claims unverified parameter change')
+            elif (verification.get('changed') is not True
+                    or not verification.get('before_digest')
+                    or verification.get('before_digest')==verification.get('after_digest')):
                 errors.append('optimizer changed receipt missing/invalid')
             participants=r.get('participant_occurrence_ids',[])
             parents=r.get('selection_event_ids',[])
@@ -368,7 +492,8 @@ def flow_integrity(rows):
         errors.append('missing/duplicate optimizer rgb_update_seq')
     summary = {}
     by_topic = defaultdict(Counter)
-    completed_cloud_reasons = {'bootstrap', 'pending_aggregate', 'lockfree_processed'}
+    completed_cloud_reasons = {'bootstrap', 'pending_aggregate', 'lockfree_processed',
+                               'extended', 'dedup_no_novel', 'recheck_no_novel'}
     for oid, rr in by.items():
         stages=Counter(r['stage'] for r in rr)
         for s in ('source_published','rgb_received','odom_received','cloud_received','synced','sync_unmatched','enqueued','drop_full','dequeued','flush','accept_train','accept_test','policy_reject','cloud_outcome'):

@@ -1,0 +1,44 @@
+# Research decisions ledger
+
+Use one entry per material decision. A later entry may supersede an earlier one,
+but must not erase it.
+
+## DEC-000: Preserve existing repository paths
+
+- Status: accepted
+- Date: 2026-11-14
+- Decision: Add the OpenCode research-memory layer without moving or deleting existing
+  code, reports, plans, logs, or output directories.
+- Reason: Codex, Claude Code, and existing scripts already refer to the current paths.
+- Consequence: New durable state goes under `research/`; old files remain compatible
+  source material until a separately reviewed migration is approved.
+
+## DEC-001: Use native compaction for the OpenAI main session
+
+- Status: configured, pending runtime verification
+- Date: 2026-11-14
+- Decision: Configure OpenAI provider-native compaction for the ChatGPT-connected
+  main session, with a 30k recent-token tail and 20% buffer.
+- Limitation: Native checkpoints are provider/model-specific. Subagents using other
+  providers must exchange durable state through files, not the main checkpoint.
+- Verification: Connect OpenAI with `/connect`, choose a supported model in `/models`,
+  then verify the session's compaction events before relying on it.
+
+## DEC-002: Reorganize documentation layout (supersedes the path-freeze part of DEC-000)
+
+- Status: accepted (user request, 2026-11-14)
+- Decision: Move *documentation-only* root clutter into `research/archive/` and `docs/`; add
+  `research/protocol.md`, `experiments/INDEX.md`, `timeline.md`, `docs/README.md`; add link check tool.
+  Code, configs, `output/`, `docs/stage*`, `docs/arch`, `docs/graduation`, and the entry files
+  (`plan.md`, `progress.md`, `review.md`, `AGENTS.md`, `CLAUDE.md`) keep their paths.
+- Moves: see `research/archive/MOVES_20261114.md`. Links rewritten; link check shows no new breaks
+  (23 pre-existing legacy breaks listed in `research/tools/known_broken_links.txt`).
+- Not done (needs user decision): trimming `plan.md`/`progress.md`/`review.md` content, deleting stale
+  `.claude/worktrees/` (registered git worktrees), committing the large untracked doc set.
+- Consequence: `plan.md` may keep its scientific content untouched; future plan changes follow protocol §6.
+
+## DEC-003: Slim review/progress, adopt naming convention, remove stale worktrees
+
+- Status: accepted (user, 2026-11-14)
+- Decision: (a) `review.md` and `progress.md` reduced to latest-round + index; full previous text archived verbatim in `research/archive/legacy/*_before_slim_20261114.md`. (b) Adopt `research/naming.md` (IDs, plan-section format, audit format, legacy §→ID map derived from `plan_audit.md`). (c) Removed six stale `.claude/worktrees/agent-*` worktrees, their registrations and branches (all at upstream `main` 335ad61, only file-mode diffs; the `/media/...` copy was not touched). (d) Work paused for model-quota exhaustion.
+- Not changed: `plan.md` contract text and headings (heading migration to `[ID]` format happens at the next Planner revision).

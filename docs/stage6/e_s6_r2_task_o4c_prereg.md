@@ -3,7 +3,7 @@
 **状态**：预注册冻结（2026-09-30），**先于任何 Task-O4c 代码或 run 提交**。  
 **性质**：E-S6-R2 优化轮**路线 A 第三阶段**。与 O4/O4b **根本不同**：**这是训练语义 / 代码路径改动，不再是归因**。因此本预注册的核心不是「测什么」，而是**「先证明不改语义，再谈性能」**。  
 **不变式**：**不改判原 H6、不重开阶段 6、不解锁阶段 7、不写入 `docs/paper_evidence.md`**。  
-**依据**：`review.md §BO`（O4b 复审，2026-09-30）、`review_history.md §BO` 全文、`docs/stage6/e_s6_r2_task_o4b_report.md`、`docs/stage6/e_s6_r2_task_o4b_prereg.md`（冻结于 `7eaf867`）、`docs/stage6/e_s6_r2_phase3_prereg.md`（质量守卫/FPS 报告口径）。
+**依据**：`review.md §BO`（O4b 复审，2026-09-30）、`research/archive/legacy/review_history.md §BO` 全文、`docs/stage6/e_s6_r2_task_o4b_report.md`、`docs/stage6/e_s6_r2_task_o4b_prereg.md`（冻结于 `7eaf867`）、`docs/stage6/e_s6_r2_phase3_prereg.md`（质量守卫/FPS 报告口径）。
 
 ---
 

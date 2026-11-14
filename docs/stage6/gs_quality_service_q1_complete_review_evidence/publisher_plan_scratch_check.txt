@@ -1,0 +1,2 @@
+scratch patched write_release_plan with offset: deadline_offset_sec= 160.0 | ready + deadline_offset_sec (explicit budget)
+scratch default (no offset) keeps legacy key absent: True | ready + (target_progress_sec - first_remaining_progress_sec)/rate

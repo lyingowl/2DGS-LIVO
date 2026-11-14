@@ -87,3 +87,7 @@ This repository is based on 3D Gaussian Splatting but represents geometry as ori
   - `archive/debug_scripts/` — `analyze_loss.py`, `angel_cal.py`, `test_training_diagnostic.py`, `code_advice.txt`, and old session-transcript `.txt` files.
   - `archive/transitional_docs/` — `GRADIENT_FIX_NOTES.md`, `MODIFICATION_SUMMARY.md`, `MERGE_CHANGE_SUMMARY_20260630.md`, `EXPERIMENT_PLAN_GPU_RECOVERY.md`.
   The "Run the top-level training diagnostic" command above reflects the new path (`archive/debug_scripts/test_training_diagnostic.py`).
+
+## Research workflow and documentation layout
+
+See `AGENTS.md` ("Research workflow and documentation layout") and `research/protocol.md`. History moved from the repo root to `research/archive/` on 2026-11-14 (`research/archive/MOVES_20261114.md`).

@@ -109,6 +109,58 @@ public:
         total_revoked_ = 0;
     }
 
+    void clear_dynamic() {
+        for (auto &kv : cells_) {
+            Cell &cell = kv.second;
+            cell.confirmed = false;
+            cell.first_confirm = 0.0;
+            cell.stable_count = 0;
+            cell.hit_n = 0;
+            cell.cand_gen = -1;
+            cell.seed_gen = -1;
+        }
+    }
+
+    // ---- read-only query trace ------------------------------------------
+    void set_trace_cell(int32_t ix, int32_t iy, int32_t iz) {
+        trace_enabled_ = true;
+        trace_ix_ = ix;
+        trace_iy_ = iy;
+        trace_iz_ = iz;
+        trace_key_ = pack_key(ix, iy, iz);
+    }
+
+    void clear_trace_cell() {
+        trace_enabled_ = false;
+        trace_key_ = 0;
+    }
+
+    int get_trace(DcCellTrace *out) {
+        if (!trace_enabled_ || out == nullptr) return 0;
+        *out = trace_;
+        return 1;
+    }
+
+    void reset_trace() {
+        if (!trace_enabled_) return;
+        trace_ = DcCellTrace();
+        trace_.ix = trace_ix_;
+        trace_.iy = trace_iy_;
+        trace_.iz = trace_iz_;
+        trace_.first_free_ray_index = -1;
+        trace_.first_occ_point_index = -1;
+        trace_.last_occ = -std::numeric_limits<double>::infinity();
+        trace_.last_occ_scan = -1;
+        for (int i = 0; i < kFreeSlots; ++i) {
+            trace_.free_scan_ids[i] = -1;
+            trace_.free_ts[i] = -std::numeric_limits<double>::infinity();
+        }
+        for (int i = 0; i < kHitSlots; ++i) {
+            trace_.hit_scan_ids[i] = -1;
+            trace_.hit_ts[i] = 0.0;
+        }
+    }
+
     int process(const float *xyz, int64_t n, const double origin[3],
                 double obs_time, int64_t scan_id,
                 float *out_conf_pts, int64_t max_conf_pts, int64_t *n_conf_pts,
@@ -131,6 +183,7 @@ public:
         *n_cand_cells = 0;
         if (!(obs_time > 0.0) || !std::isfinite(obs_time)) return -1;
         ++gen_;
+        reset_trace();
         if (!(last_obs_ > -std::numeric_limits<double>::infinity()) || obs_time > last_obs_) {
             last_obs_ = obs_time;
         }
@@ -169,6 +222,7 @@ public:
             const int32_t iz = static_cast<int32_t>(floor_div(pz, vs));
             const uint64_t key = pack_key(ix, iy, iz);
             point_key[static_cast<size_t>(i)] = key;
+            if (trace_enabled_ && key == trace_key_) trace_.seed = 1;
             Cell *cell = get_cell(key, ix, iy, iz);
             if (!cell) continue;
             occ_points[key].push_back(static_cast<int>(i));
@@ -205,12 +259,18 @@ public:
             const double pz = xyz[3 * i + 2];
             ++rays_cast;
             ray_cells += cast_free_ray(origin, px, py, pz, vs, roi_min, roi_max, guard,
-                                       scan_id, obs_time);
+                                       scan_id, obs_time, rays_cast - 1);
         }
         // Occupancy is written only after all seeds were evaluated.
         for (const auto &kv : occ_points) {
             int32_t ix, iy, iz;
             unpack_key(kv.first, ix, iy, iz);
+            if (trace_enabled_ && kv.first == trace_key_) {
+                trace_.n_occ_points = static_cast<int64_t>(kv.second.size());
+                trace_.first_occ_point_index =
+                    kv.second.empty() ? -1 : static_cast<int64_t>(kv.second.front());
+                trace_.occupied_this_scan = 1;
+            }
             Cell *cell = get_cell(kv.first, ix, iy, iz);
             if (!cell) continue;
             const double gap = cfg_.free_window;
@@ -295,7 +355,16 @@ public:
             if (!cell) continue;
             cell->cand_gen = gen_;
             cell->stable_count = 0;
+            if (trace_enabled_ && key == trace_key_) {
+                trace_.candidate = 1;
+                trace_.hit_n_before = static_cast<int64_t>(cell->hit_n);
+                trace_.confirmed_before = cell->confirmed ? 1 : 0;
+            }
             add_hit(*cell, scan_id, obs_time);
+            if (trace_enabled_ && key == trace_key_) {
+                trace_.hit_n_after = static_cast<int64_t>(cell->hit_n);
+                trace_.confirmed_after = cell->confirmed ? 1 : 0;
+            }
         }
         int64_t confirmed_cells = 0;
         int64_t cand_pts = 0;
@@ -303,6 +372,7 @@ public:
         for (const auto &kv : occ_points) {
             Cell *cell = find_cell(kv.first);
             if (!cell) continue;
+            const bool trace_here = trace_enabled_ && kv.first == trace_key_;
             const bool is_cand = cell->cand_gen == gen_;
             if (cell->confirmed) {
                 if (!is_cand) {
@@ -323,6 +393,10 @@ public:
                     ++stats->n_revoked_frame;
                     ++total_revoked_;
                 }
+            }
+            if (trace_here) {
+                trace_.confirmed_after = cell->confirmed ? 1 : 0;
+                trace_.hit_n_final = static_cast<int64_t>(cell->hit_n);
             }
             if (cell->confirmed) {
                 ++confirmed_cells;
@@ -372,6 +446,26 @@ public:
         stats->n_confirmed_cells = confirmed_cells;
         stats->n_confirmed_points = conf_pts;
         stats->n_candidate_points = cand_pts;
+
+        // Fill the post-scan marks of the queried cell (if it still exists).
+        if (trace_enabled_) {
+            Cell *traced = find_cell(trace_key_);
+            if (traced != nullptr) {
+                trace_.present = 1;
+                trace_.free_n_after = static_cast<int64_t>(traced->free_n);
+                trace_.hit_n_final = static_cast<int64_t>(traced->hit_n);
+                trace_.last_occ_scan = traced->last_occ_scan;
+                trace_.last_occ = traced->last_occ;
+                for (int i = 0; i < kFreeSlots && i < traced->free_n; ++i) {
+                    trace_.free_scan_ids[i] = traced->free_marks[i].scan_id;
+                    trace_.free_ts[i] = traced->free_marks[i].ts;
+                }
+                for (int i = 0; i < kHitSlots && i < traced->hit_n; ++i) {
+                    trace_.hit_scan_ids[i] = traced->hits[i].scan_id;
+                    trace_.hit_ts[i] = traced->hits[i].ts;
+                }
+            }
+        }
 
         // Full-map free-history counting was removed from the per-frame path:
         // it is diagnostic only and dominated the CPU budget at 300k cells.
@@ -561,7 +655,7 @@ private:
 
     int64_t cast_free_ray(const double origin[3], double px, double py, double pz,
                           double vs, double roi_min, double roi_max, double guard,
-                          int64_t scan_id, double ts) {
+                          int64_t scan_id, double ts, int64_t ray_index) {
         const double dx = px - origin[0], dy = py - origin[1], dz = pz - origin[2];
         const double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
         if (!(dist > guard) || dist <= 0.0) return 0;
@@ -599,6 +693,12 @@ private:
             const double d = t * dist;
             if (d >= roi_min && d <= roi_max) {
                 const uint64_t key = pack_key(ix, iy, iz);
+                if (trace_enabled_ && key == trace_key_) {
+                    if (trace_.n_free_rays == 0) {
+                        trace_.first_free_ray_index = ray_index;
+                    }
+                    ++trace_.n_free_rays;
+                }
                 Cell *cell = get_cell(key, ix, iy, iz);
                 if (cell) {
                     add_free(cell, scan_id, ts);
@@ -634,6 +734,10 @@ private:
     double last_obs_ = -std::numeric_limits<double>::infinity();
     int64_t evicted_ = 0;
     int64_t total_revoked_ = 0;
+    bool trace_enabled_ = false;
+    int32_t trace_ix_ = 0, trace_iy_ = 0, trace_iz_ = 0;
+    uint64_t trace_key_ = 0;
+    DcCellTrace trace_{};
 };
 
 }  // namespace
@@ -651,6 +755,23 @@ void dc_destroy(void *handle) {
 
 void dc_reset(void *handle) {
     if (handle) static_cast<Core *>(handle)->reset();
+}
+
+void dc_clear_dynamic(void *handle) {
+    if (handle) static_cast<Core *>(handle)->clear_dynamic();
+}
+
+void dc_set_trace_cell(void *handle, int32_t ix, int32_t iy, int32_t iz) {
+    if (handle) static_cast<Core *>(handle)->set_trace_cell(ix, iy, iz);
+}
+
+void dc_clear_trace_cell(void *handle) {
+    if (handle) static_cast<Core *>(handle)->clear_trace_cell();
+}
+
+int dc_trace_cell(void *handle, DcCellTrace *out) {
+    if (!handle) return 0;
+    return static_cast<Core *>(handle)->get_trace(out);
 }
 
 int dc_process(void *handle,

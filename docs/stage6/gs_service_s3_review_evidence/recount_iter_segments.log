@@ -1,0 +1,6 @@
+selected->submit_request                 n=595 mean=0.59 p50=0.09 max=135.3 sum_s=0.35
+submit_request->lock_acq(wait)           n=595 mean=65.43 p50=25.59 max=331.0 sum_s=38.93
+lock_held(render/loss/bwd/densify)       n=595 mean=43.03 p50=42.89 max=128.8 sum_s=25.61
+submit->gpu_sync_completed               n=595 mean=15.88 p50=15.71 max=41.8 sum_s=9.45
+sync_completed->next_selected            n=595 mean=134.47 p50=92.38 max=1003.5 sum_s=80.01
+TOTAL selected->next                     n=595 mean=259.41 p50=241.74 max=1248.5 sum_s=154.35

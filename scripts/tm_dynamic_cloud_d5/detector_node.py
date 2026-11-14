@@ -28,10 +28,55 @@ sys.path.insert(0, str(ROOT))
 from scripts.tm_dynamic_cloud_d5.cloud_schema import parse_xyz, pose_origin  # noqa: E402
 from scripts.tm_dynamic_cloud_d5.ingest import IngestGate, OnlineSessionGate  # noqa: E402
 from scripts.tm_dynamic_cloud_d5.core_binding import DynamicCloudCore  # noqa: E402
+from scripts.tm_dynamic_cloud_d5.recording import Recorder  # noqa: E402
 
 STATUS_SCHEMA = 'tmr-d5-dynamic-cloud-status-v1'
 FRAME_SCHEMA = 'tmr-d5-dynamic-cloud-frame-v1'
 SUMMARY_SCHEMA = 'tmr-d5-dynamic-cloud-node-summary-v1'
+WARMUP_SEC = 6.0
+
+
+class WarmupGate:
+    """One-session cold-start warm-up measured on source observation time.
+
+    The timer is armed by the first admitted LIO scan that also has a resolved
+    pose.  Node start-up and an idle topic therefore cannot consume it.  A new
+    map-session id restarts the timer.
+    """
+
+    def __init__(self, seconds=WARMUP_SEC):
+        self.seconds = float(seconds)
+        self.session_id = None
+        self.start_header_ts = None
+        self.end_header_ts = None
+        self.active = False
+        self.frames = 0
+
+    def update(self, header_ts, session_id=None):
+        ts = float(header_ts)
+        if session_id != self.session_id:
+            self.session_id = session_id
+            self.start_header_ts = None
+            self.end_header_ts = None
+            self.active = False
+            self.frames = 0
+        if self.start_header_ts is None:
+            self.start_header_ts = ts
+            self.active = True
+            self.frames = 1
+            return 'start'
+        self.frames += 1
+        if self.active and ts - self.start_header_ts >= self.seconds - 1e-9:
+            self.active = False
+            self.end_header_ts = ts
+            return 'end'
+        return 'active' if self.active else 'ready'
+
+    def elapsed(self, header_ts):
+        if self.start_header_ts is None:
+            return None
+        return float(header_ts) - self.start_header_ts
+
 
 
 class PublishFreshness:
@@ -296,6 +341,20 @@ class Detector:
         self.freshness = PublishFreshness()
         self.last_output_recv_mono_ns = None
         self.last_valid_group = None
+        self.warmup = WarmupGate(WARMUP_SEC)
+        self.recorder = None
+        if getattr(args, 'record_dir', ''):
+            self.recorder = Recorder(args.record_dir,
+                                     manifest=self._recording_manifest())
+        self.first_valid_header_ts = None
+        self.first_valid_recv_unix = None
+        self.last_valid_header_ts = None
+        self.warmup_end_recv_unix = None
+        self.warmup_suppressed = 0
+        self.warmup_free_frames = 0
+        self.warmup_rays_cast = 0
+        self.warmup_ray_cells = 0
+        self.warmup_clears = 0
         self.started_unix = time.time()
         self.started_mono_ns = time.monotonic_ns()
         self._log_stream = open(self.output_path, 'w')
@@ -319,6 +378,35 @@ class Detector:
         self._stale.start()
 
     # ---- identity / pose -------------------------------------------------
+    def _recording_manifest(self):
+        return dict(
+            run_id=self.run_id,
+            frame_id=self.frame_id,
+            source_mode=self.args.source_mode,
+            warmup_seconds=float(self.warmup.seconds),
+            detector=dict(
+                pose_max_dt=float(self.args.pose_max_dt),
+                pose_wait=float(self.args.pose_wait),
+                session_max_silence=float(self.args.session_max_silence),
+                session_topic=self.args.session_topic,
+                cloud_topic=self.args.cloud_topic,
+                odom_topic=self.args.odom_topic,
+                confirmed_topic=self.args.confirmed_topic,
+                candidate_topic=self.args.candidate_topic,
+                status_topic=self.args.status_topic,
+            ),
+            core_config=self.core.config_dict(),
+            core_lib=str(self.args.core_lib),
+            core_sha256=_sha(self.args.core_lib),
+            calib_yaml=str(self.args.calib_yaml),
+            calib_sha256=self.calib_sha,
+            bag_sha256=self.args.bag_sha256,
+            provenance=self.args.provenance,
+            source_time_note=('recv_unix is the original cloud receive wall time '
+                              'used as obs_time by the core; header_ts is the '
+                              'publication header and only drives warm-up.'),
+        )
+
     def on_odom(self, msg):
         t_ns = time.monotonic_ns()
         p = msg.pose.pose.position
@@ -350,6 +438,8 @@ class Detector:
         stamp = decision['header_ts']
         seq = decision['header_seq']
         if not decision['admitted']:
+            if self.recorder is not None:
+                self.recorder.skip('gate_reject', decision, recv_unix, recv_mono_ns)
             if decision['kind'] == 'reject':
                 if decision['layout'] == 'vio':
                     self.counters['vio_rejected'] += 1
@@ -391,6 +481,13 @@ class Detector:
         with self.pending_lock:
             if self.pending is not None:
                 self.counters['pending_replaced'] += 1
+                if self.recorder is not None:
+                    self.recorder.skip('pending_replaced', dict(
+                        source=self.pending['source'],
+                        header_ts=self.pending['header_ts'],
+                        header_seq=(self.pending['source'] or {}).get('header_seq'),
+                        reason='pending_replaced', replaced=self.pending['source']),
+                        self.pending['recv_unix'], self.pending['recv_mono_ns'])
             self.pending = item
 
     # ---- processing ------------------------------------------------------
@@ -425,26 +522,57 @@ class Detector:
         t_parse1 = time.monotonic_ns()
         pose = item['pose']
         origin = item['origin']
+        source = item['source']
+        scan_id = source.get('bag_record_index')
+        if scan_id is None:
+            scan_id = int(source.get('header_seq', 0))
+        state = self.warmup.update(item['header_ts'], source.get('session_id'))
+        if state in ('start', 'end'):
+            # Start also covers a new session; end drops cold-start votes while
+            # keeping the free/occupancy history accumulated during warm-up.
+            self.core.clear_dynamic()
+            self.warmup_clears += 1
+            if self.recorder is not None:
+                self.recorder.warmup_clear(
+                    state, item['header_ts'], scan_id,
+                    self.warmup.elapsed(item['header_ts']))
+        if state == 'start':
+            self.first_valid_header_ts = float(item['header_ts'])
+            self.first_valid_recv_unix = float(item['recv_unix'])
+        elif state == 'end':
+            self.warmup_end_recv_unix = float(item['recv_unix'])
+        self.last_valid_header_ts = float(item['header_ts'])
+        warmup_active = state in ('start', 'active')
+        item['warmup'] = dict(
+            active=warmup_active, state=state,
+            elapsed_sec=self.warmup.elapsed(item['header_ts']),
+            seconds=self.warmup.seconds,
+            start_header_ts=self.warmup.start_header_ts,
+            end_header_ts=self.warmup.end_header_ts)
         # The core call is the only heavy stage; all arrays are C-contiguous.
         t_core0 = time.monotonic_ns()
         # The online source has no bag record index; use the actual cloud
         # header sequence as the per-scan identity.  Sidecar runs keep the
         # historical record index.
-        scan_id = item['source'].get('bag_record_index')
-        if scan_id is None:
-            scan_id = int(item['source'].get('header_seq', 0))
         result = self.core.process(points, origin, item['recv_unix'], scan_id)
         t_core1 = time.monotonic_ns()
         stats = result['stats']
         self.counters['processed'] += 1
+        if warmup_active:
+            self.warmup_suppressed += 1
+            self.warmup_rays_cast += int(stats.get('n_rays_cast', 0))
+            self.warmup_ray_cells += int(stats.get('n_ray_cells', 0))
+            if int(stats.get('n_ray_cells', 0)) > 0:
+                self.warmup_free_frames += 1
         self.stage_ms['parse'].append((t_parse1 - t_parse0) / 1e6)
         self.stage_ms['pose'].append(float(item.get('pose_ms', 0.0)))
         self.stage_ms['core'].append((t_core1 - t_core0) / 1e6)
         self._publish(item, points, result, t_parse0, t_parse1, t0,
-                      stage='processed', core_span=(t_core0, t_core1))
+                      stage='processed', core_span=(t_core0, t_core1),
+                      scan_id=scan_id)
 
     def _publish(self, item, points, result, t_parse0, t_parse1, t0,
-                 stage='processed', core_span=None):
+                 stage='processed', core_span=None, scan_id=None):
         """Publish one processed frame.
 
         A valid confirmed/candidate group is armed only when the original cloud
@@ -487,6 +615,15 @@ class Detector:
                 desired_state, desired_reason = 'candidate', 'candidate_only'
             else:
                 desired_state, desired_reason = 'unknown', 'no_dynamic_evidence'
+        raw_counts = dict(counts)
+        warmup = item.get('warmup') or {}
+        if result is not None and warmup.get('active'):
+            # Warm-up still runs the core so free rays/occupancy accumulate,
+            # but no dynamic candidate or confirmed group is released.
+            conf = np.zeros((0, 3), dtype=np.float32)
+            cand = np.zeros((0, 3), dtype=np.float32)
+            counts = zero_counts()
+            desired_state, desired_reason = 'unknown', 'warmup'
 
         now_before_ns = time.monotonic_ns()
         decision = decide_output(self.freshness, item['recv_mono_ns'],
@@ -553,6 +690,8 @@ class Detector:
                     result['confirmed_cells'].astype('int64').tolist()
                     if (publish_valid and state == 'confirmed' and result is not None)
                     else []),
+                warmup_active=bool(warmup.get('active')),
+                warmup_elapsed_sec=warmup.get('elapsed_sec'),
             )
             if dropped_counts is not None:
                 status['dropped_counts'] = dropped_counts
@@ -631,10 +770,37 @@ class Detector:
             )},
             confirmed_points=np.round(conf, 4).tolist(),
             candidate_points=np.round(cand, 4).tolist(),
+            warmup=warmup,
         )
+        if warmup.get('active'):
+            log['warmup_core_counts'] = raw_counts
         if dropped_counts is not None:
             log['dropped_counts'] = dropped_counts
         self._write_log(log)
+        if self.recorder is not None:
+            published_cells = (result['confirmed_cells']
+                               if (publish_valid and state == 'confirmed')
+                               else [])
+            self.recorder.frame(
+                points=points, source=item['source'],
+                scan_id=(int(scan_id) if scan_id is not None
+                         else int(item['source'].get('header_seq', 0))),
+                header_ts=item['header_ts'], origin=item['origin'],
+                pose=dict(method=item['pose']['method'],
+                          dt_before_ms=item['pose']['dt_before_ms'],
+                          dt_after_ms=item['pose']['dt_after_ms']),
+                recv_unix=item['recv_unix'], recv_mono_ns=item['recv_mono_ns'],
+                warmup=warmup,
+                core_stats=log['core'],
+                core_confirmed_cells=result['confirmed_cells'],
+                core_candidate_cells=result['candidate_cells'],
+                published_state=state, published_reason=reason,
+                published_valid=publish_valid,
+                published_counts=counts,
+                published_confirmed_cells=published_cells,
+                published_timely=bool(timely),
+                n_published_confirmed_points=len(conf),
+            )
 
     def _emit_unknown(self, record):
         """One unknown/clear status for a rejected or unpaired LIO scan.
@@ -785,6 +951,10 @@ class Detector:
             frame_id=self.frame_id, source_mode=self.args.source_mode,
             session_topic=self.args.session_topic,
             session_max_silence=self.args.session_max_silence,
+            record_dir=(None if self.recorder is None
+                        else str(self.recorder.directory)),
+            record_manifest=(None if self.recorder is None
+                             else str(self.recorder.directory / 'manifest.json')),
         )
         tmp = self.ready_path.with_suffix('.tmp')
         tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + '\n')
@@ -811,6 +981,26 @@ class Detector:
             calib_sha256=self.calib_sha, bag_sha256=self.args.bag_sha256,
             source_mode=self.args.source_mode,
             session_topic=self.args.session_topic,
+            warmup=dict(
+                seconds=self.warmup.seconds,
+                session_id=self.warmup.session_id,
+                start_header_ts=self.warmup.start_header_ts,
+                end_header_ts=self.warmup.end_header_ts,
+                first_valid_header_ts=self.first_valid_header_ts,
+                first_valid_recv_unix=self.first_valid_recv_unix,
+                last_valid_header_ts=self.last_valid_header_ts,
+                end_recv_unix=self.warmup_end_recv_unix,
+                observed_frames=self.warmup.frames,
+                suppressed_frames=self.warmup_suppressed,
+                free_frames=self.warmup_free_frames,
+                rays_cast=self.warmup_rays_cast,
+                ray_cells=self.warmup_ray_cells,
+                clears=self.warmup_clears,
+                active=self.warmup.active,
+                end_condition='header_ts - start_header_ts >= %.3f s'
+                % self.warmup.seconds,
+                start_condition='first admitted LIO scan with resolved pose',
+            ),
             session=(None if self.session_gate is None else dict(
                 counts=self.session_gate.counts,
                 active=(None if self.session_gate.session is None else
@@ -820,6 +1010,11 @@ class Detector:
 
     def shutdown(self):
         self.stop_event.set()
+        if self.recorder is not None:
+            # Recording only: let the worker finish the drained scan before the
+            # append-only files are closed.  The default (no recorder) path is
+            # unchanged.
+            self._worker.join(timeout=2.0)
         try:
             with open(self.output_path, 'a') as stream:
                 stream.write(json.dumps(dict(kind='node_stop', run_id=self.run_id,
@@ -830,6 +1025,8 @@ class Detector:
         summary = self.summary()
         self.summary_path.parent.mkdir(parents=True, exist_ok=True)
         self.summary_path.write_text(json.dumps(summary, indent=2, sort_keys=True) + '\n')
+        if self.recorder is not None:
+            self.recorder.close(summary=summary)
         self.core.close()
         return summary
 
@@ -856,6 +1053,8 @@ def main():
     ap.add_argument('--frame-id', default='camera_init')
     ap.add_argument('--pose-max-dt', type=float, default=0.05)
     ap.add_argument('--pose-wait', type=float, default=0.005)
+    ap.add_argument('--record-dir', default='',
+                    help='optional recording directory; disabled when empty')
     args = ap.parse_args()
     import rospy
     rospy.init_node('tm_dynamic_cloud_d5', anonymous=False)

@@ -1,0 +1,13 @@
+test_log_due_calls_snapshot_without_publisher (__main__.LegacySnapshotTest) ... ok
+test_ordered_confirm_still_true_inside_window (__main__.LegacySnapshotTest) ... ok
+test_ordered_lazy_trim_equivalence (__main__.LegacySnapshotTest) ... ok
+test_publish_due_calls_snapshot_with_publisher (__main__.LegacySnapshotTest) ... ok
+test_publish_off_and_log_not_due_skips_snapshot (__main__.LegacySnapshotTest) ... ok
+test_publish_on_non_publish_non_log_skips_snapshot (__main__.LegacySnapshotTest) ... ok
+test_real_log_due_reads_under_lock_and_matches_direct_call (__main__.LegacySnapshotTest) ... ok
+test_real_not_due_does_not_take_lock (__main__.LegacySnapshotTest) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.051s
+
+OK

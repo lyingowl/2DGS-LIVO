@@ -399,11 +399,43 @@ class ProductionTests(unittest.TestCase):
 
     def test_r3_ready_budget_binding(self):
         from utils.tmr_boundary import R3Probe
-        p=object.__new__(R3Probe);p.wall_budget_sec=150.;p.started_monotonic_ns=5*NS;p.manifest={};p._write_manifest=lambda:None
+        def probe(wall, config):
+            p=object.__new__(R3Probe);p.wall_budget_sec=wall;p.started_monotonic_ns=5*NS
+            p.config=config;p.manifest={};p._write_manifest=lambda:None
+            return p
+        # Legacy manifest: no explicit field -> 150 s accepted.
+        p=probe(150.,{})
         p.bind_r4_ready(15*NS)
         self.assertEqual(p.ready_monotonic_ns,15*NS);self.assertEqual(p.manifest['startup_elapsed_sec'],10.)
-        p.wall_budget_sec=140.
-        with self.assertRaisesRegex(ValueError,'exactly 150s'):p.bind_r4_ready(20*NS)
+        self.assertIn('ready+150.000000000s',p.manifest['wall_budget_semantics'])
+        with self.assertRaisesRegex(ValueError,'150.000000000'):probe(140.,{}).bind_r4_ready(20*NS)
+        # Explicit 160 s deadline -> wall 160 accepted; mismatched 170 rejected.
+        p=probe(160.,{'deadline_offset_sec':160.})
+        p.bind_r4_ready(15*NS)
+        self.assertEqual(p.ready_monotonic_ns,15*NS)
+        self.assertIn('ready+160.000000000s',p.manifest['wall_budget_semantics'])
+        with self.assertRaisesRegex(ValueError,'160.000000000'):probe(170.,{'deadline_offset_sec':160.}).bind_r4_ready(20*NS)
+
+    def test_r3_explicit_wall_budget_validation(self):
+        from utils.tmr_boundary import expected_r3_wall_budget_sec
+        self.assertEqual(expected_r3_wall_budget_sec({}),150.)
+        self.assertEqual(expected_r3_wall_budget_sec({'deadline_offset_sec':160.}),160.)
+        for bad in (0,-1,float('nan'),float('inf'),'x',None):
+            with self.assertRaises(ValueError):expected_r3_wall_budget_sec({'deadline_offset_sec':bad})
+
+    def test_r3_explicit_wall_poll_not_early(self):
+        import utils.tmr_boundary as tb
+        p=object.__new__(tb.R3Probe)
+        p.common_deadline_ns=None;p.before_terminal=None;p.map_lock=threading.RLock()
+        p.stop_gate=None;p.terminal_enabled=False;p.frozen=False;p.pending_topics=set()
+        p.targets=[140.0];p.target_index=0;p.wall_budget_sec=160.;p.ready_monotonic_ns=0
+        p.started_monotonic_ns=0;p.manifest={};p.model=S(map_epoch=0)
+        p._event=lambda *a,**k:None;p._write_manifest=lambda:None
+        with mock.patch.object(tb.time,'monotonic_ns',lambda:int(150.5*NS)):
+            self.assertIsNone(p.poll_checkpoint());self.assertFalse(p.frozen)
+        with mock.patch.object(tb.time,'monotonic_ns',lambda:int(160.0*NS)):
+            self.assertEqual(p.poll_checkpoint(),[]);self.assertTrue(p.frozen)
+            self.assertIn('diagnostic wall budget',p.manifest['stop_status'])
 
 
 if __name__=='__main__':

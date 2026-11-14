@@ -215,6 +215,8 @@ def _keyframe_to_camera(record: Dict[str, Any], cam_id: int, replay_index: int =
     img_h, img_w = img_np.shape[:2]
     fx = float(record.get('fx', 0.0))
     fy = float(record.get('fy', 0.0))
+    has_principal_point = (record.get('cx') is not None
+                           and record.get('cy') is not None)
     cx = float(record.get('cx', img_w * 0.5))
     cy = float(record.get('cy', img_h * 0.5))
     if fx <= 0.0:
@@ -237,6 +239,9 @@ def _keyframe_to_camera(record: Dict[str, Any], cam_id: int, replay_index: int =
         gt_alpha_mask=None,
         image_name=f'frame_{cam_id:06d}',
         uid=cam_id,
+        intrinsics=({'fx': fx, 'fy': fy, 'cx': cx, 'cy': cy,
+                     'width': img_w, 'height': img_h}
+                    if has_principal_point else None),
     )
     cam.ts = float(record.get('ts', 0.0))
     cam.input_provenance = record.get('input_provenance')
@@ -247,14 +252,29 @@ def _keyframe_to_camera(record: Dict[str, Any], cam_id: int, replay_index: int =
     cam.frame_uid = int(cam.replay_index)
     cam.frame_name = f'frame_{cam.replay_index:06d}'
     cam.image_name = cam.frame_name
-    cam.fx = fx
-    cam.fy = fy
-    cam.cx = cx
-    cam.cy = cy
+    # Oxford source provenance restored from the native NPZ record.  Legacy
+    # recordings have no such fields and keep None here (no new requirement).
+    _ox_uid = str(record.get('oxford_source_uid', '') or '')
+    _ox_split = str(record.get('oxford_source_split', '') or '')
+    cam.oxford_source_uid = _ox_uid or None
+    cam.oxford_source_split = _ox_split or None
+    cam.oxford_image_domain = str(record.get('oxford_image_domain', '') or '') or None
+    cam.oxford_source_header_ns = int(record.get('oxford_source_header_ns', 0) or 0)
+    cam.oxford_publication_ns = int(record.get('oxford_publication_ns', 0) or 0)
+    cam.oxford_meta = ({'source_uid': cam.oxford_source_uid,
+                        'split': cam.oxford_source_split,
+                        'source_header_ns': cam.oxford_source_header_ns,
+                        'publication_ns': cam.oxford_publication_ns,
+                        'image_domain': cam.oxford_image_domain}
+                       if cam.oxford_source_uid else None)
     cam.calib_width = int(record.get('calib_width', img_w))
     cam.calib_height = int(record.get('calib_height', img_h))
     cam.image_width_input = int(record.get('image_width_input', img_w))
     cam.image_height_input = int(record.get('image_height_input', img_h))
+    if not has_principal_point:
+        # Legacy recordings without a principal point keep their historical
+        # attributes and the symmetric projection built above.
+        cam.fx, cam.fy, cam.cx, cam.cy = fx, fy, cx, cy
     lidar_depth = record.get('lidar_depth', None)
     if lidar_depth is not None:
         cam.lidar_depth = torch.from_numpy(np.asarray(lidar_depth, dtype=np.float32)).cuda()
@@ -287,8 +307,13 @@ class ReplayCameraProvider:
                  min_pose_step_m: float = 0.0, min_pose_rot_deg: float = 0.0,
                  ingest_every_n_iters: int = 0, frame_lifecycle=None,
                  evict_by_updates: bool = False, history_enabled=False,
-                 history_directory=None, history_include_depth=False, r3_probe=None):
+                 history_directory=None, history_include_depth=False, r3_probe=None,
+                 oxford_split_manifest=None):
         self._r3_probe = r3_probe
+        self._oxford_split = None
+        if oxford_split_manifest:
+            from utils.oxford_source import Cam0SplitIndex
+            self._oxford_split = Cam0SplitIndex.load(oxford_split_manifest)
         self.model_path = replay_dir
         self._repeat = max(1, int(repeat))
         self.cameras_extent = 5.0
@@ -346,6 +371,21 @@ class ReplayCameraProvider:
                     record['lidar_depth_dt'] = np.float64(np.min(np.abs(cloud_times - float(record['ts']))))
             keyframe_records.append(record)
 
+        # Oxford profile: re-derive from the official manifest, never trust a
+        # stored split label.  in and out are both test; unknown is rejected.
+        if self._oxford_split is not None:
+            kept = []
+            rejected = 0
+            for record in keyframe_records:
+                uid = str(record.get('oxford_source_uid', '') or '')
+                split, _reason = self._oxford_split.classify(uid)
+                record['oxford_source_split'] = split
+                if split != 'train':
+                    rejected += 1
+                    continue
+                kept.append(record)
+            keyframe_records = kept
+            print(f'[ReplayCameraProvider] oxford split filter: kept={len(kept)} rejected={rejected}')
         start_keyframe = max(0, int(start_keyframe))
         if start_keyframe > 0:
             keyframe_records = keyframe_records[start_keyframe:]
@@ -564,8 +604,14 @@ class ReplayPointCloudProvider:
     def __init__(self, replay_dir: str, gaussians: GaussianModel, gaussians_lock: threading.Lock, cameras_extent_fn, opt, slam_args=None,
                  max_pointclouds: int = 0, start_pointcloud: int = 0, skip_bootstrap: bool = False,
                  prequential_mode: bool = False, first_camera_ts: float = None,
-                 model_initialized: bool = False):
+                 model_initialized: bool = False, oxford_split_manifest=None):
         self._r3_probe = getattr(gaussians, '_r3_probe', getattr(slam_args, '_r3_probe', None))
+        self._oxford_split = None
+        self.oxford_filtered_clouds = 0
+        self.oxford_cloud_meta = []
+        if oxford_split_manifest:
+            from utils.oxford_source import Cam0SplitIndex
+            self._oxford_split = Cam0SplitIndex.load(oxford_split_manifest)
         self.gaussians = gaussians
         self._lock = gaussians_lock
         self._cameras_extent_fn = cameras_extent_fn
@@ -632,6 +678,7 @@ class ReplayPointCloudProvider:
         time_range = getattr(slam_args, 'replay_pointcloud_time_range', None) if slam_args is not None else None
         margin = float(getattr(slam_args, 'replay_pointcloud_time_margin_sec', 0.2) if slam_args is not None else 0.2)
         clouds = []
+        oxford_rejected = 0
         for entry in entries:
             if entry.get('type') != 'pointcloud':
                 continue
@@ -640,11 +687,35 @@ class ReplayPointCloudProvider:
                 continue
             with np.load(path, allow_pickle=False) as data:
                 record = {k: data[k] for k in data.files}
-                cloud_ts = float(record.get('ts', float('nan')))
+                # Oxford replay cloud ``ts`` was historically the bridge
+                # publication clock.  The sidecar reference is the actual
+                # processing state time used to match cameras; use it when
+                # present, without rewriting the recorded NPZ.
+                _ref_ns = int(record.get('oxford_reference_ns', 0) or 0)
+                cloud_ts = (float(_ref_ns) / 1e9 if _ref_ns > 0
+                            else float(record.get('ts', float('nan'))))
+                if _ref_ns > 0:
+                    record['ts'] = np.float64(cloud_ts)
+                    record['header_ts'] = np.float64(cloud_ts)
                 if time_range is not None and np.isfinite(cloud_ts):
                     if cloud_ts < time_range[0] - margin or cloud_ts > time_range[1] + margin:
                         continue
+                if self._oxford_split is not None:
+                    uid = str(record.get('oxford_color_source_uid', '') or '')
+                    split, _reason = self._oxford_split.classify(uid)
+                    record['oxford_color_source_split'] = split
+                    if split != 'train':
+                        oxford_rejected += 1
+                        continue
                 clouds.append(record)
+        if self._oxford_split is not None:
+            self.oxford_filtered_clouds = oxford_rejected
+            self.oxford_cloud_meta = [
+                {'source_uid': str(c.get('oxford_source_uid', '') or ''),
+                 'color_source_uid': str(c.get('oxford_color_source_uid', '') or ''),
+                 'color_source_split': str(c.get('oxford_color_source_split', '') or '')}
+                for c in clouds]
+            print(f'[ReplayPointCloudProvider] oxford split filter: rejected={oxford_rejected}')
         start_pointcloud = max(0, int(start_pointcloud))
         if start_pointcloud > 0:
             clouds = clouds[start_pointcloud:]

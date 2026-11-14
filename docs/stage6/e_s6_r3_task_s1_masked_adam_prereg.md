@@ -1,7 +1,7 @@
 # E-S6-R3 Task-S1 预注册（草案）：`use_masked_adam` 单项消融（速度轴，T-S6-R3-S 第一项）
 
 日期：2026-10-09。状态：**已冻结（2026-10-09，依据用户"多余修改若为任务前修改则冻结并运行"的条件裁定，见 §9）；代码已就绪，GPU run 未执行。**
-来源：`plan.md §12.8.7`（T-S6-R3-S）、`§12.8.19.3`、`review_history.md §BL/§BM`。
+来源：`plan.md §12.8.7`（T-S6-R3-S）、`§12.8.19.3`、`research/archive/legacy/review_history.md §BL/§BM`。
 
 ## 0. 范围与用户裁定
 
@@ -162,7 +162,7 @@
 
 **冻结依据**：用户裁定"检查多余修改；若为当前任务前的修改，再冻结草案运行"。审计 `docs/stage6/e_s6_r3_workspace_audit.md` 结论：
 - 本会话窗口（边界 17:08）内被改动的非忽略文件，均在本会话已知清单内，清单外为 0；`.gitmodules`/`LICENSE.md`/`README.md`/`assets/*` 仅为 mode 644→755 噪声（numstat 0/0）。
-- 有内容改动但不在清单内的 `docs/paper_evidence.md`、`docs/stage0/ros_topic_tf_contract.json`、`review.md`、`review_history.md`，mtime 均早于窗口边界（我复查了 mtime）。
+- 有内容改动但不在清单内的 `docs/paper_evidence.md`、`docs/stage0/ros_topic_tf_contract.json`、`review.md`、`research/archive/legacy/review_history.md`，mtime 均早于窗口边界（我复查了 mtime）。
 
 **冻结时代码指纹**（sha256，改动任何一项须重新登记）：
 - `scene/masked_adam.py` f7c764c8…4267c4f4ac2

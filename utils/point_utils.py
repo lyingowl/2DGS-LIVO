@@ -9,9 +9,13 @@ import math
 def depths_to_points(view, depthmap):
     c2w = (view.world_view_transform.T).inverse()
     W, H = view.image_width, view.image_height
+    # CUDA ndc2Pix uses pixel centres at integers and extent [-0.5, S-0.5],
+    # i.e. offset (S-1)/2 (not S/2).  Using the same convention here makes the
+    # recovered K identical to the calibrated (possibly off-centre) K encoded
+    # in full_proj_transform.
     ndc2pix = torch.tensor([
-        [W / 2, 0, 0, (W) / 2],
-        [0, H / 2, 0, (H) / 2],
+        [W / 2, 0, 0, (W-1) / 2],
+        [0, H / 2, 0, (H-1) / 2],
         [0, 0, 0, 1]]).float().cuda().T
     projection_matrix = c2w.T @ view.full_proj_transform
     intrins = (projection_matrix @ ndc2pix)[:3,:3].T

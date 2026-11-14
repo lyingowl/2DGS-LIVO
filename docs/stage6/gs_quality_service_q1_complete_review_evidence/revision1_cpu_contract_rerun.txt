@@ -1,0 +1,25 @@
+PASS prepared plan keeps the 140 s input target           140.0
+PASS prepared plan carries the 160 s training budget      160.0
+PASS publisher argv separates input target and budget     --target-progress 140.0 --deadline-offset-sec 160.0
+PASS real publisher parser reads both values              target=140.0 offset=160.0
+PASS attempt rewrite preserves the explicit offset        160.0
+PASS attempt rewrite keeps the 140 s window anchor        target=140 first_index=8 first=0.130743027
+PASS publisher rule selects the 140 s window              11190
+PASS runner expectation uses the same selection rule      11190
+PASS full bag 11718 reconciles with 528 records outside 140 s 11190 + 528 = 11718; first excluded index 11190 at 140.009371 s
+PASS frozen artifact hash unchanged                       fixed40_eval_manifest.json eb9b196ae22d
+PASS frozen artifact hash unchanged                       frozen_test40.json 38b4a1aedf72
+PASS frozen artifact hash unchanged                       derived_w1.bag e2934eac4823
+PASS plan keeps the frozen bag sha256                     e2934eac4823
+PASS prefix 0-7 is unchanged                              prefix_last=7 first_remaining=8
+PASS R3Probe binds D = ready + 160.000000 s               160000000000 ns
+PASS FlowLedger binds D = ready + 160.000000 s            160000000000 ns
+PASS StopGate binds C = ready + 159.500000 s              159500000000 ns
+PASS no-offset writer keeps the legacy plan shape         field absent
+PASS legacy formula still binds about ready + 139.869257 s 139869256973 ns (coverage-rounded anchor)
+PASS failed attempt plan is untouched                     read-only
+PASS historical plan still binds the old 159.869256735 s budget 159869256735 ns
+PASS runner accepts published_total = 11190               published_total_matches=true
+PASS revision-1 prepare metadata is single-arm/seed0      run_ids=[ctl_s0] total=160 seeds=[0] targets=[140]
+PASS prepare records the 11190 input window               11190
+ALL_CPU_CHECKS_PASS work=/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_quality_service_q1_complete/revision1/gs_q1r_cpu_rri6tc_s

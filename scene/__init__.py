@@ -61,6 +61,7 @@ from scene.pose_filter_utils import (
     rotation_geodesic_deg as _pose_rotation_geodesic_deg,
     pose_filter_decision as _pose_filter_decision,
 )
+from scene.train_rate_limit import train_accept_rate_decision
 from utils.image_identity import attach_identity
 from utils.tmr_flow import ShutdownIncomplete
 from utils import service_runtime_probe as svc_runtime
@@ -195,10 +196,22 @@ def _keyframe_to_camera(kf: Dict[str, Any], cam_id: int,
         gt_alpha_mask=None,
         image_name=f"frame_{cam_id:06d}",
         uid=cam_id,
+        intrinsics={
+            'fx': fx_eff, 'fy': fy_eff,
+            'cx': cx_eff, 'cy': cy_eff,
+            'width': img_w, 'height': img_h,
+        },
     )
 
     # 保存时间戳，供 get_lidar_depth_at 做时间对齐
     cam.input_provenance = kf.get('input_provenance')
+    # Oxford protocol: the official cam0 UID is carried separately from the
+    # bag-record provenance above.  Missing stays missing (unknown), never
+    # replaced by an arrival counter.
+    _ox = kf.get('oxford') or {}
+    cam.oxford_source_uid = _ox.get('source_uid')
+    cam.oxford_source_split = _ox.get('split')
+    cam.oxford_meta = dict(_ox) if _ox else None
     cam.lidar_input_provenance = None
     # SVC-D2 B3: optional same-snapshot depth/evidence/provenance identity.
     cam.lidar_binding = None
@@ -220,11 +233,8 @@ def _keyframe_to_camera(kf: Dict[str, Any], cam_id: int,
     # SVC-F2: receive-stamped evidence copied from the matched cloud.  It is
     # never re-stamped when this camera is selected or reused.
     cam.lidar_evidence = None
-    # 记录生效内参与原始图像分辨率，便于日志诊断
-    cam.fx = fx_eff
-    cam.fy = fy_eff
-    cam.cx = cx_eff
-    cam.cy = cy_eff
+    # 记录生效内参与原始图像分辨率，便于日志诊断（fx/fy/cx/cy 已由 Camera
+    # 在构建投影时写入；这里只保留标定来源尺寸）
     cam.calib_width = width
     cam.calib_height = height
     cam.image_width_input = img_w
@@ -283,6 +293,7 @@ class CameraProvider:
         width: int, height: int,
         window_size: int = 32,
         test_every:  int = 8,
+        train_accept_min_interval_sec: float = 0.0,
         max_pose_step_m: float = 0.8,
         max_pose_rot_deg: float = 25.0,
         min_pose_step_m: float = 0.1,
@@ -296,10 +307,12 @@ class CameraProvider:
         evict_by_updates: bool = False,
         history_enabled: bool = False,
         history_include_depth: bool = False,
+        replay_pool=None,
         fixed_review_uids=(),
         r3_probe=None,
         flow=None,
         identity_split_manifest=None,
+        oxford_split_manifest=None,
         pair_live=None,
         dynamic_order_live=None,
         dynamic_order_binding=None,
@@ -325,6 +338,21 @@ class CameraProvider:
         self._height = height
         self._window_size = window_size
         self._test_every  = test_every
+        try:
+            self._train_accept_min_interval_sec = float(train_accept_min_interval_sec)
+        except (TypeError, ValueError):
+            raise ValueError('train_accept_min_interval_sec must be finite and non-negative')
+        if (not math.isfinite(self._train_accept_min_interval_sec)
+                or self._train_accept_min_interval_sec < 0.0):
+            raise ValueError('train_accept_min_interval_sec must be finite and non-negative')
+        # GS-B1: only a truly accepted train frame advances this source-clock
+        # watermark.  Test/invalid/rejected frames never touch it.
+        self._last_train_accept_source_ts = None
+        if self._train_accept_min_interval_sec > 0.0:
+            rospy.loginfo(
+                '[CameraProvider] train accept rate limit: min_interval_sec=%.9f '
+                'source_clock=header_ts; test/invalid/rejected do not consume',
+                self._train_accept_min_interval_sec)
         # Frozen source-RGB split map (M2V2).  When absent the legacy arrival
         # count remains; when present every accepted RGB must match its frozen
         # record index + image MD5, otherwise it is unknown and rejected.
@@ -333,6 +361,13 @@ class CameraProvider:
             self._identity_split = SourceSplitIndex.load(identity_split_manifest)
         else:
             self._identity_split = None
+        # Oxford explicit profile: official cam0 in/out index keyed by source UID.
+        # None keeps the legacy M3DGR admission path byte-for-byte unchanged.
+        if oxford_split_manifest:
+            from utils.oxford_source import Cam0SplitIndex
+            self._oxford_split = Cam0SplitIndex.load(oxford_split_manifest)
+        else:
+            self._oxford_split = None
         self._max_pose_step_m = float(max_pose_step_m)
         self._max_pose_rot_deg = float(max_pose_rot_deg)
         self._max_keyframe_age_sec = float(max_keyframe_age_sec)
@@ -361,6 +396,11 @@ class CameraProvider:
         # R1: no historical Camera container or disk I/O on the default path.
         self._history = None
         self._history_all = bool(history_enabled)
+        # GS-B5: bounded representative replay pool.  None (default) allocates
+        # nothing and never touches the offer/sample path.  A pool is supplied
+        # only by the opt-in candidate and is fed exclusively after a real
+        # accepted-train eviction below.
+        self._replay_pool = replay_pool
         self._fixed_review_uids = frozenset(int(u) for u in fixed_review_uids)
         self._ingest_error = None
         if self._history_all or self._fixed_review_uids:
@@ -468,6 +508,12 @@ class CameraProvider:
 
     def _resolve_frame_split(self, cam):
         """Frozen source split or (None, reason); never an arrival-count fallback."""
+        if getattr(self, '_oxford_split', None) is not None:
+            split, reason = self._oxford_split.classify(
+                getattr(cam, 'oxford_source_uid', None))
+            if split == 'unknown':
+                return None, reason
+            return split, reason
         if self._identity_split is None:
             return None, 'legacy_arrival_count'
         identity, reason = self._identity_split.resolve(
@@ -545,6 +591,12 @@ class CameraProvider:
                 if evicted is not None:
                     self._frame_lifecycle.note_exit(evicted, iteration, 'evicted')
                 self._frame_lifecycle.note_entry(cam, iteration, 'train')
+            # GS-B5: only a genuinely evicted accepted train frame may enter
+            # the representative pool.  This is retention after the unchanged
+            # admission/append commit; it cannot alter acceptance, the motion
+            # anchor, window order or the legacy RNG.
+            if evicted is not None and self._replay_pool is not None:
+                self._replay_pool.offer(evicted)
         self.cameras_extent = _estimate_cameras_extent(list(self._train_cameras))
 
     def _lf_iteration(self) -> int:
@@ -916,7 +968,8 @@ class CameraProvider:
                             )
 
                 if pose_drop_reason is None:
-                    if self._identity_split is not None:
+                    if (self._identity_split is not None
+                            or getattr(self, '_oxford_split', None) is not None):
                         split, identity_reason = self._resolve_frame_split(cam)
                         if split is None:
                             emit(flow, 'policy_reject', kf,
@@ -931,7 +984,42 @@ class CameraProvider:
                     else:
                         is_test_frame = (self._test_every > 0
                                          and (self._total_ingested + 1) % self._test_every == 0)
-                    dynamic_order_split = (split if self._identity_split is not None
+                    # GS-B1: gate only train candidates that already passed the
+                    # original identity-split/pose/low-motion rules.  The gate
+                    # uses the RGB source clock (header_ts) and never host time.
+                    rate_limit_source_ts = None
+                    if not is_test_frame:
+                        _rate_decision = train_accept_rate_decision(
+                            kf.get('header_ts'),
+                            self._last_train_accept_source_ts,
+                            self._train_accept_min_interval_sec,
+                        )
+                        if not _rate_decision['accepted']:
+                            _rate_extra = {
+                                'rate_limit_cause': _rate_decision['cause'],
+                                'source_ts': _rate_decision['source_ts'],
+                                'last_accept_source_ts': self._last_train_accept_source_ts,
+                                'min_interval_sec': self._train_accept_min_interval_sec,
+                            }
+                            emit(flow, 'policy_reject', kf, reason='rate_limit',
+                                 rate_limit_cause=_rate_decision['cause'])
+                            self._pair_note(kf, 'rejected', reason='rate_limit',
+                                            extra=_rate_extra, cam=cam)
+                            if self._probe is not None:
+                                self._probe.record_drop('rate_limit', kf)
+                            rospy.loginfo_throttle(
+                                1.0,
+                                '[CameraProvider] rate_limit reject uid=%s cause=%s '
+                                'source_ts=%s last_accept=%s min_interval=%.9f',
+                                int(getattr(cam, 'frame_uid', getattr(cam, 'uid', -1))),
+                                _rate_decision['cause'], _rate_decision['source_ts'],
+                                self._last_train_accept_source_ts,
+                                self._train_accept_min_interval_sec,
+                            )
+                            continue
+                        rate_limit_source_ts = _rate_decision['source_ts']
+                    dynamic_order_split = (split if (self._identity_split is not None
+                                                     or getattr(self, '_oxford_split', None) is not None)
                                            else None)
                     self._total_ingested += 1
                     self._prev_cam_center = cur_center
@@ -948,6 +1036,10 @@ class CameraProvider:
 
                     accept_start_mono_ns = time.monotonic_ns()
                     self._append_accepted_camera(cam, is_test_frame, self._lf_iteration())
+                    if not is_test_frame and rate_limit_source_ts is not None:
+                        # Advance only after the accept call returned; a failed
+                        # append must not consume the rate-limit interval.
+                        self._last_train_accept_source_ts = float(rate_limit_source_ts)
                     accept_end_mono_ns = time.monotonic_ns()
                     dynamic_order_cam = cam
                     self._pair_note(
@@ -1030,6 +1122,10 @@ class CameraProvider:
 _NEIGHBOUR_OFFSETS = np.array(
     [(dx, dy, dz) for dx in (-1, 0, 1) for dy in (-1, 0, 1) for dz in (-1, 0, 1)],
     dtype=np.int64)
+
+# Shared default dedup radius: PointCloudProvider._deduplicate's default and the
+# lock-free basis-key check must use the same voxel size.
+_DEDUP_RADIUS = 0.05
 
 
 def _neighbourhood_novel_mask(existing, incoming, voxel_size):
@@ -1191,6 +1287,10 @@ class PointCloudProvider:
             'extend_disabled': 0,     # freeze_map_after_bootstrap 导致的跳过数
             'loss_gate_skip': 0,      # EMA loss 超阈值导致的跳过数
             'processed': 0,           # 完整走完 bootstrap/extend 路径的数量
+            # GS-S4: cumulative critical-section time that actually ran an
+            # extend under gaussians_lock (acquired -> released, wait excluded).
+            'extend_lock_hold_ms': 0.0,
+            'extend_lock_hold_n': 0,
             'last_dequeue_wall': None,
         }
         self._last_heartbeat_wall: float = 0.0
@@ -1466,9 +1566,8 @@ class PointCloudProvider:
             return
 
         if self._lockfree_dedup:
-            self._process_cloud_lockfree(xyz, rgb, normals, extent)
-            self._emit_cloud_terminal(flow, pc_data, reason='lockfree_processed', sampled_points=len(xyz),
-                                      map_points=int(self.gaussians.get_xyz.shape[0]))
+            outcome = self._process_cloud_lockfree(xyz, rgb, normals, extent)
+            self._emit_cloud_terminal(flow, pc_data, **outcome)
             return
 
         _lp = self._lock_profile
@@ -1477,7 +1576,8 @@ class PointCloudProvider:
             # E-S6-R2 Task-O2a: ingest-thread acquire wait / critical-section hold.
             if _lp is not None:
                 _lp.record_ingest_wait((time.time() - _t_wait0) * 1000.0)
-                _t_hold0 = time.time()
+            _t_hold0 = time.time()
+            _did_extend = False
             try:
                 # OFF/R4 has no R3 offer() gate; the shared lock must recheck
                 # the deadline before bootstrap/extend.
@@ -1545,9 +1645,13 @@ class PointCloudProvider:
                                     reason=(_map_token.get('gate_reason')
                                             or 'map_write_rejected_after_deadline'))
                                 return
+                            _did_extend = True
                             self._extend(all_xyz, all_rgb, all_nrm)
                 self._stats['processed'] += 1
             finally:
+                if _did_extend:
+                    self._stats['extend_lock_hold_ms'] += (time.time() - _t_hold0) * 1000.0
+                    self._stats['extend_lock_hold_n'] += 1
                 if _lp is not None:
                     _lp.record_ingest_hold((time.time() - _t_hold0) * 1000.0)
 
@@ -1558,11 +1662,16 @@ class PointCloudProvider:
         the GPU→CPU xyz snapshot (the copy must stay under the lock: concurrent
         CUDA use from the training thread is not thread-safe).
         Phase 2 (no lock): KD-tree / voxel dedup over the snapshot.
-        Phase 3 (under lock): if ``map_epoch`` is unchanged the snapshot is
-        still the current point set (only in-place optimizer updates may have
-        moved xyz), so the dedup result is committed atomically via
-        ``extend_xyz``; if the epoch changed (densify/merge/prune/extend), the
-        dedup is redone against the current map (exact) before the commit.
+        Phase 3 (under lock): the snapshot is only reusable when it still
+        describes the same dedup basis.  A structural change (``map_epoch``) or
+        any moved xyz that changes a quantised voxel key forces an exact redo
+        against the current map before the atomic commit; optimizer steps move
+        xyz without bumping the structural epoch, so the epoch alone is not a
+        proof of equivalence.
+
+        GS-B8-1a: returns the *actual* outcome record for the single
+        ``cloud_outcome`` event emitted by the caller; it never reports a
+        generic success for a bootstrap/loss-gate/deadline rejection.
         """
         _lp = self._lock_profile
         batch = None
@@ -1574,21 +1683,24 @@ class PointCloudProvider:
             try:
                 closed = self._measurement_closed()
                 if closed is not None:
-                    return
+                    return dict(reason=closed, sampled_points=len(xyz))
                 if not self._initialized:
                     with self._map_write('pointcloud_bootstrap') as _map_token:
                         if _map_token is not None and not _map_token.get('allowed', True):
-                            return
+                            return dict(reason=(_map_token.get('gate_reason')
+                                                or 'map_write_rejected_after_deadline'),
+                                        sampled_points=len(xyz))
                         self._bootstrap(xyz, rgb, normals, extent)
                     self._stats['processed'] += 1
-                    return
+                    return dict(reason='bootstrap', sampled_points=len(xyz),
+                                map_points=int(self.gaussians.get_xyz.shape[0]))
                 if not self._enable_online_extend:
                     self._stats['extend_disabled'] += 1
                     rospy.logdebug_throttle(
                         2.0,
                         '[PointCloudProvider] Online extend disabled; skipping incoming cloud.'
                     )
-                    return
+                    return dict(reason='extend_disabled', sampled_points=len(xyz))
                 if self._ema_loss_fn is not None:
                     current_loss = self._ema_loss_fn()
                     if current_loss > self._loss_threshold:
@@ -1599,12 +1711,16 @@ class PointCloudProvider:
                             'EMA loss %.4f > threshold %.4f. Pending=%d',
                             current_loss, self._loss_threshold, self._pending_total,
                         )
-                        return
+                        return dict(reason='loss_gate', sampled_points=len(xyz),
+                                    loss=float(current_loss),
+                                    threshold=float(self._loss_threshold))
                 self._pending_pcd_list.append((xyz, rgb, normals))
                 self._pending_total += len(xyz)
                 if self._pending_total < 500:
                     self._stats['processed'] += 1
-                    return
+                    return dict(reason='pending_aggregate', sampled_points=len(xyz),
+                                pending_points=self._pending_total,
+                                map_points=int(self.gaussians.get_xyz.shape[0]))
                 batch_xyz = np.concatenate([p[0] for p in self._pending_pcd_list])
                 batch_rgb = np.concatenate([p[1] for p in self._pending_pcd_list])
                 batch_nrm = np.concatenate([p[2] for p in self._pending_pcd_list])
@@ -1621,9 +1737,23 @@ class PointCloudProvider:
                 if _lp is not None:
                     _lp.record_ingest_hold((time.time() - _t_hold0) * 1000.0)
         if batch is None:
-            return
+            return dict(reason='lockfree_no_batch', sampled_points=len(xyz))
 
         batch_xyz, batch_rgb, batch_nrm, snapshot_xyz, epoch0, snapshot_copy_ms = batch
+        return self._commit_lockfree_batch(
+            batch_xyz, batch_rgb, batch_nrm, snapshot_xyz, epoch0,
+            snapshot_copy_ms, len(xyz))
+
+    def _commit_lockfree_batch(self, batch_xyz, batch_rgb, batch_nrm,
+                               snapshot_xyz, epoch0, snapshot_copy_ms,
+                               sampled_points):
+        """Phases 2–3 of the lock-free path, returning the real outcome.
+
+        Split out so the stale-snapshot equivalence can be unit-tested with an
+        explicit snapshot; production always passes the phase-1 snapshot.
+        """
+        _lp = self._lock_profile
+        snapshot_keys = self._dedup_basis_keys(snapshot_xyz)
 
         # Phase 2: dedup without holding the lock.
         _t_dedup0 = time.time()
@@ -1637,23 +1767,36 @@ class PointCloudProvider:
                                   commit_ms=0.0, committed=False,
                                   copy_ms=snapshot_copy_ms, dedup_ms=dedup_ms)
             rospy.logdebug('[PointCloudProvider] No novel points after dedup.')
-            return
+            return dict(reason='dedup_no_novel', sampled_points=sampled_points)
 
-        # Phase 3: epoch recheck + atomic commit (and re-dedup if stale).
+        # Phase 3: basis recheck + atomic commit (and re-dedup if stale).
         _t_wait1 = time.time()
         with self._lock:
             if _lp is not None:
                 _lp.record_ingest_wait((time.time() - _t_wait1) * 1000.0)
-                _t_hold1 = time.time()
+            _t_hold1 = time.time()
+            _did_extend = False
             try:
                 closed = self._measurement_closed()
                 if closed is not None:
-                    return
+                    return dict(reason=closed, sampled_points=sampled_points)
                 recheck_ms = 0.0
-                if int(getattr(self.gaussians, 'map_epoch', 0)) != epoch0:
+                current_xyz = None
+                epoch_now = int(getattr(self.gaussians, 'map_epoch', 0))
+                need_recheck = epoch_now != epoch0
+                if not need_recheck:
+                    # Exactness against in-place optimizer movement: the dedup
+                    # result depends only on the occupied quantised voxel keys.
+                    current_xyz = self.gaussians.get_xyz.detach().cpu().numpy()
+                    if (current_xyz.shape != snapshot_xyz.shape
+                            or not np.array_equal(self._dedup_basis_keys(current_xyz),
+                                                  snapshot_keys)):
+                        need_recheck = True
+                if need_recheck:
                     self._lockfree_recheck_count += 1
                     _rt0 = time.time()
-                    current_xyz = self.gaussians.get_xyz.detach().cpu().numpy()
+                    if current_xyz is None:
+                        current_xyz = self.gaussians.get_xyz.detach().cpu().numpy()
                     new_xyz, new_rgb, new_nrm = self._deduplicate(
                         current_xyz, batch_xyz, batch_rgb, batch_nrm)
                     recheck_ms = (time.time() - _rt0) * 1000.0
@@ -1666,7 +1809,9 @@ class PointCloudProvider:
                                               dedup_ms=dedup_ms + recheck_ms,
                                               recheck_n=1)
                         rospy.logdebug('[PointCloudProvider] No novel points after recheck.')
-                        return
+                        return dict(reason='recheck_no_novel',
+                                    sampled_points=sampled_points,
+                                    recheck_n=1)
                 pcd_new = BasicPointCloud(
                     points=new_xyz.astype(np.float32),
                     colors=new_rgb.astype(np.float32),
@@ -1676,7 +1821,11 @@ class PointCloudProvider:
                 _t0 = time.time()
                 with self._map_write('pointcloud_extend') as _map_token:
                     if _map_token is not None and not _map_token.get('allowed', True):
-                        return
+                        return dict(reason=(_map_token.get('gate_reason')
+                                            or 'map_write_rejected_after_deadline'),
+                                    sampled_points=sampled_points,
+                                    recheck_n=int(need_recheck))
+                    _did_extend = True
                     self.gaussians.extend_xyz(pcd_new, extent_now, self._training_setup_args)
                 _commit_ms = (time.time() - _t0) * 1000.0
                 if _lp is not None:
@@ -1691,9 +1840,26 @@ class PointCloudProvider:
                     _commit_ms,
                     len(new_xyz),
                     self.gaussians.get_xyz.shape[0])
+                return dict(reason='extended', sampled_points=sampled_points,
+                            added_points=int(len(new_xyz)),
+                            map_points=int(self.gaussians.get_xyz.shape[0]),
+                            recheck_n=int(need_recheck))
             finally:
+                if _did_extend:
+                    self._stats['extend_lock_hold_ms'] += (time.time() - _t_hold1) * 1000.0
+                    self._stats['extend_lock_hold_n'] += 1
                 if _lp is not None:
                     _lp.record_ingest_hold((time.time() - _t_hold1) * 1000.0)
+
+    @staticmethod
+    def _dedup_basis_keys(xyz, voxel_size=_DEDUP_RADIUS):
+        """Quantised keys that fully determine the 3×3×3 novelty mask.
+
+        Uses the same truncation (``astype(np.int32)``) as both dedup paths, so
+        equal keys imply an element-wise identical dedup result.
+        """
+        return (np.asarray(xyz) / voxel_size).astype(np.int32)
+
 
     def _heartbeat(self):
         """[T0] Periodic counter heartbeat: makes consumer stalls/death visible in logs."""
@@ -1711,7 +1877,9 @@ class PointCloudProvider:
         s = self._stats
         return ('dq={dequeued} saved={saved_to_recorder} rec_err={recorder_errors} '
                 'tiny={skipped_tiny} samp_empty={sampled_empty} ext_off={extend_disabled} '
-                'loss_skip={loss_gate_skip} proc={processed}').format(**s)
+                'loss_skip={loss_gate_skip} proc={processed} '
+                'ext_lock_ms={extend_lock_hold_ms:.3f} '
+                'ext_lock_n={extend_lock_hold_n}').format(**s)
 
     def _bootstrap(self, xyz: np.ndarray, rgb: np.ndarray,
                    normals: np.ndarray, extent: float):
@@ -1834,7 +2002,7 @@ class PointCloudProvider:
         incoming: np.ndarray,   # (N, 3)
         rgb: np.ndarray,
         normals: np.ndarray,
-        dedup_radius: float = 0.05,
+        dedup_radius: float = _DEDUP_RADIUS,
     ):
         """
         Remove from *incoming* any point that already has a neighbour in

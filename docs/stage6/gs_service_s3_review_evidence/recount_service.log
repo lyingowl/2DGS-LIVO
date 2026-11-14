@@ -1,0 +1,18 @@
+ready 44819124842234 t0 44824124842234 t1 44978770985531 W_sec 154.646143297
+optimizer_completed total 607 valid total 607 valid in W 595 valid in ready..t1 607
+unique occurrence ids valid in W 595
+iter range valid in W 13 608
+final iteration 608
+accept_train in W 346 occ unique 346
+mature 346 timely 299 ratio 0.8641618497109826 nomatch 0
+rgb_received (2696, 0.347373516)
+odom_received (2696, 0.344602459)
+synced (5317, 0.347997786)
+enqueued (4416, 0.347793093)
+dequeued (3429, 0.33773001)
+accept_train (346, 2.180285429)
+optimizer_completed (595, 1.110762119)
+selected (596, 1.248481319)
+drop_full (3573, 2.130448745)
+policy_reject (1101, 2.663011446)
+sync_observation_lost (21, 25.179989678)

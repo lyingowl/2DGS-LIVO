@@ -1,0 +1,8 @@
+approved D         off=160.000000000 ns=1160000000000
+attempt legacy D   off=159.869256735 ns=1159869256735
+approved C         off=159.500000000 ns=1159500000000
+attempt C          off=159.369256735 ns=1159369256735
+D dev 0.13074326515197754 C dev 0.13074326515197754
+ns D dev 130743265 ns C dev 130743265
+report 0.631 candidate = 0.631 (not a deviation from approved C=159.5)
+imports ok utils.tmr_flow utils.tmr_boundary

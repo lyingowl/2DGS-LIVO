@@ -1,0 +1,68 @@
+{
+  "method": "Small CPU arithmetic from retained JSON rows and one already-rendered inspection pair; no candidate execution, ROS, CUDA, hashes, full TLS or baseline rerun",
+  "psnr_missing_peak_offset_db": 48.1308036086791,
+  "corrected_camera_psnr": {
+    "sensor_yaml": 18.3985894962064,
+    "official_fastlivo": 18.5777754699373
+  },
+  "corrected_roll_one_pixel_psnr": 25.935227795871455,
+  "baseline": {
+    "in": {
+      "n": 23,
+      "full_psnr_mean": 21.111629405308562,
+      "full_ssim_mean": 0.693875032922496,
+      "virtual_psnr_mean": 20.315192379466197,
+      "virtual_ssim_mean": 0.6142233791558639
+    },
+    "out": {
+      "n": 105,
+      "full_psnr_mean": 20.651097197329797,
+      "full_ssim_mean": 0.6836320996284485,
+      "virtual_psnr_mean": 20.512509234735948,
+      "virtual_ssim_mean": 0.5909620443979899
+    }
+  },
+  "inspection_pair_rgb_mean_left": [
+    75.12278645833334,
+    89.17358072916667,
+    62.8270703125
+  ],
+  "inspection_pair_rgb_mean_right": [
+    95.7730078125,
+    93.324921875,
+    102.97255208333333
+  ],
+  "frontend_status": [
+    {
+      "path": "output/cross_dataset/oxford_spires/runs/frontend/attempts/20261112T080500Z_frontend",
+      "wall_sec": 28.448,
+      "play_rc": 0,
+      "derived_bytes": 0
+    },
+    {
+      "path": "output/cross_dataset/oxford_spires/runs/frontend/attempts/20261112T081000Z_frontend",
+      "wall_sec": 178.564,
+      "play_rc": 0,
+      "derived_bytes": 320963397
+    },
+    {
+      "path": "output/cross_dataset/oxford_spires/runs/frontend/diagnostics/20261112T081500Z_diag20",
+      "wall_sec": 54.449,
+      "play_rc": 0,
+      "derived_bytes": 0
+    },
+    {
+      "path": "output/cross_dataset/oxford_spires/runs/frontend/diagnostics/20261112T081800Z_diag20",
+      "wall_sec": 52.453,
+      "play_rc": 0,
+      "derived_bytes": 46122765
+    },
+    {
+      "path": "output/cross_dataset/oxford_spires/runs/frontend/diagnostics/20261112T082100Z_diag20",
+      "wall_sec": 52.479,
+      "play_rc": 0,
+      "derived_bytes": 46122765
+    }
+  ],
+  "sum_launch_walls_sec": 366.393
+}

@@ -1,0 +1,54 @@
+{
+  "schema": "gs-q5-review-scale-trace-limits-v1",
+  "generated_utc": "2026-11-01T00:00:00Z",
+  "scope": "CPU-only static/formula check by the independent reviewer; no point-cloud replay, no checkpoint inference, no GPU.",
+  "source_hashes": {
+    "scene/gaussian_model.py": "0eea4120114499ef311a6a5194c6f5e0abe8f65102b6bd479976e5bac5a681ca",
+    "scene/__init__.py": "594d42f30e0505a9aedd54e595e714938ae0ff022214f9772892e36366cc1d3b",
+    "scripts/gs_q5_scale_source_trace.py": "cbf03f5794ac2b8d0b78d64056488d9ecd8e7d7e9712b9fe024c3bf1acc8a0a2"
+  },
+  "hard_floor": {
+    "formula": "sqrt(clamp_min(dist2, 1e-7))",
+    "metres": 0.00031622776601683794,
+    "branch": "create_from_pcd and extend_xyz n_new>=2; extend_xyz n_new==1 clamps its median fallback at 1e-6 m instead",
+    "meaning": "These are mathematical lower bounds, not typical scales, and they say nothing about how many checkpoint surfels start near them."
+  },
+  "voxel_grid": {
+    "pointcloud_voxel_size_m": 0.05,
+    "dedup_radius_m": 0.05,
+    "guarantees_minimum_interpoint_spacing": false,
+    "why": "_sample_pointcloud keeps one point per voxel, not a Poisson-disk sample. Points in adjacent voxels can be arbitrarily close across a voxel boundary, so 0.05 m is not a lower bound on within-batch nearest-neighbour spacing.",
+    "synthetic_counterexample": {
+      "point_a": [0.049999, 0.0, 0.0],
+      "point_b": [0.050001, 0.0, 0.0],
+      "voxel_a": [0, 0, 0],
+      "voxel_b": [1, 0, 0],
+      "distance_m": 1.9999999999950613e-06,
+      "note": "Both survive one-point-per-voxel; their spacing is far below 0.05 m. This is a formula counterexample, not an observed batch."
+    },
+    "dedup_role": "Deduplication selects which incoming points survive; it does not set their scales. It can make the surviving batch sparser and therefore indirectly increase within-batch kNN distances."
+  },
+  "extend_knn": {
+    "neighborhood": "new batch only (pcd.points); existing Gaussians are not concatenated for distCUDA2",
+    "n_new_ge_4_rule": "new_scales = log(sqrt(clamp_min(mean squared 3-NN distance inside the new batch, 1e-7)))",
+    "n_new_2_or_3_rule": "mean of the nearest 1..2 pairwise squared distances inside the new batch",
+    "n_new_1_rule": "log(clamp_min(median of the current get_scaling values, 1e-6)); 0.01*extent fallback only if no finite scale exists",
+    "sparse_batch_can_exceed_2m": true,
+    "synthetic_counterexample": {
+      "points": [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 10.0, 0.0], [0.0, 0.0, 10.0]],
+      "mean_squared_3nn": [100.0, 166.66666666666666, 166.66666666666666, 166.66666666666666],
+      "implied_initial_scales_m": [10.0, 12.909944487358056, 12.909944487358056, 12.909944487358056],
+      "note": "Four points in one incoming batch produce >2 m initial scales directly, even if the existing map is dense. This is a formula counterexample, not an observed batch."
+    }
+  },
+  "checkpoint_limit": {
+    "per_point_initial_scale_available": false,
+    "per_point_source_available": false,
+    "why": "The checkpoint stores the final _scaling only. Per-surfel densify/split/merge history and the Adam trajectory are not indexed by checkpoint row, so static source code cannot rank initialization vs optimizer accumulation vs split/clone lineage for a particular >2 m surfel."
+  },
+  "claims_assessed": {
+    "voxel_grid_sets_a_lower_bound_on_initial_scale": "unsupported",
+    "initialization_typically_gives_a_small_scale_near_0.05_m": "unsupported as a general statement",
+    "optimizer_accumulation_is_more_likely_than_sparse_batch_initialization": "unsupported (no per-point evidence; no probability ranking)"
+  }
+}

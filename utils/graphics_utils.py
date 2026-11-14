@@ -48,7 +48,48 @@ def getWorld2View2(R, t, translate=np.array([.0, .0, .0]), scale=1.0):
     Rt = np.linalg.inv(C2W)
     return np.float32(Rt)
 
-def getProjectionMatrix(znear, zfar, fovX, fovY):
+def getProjectionMatrix(znear, zfar, fovX, fovY, intrinsics=None):
+    """Return the +z-forward projection matrix used by the CUDA rasterizer.
+
+    ``intrinsics`` is an optional *effective* pinhole calibration for the
+    actual output image: a mapping (or a 6-sequence in this order) with
+    ``fx, fy, cx, cy, width, height``.  It is applied exactly once, in output
+    pixel coordinates, and encodes an off-centre principal point.
+
+    The CUDA kernel converts NDC to pixel centres with
+    ``ndc2Pix(v, S) = ((v + 1) * S - 1) / 2`` (pixel centres at integers,
+    image extent [-0.5, S-0.5]).  For a pinhole point ``u = fx * X / Z + cx``
+    this requires::
+
+        P[0, 0] = 2 * fx / width
+        P[0, 2] = (2 * cx + 1 - width) / width
+
+    and likewise for y.  When ``intrinsics`` is omitted (or has no principal
+    point) the original symmetric-FoV matrix is returned unchanged.
+    """
+    if intrinsics is not None:
+        if hasattr(intrinsics, 'keys'):
+            fx = float(intrinsics['fx'])
+            fy = float(intrinsics['fy'])
+            cx = float(intrinsics['cx'])
+            cy = float(intrinsics['cy'])
+            width = float(intrinsics['width'])
+            height = float(intrinsics['height'])
+        else:
+            fx, fy, cx, cy, width, height = [float(v) for v in intrinsics]
+        if width <= 0.0 or height <= 0.0 or fx <= 0.0 or fy <= 0.0:
+            raise ValueError('invalid pinhole intrinsics: %r' % (intrinsics,))
+
+        P = torch.zeros(4, 4)
+        P[0, 0] = 2.0 * fx / width
+        P[1, 1] = 2.0 * fy / height
+        P[0, 2] = (2.0 * cx + 1.0 - width) / width
+        P[1, 2] = (2.0 * cy + 1.0 - height) / height
+        P[3, 2] = 1.0
+        P[2, 2] = zfar / (zfar - znear)
+        P[2, 3] = -(zfar * znear) / (zfar - znear)
+        return P
+
     tanHalfFovY = math.tan((fovY / 2))
     tanHalfFovX = math.tan((fovX / 2))
 

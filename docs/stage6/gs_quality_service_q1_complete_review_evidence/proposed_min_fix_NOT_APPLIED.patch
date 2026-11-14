@@ -1,0 +1,65 @@
+--- a/utils/tmr_handshake.py
++++ b/utils/tmr_handshake.py
+@@ -482,7 +482,7 @@
+ 
+ def write_release_plan(directory, *, run_id, bag_path, bag_sha256, origin_sec,
+                        prefix, remaining, rate=1.0, target_progress_sec=140.0,
+-                       hard_limit_sec=150.0, prepared_at_unix=None):
++                       hard_limit_sec=150.0, prepared_at_unix=None, deadline_offset_sec=None):
+     """Write the frozen PF1 release plan read by the backend before ready.
+ 
+     ``first_remaining_progress_sec`` is the shared-origin progress of the exact
+@@ -525,6 +525,9 @@
+         provenance_semantics='record-level bag boundary; message-internal source composition unknown',
+         prepared_at_unix=(_time.time() if prepared_at_unix is None else float(prepared_at_unix)),
+     )
++    if deadline_offset_sec is not None:
++        payload['deadline_offset_sec'] = float(deadline_offset_sec)
++        payload['deadline_definition'] = 'ready + deadline_offset_sec (explicit budget)'
+     target = directory / RELEASE_PLAN_FILE
+     tmp = directory / (RELEASE_PLAN_FILE + '.tmp')
+     tmp.write_text(json.dumps(payload, indent=2, sort_keys=True) + '\n')
+--- a/scripts/pf1_handshake.py
++++ b/scripts/pf1_handshake.py
+@@ -95,7 +95,7 @@
+         args.out_dir or args.ready_dir, run_id=args.run_id, bag_path=args.bag,
+         bag_sha256=args.bag_sha256, origin_sec=origin, prefix=prefix, remaining=remaining,
+         rate=args.rate, target_progress_sec=args.target_progress,
+-        hard_limit_sec=args.hard_limit)
++        hard_limit_sec=args.hard_limit, deadline_offset_sec=args.deadline_offset_sec)
+     provenance = BagRecordProvenanceWriter(
+         args.provenance_file or os.path.join(args.out_dir or args.ready_dir, BAG_PROVENANCE_FILE),
+         run_id=args.run_id, bag_sha256=args.bag_sha256, origin_sec=origin)
+@@ -238,6 +238,8 @@
+                         help='Per-record sidecar written before each publish (default <out-dir>/bag_provenance.jsonl).')
+     parser.add_argument('--target-progress', type=float, default=140.0,
+                         help='Bag-progress target (seconds) used for the common backend deadline.')
++    parser.add_argument('--deadline-offset-sec', type=float, default=None,
++                        help='explicit ready+offset budget written into the release plan')
+     parser.add_argument('--hard-limit', type=float, default=150.0,
+                         help='Wall-clock hard limit (seconds after ready) used by the backend.')
+     parser.add_argument('--plan-only', action='store_true')
+--- a/scripts/gs_q1_online_quality_complete.py
++++ b/scripts/gs_q1_online_quality_complete.py
+@@ -115,11 +115,21 @@
+             ]
+             return cmd
+ 
++        old_build = runner.build_commands
++
++        def build_commands(written, facts, dataset):
++            cmds = old_build(written, facts, dataset)
++            for run_id in cmds['publisher']:
++                cmds['publisher'][run_id] += ['--deadline-offset-sec', '%.1f' % BUDGET_SEC]
++            return cmds
++
+         runner._train_command = train_command
++        runner.build_commands = build_commands
+         try:
+             return runner.run(package=package, execute=True, arm='ctl_s0')
+         finally:
+             runner._train_command = old_train
++            runner.build_commands = old_build
+ 
+ 
+ def main(argv=None):

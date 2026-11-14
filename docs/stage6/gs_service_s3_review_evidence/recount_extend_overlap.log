@@ -1,0 +1,8 @@
+extend n 812 start->completion mean 132.1 submit->completion mean 132.1 sum_s 107.27
+extend in W 783 sum start->completion in W (s) 103.48
+lock waits n 596 sum wait ms 38999.7 overlap with pointcloud_extend hold ms 36430.7 share 0.934
+wait>20ms count 309 of which overlap>0 308
+tail total ms 80009.1 extend-inflight overlap ms 66690.2 share 0.834
+tails overlapping extend 361 of 595
+resources in tail 135 tail mean 304.5 extend overlap mean 246.3 frac tail overlapping extend 0.809
+no resources 460 tail mean 84.6 extend overlap mean 72.7 frac tail overlapping extend 0.859

@@ -36,6 +36,12 @@ class OptimizerStepReceipt:
     participants: tuple
     selection_event_ids: tuple
     iteration: int
+    # GS-B8-1b: default-OFF lightweight R4 audit.  ``strict`` keeps the original
+    # byte-digest receipt contract; ``light`` records the unique invocation and
+    # GPU completion while explicitly stating that per-step parameter change was
+    # NOT verified (no digests are fabricated).
+    audit_mode: str = 'strict'
+    parameter_change_verified: bool = True
 
 
 # [E-S6-R3/T-OR-1] Prune-category accounting shared by densify_and_prune() and its
@@ -166,6 +172,11 @@ class GaussianModel:
         # do not bump it (the point set is unchanged).
         self._r3_map_lock = None  # opt-in; shared with all production R3 writers
         self.map_epoch = 0
+        # GS-B8-1b: default-OFF light R4 audit (no per-step full-parameter D2H
+        # digest).  When True, optimizer_step still records the unique receipt
+        # identity and conservatively advances map_epoch, but it does not claim
+        # a verified parameter change.
+        self._r4_light_audit = False
         # E-S6-R2 Task-O3: xyz-append epoch, bumped only by extend_xyz (used to
         # bin raster tail-latency samples against structural changes).
         self._xyz_epoch = 0
@@ -197,18 +208,45 @@ class GaussianModel:
             self._r3_optimizer_step_index = step_index
             if not hasattr(self, '_r3_optimizer_run_token'):
                 self._r3_optimizer_run_token = uuid.uuid4().hex
+            # GS-B7 B7-1: optional nested timer for the R4 receipt digest
+            # (descriptive only; it is a subset of the optimizer host span).
+            _b7_hook = getattr(self, '_b7_profile_hook', None)
+            _light = bool(getattr(self, '_r4_light_audit', False))
             started=time.monotonic_ns()
-            before=digest()
-            result=self.optimizer.step(**kwargs)
-            after = digest()
-            changed = before != after
-            if changed:
+            if _light:
+                # GS-B8-1b: no full-parameter GPU->CPU copy and no byte digest.
+                # Conservative safety: in-place xyz updates move points without a
+                # structural epoch, so every executed step advances map_epoch for
+                # concurrent dedup.  Parameter change is explicitly unverified.
+                result=self.optimizer.step(**kwargs)
                 self.map_epoch += 1
+                changed = None
+            else:
+                _b7_t_digest = time.monotonic() if _b7_hook is not None else None
+                before=digest()
+                if _b7_hook is not None:
+                    _b7_hook.sub('r4_digest', _b7_t_digest)
+                    _b7_t_digest = time.monotonic()
+                result=self.optimizer.step(**kwargs)
+                after = digest()
+                if _b7_hook is not None:
+                    _b7_hook.sub('r4_digest', _b7_t_digest)
+                changed = before != after
+                if changed:
+                    self.map_epoch += 1
             if _r4_context is not None:
-                self._r3_last_optimizer_result = OptimizerStepReceipt(
-                    self._r3_optimizer_run_token + ':' + str(step_index), changed,
-                    before.hex(), after.hex(), tuple(_r4_context['participants']),
-                    tuple(_r4_context['selection_event_ids']), int(_r4_context['iteration']))
+                if _light:
+                    self._r3_last_optimizer_result = OptimizerStepReceipt(
+                        self._r3_optimizer_run_token + ':' + str(step_index), None,
+                        '', '', tuple(_r4_context['participants']),
+                        tuple(_r4_context['selection_event_ids']),
+                        int(_r4_context['iteration']), audit_mode='light',
+                        parameter_change_verified=False)
+                else:
+                    self._r3_last_optimizer_result = OptimizerStepReceipt(
+                        self._r3_optimizer_run_token + ':' + str(step_index), changed,
+                        before.hex(), after.hex(), tuple(_r4_context['participants']),
+                        tuple(_r4_context['selection_event_ids']), int(_r4_context['iteration']))
             self._r3_optimizer_verification_ms=(time.monotonic_ns()-started)/1e6
             return result
 

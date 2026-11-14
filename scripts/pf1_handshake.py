@@ -30,8 +30,31 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from utils.tmr_handshake import (  # noqa: E402
     BAG_PROVENANCE_FILE, BagMessageStream, BagRecordProvenanceWriter, PrefixReplayHandshake,
     RELEASE_PLAN_FILE, TOPIC_MAP, choose_prefix_end, poll_ready_marker,
-    write_release_plan,
+    select_published_count, write_release_plan,
 )
+
+
+def write_run_plan(args, prefix, remaining, origin):
+    """Write the release plan from the parsed publisher arguments.
+
+    ``run_ros`` and the CPU contract check both call this function, so the
+    optional explicit training budget is exercised through the real argument
+    object rather than rebuilt by the caller.
+    """
+    return write_release_plan(
+        args.out_dir or args.ready_dir, run_id=args.run_id, bag_path=args.bag,
+        bag_sha256=args.bag_sha256, origin_sec=origin, prefix=prefix, remaining=remaining,
+        rate=args.rate, target_progress_sec=args.target_progress,
+        hard_limit_sec=args.hard_limit,
+        deadline_offset_sec=args.deadline_offset_sec)
+
+
+def window_expected_total(prefix, remaining, origin, target_progress_sec):
+    """Expected published count under the same rule used by the stream."""
+    return select_published_count(
+        len(prefix),
+        (float(r.bag_time_sec) - float(origin) for r in remaining),
+        float(target_progress_sec))
 
 
 def load_bag_records(bag_path):
@@ -91,11 +114,7 @@ def run_ros(records, args):
     # record before any payload leaves the publisher.  The backend reads this
     # plan when it writes ready, so the common deadline is anchored on the real
     # released record, not on a guessed prefix instant.
-    plan = write_release_plan(
-        args.out_dir or args.ready_dir, run_id=args.run_id, bag_path=args.bag,
-        bag_sha256=args.bag_sha256, origin_sec=origin, prefix=prefix, remaining=remaining,
-        rate=args.rate, target_progress_sec=args.target_progress,
-        hard_limit_sec=args.hard_limit)
+    plan = write_run_plan(args, prefix, remaining, origin)
     provenance = BagRecordProvenanceWriter(
         args.provenance_file or os.path.join(args.out_dir or args.ready_dir, BAG_PROVENANCE_FILE),
         run_id=args.run_id, bag_sha256=args.bag_sha256, origin_sec=origin)
@@ -154,8 +173,8 @@ def run_ros(records, args):
         stream.close()
         provenance.close()
     report = handshake.report()
-    window_expected = len(prefix) + sum(
-        1 for r in remaining if float(r.bag_time_sec) <= stop_bag_time + 1e-9)
+    window_expected = window_expected_total(
+        prefix, remaining, origin, args.target_progress)
     report['release_plan'] = plan
     report['window_stop_bag_time_sec'] = stop_bag_time
     report['window_expected_published_total'] = int(window_expected)
@@ -221,7 +240,7 @@ def handshake_exit_code(report):
     return 0
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description='PF1 startup-prefix / ready handshake publisher')
     parser.add_argument('--bag', required=True)
     parser.add_argument('--manifest', default='')
@@ -237,11 +256,18 @@ def main():
     parser.add_argument('--provenance-file', default='',
                         help='Per-record sidecar written before each publish (default <out-dir>/bag_provenance.jsonl).')
     parser.add_argument('--target-progress', type=float, default=140.0,
-                        help='Bag-progress target (seconds) used for the common backend deadline.')
+                        help='Bag-progress target (seconds) used to select the published window.')
+    parser.add_argument('--deadline-offset-sec', type=float, default=None,
+                        help='explicit ready+offset training budget written into the release plan; '
+                             'default keeps the legacy (target - first)/rate formula')
     parser.add_argument('--hard-limit', type=float, default=150.0,
                         help='Wall-clock hard limit (seconds after ready) used by the backend.')
     parser.add_argument('--plan-only', action='store_true')
-    args = parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
     if not args.ready_dir and not args.plan_only:
         # Default the ready marker dir next to the output for a self-contained run.
         args.ready_dir = args.out_dir or os.path.join(os.path.dirname(args.bag), 'pf1_ready')

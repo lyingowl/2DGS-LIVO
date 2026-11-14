@@ -20,7 +20,7 @@
 | 已删除 D | 0 | |
 | 重命名 R | 0 | |
 
-11 个有内容变化的 M 文件：`docs/paper_evidence.md`、`docs/stage0/ros_topic_tf_contract.json`、`plan.md`、`review.md`、`review_history.md`、`scripts/mdetector_body_relay.py`、`scripts/s6_mdetector_convert_labels.py`、`scripts/s6_run_mdetector_replay.py`、`scripts/s6_run_online.py`、`scripts/s6_verify_prequential_uid_map.py`、`train_slam.py`。
+11 个有内容变化的 M 文件：`docs/paper_evidence.md`、`docs/stage0/ros_topic_tf_contract.json`、`plan.md`、`review.md`、`research/archive/legacy/review_history.md`、`scripts/mdetector_body_relay.py`、`scripts/s6_mdetector_convert_labels.py`、`scripts/s6_run_mdetector_replay.py`、`scripts/s6_run_online.py`、`scripts/s6_verify_prequential_uid_map.py`、`train_slam.py`。
 
 **事实**：52 + 11 = 63，与 ` M` 计数一致。
 **证据**：`git diff --summary | grep -c 'mode change'` = 52；`git diff --numstat` 非零行 = 11 个文本文件 + 2 个二进制（见 (b)）；`git ls-files -s` 中 100755 的只有 6 个，说明 HEAD 中这些文件原为 100644。
@@ -35,7 +35,7 @@
 ### 时间窗口的选取
 
 - 参照：`e_s6_r3_task_s1_masked_adam_prereg.md` 创建/修改 18:08:49；`e_s6_r3_appendix_fix_tasklist.md` 19:31:56。取更早者 18:08:49，往前推 1 小时，得到边界 **17:08:49**（实际 `find -newermt` 使用 17:08:00，更宽松一点）。
-- 稳健性：边界前最后一个被改动的文件是 `review_history.md`（15:53:44），边界后第一个是 `scene/masked_adam.py`（17:33:24）。15:54 到 17:32 之间没有任何文件被改动（`find` 全仓库，排除 `.git`），所以边界落在这个空档内任何位置结论都一样。
+- 稳健性：边界前最后一个被改动的文件是 `research/archive/legacy/review_history.md`（15:53:44），边界后第一个是 `scene/masked_adam.py`（17:33:24）。15:54 到 17:32 之间没有任何文件被改动（`find` 全仓库，排除 `.git`），所以边界落在这个空档内任何位置结论都一样。
 - 注意：mtime 只反映「最后一次写入」。窗口内的文件若在窗口前也被改过（`plan.md`、`train_slam.py` 等），其更早部分无法用 mtime 区分，见 (e)(g)。
 
 ### b1. 仅 mode 变化的 52 个 M 文件（格式噪声，非内容改动）
@@ -57,11 +57,11 @@
 |---|---|---|---|---|
 | `docs/stage0/ros_topic_tf_contract.json` | +32 / -5 | 不变 | 2026-08-11 21:56 | 加入 `runtime_verified` 记录（S0.1 Dynamic01.bag 的 bgr8、320x240、实测 20 Hz 等）。实质内容，非格式噪声 |
 | `docs/paper_evidence.md` | +56 / -4 | 不变 | 2026-09-17 14:38 | 修订若干表行（如「5 s TTL 门控」）并追加 2026-09-02 之后的变更日志行。实质内容 |
-| `review.md` | +20 / -102 | 不变 | 2026-10-09 15:52 | Reviewer 新增「Q1-R 与遗忘分层最新复审（2026-10-09）」，并把旧内容移到 `review_history.md`。实质内容 |
-| `review_history.md` | +78 / -0 | 不变 | 2026-10-09 15:53 | 接收 `review.md` 下沉的历史段落。实质内容 |
+| `review.md` | +20 / -102 | 不变 | 2026-10-09 15:52 | Reviewer 新增「Q1-R 与遗忘分层最新复审（2026-10-09）」，并把旧内容移到 `research/archive/legacy/review_history.md`。实质内容 |
+| `research/archive/legacy/review_history.md` | +78 / -0 | 不变 | 2026-10-09 15:53 | 接收 `review.md` 下沉的历史段落。实质内容 |
 
 **证据**：`git diff -U0` 抽样；`git diff --ignore-cr-at-eol --numstat` 对这 4 个文件与默认 numstat 完全一致，说明不是换行符噪声。
-**未验证项**：`review.md` / `review_history.md` 的作者（文件头为 Reviewer 角色，时间为本会话窗口前 1 小时以上，判断为 Reviewer 工作，但无签名可证）。
+**未验证项**：`review.md` / `research/archive/legacy/review_history.md` 的作者（文件头为 Reviewer 角色，时间为本会话窗口前 1 小时以上，判断为 Reviewer 工作，但无签名可证）。
 
 ### b3. 窗口外的未跟踪文件（79 个文件，55 个 status 条目）
 
@@ -71,11 +71,11 @@
 |---|---|
 | 2025-12-30 | `scene/__init__（复件）.py`（见 (f)） |
 | 2026-04 到 2026-07 | `config/pinhole_m3dgr.yaml`、`AGENTS.md`、`CLAUDE.md`、`scene/pose_filter_utils.py`（07-16 21:47）、`scripts/` 下 diagnose / virtual_pipeline_sim / evaluate_pose_ablation / test_camera_projection / test_depth_projection / audit_replay_timing / summarize_replay_timing / test_replay_window_selection / test_dynamic_voxel* / summarize_dynamic_experiments / test_merge_vectorized / check_replay_data / test_opacity_decay / test_replay_train_test_split / test_cameras_extent_bootstrap / audit_iteration_schedule / test_masked_adam（06-30）等，`archive/` 14 个文件 |
-| 2026-08 | `docs/schedule_audit_20260729.md`、`docs/robust_loss_params.md`、`research_notes.md`、`package.json`、`package-lock.json`、`docs/stage0/dynamic01_*`（3 个）、`scripts/audit_test_split_geometry.py`、`scripts/s1_1_*`、`scripts/s1_2_gen_contact_sheet.py` |
-| 2026-09 | `plan_next_steps.md`、`docs/stage0/s0_full_protocol_history.md`、`docs/stage1/s1_1_full_protocol_history.md`、`docs/stage3/*`（含 `.~lock.rb_pilot_report.md#`，LibreOffice 锁文件，09-02 20:39）、`scripts/extract_rb_pilot_data.py`、`scripts/plot_report_figures.py`、`bag.log`、`fastlivo.log`、`frames.gv`、`docs/research/realtime_gs_training.md`、`third_party/LRRU/` |
+| 2026-08 | `docs/schedule_audit_20260729.md`、`docs/robust_loss_params.md`、`docs/research/research_notes.md`、`package.json`、`package-lock.json`、`docs/stage0/dynamic01_*`（3 个）、`scripts/audit_test_split_geometry.py`、`scripts/s1_1_*`、`scripts/s1_2_gen_contact_sheet.py` |
+| 2026-09 | `research/archive/legacy/plan_next_steps.md`、`docs/stage0/s0_full_protocol_history.md`、`docs/stage1/s1_1_full_protocol_history.md`、`docs/stage3/*`（含 `.~lock.rb_pilot_report.md#`，LibreOffice 锁文件，09-02 20:39）、`scripts/extract_rb_pilot_data.py`、`scripts/plot_report_figures.py`、`bag.log`、`fastlivo.log`、`frames.gv`、`docs/research/realtime_gs_training.md`、`third_party/LRRU/` |
 | 2026-10-08 到 10-09 15:37 | `docs/stage6/e_s6_r3_q1_review.md`（10-08 16:23）、`docs/stage6/e_s6_r3_q1r_f_review.md`（10-09 15:37），为 Reviewer 文档 |
 
-**事实**：这些文件在 2026-09-30 的 `rb_diag024` `gs_git.txt` 里已出现的有：`AGENTS.md`、`CLAUDE.md`、`bag.log`、`config/`、`fastlivo.log`、`frames.gv`、`package*.json`、`plan_next_steps.md`、`research_notes.md`、`scene/masked_adam.py`、`scene/pose_filter_utils.py`、`scene/__init__（复件）.py`、`third_party/`、`.~lock.plan.md#`。
+**事实**：这些文件在 2026-09-30 的 `rb_diag024` `gs_git.txt` 里已出现的有：`AGENTS.md`、`CLAUDE.md`、`bag.log`、`config/`、`fastlivo.log`、`frames.gv`、`package*.json`、`research/archive/legacy/plan_next_steps.md`、`docs/research/research_notes.md`、`scene/masked_adam.py`、`scene/pose_filter_utils.py`、`scene/__init__（复件）.py`、`third_party/`、`.~lock.plan.md#`。
 **证据**：`/tmp/ws_audit/u_mtime.txt`；`docs/stage6/s6_rb_diag024_raw_results/gs_git.txt`。
 **未验证项**：`docs/stage3/.~lock.rb_pilot_report.md#` 是残留锁文件（09-02），无进程持有的证据未核查；`bag.log` 5.7 MB、`fastlivo.log` 6.5 MB、`docs/stage0/dynamic01_runtime_samples.csv` 1.5 MB 为较大的未跟踪日志/数据。
 

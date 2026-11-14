@@ -37,6 +37,27 @@ def snapshot_stop_matches(reason, selector):
     return value in str(reason)
 
 
+DEFAULT_R3_WALL_BUDGET_SEC = 150.0
+
+
+def expected_r3_wall_budget_sec(config):
+    """Expected R4-ready wall budget: explicit deadline or legacy 150 s.
+
+    GS-Q1-R carries ``deadline_offset_sec`` in the R3 manifest whenever the
+    training budget is explicit.  The R3 wall budget and the R4 guards must use
+    that same value; otherwise the probe would freeze at ready+150 before a
+    160 s deadline.  Manifests without the field keep the old 150 s contract.
+    """
+    value = config.get('deadline_offset_sec', DEFAULT_R3_WALL_BUDGET_SEC)
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        raise ValueError('deadline_offset_sec must be numeric')
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError('deadline_offset_sec must be finite and positive')
+    return value
+
+
 def validate_target_schedule(targets):
     """Validate an explicit checkpoint-target schedule.
 
@@ -463,12 +484,14 @@ class R3Probe:
 
     def bind_common_deadline(self, ready_ns, first_remaining_progress_sec, *,
                              target_progress_sec=140.0, rate=1.0, hard_limit_sec=150.0,
-                             release_plan=None):
+                             release_plan=None, deadline_offset_sec=None):
         """Pin the OFF/ON-shared optimization deadline to the PF1 release anchor.
 
-        ``deadline = ready + (target - first_remaining_progress)/rate``.  The
+        Default: ``deadline = ready + (target - first_remaining_progress)/rate``.
+        An explicit ``deadline_offset_sec`` (GS-Q1-R opt-in) pins the budget to
+        ``ready + offset`` while keeping the same target/first provenance.  The
         anchor is the exact first released bag record; the prefix end is never
-        used as a substitute.  A 150s wall hard limit remains an abnormal-exit
+        used as a substitute.  The wall hard limit remains an abnormal-exit
         guard and never extends the optimization budget.
         """
         ready_ns = int(ready_ns)
@@ -480,16 +503,24 @@ class R3Probe:
         hard = float(hard_limit_sec)
         if rate <= 0 or target <= 0 or hard <= 0:
             raise ValueError('rate/target/hard limit must be positive')
-        if hard + 1e-9 < (target - first) / rate:
+        if deadline_offset_sec is None:
+            offset = (target - first) / rate
+            definition = 'ready + (target - first_remaining_progress)/rate'
+        else:
+            offset = float(deadline_offset_sec)
+            if not math.isfinite(offset) or offset <= 0:
+                raise ValueError('deadline_offset_sec must be finite and positive')
+            definition = 'ready + deadline_offset_sec (explicit budget)'
+        if hard + 1e-9 < offset:
             raise ValueError('hard limit is earlier than the common deadline')
         self.ready_monotonic_ns = ready_ns
         self.common_target_sec = target
         self.first_remaining_progress_sec = first
-        self.common_deadline_ns = ready_ns + int(round((target - first) / rate * 1e9))
+        self.common_deadline_ns = ready_ns + int(round(offset * 1e9))
         self.hard_limit_ns = ready_ns + int(round(hard * 1e9))
         self.manifest.update(
             common_deadline_monotonic_ns=self.common_deadline_ns,
-            common_deadline_definition='ready + (target - first_remaining_progress)/rate',
+            common_deadline_definition=definition,
             common_target_progress_sec=target, first_remaining_progress_sec=first,
             hard_limit_monotonic_ns=self.hard_limit_ns, release_plan=release_plan,
             wall_budget_semantics='PF1 common optimization deadline; 150s hard exit is not an optimization budget')
@@ -1058,13 +1089,26 @@ class R3Probe:
     def poll_checkpoint(self):
         # D4_LOCK: stop/join camera ingestion before taking map_lock, so the
         # camera thread can never be waiting on a lock held by this join.
-        if (self.common_deadline_ns is not None
-                and time.monotonic_ns() >= int(self.common_deadline_ns)
-                and self.before_terminal is not None):
+        now_ns = time.monotonic_ns()
+        deadline_due = (self.common_deadline_ns is not None
+                        and now_ns >= int(self.common_deadline_ns))
+        if deadline_due and self.before_terminal is not None:
             try:
                 self.before_terminal()
             except Exception as exc:
                 self._event('terminal_stop_ingest_failed', error=repr(exc)[:200])
+        # GS-S3 CPU follow-up: skip the Gaussian writer lock when this poll has
+        # no boundary/snapshot work.  The pre-check mirrors exactly the three
+        # in-lock branches; every due branch still enters the original locked
+        # body unchanged, and the body re-reads the clock so a deadline that
+        # passes while waiting is still handled with the old semantics.
+        budget_origin = getattr(self, 'ready_monotonic_ns', self.started_monotonic_ns)
+        wall_due = (not self.frozen and budget_origin is not None
+                    and (now_ns - budget_origin) / 1e9 >= self.wall_budget_sec)
+        pending_due = (not self.frozen
+                       and self.pending_topics == {'rgb', 'cloud'})
+        if not (deadline_due or wall_due or pending_due):
+            return None
         with self.map_lock:
             if self.common_deadline_ns is not None:
                 if time.monotonic_ns() >= self.common_deadline_ns:
@@ -1097,11 +1141,15 @@ class R3Probe:
 
     def bind_r4_ready(self, ready_ns):
         """Explicit protocol switch; startup remains separately bounded by caller."""
-        if self.wall_budget_sec != 150.:
-            raise ValueError('R4 requires exactly 150s from ready; no silent budget extension')
+        expected = expected_r3_wall_budget_sec(self.config)
+        if self.wall_budget_sec != expected:
+            raise ValueError('R4 requires wall_budget_sec=%.9f from ready '
+                             '(explicit deadline or legacy 150s); got %.9f'
+                             % (expected, self.wall_budget_sec))
         self.ready_monotonic_ns = int(ready_ns)
         self.manifest.update(ready_monotonic_ns=int(ready_ns),
-                             wall_budget_semantics='R4: ready+5s warmup then145s; hard update deadline ready+150s',
+                             wall_budget_semantics='R4: ready+5s warmup then%.9fs; hard update deadline ready+%.9fs'
+                             % (expected - 5.0, expected),
                              previous_wall_budget_semantics='R3 diagnostic construction budget',
                              startup_elapsed_sec=(ready_ns-self.started_monotonic_ns)/1e9)
         self._write_manifest()

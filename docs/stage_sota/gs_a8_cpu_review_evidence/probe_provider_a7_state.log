@@ -1,0 +1,6 @@
+A7 frozen  CameraProvider has a7_summary = False
+A7 frozen    -> legacy hasattr()==False guard, train_admitted stays None, run-end summary is still written
+A7 frozen    accept-branch increment raises AttributeError (swallowed by bare except: pass)
+A8 working CameraProvider has a7_summary = True
+A8 working   -> RAISES AttributeError: 'CameraProvider' object has no attribute '_a7_train_rows'
+A8 working   accept-branch increment raises AttributeError (swallowed by bare except: pass)

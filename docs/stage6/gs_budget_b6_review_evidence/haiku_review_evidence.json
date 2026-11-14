@@ -1,0 +1,110 @@
+{
+  "schema": "gs-b6-haiku-review-evidence-v1",
+  "review": {
+    "model": "claude-haiku-5-5",
+    "session": "af9c8f43-ed69-45c8-ab39-358c95757834",
+    "started_utc": "2026-11-03T02:01:33Z",
+    "ended_utc": "2026-11-03T02:16Z",
+    "scope": ["numeric_recompute", "off_equivalence", "leakage", "denominators"],
+    "not_done": ["CUDA/GPU", "training/render/ROS/bag", "checkpoint tensors", "B5 re-review", "runtime module.__file__ import closure", "source re-freeze"],
+    "files_written": ["docs/stage6/gs_budget_b6_review.md", "review.md (top summary)", "analysis/haiku_review_evidence.json"]
+  },
+  "inputs": {
+    "per_image": "output/s6/gs_budget_b6/runs/{pair0_on,pair0_off,pair1_off,pair1_on}/endpoint_eval/per_image.csv",
+    "rows_per_file": 138,
+    "split_rows": {"fixed40": 40, "last_train": 98, "tail43_derived_within_last_train": 43},
+    "gate_source": "output/s6/gs_budget_b6/inputs/b4_noise_gate.json (identical to b6_analysis.json gates)",
+    "identity_key": "image_md5",
+    "identity_sets_identical_across_four_arms": true,
+    "identity_set_equals_frozen_manifest": true
+  },
+  "gates": {
+    "fixed40_psnr": {"op": ">", "threshold": 0.44620303411060286},
+    "fixed40_ssim": {"op": ">=", "threshold": -0.010493982407400156},
+    "last98_psnr": {"op": ">=", "threshold": -1.3583648393579395},
+    "last98_ssim": {"op": ">=", "threshold": -0.041235499844259144},
+    "retuned_this_round": false
+  },
+  "recomputed_pairs": {
+    "pair0": {
+      "fixed40": {"n": 40, "dPSNR": 0.368810848, "dSSIM": 0.017055907, "improved": 21, "declined": 19, "passes_fixed40_psnr_gate": false},
+      "last98": {"n": 98, "dPSNR": -0.308831999, "dSSIM": -0.006475912, "improved": 38, "declined": 60, "passes_last98_gates": true},
+      "tail43": {"n": 43, "dPSNR": -0.096251258, "dSSIM": -0.002557326, "diagnostic_only": true},
+      "abs": {"fixed40_on": [16.861585, 0.580833], "fixed40_off": [16.492774, 0.563777], "last98_on": [15.824783, 0.539953], "last98_off": [16.133615, 0.546429]}
+    },
+    "pair1": {
+      "fixed40": {"n": 40, "dPSNR": 0.207384984, "dSSIM": -0.003740765, "improved": 21, "declined": 19, "passes_fixed40_psnr_gate": false},
+      "last98": {"n": 98, "dPSNR": -0.436659955, "dSSIM": -0.017976849, "improved": 29, "declined": 69, "passes_last98_gates": true},
+      "tail43": {"n": 43, "dPSNR": -0.262208975, "dSSIM": -0.019319685, "diagnostic_only": true},
+      "abs": {"fixed40_on": [16.650499, 0.560598], "fixed40_off": [16.443114, 0.564339], "last98_on": [15.671352, 0.525014], "last98_off": [16.108012, 0.542990]}
+    }
+  },
+  "verdict": {
+    "label": "insufficient_repeat_support",
+    "rule": "neither pair passes the frozen fixed40 PSNR positive gate",
+    "passing_pairs": [],
+    "matches_coder_label": true,
+    "working_baseline_set": false
+  },
+  "off_equivalence": {
+    "runtime_source_sha": {"files_per_attempt": 11, "identical_across_four_valid_attempts": true},
+    "copy_rehash_against_snapshot": {"checked": 11, "mismatches": 0},
+    "argv_after_path_normalization": {
+      "pair_shared": "only ON adds --history_replay_enabled/--history_replay_probability 0.3/--history_replay_capacity 32 and replay log path",
+      "seed_field_diff_only": "0 (pair0 arms) vs 1 (pair1 arms)"
+    },
+    "off_history_artifacts_absent": true,
+    "cpu_check": {"passed": 27, "total": 27, "includes": ["seed0 equals B5 sequence", "seed1 substreams (1,2)", "off_no_replay_rng", "off_does_not_consume_rng"]},
+    "source_read": {"train_slam.py:_apply_global_seed": "torch.manual_seed + torch.cuda.manual_seed_all + np.random.seed + random.seed, called before model/camera construction", "replay_rng": "Random(seed) / Random(seed+1), allocated only when history_replay_enabled"},
+    "limitation": "snapshot + argv + CPU check only; runtime import closure not verified (out of scope)"
+  },
+  "leakage": {
+    "fixed40_intersect_accepted_train": {"p0_on": 0, "p0_off": 0, "p1_off": 0, "p1_on": 0},
+    "accepted_train_pairwise_intersection": 82,
+    "fixed40_last98_overlap": 0,
+    "uid275": {
+      "image_md5_prefix": "abb5a95b",
+      "member_of_fixed40": true,
+      "progress_sec": 121.72506308555603,
+      "pair0_on_status": "not_seen (frame never delivered)",
+      "pair0_off_status": "accepted test",
+      "trained": false,
+      "pair0_fixed40_sensitivity_excluding_it": {"n": 39, "dPSNR": 0.393686, "dSSIM": 0.017848, "still_below_gate": true},
+      "last98_unaffected": true,
+      "verdict": "not leakage; does not change decision; no new veto gate added"
+    }
+  },
+  "denominators": {
+    "eval": {"fixed40": 40, "last98": 98, "tail43": 43, "tail43_rule": "source_progress_sec in [125,140) within last98 only", "last98_remaining_105_125": 55},
+    "effective_updates": {
+      "p0_on": {"total_full_run": 2032, "in_window": 1951, "warmup_before_t0": 81, "W_sec": 154.577300198, "iter_per_sec": 12.6215, "window_complete": false, "shortfall_sec": 0.4227},
+      "p0_off": {"total_full_run": 2081, "in_window": 2002, "warmup_before_t0": 79, "W_sec": 154.643716105, "iter_per_sec": 12.9459, "window_complete": false, "shortfall_sec": 0.3563},
+      "p1_off": {"total_full_run": 2057, "in_window": 1975, "warmup_before_t0": 82, "W_sec": 154.651320576, "iter_per_sec": 12.7707, "window_complete": false, "shortfall_sec": 0.3487},
+      "p1_on": {"total_full_run": 2090, "in_window": 2009, "warmup_before_t0": 81, "W_sec": 154.666123357, "iter_per_sec": 12.9893, "window_complete": false, "shortfall_sec": 0.3339}
+    },
+    "iter_per_sec_denominator": "in_window / W (verified). Using full-run totals would give 13.15/13.46/13.30/13.51.",
+    "replay_rate_from_history_logs": {"pair0": {"rows": 2047, "replays": 320, "rate": 0.1563}, "pair1": {"rows": 2106, "replays": 359, "rate": 0.1705}},
+    "report_conflicts": [
+      {"report_value": "318/2,032 = 15.65%", "reproducible": false, "log_value": "320/2,047 = 15.63%"},
+      {"report_value": "355/2,090 = 16.99%", "reproducible": false, "log_value": "359/2,106 = 17.05%"},
+      {"report_value": "有效完成列 2032/2081/2057/2090", "issue": "full-run totals placed next to W and W-derived iter/s without label; must not be divided by W"},
+      {"report_value": "每帧有效更新 median 15-22 / mean 24.8-25.5", "issue": "82-frame basis; in-window (79) is median 15-21 / mean 21.2-22.9, unlabeled"}
+    ]
+  },
+  "wording_fixes": [
+    {"location": "report §1 line 16", "from": "fixed40 SSIM 非劣、末段 98 PSNR/SSIM 非劣", "to": "未检出超门下降"},
+    {"location": "report §1 line 27", "from": "末段 98 略负但都在非劣门内", "to": "末段 98 略负但未检出超门下降"},
+    {"location": "report §7 line 69", "from": "末段 98 略负但在非劣门内", "to": "末段 98 略负但未检出超门下降"},
+    {"note": "single-repeat 2 s empirical scale does not prove non-inferiority"}
+  ],
+  "startup_count_reference_only": {
+    "zero_step_failures_recorded": 4,
+    "items": ["p0_on attempt_20261103T013708Z (load_bag_facts)", "p0_on attempt_20261103T013832Z (shell redirect, never started)", "p0_on attempt_20261103T013832Z (record_coverage, 0 steps)", "p1_off attempt_20261103T013708Z (entry CUDA guard rejected base python)"],
+    "allowance": 3,
+    "exceeded": true,
+    "audited_here": false,
+    "note": "reported as fact; Planner adjudicates; guard-rejection exemption no longer retained"
+  },
+  "unresolved": ["origin of 318/2,032 and 355/2,090 cannot be reproduced from artifacts; recorded as denominator mixing only", "runtime import closure not checked (out of scope)"],
+  "not_modified": ["docs/stage6/gs_budget_b6_report.md", "plan.md", "docs/paper_evidence.md", "production code", "raw outputs", "checkpoints"]
+}

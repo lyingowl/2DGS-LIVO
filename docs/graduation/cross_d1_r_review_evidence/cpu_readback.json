@@ -1,0 +1,107 @@
+{
+  "method": "Read retained CSV/JSON only; no candidate imports, ROS, replay, GPU, downloads or hashes",
+  "runs": {
+    "20261112T120306Z_fe6": {
+      "monitor_rows": 1695,
+      "monitor_uniform_columns": true,
+      "watchdog_rows": 181,
+      "frontend_ros_time_values": [
+        "0"
+      ],
+      "heartbeats": [
+        "1"
+      ],
+      "stages": [
+        "3"
+      ],
+      "source_changes_in_watchdog": [
+        {
+          "utc": "2026-11-12T12:03:19Z",
+          "wall_mono_sec": "0.000",
+          "source_sec": "-1.000000",
+          "source_advance_sec": "-1.000"
+        }
+      ],
+      "first_watchdog_advance_ge15": null,
+      "last_monitor_utc": "2026-11-12T12:06:01Z"
+    },
+    "20261112T122415Z_fe7": {
+      "monitor_rows": 1204,
+      "monitor_uniform_columns": true,
+      "watchdog_rows": 164,
+      "frontend_ros_time_values": [
+        "0",
+        "1710256665254470438"
+      ],
+      "heartbeats": [
+        "1"
+      ],
+      "stages": [
+        "3"
+      ],
+      "source_changes_in_watchdog": [
+        {
+          "utc": "2026-11-12T12:24:29Z",
+          "wall_mono_sec": "0.000",
+          "source_sec": "-1.000000",
+          "source_advance_sec": "-1.000"
+        },
+        {
+          "utc": "2026-11-12T12:24:32Z",
+          "wall_mono_sec": "2.718",
+          "source_sec": "1710256665.254470",
+          "source_advance_sec": "0.000"
+        },
+        {
+          "utc": "2026-11-12T12:26:50Z",
+          "wall_mono_sec": "140.790",
+          "source_sec": "1710256803.357533",
+          "source_advance_sec": "138.103"
+        },
+        {
+          "utc": "2026-11-12T12:26:51Z",
+          "wall_mono_sec": "141.731",
+          "source_sec": "1710256804.296445",
+          "source_advance_sec": "139.042"
+        },
+        {
+          "utc": "2026-11-12T12:26:52Z",
+          "wall_mono_sec": "142.640",
+          "source_sec": "1710256804.977412",
+          "source_advance_sec": "139.723"
+        }
+      ],
+      "first_watchdog_advance_ge15": {
+        "utc": "2026-11-12T12:26:50Z",
+        "source_sec": "1710256803.357533",
+        "source_advance_sec": "138.103"
+      },
+      "last_monitor_utc": "2026-11-12T12:26:22Z"
+    }
+  },
+  "clock_only": {
+    "20261112T121808Z_clock_only": {
+      "callback_count": 198,
+      "stored_sample_count": 10,
+      "play_wall_sec": 5.208,
+      "start": "2026-11-12T12:18:08Z",
+      "end": "2026-11-12T12:18:21Z"
+    },
+    "20261112T121946Z_clock_only_retest": {
+      "callback_count": 196,
+      "stored_sample_count": 10,
+      "play_wall_sec": 5.008,
+      "start": "2026-11-12T12:19:47Z",
+      "end": "2026-11-12T12:20:00Z"
+    }
+  },
+  "units": {
+    "anon_rss_KiB": 11919792,
+    "anon_rss_GiB": 11.367599487304688,
+    "total_vm_KiB": 12582404,
+    "total_vm_GiB": 11.999515533447266,
+    "total_vm_decimal_GB": 12.884381696,
+    "all_2784_raw_frames_rgb_bytes_GiB": 12.096977233886719,
+    "note": "last item is an arithmetic payload scenario, not measured queue occupancy"
+  }
+}

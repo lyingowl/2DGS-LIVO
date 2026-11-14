@@ -127,19 +127,35 @@ def _arm_paths(run_id, runs_root):
                 config=run_dir / 'slam_cfg.json', log=run_dir / 'runner.log')
 
 
-def build_r3_manifest(facts, run_id, identity):
+def build_r3_manifest(facts, run_id, identity, deadline_offset_sec=None):
     """Terminal-only R3 manifest: no frozen quality probes at all."""
     targets = base.validate_target_schedule(TARGETS_SEC)
-    if not math.isclose((targets[-1] - facts['first_remaining_progress_sec']) / base.RATE,
-                        DEADLINE_OFFSET_SEC, rel_tol=0., abs_tol=1e-9):
-        raise ValueError('common deadline offset drift: %.9f'
-                         % ((targets[-1] - facts['first_remaining_progress_sec']) / base.RATE))
-    return dict(
+    explicit_offset = None
+    if deadline_offset_sec is None:
+        offset = (targets[-1] - facts['first_remaining_progress_sec']) / base.RATE
+        if not math.isclose(offset, DEADLINE_OFFSET_SEC, rel_tol=0., abs_tol=1e-9):
+            raise ValueError('common deadline offset drift: %.9f' % offset)
+    else:
+        explicit_offset = float(deadline_offset_sec)
+        if not math.isfinite(explicit_offset) or explicit_offset <= 0:
+            raise ValueError('deadline_offset_sec must be finite and positive')
+        if not math.isclose(explicit_offset, DEADLINE_OFFSET_SEC,
+                            rel_tol=0., abs_tol=1e-9):
+            raise ValueError('explicit deadline offset drift: %.9f'
+                             % explicit_offset)
+    # Explicit GS-Q1-R deadline: the R3 wall budget must match the same ready
+    # offset as the release plan, otherwise R4 stops at ready+150 before D.
+    # Legacy path (no explicit field) keeps the existing hard-limit contract.
+    wall_budget_sec = (explicit_offset if explicit_offset is not None
+                       else base.HARD_LIMIT_SEC)
+    if not math.isfinite(float(wall_budget_sec)) or float(wall_budget_sec) <= 0:
+        raise ValueError('wall_budget_sec must be finite and positive')
+    manifest = dict(
         schema='tmr-r3b-manifest-v2',
         target_progress_sec=float(targets[-1]),
         targets_sec=targets,
         checkpoint_targets_sec=targets,
-        wall_budget_sec=base.HARD_LIMIT_SEC,
+        wall_budget_sec=float(wall_budget_sec),
         terminal_snapshot=True,
         terminal_watermark='actual consumed progress at capture; never target 140',
         # Empty probe lists deliberately disable in-window first/exit renders and
@@ -174,6 +190,9 @@ def build_r3_manifest(facts, run_id, identity):
             terminal_test='terminal/measurements.csv split=test; denominator = accepted test identities',
             service='R4 flow ledger service/update/resource events; shared by both arms'),
     )
+    if explicit_offset is not None:
+        manifest['deadline_offset_sec'] = explicit_offset
+    return manifest
 
 
 def _arm_cfg(paths, run_id, cfg, dataset):

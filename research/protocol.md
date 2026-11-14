@@ -1,0 +1,106 @@
+# Research workflow protocol (v1, 2026-11-14)
+
+Normative description of how work is planned, executed, reviewed and recorded.
+It is **tool- and model-independent**: roles are abstract; which model/CLI plays
+a role is recorded per experiment, never hard-coded here.
+Scientific contracts (parameters, gates, budgets) live in `plan.md` and the
+experiment's own prereg — this file only governs *process and file layout*.
+
+## 1. Information layers (single source of truth per question)
+
+| Question | Authoritative file | Rule |
+|---|---|---|
+| What is the goal / claim boundary? | `research/objective.md` | rarely changes |
+| What is true *now* and what is the next action? | `research/current_state.md` | ≤ 1 screen; overwrite, don't append |
+| What is the approved experiment contract? | `plan.md` (live contract only) | superseded text → `research/archive/plan_history/` |
+| What happened, in order? | `research/timeline.md` | append-only, one line per event |
+| Why did we choose/reject X? | `research/decisions.md` | append-only, supersede never erase |
+| Which experiments exist and where is their evidence? | `research/experiments/INDEX.md` | one row per experiment ID |
+| Detailed run narrative / latest-round state | `progress.md` | top = latest; roll old rounds into archive |
+| Latest review verdicts | `review.md` | per-round; old rounds → `research/archive/legacy/review_history.md` |
+| Reports, reviews, protocols, interfaces | `docs/` (see `docs/README.md`) | never overwritten after review close |
+| Raw outputs, checkpoints, logs | `output/` (gitignored) | referenced, never copied into docs |
+| Session handoff card | `research/handoff.md` | rewritten at end of every session |
+
+If two files disagree, precedence is: user-approved boundary in `plan.md` >
+`research/decisions.md` > `research/current_state.md` > `progress.md` > anything in `archive/`.
+`current_state.md` and the `progress.md` header must never contradict `plan.md`;
+if they do, fix them in the same session (state drift is a defect).
+
+## 2. Roles (abstract)
+
+| Role | Does | Must not |
+|---|---|---|
+| Planner | decides, dispatches, accepts; owns `plan.md`, `decisions.md` | write production code |
+| Architect | owns `docs/arch/` interfaces | change scientific parameters or frozen implementation |
+| Coder | implements, runs CPU/GPU, writes the report | review own work |
+| Reviewer | independent audit of *one* round | edit artifacts, gates or next round |
+| Hypothesis agents | propose next-step ideas (≥2 independent, no cross-reading) | edit plan |
+| Doc Editor | mechanical transcription/archiving | alter parameters or verdicts |
+
+Concrete tool/model assignment is written in the experiment's `meta.md` (§4) and
+`plan.md` §0 (current roster). Substitutions/absences are recorded truthfully.
+
+## 3. Round lifecycle (closed loop)
+
+```
+PREREG → IMPLEMENT → (CPU check) → RUN → REPORT → REVIEW → REPAIR/close → HYPOTHESES → DECISION → ARCHIVE+NEXT PREREG
+```
+
+Status vocabulary (use exactly these in INDEX/timeline):
+`planned` · `running` · `reported` · `reviewed` · `closed` · `closed_limited` ·
+`failed` · `withdrawn` · `paused` · `superseded`. Result qualifiers (`passed`,
+`NA`, `unknown`, `not_measured`) go in the result column, never in status.
+
+Gates:
+1. **Before run**: prereg exists (hypothesis, arms, metric, budget, stop rule, artifact paths). No prereg → no GPU.
+2. **After run**: report exists with commands, source revision, input manifest, timing basis, failures (including launch failures; missing log = `unknown`).
+3. **Before the next round starts**: reviewer verdict recorded; plan snapshot archived; `current_state.md`, `timeline.md`, `INDEX.md` updated.
+4. An agent still running must be mentioned in `current_state.md` ("In flight"); never end a session with an unrecorded running job.
+
+## 4. Experiment records
+
+Identifier grammar, plan-section format, audit-round format and the legacy `§N`→ID map are in [`naming.md`](naming.md).
+Every experiment/round has one **ID** (`UPPER-KEBAB`, e.g. `CROSS-D1-R`, `GS-B6`,
+`E-S6-R3-Q1`). Legacy lowercase/snake aliases (e.g. `gs_budget_b6`) are listed in INDEX.
+Location of the pieces (existing convention, kept for script compatibility):
+
+| Piece | Path pattern |
+|---|---|
+| Prereg / protocol | `docs/<stage>/<id>_prereg.md` (or `*_protocol.md`) |
+| Report | `docs/<stage>/<id>_report.md` |
+| Independent review (+evidence) | `docs/<stage>/<id>_review.md`, `<id>_review_evidence/` |
+| Hypotheses | `docs/<stage>/<id>_hypotheses_<author>.md`, `<id>_planner_synthesis.md` |
+| Architect interface | `docs/arch/<topic>.md` |
+| Plan snapshot at close | `research/archive/plan_history/plan_history_<id>_<before\|launch\|close>_<YYYYMMDD>.md` |
+| Raw artifacts | `output/<family>/<id>/…` |
+| Small machine-readable manifests/ledgers | `artifacts/{manifests,ledgers,checksums}/<id>.*` |
+| Optional per-experiment dossier (new work) | `research/experiments/<active\|closed>/<ID>/meta.md` |
+
+New work: create `research/experiments/active/<ID>/meta.md` from
+`research/experiments/TEMPLATE.md` (owner roles, tool/model per role, links to all
+pieces above). On closure move the folder to `closed/` and set status in INDEX.
+Do not retro-create dossiers for historical experiments — INDEX rows are enough.
+
+## 5. Naming and dating
+
+- Dates in file names: `YYYYMMDD` (UTC). Inside text, state timezone.
+- Snapshot suffix: `before_<event>` (taken before a revision), `launch`, `close`.
+- Never rename or delete a file that other documents link to without running the link check (§7).
+- No new files in the repo root. Allowed root entries: entry points (`train*.py`, `render.py`, …),
+  `README.md`, `AGENTS.md`, `CLAUDE.md`, `plan.md`, `progress.md`, `review.md`, `environment.yml`, configs dirs.
+  Logs/scratch → `output/`; ad-hoc analysis → `docs/<stage>/…_evidence/`.
+
+## 6. Plan hygiene (rules for `plan.md`)
+
+1. `plan.md` = live contract only: header status (≤5 lines) · goal & numeric-target ledger · discipline · active experiment sections · pointers to archive.
+2. When a section is closed/withdrawn/superseded: snapshot full text to `research/archive/plan_history/`, leave a ≤3-line summary + link in `plan.md`.
+3. Status text appears in one place first (`current_state.md`), then is mirrored into the `plan.md`/`progress.md` headers.
+4. Every contract item carries ID, status vocabulary from §3 and an artifact link; unmeasured targets are written `not_measured`, not omitted.
+5. Do not edit contract numbers during cleanup; only Planner changes them, with a `decisions.md` entry.
+
+## 7. Maintenance checks
+
+- Link check (markdown relative links, excludes `output/`): `python research/tools/check_links.py` (non-zero exit on new broken links; known legacy breaks are listed in `research/tools/known_broken_links.txt`).
+- Session end checklist: update `current_state.md` → append `timeline.md` → (if decision) `decisions.md` → (if experiment state changed) `INDEX.md` → rewrite `handoff.md`.
+- Periodic roll-up (when `progress.md` or `review.md` > ~60 KB): move older rounds verbatim to `research/archive/legacy/` and leave a summary + link.

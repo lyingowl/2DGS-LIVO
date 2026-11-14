@@ -1,0 +1,208 @@
+{
+  "D_offset_sec": 160.0,
+  "W_accept_train_received_before_W": 1,
+  "W_iter_per_sec_valid": 3.159648,
+  "W_rgb_received_disposition": {
+    "by": {
+      "accept_test": 18,
+      "accept_train": 60,
+      "flush": 121,
+      "policy_reject": 317,
+      "sync_observation_lost": 2136
+    },
+    "received": 2652
+  },
+  "W_sec": 154.764068946,
+  "accept_train_all_count": 69,
+  "accept_train_all_last_ready_sec": 37.140242,
+  "accept_train_all_progress_max": 28.607137,
+  "accept_train_in_W_last_ready_sec": 37.140242,
+  "accept_train_in_W_progress_max": 28.607137,
+  "checkpoint": {
+    "iteration": 500,
+    "n_gaussians": 40959
+  },
+  "cloud_dequeued_progress_max": null,
+  "loop": {
+    "cancelled": 1,
+    "drained": 1,
+    "lock_acquired": 500,
+    "max_selected_iteration": 500,
+    "submit_request": 500,
+    "submitted": 499,
+    "sync_completed": 499,
+    "unique_step_tokens_all": 499,
+    "valid_completed_W": 489,
+    "valid_completed_all_rows": 499,
+    "valid_completed_ready_to_D": 499,
+    "warmup_valid_completed": 10
+  },
+  "low_motion_max_progress": 28.83859610557556,
+  "measurement_stop_offset_sec": 159.764068946,
+  "policy_reject_first_ready_sec_by_reason": {
+    "low_motion": 0.1,
+    "outlier": 142.759
+  },
+  "policy_reject_last_ready_sec_by_reason": {
+    "low_motion": 37.557,
+    "outlier": 143.101
+  },
+  "policy_reject_max_progress_by_reason": {
+    "low_motion": 28.838596,
+    "outlier": 136.637282
+  },
+  "policy_reject_reason_count": {
+    "low_motion": 337,
+    "outlier": 8
+  },
+  "ready_ns": 37205085588100,
+  "rgb_watermarks_by_stage": {
+    "accept_test": {
+      "count_occurrences": 21,
+      "progress_max": 27.309028
+    },
+    "accept_train": {
+      "count_occurrences": 69,
+      "progress_max": 28.607137
+    },
+    "dequeued": {
+      "count_occurrences": 435,
+      "progress_max": 136.637282
+    },
+    "flush": {
+      "count_occurrences": 150,
+      "progress_max": 136.325365
+    },
+    "optimizer_completed": {
+      "count_occurrences": 69,
+      "progress_max": 28.607137
+    },
+    "policy_reject": {
+      "count_occurrences": 345,
+      "progress_max": 136.637282
+    },
+    "rgb_received": {
+      "count_occurrences": 2721,
+      "progress_max": 136.637282
+    },
+    "selected": {
+      "count_occurrences": 69,
+      "progress_max": 28.607137
+    },
+    "sync_observation_lost": {
+      "count_occurrences": 2136,
+      "progress_max": 136.132955
+    },
+    "synced": {
+      "count_occurrences": 585,
+      "progress_max": 136.637282
+    }
+  },
+  "run_end_offset_sec": 160.747672972,
+  "service": {
+    "accept_to_first_completed": {
+      "max": 0.5848,
+      "n": 61,
+      "p50": 0.3525,
+      "p90": 0.5086
+    },
+    "accept_to_first_selected": {
+      "max": 0.4068,
+      "n": 61,
+      "p50": 0.185,
+      "p90": 0.3553
+    },
+    "accepted_train_in_W": 61,
+    "censored_last_second": 0,
+    "late": 12,
+    "mature": 61,
+    "recv_to_accept": {
+      "max": 1.1436,
+      "n": 61,
+      "p50": 0.3294,
+      "p90": 0.7704
+    },
+    "recv_to_first_completed": {
+      "max": 1.6092,
+      "n": 61,
+      "p50": 0.6629,
+      "p90": 1.2241
+    },
+    "timely": 49,
+    "timely_ratio": 0.803279,
+    "uncompleted": 0,
+    "unknown_receive": 0
+  },
+  "stage_counts": {
+    "accept_test": 21,
+    "accept_train": 69,
+    "bridge_invalid": 59,
+    "cloud_outcome": 1205,
+    "cloud_received": 4703,
+    "cloud_sampled": 1136,
+    "deadline_bound": 1,
+    "dequeued": 1640,
+    "drop_full": 3100,
+    "enqueued": 2129,
+    "flush": 150,
+    "measurement_stop": 1,
+    "odom_received": 2798,
+    "optimizer_completed": 499,
+    "optimizer_lock_acquired": 500,
+    "optimizer_step_submitted": 499,
+    "optimizer_step_verified": 499,
+    "optimizer_submit_cancelled": 1,
+    "optimizer_submit_drained": 1,
+    "optimizer_submit_request": 500,
+    "optimizer_sync_completed": 499,
+    "policy_reject": 345,
+    "preview_published": 9,
+    "preview_render_completed": 9,
+    "ready": 1,
+    "resources": 140,
+    "rgb_received": 2721,
+    "run_end": 1,
+    "selected": 500,
+    "state_captured": 500,
+    "sync_observation_lost": 4285,
+    "synced": 1170,
+    "whole_card_sampling_summary": 1
+  },
+  "sync_observation_lost_rgb_known_progress_bands": [
+    {
+      "hi": 30,
+      "lo": 0,
+      "n": 19
+    },
+    {
+      "hi": 60,
+      "lo": 30,
+      "n": 595
+    },
+    {
+      "hi": 90,
+      "lo": 60,
+      "n": 598
+    },
+    {
+      "hi": 120,
+      "lo": 90,
+      "n": 600
+    },
+    {
+      "hi": 137,
+      "lo": 120,
+      "n": 324
+    },
+    {
+      "hi": 1000000000.0,
+      "lo": 137,
+      "n": 0
+    }
+  ],
+  "sync_observation_lost_rgb_progress_unknown": 0,
+  "sync_observation_lost_rgb_reason": {
+    "receive_object_id_reused_after_ATS_release": 1784,
+    "receive_tap_cache_eviction; ATS outcome not directly observable": 352
+  }
+}

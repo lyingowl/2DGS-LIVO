@@ -1,0 +1,83 @@
+{
+  "schema": "gs-s4-review-recompute-v1",
+  "scope": "CPU-only recomputation from existing raw artifacts; no runs, no GPU/CUDA probe",
+  "source_ledger": "output/s6/gs_service_s4/main/package/attempts/attempt_20261031T141012Z/ctl_s0/r4/events.jsonl",
+  "main_window": {
+    "ready_monotonic_ns": 59295610767635,
+    "t0_ready_plus_5s_ns": 59300610767635,
+    "t1_min_deadline_run_end_stop_ns": 59455237611748,
+    "deadline_ns": 59455610767635,
+    "window_sec": 154.626844113,
+    "shortfall_sec": 0.373155887
+  },
+  "goal_throughput": {
+    "valid_completions_total": 2340,
+    "valid_completions_ready_to_t0_warmup": 70,
+    "valid_completions_in_W": 2270,
+    "iter_per_sec_W": 14.680503977311359,
+    "criterion": "> 10 iter/s, S3 W definition",
+    "result": "pass"
+  },
+  "goal_admission": {
+    "bucket_width_sec": 5,
+    "bins_in_0_135": 27,
+    "empty_bins_in_0_135": {"rgb_received": 0, "synced_rgb": 0, "dequeued_rgb": 0, "accept_train": 0},
+    "max_source_progress_gap_sec_in_0_135": {"rgb_received": 0.101323, "synced_rgb": 0.141453, "dequeued_rgb": 0.141453, "accept_train": 1.903514},
+    "max_host_monotonic_gap_sec_whole_run": {"rgb_received": 0.28128, "synced_rgb": 0.249918, "enqueued_rgb": 0.248434, "dequeued_rgb": 0.248507, "accept_train": 1.903749, "optimizer_completed": 0.439199},
+    "max_host_monotonic_gap_sec_inside_W": {"rgb_received": 0.137421, "synced_rgb": 0.139052, "enqueued_rgb": 0.140254, "dequeued_rgb": 0.153245, "accept_train": 1.903749, "optimizer_completed": 0.439199},
+    "result": "pass",
+    "note": "report gap numbers are whole-run host-monotonic adjacent-event gaps (not W-limited, not source-progress); accept_train has a 1.90 s gap inside W"
+  },
+  "first_update_within_1s": {
+    "accept_train_in_W": 376,
+    "mature": 376,
+    "timely": 374,
+    "ratio": 0.9946808510638298,
+    "median_latency_sec": 0.125442957,
+    "max_latency_sec": 2.952755113
+  },
+  "timing_counters": {
+    "extend_lock_hold_ms": 30446.195,
+    "extend_lock_hold_n": 1732,
+    "nvml_query_elapsed_ns": 21197437,
+    "nvml_query_n": 155,
+    "resources_events_in_ledger": 155
+  },
+  "probe_prefix_comparison_5s_windows": {
+    "main_cumulative_iters_first_12_periodic_windows": [70, 150, 228, 304, 379, 455, 531, 622, 721, 804, 878, 956],
+    "probe_cumulative_iters_first_12_windows_11_periodic_plus_final": [64, 139, 210, 282, 352, 425, 496, 573, 656, 732, 815, 882],
+    "main_at_12_windows": 956,
+    "probe_at_12_windows": 882,
+    "caveat": "log windows only; not aligned to source progress; probe attempt 4 is an exceeded run, not usable for acceptance"
+  },
+  "psnr_diagnostic_only": {
+    "n": 40,
+    "mean": 14.592370947947716,
+    "median": 13.871973666470467,
+    "pooled": 14.072286802287689,
+    "endpoint_progress_sec": 139.9188051223755,
+    "note": "partial-progress diagnostic, not fixed-40 endpoint; no analysis"
+  },
+  "probe_attempts": [
+    {"id": "attempt_20261031T141414Z", "count": "initial", "status": "publisher_failed", "publisher_rc": 1, "train_rc": 0, "error": "ready timeout 30 s; train log stops at 'Waiting for first camera frame' then Training complete"},
+    {"id": "attempt_20261031T141716Z", "count": "single authorized rerun", "status": "publisher_failed", "publisher_rc": 1, "train_rc": 0, "error": "ready timeout 30 s; same pattern"},
+    {"id": "attempt_20261031T141850Z", "count": "exceeded", "status": "train_failed", "publisher_rc": -15, "train_rc": 1, "error": "AttributeError: R3Probe.ready_monotonic_ns (code defect in probe patch)"},
+    {"id": "attempt_20261031T141916Z", "count": "exceeded", "status": "ok", "publisher_rc": 0, "train_rc": 0, "usable_for_acceptance_or_branch": false, "s4_timing": {"extend_lock_hold_ms": 6390.668, "extend_lock_hold_n": 1023, "nvml": null}}
+  ],
+  "version_traceability": {
+    "task_patch_sha256": "d9d747b00401c55dc4fdbc3c304132bd7cc84b8ecc6755e79247492c214e7b87",
+    "patch_replay_from_baseline_orig_matches_current_tree": true,
+    "replayed_sha256": {
+      "train_slam.py": "7f680c374a095c96bc760ec3c44772b67363f29dae42ec94ee3b543e47d00083",
+      "scene/__init__.py": "594d42f30e0505a9aedd54e595e714938ae0ff022214f9772892e36366cc1d3b",
+      "utils/tmr_flow.py": "56b99fb24e50823de541bb6898cefec0c4b9e63c2872bfd8739d8350eecef07e",
+      "scripts/tm_budget_runner.py": "afe71b9cf2aa70f141dd9f2f5693f3581f749c74c0e1ca6a9dbff6d388743cfb",
+      "scripts/test_tm_budget_runner.py": "7bbf50680500a944f588025439f5c7f800ae8b2f6a8bdf3dbd2889735b7bda9a",
+      "scripts/gs_q1_online_quality_complete.py": "158a8c243055d87aec37208aa38e94126eab64a845ffe6fdbef0342df1c9e685",
+      "ros_bridge.py": "7727c1881b3486d437dc56eafbb11384167c9299f5c9f23b7fbfa5a26e76773d",
+      "scripts/gs_s4_probe.py": "a433cd4ca9e52feb5fd5551be2f7d66be12cfe0440d3af5394577434a6c356a8"
+    },
+    "main_train_slam_sha256_recorded_in_prepare_json": "4c4b2a7382ff4ea50b21d0fcf011d1f195f6b4d78370305ad6efc105e4c32ec0",
+    "main_train_slam_byte_copy_found": false
+  }
+}

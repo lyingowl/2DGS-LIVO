@@ -3,7 +3,7 @@
 **状态**：预注册冻结（2026-09-27），先于 O2b 代码与对照 run。
 **性质**：E-S6-R2 阶段 2 的优化实现设计（单项消融），**不改判原 H6、不重开阶段 6、
 不解锁阶段 7、不写入 `docs/paper_evidence.md`**。
-**依据**：`plan.md` §12.7.6（Task-O2b 约束）、`review_history.md` §BG（O2a 部分支持 +
+**依据**：`plan.md` §12.7.6（Task-O2b 约束）、`research/archive/legacy/review_history.md` §BG（O2a 部分支持 +
 三条实施前约束）、`docs/stage6/e_s6_r2_task_o2_prereg.md`（O2a/O2b 框架）、
 `docs/stage6/e_s6_r2_task_o2a_report.md`（守恒与构成数据）。
 

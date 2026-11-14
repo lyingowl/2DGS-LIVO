@@ -1,0 +1,39 @@
+{
+  "attempt": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/tmr_preflight/service_runtime_r1/attempts/attempt_20261023T073003Z",
+  "first_update_failure": {
+    "gate_95": false,
+    "note": "not a new threshold; reported with the original SVC-R contract",
+    "status": "fail",
+    "threshold": 0.95
+  },
+  "metric_1_valid_completion_rate": {
+    "all_valid_completions": 480,
+    "definition": "unique optimizer_completed events with completion_evidence=cuda_event_synchronize, finite_loss=true, effective_gradient=true, completion time in W",
+    "denominator_window_sec": 134.451214517,
+    "numerator_valid_completions": 465,
+    "value_per_sec": 3.458503529852498,
+    "warmup_excluded": 15
+  },
+  "metric_2_first_update_within_1s": {
+    "accepted_train": 339,
+    "definition": "mature train occurrence: accept_train in W, RGB receive < t1 - 1 s; timely iff first valid optimizer completion minus receive <= 1 s; mature-but-uncompleted stays in denominator",
+    "denominator_mature_train": 337,
+    "excluded_last_second_by_receive": 2,
+    "mature_uncompleted": 215,
+    "numerator_timely": 6,
+    "ratio": 0.017804154302670624,
+    "unknown_receive": 0
+  },
+  "schema": "gs-q1-service-v1",
+  "source_semantics": "R4 host-monotonic events; selected/optimizer-submit counts are not substituted for valid completions",
+  "window": {
+    "shortfall_sec": 0.418042218,
+    "t0_definition": "R4 ready + 5 s (original warm-up)",
+    "t0_monotonic_ns": 197311814811848,
+    "t1_definition": "min(common deadline, run_end, measurement_stop)",
+    "t1_monotonic_ns": 197446266026365,
+    "target_deadline_ns": 197446684068583,
+    "window_complete": false,
+    "window_sec": 134.451214517
+  }
+}

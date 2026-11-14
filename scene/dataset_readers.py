@@ -34,6 +34,10 @@ class CameraInfo(NamedTuple):
     image_name: str
     width: int
     height: int
+    # Optional calibrated principal point in the original image pixel
+    # convention. None keeps the legacy symmetric-FoV projection.
+    cx: float = None
+    cy: float = None
 
 class SceneInfo(NamedTuple):
     point_cloud: BasicPointCloud
@@ -84,11 +88,15 @@ def readColmapCameras(cam_extrinsics, cam_intrinsics, images_folder):
 
         if intr.model=="SIMPLE_PINHOLE":
             focal_length_x = intr.params[0]
+            cx = float(intr.params[1])
+            cy = float(intr.params[2])
             FovY = focal2fov(focal_length_x, height)
             FovX = focal2fov(focal_length_x, width)
         elif intr.model=="PINHOLE":
             focal_length_x = intr.params[0]
             focal_length_y = intr.params[1]
+            cx = float(intr.params[2])
+            cy = float(intr.params[3])
             FovY = focal2fov(focal_length_y, height)
             FovX = focal2fov(focal_length_x, width)
         else:
@@ -99,7 +107,8 @@ def readColmapCameras(cam_extrinsics, cam_intrinsics, images_folder):
         image = Image.open(image_path)
 
         cam_info = CameraInfo(uid=uid, R=R, T=T, FovY=FovY, FovX=FovX, image=image,
-                              image_path=image_path, image_name=image_name, width=width, height=height)
+                              image_path=image_path, image_name=image_name, width=width, height=height,
+                              cx=cx, cy=cy)
         cam_infos.append(cam_info)
     sys.stdout.write('\n')
     return cam_infos

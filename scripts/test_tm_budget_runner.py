@@ -115,7 +115,9 @@ class PreparedPackage(unittest.TestCase):
             for run_id, train in commands['train'].items():
                 self.assertEqual(train[train.index('-s') + 1], dataset)
                 self.assertIn('--frame_lifecycle_csv', train)
-                self.assertIn('--loop_dedup', train)
+                # GS-S4 T-M4 parity: exact vectorized dedup is the baseline,
+                # so the pre-G4 --loop_dedup flag must not be emitted.
+                self.assertNotIn('--loop_dedup', train)
                 self.assertIn('--dynamic_mask_from_depth', train)
                 self.assertIn('--dynamic_mask_from_residual', train)
                 self.assertIn('--publish_dynamic_voxels', train)
@@ -364,7 +366,8 @@ class ConfigParity(unittest.TestCase):
         self.assertTrue(cfg['dynamic_mask_from_depth'])
         self.assertTrue(cfg['dynamic_mask_from_residual'])
         self.assertTrue(cfg['publish_dynamic_voxels'])
-        self.assertFalse(cfg['use_exact_vectorized_dedup'])
+        # GS-S4 T-M4 parity: the exact vectorized path is now the baseline.
+        self.assertTrue(cfg['use_exact_vectorized_dedup'])
 
 
 class Lifecycle(unittest.TestCase):

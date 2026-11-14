@@ -326,6 +326,7 @@ def build_cameras(manifest, device='cuda'):
         image_tensor = torch.from_numpy(rgb).permute(2, 0, 1).contiguous()
         height, width = int(entry['height']), int(entry['width'])
         fx, fy = float(entry['fx']), float(entry['fy'])
+        cx, cy = float(entry['cx']), float(entry['cy'])
         cam = Camera(
             colmap_id=ordinal, R=np.asarray(entry['w2c'], dtype=np.float32)[:3, :3].T,
             T=np.asarray(entry['w2c'], dtype=np.float32)[:3, 3],
@@ -333,7 +334,9 @@ def build_cameras(manifest, device='cuda'):
             FoVy=2.0 * math.atan(height / (2.0 * fy)),
             image=image_tensor, gt_alpha_mask=None,
             image_name='fixed40_%02d_%s.png' % (ordinal, entry['image_md5'][:8]),
-            uid=ordinal, data_device=device)
+            uid=ordinal, data_device=device,
+            intrinsics={'fx': fx, 'fy': fy, 'cx': cx, 'cy': cy,
+                        'width': width, 'height': height})
         cam.frame_uid = ordinal
         cam.image_md5 = entry['image_md5']
         cam.ts = float(entry.get('header_time_sec', 0.0))
@@ -341,8 +344,6 @@ def build_cameras(manifest, device='cuda'):
         cam.odom_header_ts = float(entry.get('odom_header_time_sec', 0.0))
         cam.rgb_record_index = int(entry['rgb_record_index'])
         cam.odom_record_index = int(entry['odom_record_index'])
-        cam.fx, cam.fy = fx, fy
-        cam.cx, cam.cy = float(entry['cx']), float(entry['cy'])
         cam.image_width_input = width
         cam.image_height_input = height
         cameras.append(cam)

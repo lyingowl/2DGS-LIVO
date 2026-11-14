@@ -372,7 +372,7 @@ outcome_summary = {"1000": "no conclusion", "2000": "no conclusion"}
 
 - 本协议**不改变**训练语义、loss、densify、相机几何、训练相机采样分布、`test_every` 机制；
 - **不改判 H6**（维持 NOT PASSED）、**不重开阶段 6**（维持已关闭未通过）、**不解锁阶段 7**；
-- **不入 `docs/paper_evidence.md`**；未修改 `plan.md` / `review.md` / `review_history.md`；
+- **不入 `docs/paper_evidence.md`**；未修改 `plan.md` / `review.md` / `research/archive/legacy/review_history.md`；
 - 未安装 SAM、未推进 acceptance 标注、未做参数扫描；
 - **本报告所有结论均为临时性，须经 Planner 验收后方可视为生效。**
   在 Planner 验收前，本报告只陈述「冻结口径下两个检查点均为无结论」这一事实及其证据，

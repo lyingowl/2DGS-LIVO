@@ -1,0 +1,301 @@
+{
+  "schema": "stage6-backend-final-config-v1",
+  "status": "selected",
+  "selected_baseline": "GS-B11",
+  "selected_utc": "2026-11-04",
+  "selection_authority": "Planner after Haiku four-item review pass; no hard blocker",
+  "manifest_only": true,
+  "manifest_warning": "This file is a readable documentation/manifest index. train_slam.py, gs_b11_runner.py and gs_b1_eval_render.py do NOT read this JSON. The runtime source of truth is each attempt's actual_commands.txt / commands.json plus model/slam_cfg.json.",
+  "production_defaults_changed": false,
+  "scope": {
+    "dataset": "M3DGR Dynamic01",
+    "input_window": "first 140 s of derived_w1.bag",
+    "hardware": "RTX 3060 6 GB",
+    "seeds": [0, 1],
+    "cross_round": true,
+    "interleaved": false,
+    "host_thermal_or_background_load_controlled": false,
+    "system_fps_claim": "not 30 FPS; W-internal effective iter/s only",
+    "stages_7_8_unlocked": false
+  },
+  "source_of_truth": {
+    "reproduce_script": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/commands/reproduce.sh",
+    "operational_guide": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/final_baseline.md",
+    "report": "/home/zcyf/Project/2d-gaussian-splatting/docs/stage6/gs_host_b11_report.md",
+    "analysis": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/analysis/b11_analysis.json",
+    "review_verdict": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/review/b11_review_verdict.json",
+    "frozen_eval_manifest": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_budget_b6/inputs/frozen_eval_manifest.json",
+    "noise_gate": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_budget_b4/noise/b4_noise_gate.json"
+  },
+  "training_entry": {
+    "runner": "/home/zcyf/Project/2d-gaussian-splatting/scripts/gs_b11_runner.py",
+    "runner_base": "gs_b10_runner.py -> gs_b9_runner.py -> gs_b8_runner.py -> frozen B8 source",
+    "train_script": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b8/source/repo/train_slam.py",
+    "train_python": "/home/zcyf/anaconda3/envs/gs_env/bin/python",
+    "publisher_python": "/usr/bin/python3",
+    "ros": "/opt/ros/noetic/setup.bash",
+    "publisher_script": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b8/source/repo/scripts/pf1_handshake.py",
+    "runner_starts_task_local_ros_master": true,
+    "calibration": "config/pinhole_m3dgr.yaml"
+  },
+  "input": {
+    "bag": "/home/zcyf/Project/2d-gaussian-splatting/output/s6_iso/derived_w1.bag",
+    "bag_manifest": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/tmr_preflight/pf1_current_bag/manifest.json",
+    "bag_identity_reference": "output/s6/gs_host_b11/runs/seed0_on/attempts/attempt_20261104T060200Z_b11_s0_on/commands.json",
+    "identity_split": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/tmr_preflight/m2v/identity/identity_split.json",
+    "bag_index": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/tmr_preflight/kf_submit_pilot/inputs/bag_index_normalized.json",
+    "target_progress_sec": 140.0,
+    "deadline_offset_sec": 160.0,
+    "hard_limit_sec": 170.0,
+    "stop_margin_sec": 0.5
+  },
+  "settings": {
+    "b1_admission_and_window": {
+      "train_accept_rate_hz": 0.7,
+      "train_accept_rate_hz_derived": true,
+      "train_accept_rate_hz_note": "Derived as 1 / train_accept_min_interval_sec; it is not a separate CLI or cfg key.",
+      "train_accept_min_interval_sec": 1.4285714286,
+      "window_size": 32,
+      "provider_new_frame_priority_n": 1,
+      "use_exact_vectorized_dedup": true,
+      "use_vectorized_dedup": false,
+      "tmr_submit_ledger": true,
+      "aux_depth_unknown_policy": "skip",
+      "tmr_time_alignment_mode": "recv",
+      "time_alignment_mode_note": "Actual cfg/argv key is tmr_time_alignment_mode; there is no separate time_alignment_mode key."
+    },
+    "sampling": {
+      "recent_sampling_window": 12,
+      "sample_recent_prob": 0.8
+    },
+    "dynamic_guard": {
+      "exclude_dynamic_from_rgb_loss": false,
+      "dynamic_cleanup_external": false,
+      "dynamic_mask_from_depth": true,
+      "dynamic_mask_from_residual": true
+    },
+    "screenspace_buffer": {
+      "reuse_screenspace_buffer": false,
+      "screenspace_buffer_no_add": false,
+      "screen_no_add_note": "Actual cfg key is screenspace_buffer_no_add; no separate screen_no_add key."
+    },
+    "b8_runtime": {
+      "b8_unlock_lockfree_r4": true,
+      "b8_light_r4_audit": true,
+      "lockfree_dedup": true,
+      "joint_only": true,
+      "single_switch_causal_claim": false,
+      "light_parameter_change_verified": false,
+      "light_per_step_byte_proof": false
+    },
+    "maintenance": {
+      "densification_interval": 160,
+      "opacity_reset_interval": 4800,
+      "size_prune_from_iter": 4800,
+      "opacity_reset_value": 0.1,
+      "slam_densify_defaults": false,
+      "note": "B11 terminal iterations 3051/3035 do not reach 4800; reset/size triggers remain unobserved in this run."
+    },
+    "densification": {
+      "densify_from_iter": 500,
+      "densify_until_iter": 15000,
+      "densify_grad_threshold": 0.0002,
+      "percent_dense": 0.01,
+      "opacity_cull": 0.05
+    },
+    "training_schedule": {
+      "iterations": 30000,
+      "resolution": -1,
+      "sh_degree": 3,
+      "white_background": false,
+      "data_device": "cuda",
+      "test_iterations": [999999999],
+      "save_iterations": [5000, 10000, 30000]
+    },
+    "loss_and_geometry": {
+      "lambda_dssim": 0.2,
+      "lambda_normal": 0.05,
+      "lambda_normal_from_iter": 7000,
+      "lambda_dist": 0.0,
+      "lambda_dist_from_iter": 3000,
+      "depth_ratio": 0.0,
+      "use_lidar_depth_loss": true,
+      "lidar_depth_weight_early": 0.1,
+      "lidar_depth_weight_late": 0.05,
+      "lidar_depth_weight_switch_iter": 3000,
+      "lidar_depth_max_dt": 0.1,
+      "depth_source": "single_frame",
+      "dynamic_mask_from_depth": true,
+      "dynamic_mask_from_residual": true,
+      "convert_SHs_python": false,
+      "compute_cov3D_python": false
+    },
+    "optimizer_learning_rates": {
+      "position_lr_init": 0.00016,
+      "position_lr_final": 0.0000016,
+      "position_lr_delay_mult": 0.01,
+      "position_lr_max_steps": 30000,
+      "feature_lr": 0.0025,
+      "opacity_lr": 0.05,
+      "scaling_lr": 0.005,
+      "rotation_lr": 0.001
+    },
+    "history_replay": {
+      "history_replay_enabled": true,
+      "history_replay_probability": 0.3,
+      "history_replay_capacity": 32,
+      "history_replay_every": 0,
+      "policy": "frozen B5/B6 RepresentativeReplayPool + BudgetAllocator",
+      "sampling": "off-window accepted-train representative pool; uniform u draw; original pose maintained",
+      "capacity_scope": "candidate pool only; does not prove whole-system memory bounded",
+      "streams": {
+        "seed0": {"global_seed": 0, "p_stream": 0, "u_stream": 1},
+        "seed1": {"global_seed": 1, "p_stream": 1, "u_stream": 2}
+      }
+    },
+    "disabled_or_unselected": {
+      "b7_profile": "",
+      "b7_defer_readbacks": false,
+      "b7_defer_adopted": false,
+      "offline_replay_dir": "",
+      "record_replay_dir": "",
+      "slam_densify_defaults": false,
+      "use_masked_adam": false,
+      "mixed_batch": false,
+      "freeze_map_after_bootstrap": false,
+      "disable_pointcloud_sampling": false,
+      "prune_dynamic_gaussians": false,
+      "publish_dynamic_voxels": false,
+      "dynamic_opacity_decay": false
+    }
+  },
+  "frozen_source": {
+    "repo": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b8/source/repo",
+    "source_package": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b8/source/SOURCE_PACKAGE.json",
+    "checksum_manifest": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b8/source/SHA256SUMS.txt",
+    "freeze_record": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b8/analysis/freeze.json",
+    "installed_extension_record": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b8/analysis/freeze.json",
+    "rebuilt_this_round": false,
+    "build_note": "No C++/CUDA extension was rebuilt. B11 reused the shared gs_env extensions recorded in the B8 freeze; see installed_extension_record."
+  },
+  "references": {
+    "promotion_denominator_b8_off": {
+      "seed0": {
+        "attempt": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b8/runs/pair0_off/attempts/attempt_20261103T130143Z_p0_off",
+        "iterations_per_sec": 12.643000
+      },
+      "seed1": {
+        "attempt": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b8/runs/pair1_off/attempts/attempt_20261103T130143Z_p1_off",
+        "iterations_per_sec": 12.596688
+      },
+      "role": "reviewed same-seed OFF; cross-round denominator; not rerun by B11"
+    },
+    "incremental_control_b10_replay_off": {
+      "seed0": {
+        "attempt": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b10/runs/seed0_on/attempts/attempt_20261104T020000Z_b10_s0_on",
+        "iterations_per_sec": 18.937985,
+        "endpoint_gaussians": 160460
+      },
+      "seed1": {
+        "attempt": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b10/runs/seed1_on/attempts/attempt_20261104T020000Z_b10_s1_on",
+        "iterations_per_sec": 18.865142,
+        "endpoint_gaussians": 161930
+      },
+      "role": "same frozen source with replay off; historical strict 'not promoted' label preserved"
+    }
+  },
+  "selected_runs": {
+    "seed0": {
+      "run_id": "b11_s0_on",
+      "attempt": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/runs/seed0_on/attempts/attempt_20261104T060200Z_b11_s0_on",
+      "commands_json": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/runs/seed0_on/attempts/attempt_20261104T060200Z_b11_s0_on/commands.json",
+      "actual_commands_txt": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/runs/seed0_on/attempts/attempt_20261104T060200Z_b11_s0_on/actual_commands.txt",
+      "cfg": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/runs/seed0_on/attempts/attempt_20261104T060200Z_b11_s0_on/b11_s0_on/model/slam_cfg.json",
+      "run_result": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/runs/seed0_on/attempts/attempt_20261104T060200Z_b11_s0_on/run_result.json",
+      "history_replay_log": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/runs/seed0_on/attempts/attempt_20261104T060200Z_b11_s0_on/b11_s0_on/history_replay_log.csv",
+      "endpoint_eval": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/runs/seed0_on/endpoint_eval",
+      "checkpoint": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/runs/seed0_on/attempts/attempt_20261104T060200Z_b11_s0_on/b11_s0_on/terminal_checkpoint/terminal_003051.pth",
+      "terminal_iteration": 3051,
+      "endpoint_gaussians": 167521,
+      "gpu_memory_mib_peak": 2791,
+      "w_numerator": 2943,
+      "w_seconds": 154.638007,
+      "iterations_per_sec": 19.031544,
+      "gain_vs_b8_off": 0.505303,
+      "fixed40_psnr": 16.562678,
+      "fixed40_psnr_delta_vs_b8_off": 0.316712,
+      "fixed40_ssim": 0.567837,
+      "fixed40_ssim_delta_vs_b8_off": 0.003966,
+      "last98_psnr": 15.583496,
+      "last98_psnr_delta_vs_b8_off": -0.307766,
+      "last98_ssim": 0.529122,
+      "last98_ssim_delta_vs_b8_off": -0.008839
+    },
+    "seed1": {
+      "run_id": "b11_s1_on",
+      "attempt": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/runs/seed1_on/attempts/attempt_20261104T060200Z_b11_s1_on",
+      "commands_json": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/runs/seed1_on/attempts/attempt_20261104T060200Z_b11_s1_on/commands.json",
+      "actual_commands_txt": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/runs/seed1_on/attempts/attempt_20261104T060200Z_b11_s1_on/actual_commands.txt",
+      "cfg": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/runs/seed1_on/attempts/attempt_20261104T060200Z_b11_s1_on/b11_s1_on/model/slam_cfg.json",
+      "run_result": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/runs/seed1_on/attempts/attempt_20261104T060200Z_b11_s1_on/run_result.json",
+      "history_replay_log": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/runs/seed1_on/attempts/attempt_20261104T060200Z_b11_s1_on/b11_s1_on/history_replay_log.csv",
+      "endpoint_eval": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/runs/seed1_on/endpoint_eval",
+      "checkpoint": "/home/zcyf/Project/2d-gaussian-splatting/output/s6/gs_host_b11/runs/seed1_on/attempts/attempt_20261104T060200Z_b11_s1_on/b11_s1_on/terminal_checkpoint/terminal_003035.pth",
+      "terminal_iteration": 3035,
+      "endpoint_gaussians": 150234,
+      "gpu_memory_mib_peak": 2717,
+      "w_numerator": 2930,
+      "w_seconds": 154.616868,
+      "iterations_per_sec": 18.950067,
+      "gain_vs_b8_off": 0.504369,
+      "fixed40_psnr": 17.402811,
+      "fixed40_psnr_delta_vs_b8_off": 0.975696,
+      "fixed40_ssim": 0.598354,
+      "fixed40_ssim_delta_vs_b8_off": 0.032864,
+      "last98_psnr": 16.123561,
+      "last98_psnr_delta_vs_b8_off": 0.298224,
+      "last98_ssim": 0.548842,
+      "last98_ssim_delta_vs_b8_off": 0.012318
+    }
+  },
+  "evaluation": {
+    "fixed40": {
+      "n": 40,
+      "identity_role": "identity holdout, not temporal holdout"
+    },
+    "last_train_98": {
+      "n": 98,
+      "identity_role": "fixed train reference, not generalization"
+    },
+    "tail43": {
+      "n": 43,
+      "derivation": "last98 restricted to source_progress_sec in [125,140)"
+    },
+    "ssim_original_gates_disclosed": {
+      "fixed40": 0.010494,
+      "last98": 0.041235
+    },
+    "b11_policy": {
+      "speed_threshold_vs_b8_off": 0.35,
+      "psnr_negative_gate_fixed40": 0.446203,
+      "psnr_negative_gate_last98": 1.358365,
+      "ssim_role": "monitoring/selection reference, not single-seed veto",
+      "user_approved_policy_change": true,
+      "noise_reestimated": false
+    },
+    "old_b10_strict_rule": {
+      "preserved": true,
+      "seed1_fixed40_ssim_delta_vs_b8_off": -0.016456,
+      "historical_verdict": "not promoted"
+    }
+  },
+  "explicit_non_claims": [
+    "No statistical significance or strict non-inferiority.",
+    "No quality breakthrough across both fixed40 and last98.",
+    "Only seed1 fixed40 PSNR (and its SSIM) exceeds the positive gate vs B8 OFF; do not claim both seeds.",
+    "No causal isolation of B8's two switches, B7 defer, or replay benefit.",
+    "No claim that replay adds a last-segment benefit; the 19 last-segment frames fall from B10 mean 19.526 to B11 14.316/13.947 updates per frame.",
+    "No claim that K32 bounds whole-system memory or that 30 FPS is reached.",
+    "No blind evaluation or high-quality-reconstruction claim; worst5 inspection still shows blurry/distorted details and edges, with no confirmed floaters."
+  ]
+}

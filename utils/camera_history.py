@@ -162,10 +162,19 @@ class CameraHistory:
                 # Conversion owns a new float image; mutating a loaded Camera must
                 # never alter the cached uint8 payload or a later Camera.
                 image = torch.from_numpy(payload['image'].astype(np.float32) / 255).permute(2, 0, 1)
+                intrinsics = None
+                if all(meta.get(key) is not None for key in ('fx', 'fy', 'cx', 'cy')):
+                    intrinsics = {
+                        'fx': float(meta['fx']), 'fy': float(meta['fy']),
+                        'cx': float(meta['cx']), 'cy': float(meta['cy']),
+                        'width': int(payload['image'].shape[1]),
+                        'height': int(payload['image'].shape[0]),
+                    }
                 cam = Camera(colmap_id=meta['colmap_id'], R=payload['R'].copy(),
                              T=payload['T'].copy(), FoVx=meta['FoVx'], FoVy=meta['FoVy'],
                              image=image, gt_alpha_mask=None,
-                             image_name=meta['image_name'], uid=meta['uid'])
+                             image_name=meta['image_name'], uid=meta['uid'],
+                             intrinsics=intrinsics)
                 for name, value in meta.items():
                     setattr(cam, name, value)
                 if 'lidar_depth' in payload:

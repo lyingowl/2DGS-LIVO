@@ -1,0 +1,4 @@
+attempt plan (as trained): offset_field=None boundary_D-ready=159.869256735 flow_D-ready=159.869256735
+   boundary D dev vs 160 = -0.13074326500000666  C dev vs 159.5 = -0.13074326500000666
+prepared plan (intended): offset_field=160.0 boundary_D-ready=160.000000000 flow_D-ready=160.000000000
+   boundary D dev vs 160 = 0.0  C dev vs 159.5 = 0.0

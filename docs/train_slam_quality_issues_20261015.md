@@ -118,7 +118,7 @@
 
 **D2：留出证据缺口（P1-3）如何补**。需要一条对 3000 之后状态敏感的留出协议，候选是固定留出帧集合、在多个检查点重复评测（现有 `--eval_wall_sec` 与 `training_report` 已具备部分能力），而不是沿用首次访问即定格的 prequential 口径。
 
-**D3：P2-5 的两项测量更正是否回溯影响既有结论。** `mdet` 系列的 `psnr_static` 与所有引用 `low`/`high` 分区 26 dB 的表述，是否需要在 `plan.md`/`review_history.md` 中登记为失效证据。
+**D3：P2-5 的两项测量更正是否回溯影响既有结论。** `mdet` 系列的 `psnr_static` 与所有引用 `low`/`high` 分区 26 dB 的表述，是否需要在 `plan.md`/`research/archive/legacy/review_history.md` 中登记为失效证据。
 
 **D4：P2-6 的 import 顺序是否作为独立小修立即处理**（它阻塞任何无 ROS 机器上的复现）。
 

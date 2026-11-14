@@ -1,0 +1,32 @@
+S2
+  rgb_received  n=2721 wall[-0.33..142.59] gaps>5s=[] source_progress_max=136.637
+  synced        n= 585 wall[-0.31..143.05] gaps>5s=[(37.31, 142.65)] source_progress_max=136.637
+  enqueued      n= 585 wall[-0.29..143.05] gaps>5s=[(37.36, 142.72)] source_progress_max=136.637
+  dequeued      n= 435 wall[-0.29..143.07] gaps>5s=[(37.54, 142.73)] source_progress_max=136.637
+  policy_reject n= 345 wall[0.1..143.1] gaps>5s=[(37.56, 142.76)] source_progress_max=136.637
+  accept_train  n=  69 wall[1.59..37.14] gaps>5s=[] source_progress_max=28.607
+  band (0, 10)    {'received': 149, 'term:policy_reject': 70, 'term:accept_train': 20, 'term:flush': 54, 'term:accept_test': 5}
+  band (10, 20)   {'received': 159, 'term:policy_reject': 112, 'term:flush': 23, 'term:accept_train': 19, 'term:accept_test': 4, 'term:sync_observation_lost': 1}
+  band (20, 30)   {'received': 180, 'term:policy_reject': 102, 'term:accept_train': 19, 'term:flush': 50, 'term:accept_test': 9}
+  band (30, 37.6) {'received': 100, 'term:policy_reject': 52, 'term:flush': 21, 'term:accept_train': 11, 'term:accept_test': 2, 'term:sync_observation_lost': 14}
+  band (37.6, 60) {'received': 507, 'term:sync_observation_lost': 507}
+  band (60, 90)   {'received': 608, 'term:sync_observation_lost': 608}
+  band (90, 120)  {'received': 577, 'term:sync_observation_lost': 577}
+  band (120, 140) {'received': 393, 'term:sync_observation_lost': 393}
+  band (140, 161) {'received': 46, 'term:sync_observation_lost': 36, 'term:policy_reject': 8, 'term:flush': 2}
+Q2
+  rgb_received  n=2613 wall[-0.3..142.3] gaps>5s=[] source_progress_max=135.006
+  synced        n=1115 wall[-0.26..92.49] gaps>5s=[] source_progress_max=82.307
+  enqueued      n=1115 wall[-0.24..92.51] gaps>5s=[] source_progress_max=82.307
+  dequeued      n= 933 wall[-0.24..92.51] gaps>5s=[] source_progress_max=82.307
+  policy_reject n= 713 wall[0.05..92.52] gaps>5s=[] source_progress_max=82.307
+  accept_train  n= 175 wall[1.82..92.15] gaps>5s=[] source_progress_max=81.905
+  band (0, 10)    {'received': 189, 'term:policy_reject': 43, 'term:accept_train': 13, 'term:flush': 4, 'term:accept_test': 5, 'term:sync_observation_lost': 124}
+  band (10, 20)   {'received': 199, 'term:policy_reject': 36, 'term:accept_test': 8, 'term:sync_observation_lost': 139, 'term:accept_train': 10, 'term:flush': 6}
+  band (20, 30)   {'received': 198, 'term:accept_train': 22, 'term:sync_observation_lost': 102, 'term:flush': 14, 'term:policy_reject': 58, 'term:accept_test': 2}
+  band (30, 37.6) {'received': 154, 'term:sync_observation_lost': 58, 'term:accept_test': 5, 'term:flush': 15, 'term:policy_reject': 56, 'term:accept_train': 20}
+  band (37.6, 60) {'received': 437, 'term:policy_reject': 212, 'term:accept_train': 53, 'term:sync_observation_lost': 94, 'term:accept_test': 13, 'term:flush': 65}
+  band (60, 90)   {'received': 431, 'term:policy_reject': 287, 'term:accept_train': 55, 'term:flush': 74, 'term:accept_test': 10, 'term:sync_observation_lost': 5}
+  band (90, 120)  {'received': 596, 'term:policy_reject': 20, 'term:flush': 4, 'term:sync_observation_lost': 569, 'term:accept_test': 1, 'term:accept_train': 2}
+  band (120, 140) {'received': 370, 'term:sync_observation_lost': 370}
+  band (140, 161) {'received': 37, 'term:sync_observation_lost': 37}

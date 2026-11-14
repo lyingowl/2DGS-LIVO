@@ -1,0 +1,27 @@
+{
+  "accounts": [
+    {
+      "name": "Padlo",
+      "exhausted_until": null,
+      "chrome_profile": "Padlo（mimo 视觉确认的可见用户名）"
+    },
+    {
+      "name": "maryam",
+      "exhausted_until": null,
+      "chrome_profile": "maryam（mimo 视觉确认的可见用户名）"
+    }
+  ],
+  "conversations": [
+    {
+      "account": "Padlo",
+      "url": "https://claude.ai/chat/605bbc42-1a73-423e-bdac-4e79a36fb73e",
+      "created": "2026-11-08T21:45:43",
+      "open": true,
+      "rounds": [
+        "a8"
+      ],
+      "sent_chars": 22693,
+      "received_chars": 3829
+    }
+  ]
+}

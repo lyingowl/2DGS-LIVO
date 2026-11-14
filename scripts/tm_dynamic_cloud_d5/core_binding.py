@@ -28,6 +28,32 @@ class DcConfig(ctypes.Structure):
     ]
 
 
+class DcCellTrace(ctypes.Structure):
+    _fields_ = [
+        ('present', ctypes.c_int64),
+        ('ix', ctypes.c_int32), ('iy', ctypes.c_int32), ('iz', ctypes.c_int32),
+        ('seed', ctypes.c_int64),
+        ('n_free_rays', ctypes.c_int64),
+        ('first_free_ray_index', ctypes.c_int64),
+        ('n_occ_points', ctypes.c_int64),
+        ('first_occ_point_index', ctypes.c_int64),
+        ('candidate', ctypes.c_int64),
+        ('confirmed_before', ctypes.c_int64),
+        ('confirmed_after', ctypes.c_int64),
+        ('hit_n_before', ctypes.c_int64),
+        ('hit_n_after', ctypes.c_int64),
+        ('free_n_after', ctypes.c_int64),
+        ('hit_n_final', ctypes.c_int64),
+        ('occupied_this_scan', ctypes.c_int64),
+        ('last_occ_scan', ctypes.c_int64),
+        ('last_occ', ctypes.c_double),
+        ('free_scan_ids', ctypes.c_int64 * 4),
+        ('free_ts', ctypes.c_double * 4),
+        ('hit_scan_ids', ctypes.c_int64 * 8),
+        ('hit_ts', ctypes.c_double * 8),
+    ]
+
+
 class DcStats(ctypes.Structure):
     _fields_ = [
         ('n_input_points', ctypes.c_int64),
@@ -93,6 +119,13 @@ class DynamicCloudCore:
         self.lib.dc_create.argtypes = [ctypes.POINTER(DcConfig)]
         self.lib.dc_destroy.argtypes = [ctypes.c_void_p]
         self.lib.dc_reset.argtypes = [ctypes.c_void_p]
+        self.lib.dc_clear_dynamic.argtypes = [ctypes.c_void_p]
+        self.lib.dc_set_trace_cell.argtypes = [ctypes.c_void_p, ctypes.c_int32,
+                                               ctypes.c_int32, ctypes.c_int32]
+        self.lib.dc_clear_trace_cell.argtypes = [ctypes.c_void_p]
+        self.lib.dc_trace_cell.restype = ctypes.c_int
+        self.lib.dc_trace_cell.argtypes = [ctypes.c_void_p,
+                                          ctypes.POINTER(DcCellTrace)]
         self.lib.dc_process.restype = ctypes.c_int
         self.lib.dc_process.argtypes = [
             ctypes.c_void_p, ctypes.POINTER(ctypes.c_float), ctypes.c_int64,
@@ -129,6 +162,30 @@ class DynamicCloudCore:
 
     def reset(self):
         self.lib.dc_reset(self.handle)
+
+    def clear_dynamic(self):
+        """Drop candidate/confirmed votes but keep free and occupancy history."""
+        self.lib.dc_clear_dynamic(self.handle)
+
+    def set_trace_cell(self, ix, iy, iz):
+        self.lib.dc_set_trace_cell(self.handle, int(ix), int(iy), int(iz))
+
+    def clear_trace_cell(self):
+        self.lib.dc_clear_trace_cell(self.handle)
+
+    def trace_cell(self):
+        out = DcCellTrace()
+        if not self.lib.dc_trace_cell(self.handle, ctypes.byref(out)):
+            return None
+        row = {name: getattr(out, name) for name, _ in out._fields_}
+        row['free_scan_ids'] = list(row['free_scan_ids'])
+        row['free_ts'] = list(row['free_ts'])
+        row['hit_scan_ids'] = list(row['hit_scan_ids'])
+        row['hit_ts'] = list(row['hit_ts'])
+        return row
+
+    def config_dict(self):
+        return {name: getattr(self.config, name) for name, _ in self.config._fields_}
 
     def process(self, points, origin, obs_time, scan_id):
         import numpy as np

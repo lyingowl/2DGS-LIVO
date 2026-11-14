@@ -1,0 +1,100 @@
+{
+  "window": {
+    "start_ns": 24859200559596,
+    "finish_ns": 25013946168010,
+    "sec": 154.745608,
+    "stop_minus_ready_sec": 159.745608
+  },
+  "stage_counts_rgb": {
+    "rgb_received": 2613,
+    "synced": 1115,
+    "enqueued": 1115,
+    "dequeued": 933,
+    "accept_test": 45,
+    "policy_reject": 713,
+    "accept_train": 175,
+    "selected": 567,
+    "flush": 182,
+    "sync_observation_lost": 1498,
+    "optimizer_completed": 566
+  },
+  "rgb_progress_max_by_stage": {
+    "accept_test": 81.331298,
+    "accept_train": 81.904899,
+    "dequeued": 82.307303,
+    "enqueued": 82.307303,
+    "flush": 82.035669,
+    "optimizer_completed": 81.904899,
+    "policy_reject": 82.307303,
+    "rgb_received": 135.005906,
+    "selected": 81.904899,
+    "sync_observation_lost": 135.005906,
+    "synced": 82.307303
+  },
+  "ledger_admitted_max": {
+    "cloud:admitted": {
+      "count": 1305,
+      "progress_max": 92.724785
+    },
+    "rgb:admitted": {
+      "count": 933,
+      "progress_max": 82.307303
+    },
+    "rgb:unknown": {
+      "count": 10,
+      "progress_max": null
+    }
+  },
+  "terminal_consumed_progress_max": 92.72478485107422,
+  "terminal_admitted_progress_max": 92.72478485107422,
+  "total_valid_completed": 566,
+  "total_completed_rows": 566,
+  "w_valid_completed": 556,
+  "w_valid_unique_occurrences": 175,
+  "w_iter_per_sec": 3.593,
+  "accept_train_total": 175,
+  "accept_train_in_window": 168,
+  "mature": 168,
+  "timely": 4,
+  "late": 164,
+  "uncompleted": 0,
+  "excluded_last_sec": 0,
+  "timely_ratio": 0.02381,
+  "latency_sec": {
+    "recv_to_accept": {
+      "n": 168,
+      "median": 0.145,
+      "p90": 0.448,
+      "max": 0.943
+    },
+    "accept_to_first_completed": {
+      "n": 168,
+      "median": 7.636,
+      "p90": 13.077,
+      "max": 19.159
+    }
+  },
+  "accept_to_first_selected_sec": {
+    "n": 168,
+    "median": 7.456,
+    "p90": 12.926,
+    "max": 19.079
+  },
+  "selections_between_accept_and_first_selected": {
+    "median": 27.0,
+    "max": 60
+  },
+  "selected_events_total": 567,
+  "checkpoint": {
+    "iteration": 567,
+    "n_gaussians_means": 41873
+  },
+  "diag_25_psnr": {
+    "n": 25,
+    "mean": 14.393509,
+    "median": 14.257602,
+    "min": 10.805878,
+    "max": 19.578863,
+    "pooled": 13.907695
+  }
+}

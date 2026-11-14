@@ -1,0 +1,48 @@
+train len 72 72
+   --- 
+   +++ 
+   @@ -6 +6 @@
+   -/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261029T140705Z/ctl_s0/model
+   +/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261030T014400Z/ctl_s0/model
+   @@ -34 +34 @@
+   -/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261029T140705Z/ctl_s0/r4
+   +/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261030T014400Z/ctl_s0/r4
+   @@ -36 +36 @@
+   -/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261029T140705Z/ctl_s0/ready
+   +/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261030T014400Z/ctl_s0/ready
+   @@ -40 +40 @@
+   -/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261029T140705Z/ctl_s0/bag_provenance.jsonl
+   +/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261030T014400Z/ctl_s0/bag_provenance.jsonl
+   @@ -42 +42 @@
+   -/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261029T140705Z/ctl_s0/release_plan.json
+   +/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261030T014400Z/ctl_s0/release_plan.json
+   @@ -44 +44 @@
+   -/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261029T140705Z/ctl_s0/r3_manifest.json
+   +/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261030T014400Z/ctl_s0/r3_manifest.json
+   @@ -58 +58 @@
+   -/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261029T140705Z/ctl_s0/terminal_fixed40
+   +/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261030T014400Z/ctl_s0/terminal_fixed40
+   @@ -60 +60 @@
+   -/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261029T140705Z/ctl_s0/pair_live.jsonl
+   +/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261030T014400Z/ctl_s0/pair_live.jsonl
+   @@ -72 +72 @@
+   -/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261029T140705Z/ctl_s0/terminal_checkpoint
+   +/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261030T014400Z/ctl_s0/terminal_checkpoint
+publisher len 22 22
+   --- 
+   +++ 
+   @@ -12 +12 @@
+   -/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261029T140705Z/ctl_s0
+   +/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261030T014400Z/ctl_s0
+   @@ -14 +14 @@
+   -/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261029T140705Z/ctl_s0/ready
+   +/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261030T014400Z/ctl_s0/ready
+   @@ -16 +16 @@
+   -/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261029T140705Z/ctl_s0/bag_provenance.jsonl
+   +/home/zcyf/Project/2d-gaussian-splatting/output/s6/X/online_run/package/attempts/attempt_20261030T014400Z/ctl_s0/bag_provenance.jsonl
+   @@ -20 +20 @@
+   -140.0
+   +160.0
+   @@ -22 +22 @@
+   -150.0
+   +170.0

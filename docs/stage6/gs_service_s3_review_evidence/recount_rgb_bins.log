@@ -1,0 +1,40 @@
+sync_lost by topic Counter({('sync_observation_lost', 'rgb'): 12, ('sync_observation_lost', 'odom'): 9})
+sync_lost rgb after [(34.726, 'receive_object_id_reused_after_ATS_release'), (45.982, 'receive_object_id_reused_after_ATS_release'), (87.812, 'receive_object_id_reused_after_ATS_release'), (89.306, 'receive_object_id_reused_after_ATS_release'), (99.177, 'receive_object_id_reused_after_ATS_release'), (124.057, 'receive_object_id_reused_after_ATS_release'), (131.286, 'receive_object_id_reused_after_ATS_release'), (131.64, 'receive_tap_cache_eviction; ATS outcome not directly observable'), (131.654, 'receive_object_id_reused_after_ATS_release'), (134.117, 'receive_tap_cache_eviction; ATS outcome not directly observable'), (134.127, 'receive_tap_cache_eviction; ATS outcome not directly observable'), (135.35, 'receive_tap_cache_eviction; ATS outcome not directly observable')]
+bin ['rgb_received', 'synced', 'enqueued', 'dequeued', 'accept_train', 'policy_reject']
+-5 [2, 1, 1, 1, 0, 0]
+0 [99, 98, 97, 44, 14, 27]
+5 [98, 94, 95, 56, 12, 44]
+10 [101, 101, 101, 59, 14, 44]
+15 [100, 100, 100, 71, 12, 55]
+20 [101, 100, 100, 71, 12, 57]
+25 [100, 99, 99, 53, 14, 39]
+30 [100, 97, 97, 61, 16, 42]
+35 [99, 95, 95, 70, 14, 53]
+40 [99, 99, 98, 60, 11, 49]
+45 [102, 101, 102, 58, 16, 39]
+50 [99, 98, 98, 45, 14, 27]
+55 [101, 99, 99, 50, 18, 32]
+60 [100, 100, 100, 71, 10, 60]
+65 [98, 96, 96, 47, 14, 32]
+70 [101, 98, 98, 68, 11, 55]
+75 [97, 97, 97, 58, 12, 44]
+80 [103, 100, 100, 66, 14, 48]
+85 [100, 96, 96, 54, 14, 38]
+90 [100, 100, 100, 55, 9, 42]
+95 [99, 100, 100, 51, 14, 32]
+100 [101, 99, 99, 55, 14, 37]
+105 [100, 98, 98, 54, 11, 40]
+110 [100, 102, 101, 64, 9, 53]
+115 [99, 99, 100, 42, 12, 26]
+120 [101, 100, 100, 36, 15, 17]
+125 [100, 99, 99, 48, 13, 31]
+130 [99, 93, 93, 46, 8, 35]
+135 [98, 98, 98, 45, 13, 30]
+rgb_received n 2696 max gap 0.347 first 5.0 last 139.801
+synced n 2658 max gap 0.348 first 5.002 last 139.81
+enqueued n 2659 max gap 0.349 first 5.001 last 139.812
+dequeued n 1514 max gap 0.524 first 5.094 last 139.913
+accept_train n 346 max gap 2.18 first 5.395 last 139.797
+policy_reject n 1101 max gap 2.663 first 5.147 last 139.926
+rgb_received max bag_progress 139.9188051223755
+accept_train max bag_progress? ['schema', 'event_id', 'stage', 'occurrence_id', 'monotonic_ns', 'clock', 'iteration', 'frame_uid']

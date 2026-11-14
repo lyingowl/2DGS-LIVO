@@ -1,0 +1,8 @@
+{
+  "cases": {
+    "black_white_db": 0.0,
+    "one_gray_level_db": 48.1308036086791,
+    "identity_positive_infinity": true
+  },
+  "result": "3 targeted cases PASS; no candidate main/images/ROS/GPU/hash run"
+}
