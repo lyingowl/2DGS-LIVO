@@ -1,0 +1,65 @@
+# Goal tree — independently verifiable steps
+
+Owner: Planner. Purpose: every user-proposed change or progress check maps to **one node** with a
+question, an independent experiment, a pass criterion and a status. If a request fits no node,
+the Planner adds a node (via the intake procedure in [`protocol.md`](protocol.md) §8) *before* any
+run. Criteria are copied from `plan.md`/prereg documents; `TBD` means the Planner still has to
+define it and no run may claim the node until it does. Unmeasured ≠ failed: use `not_measured`.
+
+Status vocabulary: `protocol.md` §3. Result qualifiers: `passed` / `failed` / `NA` / `not_measured`.
+Last reviewed against `plan.md`: 2026-11-14 (derived by the Planner-assist session; **needs Planner/user confirmation of the criteria column**).
+
+## Level 0 — Deliverable (thesis claim boundary)
+
+Online, causal LiDAR–visual 2DGS under a 6 GB GPU on FAST-LIVO2 inputs, with three studies
+(heterogeneous mapping, normal initialisation, dynamic protection), ≥3-seed main table, fair external online comparison
+(or user/advisor-approved substitute), reproducible code + independent review closed. Source: `plan.md` header + `research/objective.md`.
+
+## Level 1 — Goals (each is independently experimentable)
+
+| Goal | Question | Independent experiment (ID) | Pass criterion (source) | Depends on | Status / result |
+|---|---|---|---|---|---|
+| **G1 Causal runnable system** | Does the online pipeline run causally and recover from checkpoints? | `TB-1` = A6 Q_clean (`GS-A1…A8`) | fixed reference: fixed40 outside-box 19.068 dB, full 17.862 dB, 28.03 valid events/s (`plan.md` §2) | — | closed; reference frozen |
+| **G2 Normal-init study** | Does normal initialisation speed early convergence? | `TB-N1`, `TB-N2` | early convergence passed (plan §4–5); independent geometry **not measured** | G1 | closed_limited; geometry `not_measured` → see G5 |
+| **G3 Heterogeneous-mapping study** | Does LiDAR-seeded/hetero mapping improve quality/speed vs vision-only at fixed budget? | stage-6 `GS-B*/Q*/S*` rounds, `E-S6-R3` | per-round prereg (see INDEX); P3: TB1 package +0.701±0.021 dB over B11 (3 seeds, `completed_limited_repeatability`) | G1 | closed_limited; single-factor causality **not** claimed |
+| **G4 Dynamic-protection study** | Does dynamic protection help on scenes with moving objects? | `DYN-V1`, `CROSS-C1/C2` | TBD (no accepted criterion; DYN-V1 negative, C2 withdrawn) | G1 + labelled dynamic data | negative/withdrawn; Oxford has no motion labels → cannot extend |
+| **G5 Independent geometry** | Is surface geometry accurate (TLS depth/surface)? | `OXF-ENTRY/O-2` TLS part | official TLS depth-surface metric per original contract (`plan_history_cross_d1_cpu_close`) | G7 | `not_measured` |
+| **G6 Cross-dataset online input** | Can a new dataset (Oxford-Spires) be fed through the *same* online provider path with correct source time/UID/frames/test isolation? | `OXF-ENTRY/O-0, O-1` | contract in plan §10 (topic table closed, bridge-only consumption verified, no test leakage) | G1 | normal derivation done (global8); CPU READY/R3 repair **paused** (model quota) |
+| **G7 Oxford scientific eval** | NVS quality (cam0 in23/out105 held-out), TLS surface, FPS on Oxford with TB1-static seed1 | `OXF-ENTRY/O-2` | original contract: 1 train (140/160/170 s) + 1 eval ≤180 s, ≤2 CUDA stages ≤350 s; metrics per `docs/metrics_protocol.md` | G6 | not started (GPU not opened) |
+| **G8 Multi-seed main table** | Are the headline numbers stable? | ≥3 seeds of the final configuration | mean ± SD over ≥3 seeds (plan header) | G7 | `not_measured` on Oxford |
+| **G9 Fair external online baseline** | How does the system compare with an online external system under the same protocol? | `EXT-G1` (attempt closed), successor TBD | same-protocol relative comparison; or approved substitute | G7 | blocked: Gaussian-LIC NOT READY; user/advisor decision pending |
+| **G10 Original numeric targets** | Are the opening-report targets met? | FPS≥30 (full pipeline); PSNR>30 dB & SSIM>0.9 and better than externals; ATE<0.05 m | per plan target ledger | G7/G9 | FPS `not_measured`; PSNR 17.86 dB not met; ATE `NA` — disposition of the original targets needs user confirmation |
+| **G11 Thesis alignment** | Does every thesis claim point to evidence, with review blockers closed? | `paper_evidence` audit + independent review | claim–evidence table complete; no open blocking finding | G1–G10 as available | in progress (`docs/paper_evidence.md`, `dissertation/`) |
+| **G12 Code health** | Can the codebase stay maintainable? | Architect checkpoint ([`code_health.md`](code_health.md)) | metric budgets in `code_health.md` | — | baseline recorded 2026-11-14; refactor not started |
+
+## Level 2 — Step cards (granularity of a single round)
+
+A round is a node under a goal and must be answerable by yes/no/not_measured. Template fields (also in
+[`experiments/TEMPLATE.md`](experiments/TEMPLATE.md)): `Goal` · `Question` · `Arms` · `Metric+denominator` · `Pass criterion` ·
+`Budget/stop` · `Artifacts` · `Reviewer`. Example decomposition of the current work:
+
+| Step | Goal | Verifiable done-criterion | Resource |
+|---|---|---|---|
+| OXF-ENTRY/O-0 CPU adaptation | G6 | architect topic table + real-message unit checks pass | CPU |
+| OXF-ENTRY/O-1 bridge-only on live derivation | G6 | RGB/odom/cloud consumed, UID/source-time contract closed (global8 done) | CPU |
+| OXF-ENTRY/R3 READY repair | G6 | A6 online-provider/LatestK4 injected, no future visibility, test never reaches training (CPU evidence) | CPU |
+| OXF-ENTRY/O-2a isolation + ray checks | G7 | 9 rays ≤0.5 px; world→TLS chain closed | CPU |
+| OXF-ENTRY/O-2b train + eval | G7 | NVS in23/out105, TLS, FPS tables from one train + one eval | GPU |
+| (next) seeds 2–3 | G8 | mean±SD table | GPU |
+
+## Dependency view
+
+```mermaid
+flowchart LR
+  G1 --> G2 & G3 & G4 & G6
+  G6 --> G7
+  G7 --> G5 & G8 & G9
+  G8 & G9 --> G10
+  G2 & G3 & G4 & G5 & G10 --> G11
+  G12 -.-> G6
+```
+
+## Maintenance
+
+Update this file when: a goal's status changes, a criterion is defined/changed (Planner + `decisions.md` entry), a step is added.
+Do not delete rows; mark `superseded` or `withdrawn` with a link.

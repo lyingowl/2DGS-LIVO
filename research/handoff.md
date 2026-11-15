@@ -7,6 +7,8 @@ run a new GPU experiment merely because an old result or script exists.
 
 ## Before acting
 
+- Locate the request in `research/goal_tree.md`; code-touching work needs the Architect landing note (`research/code_health.md`).
+
 - Layout/process: `research/README.md`, `research/protocol.md`; history lookup: `research/experiments/INDEX.md`, `research/timeline.md`.
 
 - Read `AGENTS.md`, `plan.md`, `progress.md`, and `review.md`.

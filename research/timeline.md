@@ -25,3 +25,4 @@ Add new events at the **bottom**.
 | 2026-11-14 | repo | research-memory layer (`research/`, `.opencode/`) added | `research/decisions.md` DEC-000/001 |
 | 2026-11-14 | repo | workspace reorganized; protocol v1, INDEX, timeline, archive | `research/decisions.md` DEC-002 |
 | 2026-11-14 | repo | review/progress slimmed; naming.md adopted; stale worktrees removed; work paused (model quota) | `research/decisions.md` DEC-003 |
+| 2026-11-14 | repo | goal tree, code-health budgets, architect agent, change-request intake added (DEC-004, awaiting confirmation) | `research/goal_tree.md`, `research/code_health.md` |

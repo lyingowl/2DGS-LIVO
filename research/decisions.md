@@ -42,3 +42,11 @@ but must not erase it.
 - Status: accepted (user, 2026-11-14)
 - Decision: (a) `review.md` and `progress.md` reduced to latest-round + index; full previous text archived verbatim in `research/archive/legacy/*_before_slim_20261114.md`. (b) Adopt `research/naming.md` (IDs, plan-section format, audit format, legacy §→ID map derived from `plan_audit.md`). (c) Removed six stale `.claude/worktrees/agent-*` worktrees, their registrations and branches (all at upstream `main` 335ad61, only file-mode diffs; the `/media/...` copy was not touched). (d) Work paused for model-quota exhaustion.
 - Not changed: `plan.md` contract text and headings (heading migration to `[ID]` format happens at the next Planner revision).
+
+## DEC-004: Goal tree, Architect checkpoint, change-request intake
+
+- Status: proposed by assistant, **awaiting Planner/user confirmation of `goal_tree.md` pass criteria**
+- Date: 2026-11-14
+- Decision: add `research/goal_tree.md` (G1–G12), `research/code_health.md` (metric budgets, flag lifecycle, mandatory Architect triggers), `.opencode/agents/architect.md`, protocol §7a/§8.
+- Reason: Architect was only used for per-experiment interface notes; `train_slam.py` = 7,339 lines / `training()` = 3,109 lines / 241 flags with no owner for removal; requests had no node to attach to.
+- Not done: no code refactor; criteria marked TBD stay TBD until the Planner defines them.

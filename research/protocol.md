@@ -32,7 +32,7 @@ if they do, fix them in the same session (state drift is a defect).
 | Role | Does | Must not |
 |---|---|---|
 | Planner | decides, dispatches, accepts; owns `plan.md`, `decisions.md` | write production code |
-| Architect | owns `docs/arch/` interfaces | change scientific parameters or frozen implementation |
+| Architect | owns `docs/arch/` interfaces **and the code-health checkpoint** (`code_health.md`): pre-round landing note, round-close metrics/flag review | change scientific parameters or frozen implementation |
 | Coder | implements, runs CPU/GPU, writes the report | review own work |
 | Reviewer | independent audit of *one* round | edit artifacts, gates or next round |
 | Hypothesis agents | propose next-step ideas (≥2 independent, no cross-reading) | edit plan |
@@ -55,7 +55,7 @@ Status vocabulary (use exactly these in INDEX/timeline):
 Gates:
 1. **Before run**: prereg exists (hypothesis, arms, metric, budget, stop rule, artifact paths). No prereg → no GPU.
 2. **After run**: report exists with commands, source revision, input manifest, timing basis, failures (including launch failures; missing log = `unknown`).
-3. **Before the next round starts**: reviewer verdict recorded; plan snapshot archived; `current_state.md`, `timeline.md`, `INDEX.md` updated.
+3. **Before the next round starts**: reviewer verdict recorded; Architect checkpoint appended (`code_health.md`); goal-tree row updated; plan snapshot archived; `current_state.md`, `timeline.md`, `INDEX.md` updated.
 4. An agent still running must be mentioned in `current_state.md` ("In flight"); never end a session with an unrecorded running job.
 
 ## 4. Experiment records
@@ -99,8 +99,22 @@ Do not retro-create dossiers for historical experiments — INDEX rows are enoug
 4. Every contract item carries ID, status vocabulary from §3 and an artifact link; unmeasured targets are written `not_measured`, not omitted.
 5. Do not edit contract numbers during cleanup; only Planner changes them, with a `decisions.md` entry.
 
+## 7a. Goals before experiments
+
+Every round belongs to a node of [`goal_tree.md`](goal_tree.md) (goal → step). A round without a goal row,
+question and pass criterion is not approved. The Planner keeps the tree current; the user may point at any row
+("check G6", "add a branch under G3").
+
+## 8. Change-request intake (user proposes a new direction or asks for progress)
+
+1. **Progress query** → Planner answers from `goal_tree.md` + `current_state.md`: node, status, last evidence link, next verifiable step. No new run needed.
+2. **New direction** → Planner writes a *step card* (fields in `goal_tree.md` Level 2) within the session and answers: which goal does it serve, what independent experiment tests it, pass criterion and baseline, budget/stop, which flags/modules it touches (Architect landing note if code), what it displaces.
+3. User approves/edits the card → card goes into `plan.md` as `[ID]` section + `goal_tree.md` row + INDEX row (`planned`). Only then Coder is dispatched.
+4. Decomposition rule: a step must be runnable and judgeable alone (own arms, own metric, own stop rule); if it needs another unfinished step's output, split or declare the dependency. Prefer CPU-checkable steps before GPU steps.
+
 ## 7. Maintenance checks
 
 - Link check (markdown relative links, excludes `output/`): `python research/tools/check_links.py` (non-zero exit on new broken links; known legacy breaks are listed in `research/tools/known_broken_links.txt`).
+- Code health: `python research/tools/code_metrics.py` at each round close (Architect).
 - Session end checklist: update `current_state.md` → append `timeline.md` → (if decision) `decisions.md` → (if experiment state changed) `INDEX.md` → rewrite `handoff.md`.
 - Periodic roll-up (when `progress.md` or `review.md` > ~60 KB): move older rounds verbatim to `research/archive/legacy/` and leave a summary + link.

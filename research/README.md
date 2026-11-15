@@ -13,6 +13,7 @@ Process rules: [`protocol.md`](protocol.md) (layers, roles, lifecycle, naming, p
 research/
 ├── README.md  objective.md  current_state.md  handoff.md     # orientation (short, overwritten)
 ├── protocol.md  naming.md                                   # how we work; ID / section / audit naming
+├── goal_tree.md   code_health.md                            # goals→steps with pass criteria; Architect checkpoint
 ├── decisions.md   timeline.md                               # append-only ledgers
 ├── experiments/
 │   ├── INDEX.md                                             # registry: ID → reports/reviews/snapshots/output

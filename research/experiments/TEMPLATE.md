@@ -1,5 +1,7 @@
 # Experiment dossier: <ID>
 
+- Goal (research/goal_tree.md row): G?   Step card: question / arms / metric+denominator / pass criterion
+- Architect: landing note `docs/arch/<id>_landing.md` · close checkpoint (metrics diff, new flags, verdict)
 - Status: planned | running | reported | reviewed | closed | closed_limited | failed | withdrawn | paused | superseded
 - Opened / closed (UTC):
 - Plan section: `plan.md` §…   Snapshot on close: `research/archive/plan_history/…`
