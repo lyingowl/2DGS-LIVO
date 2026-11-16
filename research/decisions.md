@@ -57,3 +57,10 @@ but must not erase it.
 - Date: 2026-11-14
 - Decision: G4 and G9 pass criteria in `research/goal_tree.md` accepted as written (rows updated). User states G10 quality target ≈ 22 dB; dataset, metric (full image / outside-box), and frame set still to be fixed by the Planner before any run may claim it. Current TB-1 reference: 17.862 dB full / 19.068 dB outside-box (D01); Oxford not measured.
 - Open: how G10 FPS and ATE rows are reworded (render-only vs input-service FPS; ATE wording depends on whether any feedback into FAST-LIVO2 exists).
+
+## DEC-006: G9 comparison basis, G10 dataset scope, localization-claim rule
+
+- Status: accepted by user (2026-11-15); localization item = rule pending evidence
+- G9: main comparison is online-vs-online under equal causal protocol/budget (quality–time or quality–budget curves); offline results are a labelled upper reference, never the sole comparison. Baseline that cannot run → only measured resource/feasibility statements, no effectiveness claim.
+- G10/G13: quality target ≈22 dB to be held across ~5 datasets. Currently 2 independent sources registered (M3DGR Dynamic01/02 same set; Oxford-Spires). Dataset list, per-dataset metric/tolerance remain TBD.
+- Localization: a FAST-LIVO2 feedback patch exists (SVC-A1, `dyn_cleanup.cpp`; 30 s run passed engineering checks) but SVC-B1-R OFF→ON was never completed (OFF failed frozen gate; ON not started) and the 0.066 m trajectory metric was retracted. Localization effect = `not_measured`; SVC line is closed in plan §4–5. `plan.md` states no expected localization effect; prereg only says "not verified, no ATE fabricated". Thesis wording must follow this until a paired measurement exists.

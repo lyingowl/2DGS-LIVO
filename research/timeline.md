@@ -27,3 +27,4 @@ Add new events at the **bottom**.
 | 2026-11-14 | repo | review/progress slimmed; naming.md adopted; stale worktrees removed; work paused (model quota) | `research/decisions.md` DEC-003 |
 | 2026-11-14 | repo | goal tree, code-health budgets, architect agent, change-request intake added (DEC-004, awaiting confirmation) | `research/goal_tree.md`, `research/code_health.md` |
 | 2026-11-14 | goal tree | G4/G9 criteria accepted; G10 quality target ≈22 dB stated (scope TBD) | `research/decisions.md` DEC-005 |
+| 2026-11-15 | goal tree | G9 basis, G10/G13 dataset scope, localization-claim rule recorded | `research/decisions.md` DEC-006 |
