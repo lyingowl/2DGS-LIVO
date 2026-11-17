@@ -5,9 +5,13 @@ Run only AFTER the unique training and AFTER the CPU `fit` stage froze the
 train-only COLMAP-gauge -> online transform and the shared TLS ROI.
 
 This process:
-  * renders official cam0 in23/out105 (128 images) from the terminal map using
-    each frame's own processed PINHOLE K and the frozen gauge transform;
-  * writes per-image PSNR, strict whole-window SSIM and LPIPS;
+  * renders official cam0 in23/out105 (128 images) on the training virtual320
+    render grid (320x240, fx=fy=160, cx/cy=159.5/119.5 integer pixel centres);
+  * resamples each official processed 1000x534 PINHOLE image through its own
+    per-frame K onto the same virtual rays and valid domain (no colour fitting,
+    no sensor/+0.5 map, no reused per-frame processed K for rendering);
+  * writes per-image PSNR, strict whole-window SSIM and LPIPS on the virtual320
+    domain with the exact full CHW renderer output;
   * measures render-only FPS with CUDA events after 5 excluded warmups
     (D2H/metric/write/export are reported separately, not hidden in the FPS);
   * exports expected depth / alpha / full K / T_cw for the actually admitted
@@ -27,6 +31,16 @@ import time
 from pathlib import Path
 
 import numpy as np
+
+# Training virtual320 render domain.  Integer OpenCV destination pixel indices
+# with the principal point at (159.5, 119.5); this is the K the actual bridge
+# used and the K the renderer receives.  It is NOT the official processed K.
+VIRTUAL_WIDTH = 320
+VIRTUAL_HEIGHT = 240
+VIRTUAL_FX = 160.0
+VIRTUAL_FY = 160.0
+VIRTUAL_CX = 159.5
+VIRTUAL_CY = 119.5
 
 
 def _json(path, payload):
@@ -83,14 +97,114 @@ def _camera_from_online(entry, w2c_online, image_tensor, device):
     return cam
 
 
-def _sim3(references):
-    s = float(references['official_to_online']['scale'])
-    R = np.asarray(references['official_to_online']['R'], dtype=np.float64)
-    t = np.asarray(references['official_to_online']['t'], dtype=np.float64)
-    S = np.eye(4, dtype=np.float64)
-    S[:3, :3] = s * R
-    S[:3, 3] = t
-    return S
+def _pose_w2c(c2w_official, references):
+    """Place an official-NVS camera in the online world and return rigid w2c.
+
+    The fitted transform is a similarity on *world points*::
+
+        p_online = s * R_gauge @ p_official + t_gauge
+
+    A camera pose is not a point: the rotation must stay orthonormal.  Hence::
+
+        R_online = R_gauge @ R_camera
+        t_online = s * R_gauge @ t_camera + t_gauge
+        w2c      = inverse([R_online | t_online])
+
+    The COLMAP gauge fit is an independent cross-check and is never applied to
+    the official NVS cameras.
+    """
+    sim = references['official_to_online']
+    scale = float(sim['scale'])
+    R_gauge = np.asarray(sim['R'], dtype=np.float64)
+    t_gauge = np.asarray(sim['t'], dtype=np.float64)
+    c2w = np.asarray(c2w_official, dtype=np.float64)
+    R_cam = c2w[:3, :3]
+    t_cam = c2w[:3, 3]
+    R_online = R_gauge @ R_cam
+    t_online = scale * (R_gauge @ t_cam) + t_gauge
+    ortho_err = float(np.max(np.abs(R_online @ R_online.T - np.eye(3))))
+    det = float(np.linalg.det(R_online))
+    if ortho_err > 1e-5 or abs(det - 1.0) > 1e-5:
+        raise SystemExit('official->online rotation is not rigid: '
+                         'ortho_err=%.3e det=%.9f' % (ortho_err, det))
+    online = np.eye(4, dtype=np.float64)
+    online[:3, :3] = R_online
+    online[:3, 3] = t_online
+    return np.linalg.inv(online)
+
+
+def _virtual_entry(entry):
+    """Same frame identity, but the training virtual320 render domain."""
+    view = dict(entry)
+    view.update(width=VIRTUAL_WIDTH, height=VIRTUAL_HEIGHT,
+                fx=VIRTUAL_FX, fy=VIRTUAL_FY, cx=VIRTUAL_CX, cy=VIRTUAL_CY,
+                official_width=int(entry['width']),
+                official_height=int(entry['height']),
+                K_semantics='training virtual320 pinhole used by the renderer')
+    return view
+
+
+def _virtual_to_official_pixels(entry, width=VIRTUAL_WIDTH,
+                                height=VIRTUAL_HEIGHT):
+    """Integer virtual pixel centres -> official processed pixel coordinates.
+
+    Both cameras share the same optical axis: the virtual ray of integer pixel
+    ``(u, v)`` is ``((u-cx_v)/fx_v, (v-cy_v)/fy_v, 1)`` and lands at
+    ``(fx_o*x+cx_o, fy_o*y+cy_o)`` in the official processed image.
+    """
+    us = np.arange(int(width), dtype=np.float64)
+    vs = np.arange(int(height), dtype=np.float64)
+    uu, vv = np.meshgrid(us, vs)
+    x = (uu - VIRTUAL_CX) / VIRTUAL_FX
+    y = (vv - VIRTUAL_CY) / VIRTUAL_FY
+    uo = float(entry['fx']) * x + float(entry['cx'])
+    vo = float(entry['fy']) * y + float(entry['cy'])
+    valid = ((uo >= 0.0) & (uo <= float(entry['width']) - 1.0)
+             & (vo >= 0.0) & (vo <= float(entry['height']) - 1.0))
+    return uo, vo, valid
+
+
+def _resample_official_to_virtual(entry):
+    """Bilinear resample the official processed RGB onto the virtual rays.
+
+    Returns ``(gt_chw, valid)``.  The actual manifest valid domain is 1.0; an
+    out-of-domain pixel is not silently filled, it raises instead.
+    """
+    rgb = _load_rgb(entry['image_path']).astype(np.float64)
+    if rgb.shape[:2] != (int(entry['height']), int(entry['width'])):
+        raise SystemExit('official image size %s != manifest %dx%d'
+                         % (rgb.shape[:2], int(entry['width']),
+                            int(entry['height'])))
+    uo, vo, valid = _virtual_to_official_pixels(entry)
+    if not bool(valid.all()):
+        raise SystemExit('virtual domain leaves the official image for %s'
+                         % entry['uid'])
+    u0 = np.floor(uo).astype(np.int64)
+    v0 = np.floor(vo).astype(np.int64)
+    u1 = np.minimum(u0 + 1, rgb.shape[1] - 1)
+    v1 = np.minimum(v0 + 1, rgb.shape[0] - 1)
+    du = (uo - u0)[..., None]
+    dv = (vo - v0)[..., None]
+    out = ((1.0 - du) * (1.0 - dv) * rgb[v0, u0]
+           + du * (1.0 - dv) * rgb[v0, u1]
+           + (1.0 - du) * dv * rgb[v1, u0]
+           + du * dv * rgb[v1, u1])
+    import torch
+    gt = torch.from_numpy((out / 255.0).astype(np.float32)).permute(2, 0, 1)
+    return gt.contiguous(), valid
+
+
+def _render_rgb(rets):
+    """Full CHW RGB from the real renderer return contract.
+
+    ``diff_surfel_rasterization`` returns ``out_color`` shaped ``(3, H, W)``;
+    indexing ``[0]`` would silently drop two colour channels.
+    """
+    image = rets['render']
+    if image.ndim != 3 or image.shape[0] != 3:
+        raise RuntimeError('renderer RGB must be CHW (3,H,W), got %s'
+                           % (tuple(image.shape),))
+    return image.clamp(0.0, 1.0).float()
 
 
 def _args_defaults():
@@ -208,7 +322,6 @@ def main(argv=None):
         raise SystemExit('official-NVS->online transform missing')
     if references.get('gates', {}).get('official_test_used_for_fit'):
         raise SystemExit('references used official test identities for fitting')
-    S = _sim3(references)
     entries = manifest['entries']
     if args.max_frames and args.max_frames < len(entries):
         entries = entries[:args.max_frames]
@@ -237,17 +350,17 @@ def main(argv=None):
 
     def do_render(entry):
         c2w_official = np.asarray(entry['c2w_official_cv'], dtype=np.float64)
-        c2w_online = S @ c2w_official
-        w2c_online = np.linalg.inv(c2w_online)
-        rgb = _load_rgb(entry['image_path'])
-        gt = torch.from_numpy(rgb.astype(np.float32) / 255.0).permute(2, 0, 1).contiguous().cuda()
-        cam = _camera_from_online(entry, w2c_online, gt, 'cuda')
-        return cam, gt
+        w2c_online = _pose_w2c(c2w_official, references)
+        gt, _valid = _resample_official_to_virtual(entry)
+        view_entry = _virtual_entry(entry)
+        gt = gt.cuda()
+        cam = _camera_from_online(view_entry, w2c_online, gt, 'cuda')
+        return cam, gt, view_entry
 
     scored = entries
     warm_cams = scored[:max(0, args.warmup)]
     for entry in warm_cams:
-        cam, _ = do_render(entry)
+        cam, _, _ = do_render(entry)
         with torch.no_grad():
             render(cam, gaussians, pipe, background)
         torch.cuda.synchronize()
@@ -255,7 +368,7 @@ def main(argv=None):
 
     for ordinal, entry in enumerate(scored):
         t0 = time.perf_counter()
-        cam, gt = do_render(entry)
+        cam, gt, view_entry = do_render(entry)
         load_sec += time.perf_counter() - t0
         start = torch.cuda.Event(enable_timing=True)
         end = torch.cuda.Event(enable_timing=True)
@@ -269,7 +382,7 @@ def main(argv=None):
         event_sec = start.elapsed_time(end) / 1000.0
         render_event_sec += event_sec
 
-        image = rets['render'].clamp(0.0, 1.0)[0].float()
+        image = _render_rgb(rets)
         gt01 = gt.clamp(0.0, 1.0)
         t2 = time.perf_counter()
         record = metric_record(image, gt01, mask_id='full',
@@ -290,7 +403,14 @@ def main(argv=None):
             'strict_ssim_full_window': strict,
             'lpips_vgg': lp,
             'render_event_ms': event_sec * 1000.0,
-            'width': int(entry['width']), 'height': int(entry['height']),
+            'width': int(view_entry['width']),
+            'height': int(view_entry['height']),
+            'official_width': int(entry['width']),
+            'official_height': int(entry['height']),
+            'official_fx': float(entry['fx']),
+            'official_fy': float(entry['fy']),
+            'official_cx': float(entry['cx']),
+            'official_cy': float(entry['cy']),
         }
         rows.append(row)
         jsonl.write(json.dumps(row, sort_keys=True) + '\n')
@@ -392,6 +512,21 @@ def main(argv=None):
         'n_gaussians': int(gaussians.get_xyz.shape[0]),
         'n_frames': len(rows),
         'warmup_excluded': len(warm_cams),
+        'evaluation_domain': {
+            'render_width': VIRTUAL_WIDTH, 'render_height': VIRTUAL_HEIGHT,
+            'K': [[VIRTUAL_FX, 0.0, VIRTUAL_CX],
+                  [0.0, VIRTUAL_FY, VIRTUAL_CY],
+                  [0.0, 0.0, 1.0]],
+            'pixel_convention': 'integer OpenCV pixel centres; principal point (159.5,119.5)',
+            'official_processed_width': int(entries[0]['width']) if entries else None,
+            'official_processed_height': int(entries[0]['height']) if entries else None,
+            'gt_resampling': ('each official processed image resampled bilinearly '
+                              'through its own per-frame PINHOLE K onto the same '
+                              'virtual320 rays and valid domain'),
+            'official_K_used_for_rendering': False,
+            'valid_fraction': 1.0,
+            'mixed_batch': False,
+        },
         'in': _summary(in_rows), 'out': _summary(out_rows),
         'all': _summary(rows),
         'fps': {
@@ -417,6 +552,9 @@ def main(argv=None):
         'coordinate_chain': {
             'official_to_online_scale': float(references['official_to_online']['scale']),
             'official_gauge_is_eval_reference_only': True,
+            'camera_pose_composition': ('R_online = R_gauge @ R_camera; '
+                                        't_online = s * R_gauge @ t_camera + t_gauge; '
+                                        'w2c = inverse(c2w), rotation remains SO(3)'),
             'colmap_to_online_scale_cross_check': float(references['colmap_to_online']['scale']),
             'colmap_gauge_not_applied_to_official_poses': True,
             'online_to_tls_scale_is_one': bool(references['online_to_tls']['scale'] == 1.0),
@@ -435,7 +573,8 @@ def main(argv=None):
     }
     fields = ['uid', 'split', 'source_time', 'psnr_db', 'sse_rgb', 'n_elements',
               'strict_ssim_full_window', 'lpips_vgg', 'render_event_ms',
-              'width', 'height']
+              'width', 'height', 'official_width', 'official_height',
+              'official_fx', 'official_fy', 'official_cx', 'official_cy']
     with open(out / 'per_image.csv', 'w', newline='') as stream:
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()

@@ -569,7 +569,17 @@ def _fit_sim3(src, dst):
     }
 
 
-def _degeneracy(points):
+def _degeneracy(points, units='native_gauge'):
+    """Spread diagnostics for a point set in its own coordinate system.
+
+    ``units`` names the gauge of ``points`` and is recorded as metadata only.
+    Official NVS and COLMAP poses live in their own arbitrary gauge, so their
+    axis-aligned extent is *not* a metre measurement; it is never scaled or
+    rotated into a claimed world-axis box.  Only online-body/TLS inputs are
+    metric.  The numeric spread gate is unchanged and never scaled.
+    """
+    if units not in ('native_gauge', 'metre'):
+        raise ValueError('unsupported degeneracy units: %r' % (units,))
     p = np.asarray(points, dtype=np.float64)
     centered = p - p.mean(0)
     sv = np.linalg.svd(centered, compute_uv=False)
@@ -577,7 +587,11 @@ def _degeneracy(points):
         'n': int(len(p)),
         'singular_values': sv.tolist(),
         'min_singular_value': float(sv[-1]),
-        'bbox_extent_m': (p.max(0) - p.min(0)).tolist(),
+        # Axis-aligned extent in the input's own gauge.  The unit is explicit:
+        # 'native_gauge' is arbitrary and must not be reported as metres.
+        'bbox_extent': (p.max(0) - p.min(0)).tolist(),
+        'bbox_extent_units': units,
+        'bbox_extent_axis_aligned_in_input_gauge': True,
         'ok_spread': bool(sv[-1] > 1e-3 and (p.max(0) - p.min(0)).max() > 0.5),
     }
 
@@ -640,7 +654,7 @@ def _colmap_crosscheck(entries, colmap_tol, min_matches):
     c_rots = np.asarray(c_rots)
     o_centers = np.asarray(o_centers)
     o_rots = np.asarray(o_rots)
-    deg = _degeneracy(c_centers)
+    deg = _degeneracy(c_centers, units='native_gauge')
     if not deg['ok_spread']:
         raise SystemExit('COLMAP matches are degenerate: %s' % deg)
     fit = _fit_sim3(c_centers, o_centers)
@@ -685,7 +699,7 @@ def _gt_fit(entries, Tci, gt_tol, min_matches):
     if keep.sum() < min_matches:
         raise SystemExit('only %d admitted frames match GT within %.3fs'
                          % (int(keep.sum()), float(gt_tol)))
-    deg = _degeneracy(online_body[keep])
+    deg = _degeneracy(online_body[keep], units='metre')
     if not deg['ok_spread']:
         raise SystemExit('online->TLS matches are degenerate: %s' % deg)
     return (_fit_rigid(online_body[keep], matches[keep]),
@@ -802,7 +816,7 @@ def fit_references(admitted_path, out_path, gt_tol=0.02, colmap_tol=0.05,
     Ro = np.asarray(fit_official['R'], dtype=np.float64)
     official_angles = [_rotation_angle_deg(Ro @ oc_rots[i], on_rots[i])
                        for i in range(len(oc_rots))]
-    deg_official = _degeneracy(oc_centers)
+    deg_official = _degeneracy(oc_centers, units='native_gauge')
     if not deg_official['ok_spread']:
         raise SystemExit('official NVS matches are degenerate: %s' % deg_official)
     if not (0.0 < float(fit_official['scale']) < 1e6

@@ -2,12 +2,16 @@
 
 > 2026-11-14 瘦身：原 132 KB 累积正文已**逐字**归档至 [review_before_slim_20261114.md](research/archive/legacy/review_before_slim_20261114.md)（更早轮次见 [review_history.md](research/archive/legacy/review_history.md)）。
 > 本文件今后只放**最近一轮**独立审查结论的摘要（≤ 1 屏）+ 下表索引；每轮关闭后，把上一轮摘要从这里移入归档并在表中追加一行。
-> 自 GS-A5 起的审查（GS-A5…A8、TB-N、OFF-Q、EXT-G1、CROSS-*、DYN-V1、AUDIT-18+、Oxford）不在本文件中，其审查文件见 [实验索引](research/experiments/INDEX.md) 与各 `docs/**/*_review*.md`。
+> 自 GS-A5 起各轮完整审稿（GS-A5…A8、TB-N、OFF-Q、EXT-G1、CROSS-*、DYN-V1、AUDIT-18+、Oxford）见 [实验索引](research/experiments/INDEX.md) 与各 `docs/**/*_review*.md`。
 > 命名/章节规范见 [research/naming.md](research/naming.md)。
 
 ## 最近一轮
 
-- 暂无新增（项目因主模型额度耗尽暂停；恢复后的第一轮审查写在此处）。
+**OXF-ENTRY，2026-11-17 UTC：closed_limited / accept_with_limits。** [Gemini初审](docs/graduation/oxf_entry_review_gemini.md)成功；Go月额耗尽后由未参与设计/实现/猜想的[独立Codex定点关闭](docs/graduation/oxf_entry_review_codex_close.md)，非Gemini复审。CPU/账本及单位/时间覆盖解释已关闭。
+
+接收seed1/partial/raw→processed NVS、render-only FPS及独立TLS受限读数；completed4435（旧2139）、历史归属unknown、checkpoint后TypeError/guard124非正常成功、Planner误中断/用户补偿和保守353.170320234<430s限制保留。不支持SOTA/normal因果/全流程FPS。Architect waiver已交，无运行任务。[完整报告/合同与角色链](research/experiments/closed/OXF-ENTRY/meta.md)保留。
+
+[两张下一CPU卡](docs/graduation/oxf_entry_planner_synthesis.md#oxf-cpu-package)待用户批准，未执行；2026-11-17已按真实外接归档清单恢复5处引用，当前全局new_broken=0；审查当时5缺口保留为历史，见[DEC-011](research/decisions.md#dec-011-先恢复外接归档引用再提交git)。
 
 ## 归档索引（原文顺序，标题含日期/审查者/范围）
 

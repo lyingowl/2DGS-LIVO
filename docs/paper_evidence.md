@@ -556,3 +556,15 @@ Oxford Spires Keble-04原首bag，请求源140s，official LIVO img_en1；本机
 内核host RAM OOM anon11919792KiB=11.36759949GiB已证，非CUDA OOM。全程raw payload约12.09698GiB仅量级，非OOM时队列深度/具体分配测量。两个synthetic clock小环境累计198/196回调、只保存首10样本，不证明真实场景连续时钟；第二次为无有证修正的普通复验/协议偏差。archive为构建后FE6前而非构建前冻结；fixture/sourceSnapshot额外hash如实保留不复算。12:50:42Z output12.696708GiB/free7.398708GiB仅当前盘点，非历史峰值。
 
 无本方法checkpoint/NVS双集合/TLS表面/FPS；真实test/unknown消费隔离、9射线/世界坐标链仍未完成，不能从失败判VIO或GS质量。完整合同/实态见[归档](../research/archive/plan_history/plan_history_cross_d1_r_close_20261112.md)；[CLK-1待审](../plan.md#10-clk-1多端时钟与监督器定位待用户批准未派发)不等于执行授权，不以文书关闭封板原质量目标。
+
+## [OXF-ENTRY] Oxford单seed受限NVS/TLS/render测量（2026-11-17 UTC）
+
+本轮`closed_limited / accept_with_limits`：[执行报告](graduation/oxford_user_entry_run_report.md)、[Gemini初审原文](graduation/oxf_entry_review_gemini.md)、[独立Codex点闭](graduation/oxf_entry_review_codex_close.md)、[完整合同含补偿例外](../research/archive/plan_history/plan_history_oxf_entry_close_20261117.md#oxf-entry)、[closed dossier](../research/experiments/closed/OXF-ENTRY/meta.md)。接收以下限定测量，不升级现有动态/normal因果/多seed/全流程实时主张。
+
+Oxford Spires Keble-04，RTX3060 Laptop6GB，TB1-static seed1，真实online provider/LatestK4/history按已记录处理壁钟1×释放；源137.6984055/140s partial，checkpoint004450/N423142，87实际准入训练相机。完整官方cam0留出128（in23/out105）、同virtual320/raw训练→official processed GT：all PSNR9.5082246dB、strictSSIM.2847086、LPIPS-VGG.6262178，in12.4953/out8.8539dB。5warmup不计，CUDA event render-only177.638/同步host175.361FPS，非在线全流程或前后端并发速度。
+
+87实际训练相机expected-depth表面，alpha≥.5/depth[.3,60]m/stride2/voxel.02m、训练侧25m公共ROI、独立scale1 TLS链，recon1,565,845/TLS28,718,341点：accuracy均值.379762m、completeness1.538752m、Chamfer.959257m（双向均值平均，m非平方），F1@.05=.156734/@.10=.358736。此为G5独立几何读数，不是法向正则收益证明。
+
+真实有效completed补偿4435/skip14/cancel1，旧2139/skip6，不以checkpoint4450/raw2145替代。有效checkpoint之后R4 TypeError、guard124的异常训练终态保留；CPU未来producer修复不回填4435个历史NULL occurrence，单步归属/跨阶段守恒unknown/insufficient。strict cloud入口mono未保存；raw/processed光度链未知，native NVS gauge不能当米制bbox，时间out不证明空间全未覆盖。已定位last-admitted pose参考耦合风险未在本轮修改、画质贡献未测。
+
+原Planner误取消训练及用户唯一补偿责任/授权、3前CUDA失败、原2phase/350s合同保留；实际3CUDA，guard169.93316556与wrapper171s分列，旧精确exitunknown，严格保守累计353.170320234s<430，观测活动259.019525s不是精确总账。CPU归属/单位/测试入口返修和Architect最终waiver已关闭，不形成新GPU成功运行。未来[两张CPU卡](graduation/oxf_entry_planner_synthesis.md#oxf-cpu-package)仅待审，未登记/执行，不以oracle增益/填白或新mask替换本轮成绩；约22dB×约5数据集的具体口径TBD不因本轮结案通过。2026-11-17按真实外接归档清单恢复5处原引用，当前new_broken=0；原审查当时的缺口事实不改，见[DEC-011](../research/decisions.md#dec-011-先恢复外接归档引用再提交git)。

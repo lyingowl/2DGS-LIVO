@@ -14,3 +14,14 @@ class ColorRGBA:
         self.g = 0.0
         self.b = 0.0
         self.a = 1.0
+
+
+class String:
+    """Minimal std_msgs/String stand-in: ``data`` defaults to ``''``.
+
+    Only the constructor/default contract used by the CPU production test is
+    provided; this is not a new message framework.
+    """
+
+    def __init__(self, data=''):
+        self.data = data

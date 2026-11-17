@@ -61,7 +61,7 @@ Plan section numbers by era (from `plan_audit.md` headings and `plan_history_*` 
 | 2026-11-09/10 | §23 / §24 | `OFF-Q1` / `OFF-Q2` |
 | 2026-11-10 | §25 / §26 / §27 / §28 | `EXT-G1` / `CROSS-C1` / `CROSS-C2` / `DYN-V1` |
 | slimmed plan (2026-11-11/12) | §6 / §7 / §8 / §9 | `GRAD` P0–P3 packages / `GRAD-R1` (paused) / `CROSS-D1` / `CROSS-D1-R` |
-| current `plan.md` | §0 / §2 / §3 / §4–5 / §6 / §7 / §8–9 / §10 | discipline / `TB-1` reference / D01 eval reference / seals & stage status / `GRAD` P0–P3 history / `AUDIT-18`+`R0` / old Oxford entry (`CROSS-D1`, `CROSS-D1-R`, `CLK-1`) / `OXF-ENTRY` (O-0/O-1/O-2) |
+| current `plan.md` (2026-11-16) | legacy §0 / §2 / §3 / §4–5 / §6 / §7 / §8–9; `[OXF-ENTRY]` (closed_limited) replaces old §10 | discipline / `TB-1` reference / D01 eval reference / seals & stage status / `GRAD` P0–P3 history / `AUDIT-18`+`R0` / old Oxford entry (`CROSS-D1`, `CROSS-D1-R`, `CLK-1`) / `OXF-ENTRY` (O-0/O-1/O-2) |
 
 Audit rounds ↔ plan revisions: `AUDIT-01` (§19) · `02` (§20) · `03` (§20–21) · `04–05` (§21) · `06` (workflow) · `07` (§21→§22) ·
 `08` (§22→§23) · `09` (§23→§24) · `10` (§24→§25) · `11` (§25→§26) · `12` (§26→§27) · `13` (§27→§28) · `14` (full plan, post DYN-V1) ·

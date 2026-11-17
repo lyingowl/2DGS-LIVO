@@ -118,3 +118,19 @@ question and pass criterion is not approved. The Planner keeps the tree current;
 - Code health: `python research/tools/code_metrics.py` at each round close (Architect).
 - Session end checklist: update `current_state.md` → append `timeline.md` → (if decision) `decisions.md` → (if experiment state changed) `INDEX.md` → rewrite `handoff.md`.
 - Periodic roll-up (when `progress.md` or `review.md` > ~60 KB): move older rounds verbatim to `research/archive/legacy/` and leave a summary + link.
+
+<a id="storage-policy"></a>
+
+## Storage policy — latest round local, historical bulk external
+
+Accepted user direction, 2026-11-17 UTC. This section is the single detailed source for storage discipline; plan/state/decisions link here rather than maintaining parallel rules.
+
+The local machine retains only the **latest experiment round's complete working set**. A round includes all its arms/seeds and the necessary logs, checkpoints and recovery material, not merely the newest attempt or model. Reports, configuration, small manifests/indexes and maintained source code remain in the repository. Historical bulky output, renders, replay records, checkpoints and frozen experiment-source snapshots belong on the external disk; their frozen contents must not change.
+
+Keep existing `output/...` entry points and references usable. Prefer per-directory symlinks to the external archived directory, and record the actual archive target in the corresponding experiment metadata. Establish the real mounted disk and archive path first; a similarly named old project or backup is not evidence that it is the current archive root.
+
+Remove a local historical copy **only after the corresponding originals have been fully transferred**, critical assets are readable, and the retained entry points/relative references work. Use direct inventory/readability checks, not hashes, for this storage workflow. Never remove the sole copy or alter frozen content. These conditions protect the whole round's recovery material, not only its final checkpoint.
+
+If the external disk is unmounted or the archive directory is unknown, report the specific affected assets and the condition for reconnecting them. Do not automatically re-download or copy historical bulk back to local storage, create substitute artifacts, or infer loss from unresolved references. Restore access through the authentic archive/mapping once confirmed. A storage-location blocker applies to the affected transfer/reference operation, not to unrelated ready scientific or documentation work.
+
+Policy registration does not itself perform transfers/deletions or claim a completed migration. Current verified location and entry mapping are maintained in [handoff: confirmed archive](handoff.md#archive-map), with current operational state in `current_state.md`; this does not change the storage, scientific or permission boundaries above.

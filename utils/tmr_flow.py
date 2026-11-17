@@ -73,7 +73,9 @@ def occurrence(value):
 
 def row_occurrences(row):
     if row['stage']=='optimizer_completed' and row.get('participant_occurrence_ids'):
-        return row['participant_occurrence_ids']
+        # Missing participants stay missing.  A None/empty entry is not a
+        # synthetic occurrence and must never share one merged identity.
+        return [oid for oid in row['participant_occurrence_ids'] if oid]
     return [row['occurrence_id']] if row.get('occurrence_id') else []
 
 
@@ -427,6 +429,11 @@ def flow_integrity(rows):
     tap-cache eviction observation, not a claimed ATS timeout callback.
     """
     errors, unknown, by = [], [], defaultdict(list)
+    # Rows without a concrete occurrence ID (for example an optimizer
+    # completion whose participant_occurrence_ids is [None]) are counted as
+    # explicitly unknown attribution.  They are never merged into one
+    # synthetic entity, never zero-filled and never treated as a pass.
+    missing_attribution = defaultdict(list)
     event_index={r.get('event_id'):r for r in rows}
     ids = [r.get('event_id') for r in rows]
     if ids != list(range(1, len(rows)+1)):
@@ -437,7 +444,7 @@ def flow_integrity(rows):
         for oid in row_occurrences(r):
             by[oid].append(r)
         if not row_occurrences(r) and r['stage'] in ('rgb_received','odom_received','cloud_received','accept_train','accept_test','optimizer_completed'):
-            unknown.append('missing occurrence_id:'+r['stage'])
+            missing_attribution[r['stage']].append(r.get('event_id'))
         if r['stage']=='sync_observation_lost' or r.get('missing_receive_tap') or (r['stage']=='sync_unmatched' and r.get('evidence')!='actual_ATS_outcome'):
             unknown.append('ATS disposition unknown:'+str(r.get('occurrence_id')))
         if r['stage']=='optimizer_completed':
@@ -496,40 +503,75 @@ def flow_integrity(rows):
                                'extended', 'dedup_no_novel', 'recheck_no_novel'}
     for oid, rr in by.items():
         stages=Counter(r['stage'] for r in rr)
-        for s in ('source_published','rgb_received','odom_received','cloud_received','synced','sync_unmatched','enqueued','drop_full','dequeued','flush','accept_train','accept_test','policy_reject','cloud_outcome'):
+        # Replay-domain releases are recorded with their own stage and an
+        # explicit domain marker.  They are never presented as a live ROS
+        # receive or an ATS sync.
+        replay_domain = any(str(r.get('domain') or '') == 'replay' for r in rr)
+        replay_stage = ('rgb_replayed' if stages['rgb_replayed']
+                        else 'cloud_replayed' if stages['cloud_replayed'] else None)
+        for s in ('source_published','rgb_received','odom_received','cloud_received',
+                  'rgb_replayed','cloud_replayed','synced','sync_unmatched',
+                  'enqueued','drop_full','dequeued','flush','accept_train',
+                  'accept_test','policy_reject','cloud_outcome',
+                  'superseded_by_latest'):
             if stages[s]>1:
-                errors.append(oid+':duplicate '+s)
+                errors.append(str(oid)+':duplicate '+s)
         def branch(parent, children):
             n=sum(stages[c] for c in children)
             if n>1 or (n and not stages[parent]):
-                errors.append(oid+':invalid branch '+parent)
-        kind=next((s.split('_')[0] for s in ('rgb_received','odom_received','cloud_received') if stages[s]),None)
+                errors.append(str(oid)+':invalid branch '+parent)
+        kind=next((s.split('_')[0] for s in ('rgb_received','odom_received','cloud_received','rgb_replayed','cloud_replayed') if stages[s]),None)
         if kind:
             receive=kind+'_received'
-            if not stages['source_published']:
-                unknown.append(oid+':source publication unknown')
-            if kind in ('rgb','odom'):
-                branch(receive,('synced','sync_unmatched'))
-                if not stages['synced'] and not any(r['stage']=='sync_unmatched' and r.get('evidence')=='actual_ATS_outcome' for r in rr):
-                    unknown.append(oid+':sync outcome not observed; unresolved/in-flight')
+            if replay_domain:
+                if not stages['source_published']:
+                    unknown.append(str(oid)+':live source publication unknown (replay domain)')
+                if replay_stage:
+                    branch(replay_stage,('enqueued','drop_full'))
+                else:
+                    unknown.append(str(oid)+':replay release stage missing (replay domain)')
                 if kind=='rgb':
-                    branch('synced',('enqueued','drop_full','bridge_invalid'))
+                    # The live ATS pairing never ran for a replayed release.
+                    unknown.append(str(oid)+':live ATS sync not observed (replay domain)')
+                    branch('enqueued',('dequeued','flush'))
+                else:
+                    branch('enqueued',('dequeued','flush'))
             else:
-                branch(receive,('enqueued','drop_full','bridge_invalid'))
+                if not stages['source_published']:
+                    unknown.append(str(oid)+':source publication unknown')
+                if kind in ('rgb','odom'):
+                    branch(receive,('synced','sync_unmatched'))
+                    if not stages['synced'] and not any(r['stage']=='sync_unmatched' and r.get('evidence')=='actual_ATS_outcome' for r in rr):
+                        unknown.append(str(oid)+':sync outcome not observed; unresolved/in-flight')
+                    if kind=='rgb':
+                        branch('synced',('enqueued','drop_full','bridge_invalid'))
+                else:
+                    branch(receive,('enqueued','drop_full','bridge_invalid'))
         elif any(stages[s] for s in ('enqueued','dequeued','accept_train','accept_test','optimizer_completed')):
-            errors.append(oid+':missing receive')
+            if replay_domain:
+                unknown.append(str(oid)+':live receive not observed (replay domain)')
+            else:
+                errors.append(str(oid)+':missing receive')
         branch('enqueued',('dequeued','flush'))
         if stages['selected'] and not stages['accept_train']:
-            errors.append(oid+':selection without accepted train')
+            errors.append(str(oid)+':selection without accepted train')
         branch('dequeued',('accept_train','accept_test','policy_reject'))
         if stages['optimizer_completed'] and (not stages['accept_train'] or stages['accept_test']):
-            errors.append(oid+':optimizer without accepted train')
-        order=['source_published']+([kind+'_received'] if kind else [])+['synced','enqueued','dequeued']
+            errors.append(str(oid)+':optimizer without accepted train')
+        if replay_domain:
+            order=([replay_stage] if replay_stage else [])+['enqueued','dequeued']
+        else:
+            order=['source_published']+([kind+'_received'] if kind else [])+['synced','enqueued','dequeued']
         order += ['accept_train' if stages['accept_train'] else 'accept_test','selected','optimizer_completed']
         times=[next(r['monotonic_ns'] for r in rr if r['stage']==s) for s in order if stages[s]]
         if times != sorted(times):
-            errors.append(oid+':event time order')
-        terminal=next((s for s in ('drop_full','bridge_invalid','flush','sync_unmatched','policy_reject','accept_train','accept_test','cloud_outcome') if stages[s]),'in_flight')
+            errors.append(str(oid)+':event time order')
+        terminal_stages=('drop_full','bridge_invalid','flush','sync_unmatched','policy_reject','accept_train','accept_test','cloud_outcome')
+        if replay_domain:
+            # A latest-value queue eviction is a closed terminal for a replay
+            # release; the live contract keeps its existing semantics.
+            terminal_stages=terminal_stages+('superseded_by_latest',)
+        terminal=next((s for s in terminal_stages if stages[s]),'in_flight')
         topic = next((r.get('topic') for r in rr if isinstance(r.get('topic'), str)
                       and r.get('topic')), None)
         cloud_terminal = next((r for r in rr if r['stage'] == 'cloud_outcome'), None)
@@ -537,7 +579,9 @@ def flow_integrity(rows):
                                 ('drop_full', 'bridge_invalid', 'flush',
                                  'sync_unmatched', 'policy_reject')), None)
         terminal_reason = (cloud_terminal or policy_terminal or {}).get('reason')
-        if terminal_reason == 'unknown_provenance':
+        if replay_domain and stages['superseded_by_latest']:
+            category = 'superseded'
+        elif terminal_reason == 'unknown_provenance':
             category = 'unknown_rejected'
         elif stages['drop_full']:
             category = 'queue_full_rejected'
@@ -557,14 +601,40 @@ def flow_integrity(rows):
             category = 'in_flight'
         summary[oid]=dict(stages=dict(stages), disposition=terminal,
                           topic=topic, terminal_reason=terminal_reason,
-                          service_category=category)
+                          service_category=category,
+                          domain='replay' if replay_domain else 'unspecified')
         if topic:
             by_topic[topic][category] += 1
             by_topic[topic]['total_occurrences'] += 1
+    attribution_unknown={}
+    for stage, eids in missing_attribution.items():
+        clean_ids=[e for e in eids if isinstance(e, int)]
+        attribution_unknown[stage]=dict(
+            count=len(eids),
+            first_event_id=min(clean_ids) if clean_ids else None,
+            last_event_id=max(clean_ids) if clean_ids else None,
+            per_event_attribution='unknown')
+        # One aggregated unknown entry per stage: the count is preserved but no
+        # synthetic participant identity is created for the missing rows.
+        unknown.append('missing occurrence_id:'+stage)
+    attribution=dict(
+        known_occurrences=len(by),
+        missing_occurrence_id=attribution_unknown,
+        status='unknown' if missing_attribution else 'observed',
+        conservation_claim=('not_established_missing_participants'
+                            if missing_attribution else
+                            'not_a_realtime_or_spatial_coverage_claim'),
+        policy=('rows without a concrete occurrence_id are counted as unknown; '
+                'they are never merged into one entity, zero-filled or invented'))
     return dict(status='invalid' if errors else 'partial' if unknown else 'complete',
                 errors=errors, unknown=unknown, per_occurrence=summary,
                 by_topic={topic: dict(counts) for topic, counts in by_topic.items()},
+                attribution=attribution,
                 conservation_residual=0 if not errors else None,
+                conservation_scope=('error-free local accounting only; '
+                                    'per-occurrence participant identity stays '
+                                    'unknown when attribution.missing_occurrence_id '
+                                    'is non-empty'),
                 source_to_receive_status='unknown' if unknown else 'observed',
                 scope='message accounting; no inference of spatial coverage')
 
@@ -630,12 +700,18 @@ def assess(rows, context):
     mature=[];censored=[];latencies=[]
     for oid,d in accepted:
         recv=d.get('rgb_received'); accept=d['accept_train']; done=d.get('optimizer_completed')
-        row=dict(occurrence_id=oid,accepted_ns=accept['monotonic_ns'],receive_ns=None if not recv else recv['monotonic_ns'],
+        replayed=d.get('rgb_replayed')
+        replay_domain=bool(replayed is not None
+                           and str(replayed.get('domain') or '')=='replay')
+        row=dict(occurrence_id=oid,domain='replay' if replay_domain else 'unspecified',
+                 accepted_ns=accept['monotonic_ns'],receive_ns=None if not recv else recv['monotonic_ns'],
                  completed_ns=None if not done or done['monotonic_ns']>finish else done['monotonic_ns'])
         row['receive_to_accept_sec']=None if recv is None else (accept['monotonic_ns']-recv['monotonic_ns'])/NS
         row['waiting_sec']=(finish-accept['monotonic_ns'])/NS
         if recv is None:
-            row['status']='unknown_receive';mature.append(row);continue
+            # A replay release has no live receive instant; never invent one.
+            row['status']=('replay_domain_no_live_receive' if replay_domain
+                           else 'unknown_receive');mature.append(row);continue
         if recv['monotonic_ns']>finish-NS:
             row['status']='right_censored_last_second';censored.append(row);continue
         valid=bool(done and done['monotonic_ns']<=finish and done.get('completion_evidence')=='cuda_event_synchronize' and done.get('finite_loss') is True and done.get('effective_gradient') is True)
@@ -651,7 +727,7 @@ def assess(rows, context):
                             completed_latency_p50_sec=float(np.quantile(latencies,.5)) if latencies else None,
                             completed_latency_p95_sec=float(np.quantile(latencies,.95)) if latencies else None,
                             completed_coverage=sum(x['status']=='completed' for x in mature)/len(mature) if mature else None)
-    checks['train_timely']=_check(None if not mature or any(x['status']=='unknown_receive' for x in mature) else timely/len(mature)>=.95,timely,len(mature),threshold=.95,deadline_sec=1.)
+    checks['train_timely']=_check(None if not mature or any(x['status'] in ('unknown_receive','replay_domain_no_live_receive') for x in mature) else timely/len(mature)>=.95,timely,len(mature),threshold=.95,deadline_sec=1.)
     pubs=[r for r in rows if r['stage']=='preview_published' and start<=r['monotonic_ns']<finish]
     effective=[];last=0;invalid=[];ages=[];publish_delays=[]
     captures=defaultdict(list);renders=defaultdict(list)

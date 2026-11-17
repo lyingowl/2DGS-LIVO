@@ -2,7 +2,7 @@
 """R4 CPU controlled production interfaces and service-adversary tests, no live run."""
 import argparse
 import io
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from contextlib import ExitStack
 from copy import deepcopy
 import json

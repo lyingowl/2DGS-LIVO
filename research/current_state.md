@@ -1,49 +1,19 @@
 # Current research state
 
-> This is a compact recovery document. Update it after a material experiment or
-> a decision; do not append a full session transcript here.
+Updated 2026-11-17 UTC. **OXF-ENTRY: closed_limited / accept_with_limits**. [Final independent Codex point closure](../docs/graduation/oxf_entry_review_codex_close.md) accepts Gemini-audited restricted measurements after CPU/ledger/interpretation repair, not normal training or full-goal PASS.
 
 ## In flight
 
-- **PAUSED (2026-11-14): main-model quota exhausted.** The OXF-ENTRY CPU READY/R3 repair + scientific-eval preparation (plan §10) is not running. Resume when quota returns: re-read `progress.md` top, check whether the Coder session left partial outputs under `output/cross_dataset/oxford_spires/`, then continue; no GPU stage has been started.
+**No scientific or external task running.** Git review, permanent self-contained CPU regression and authentic archive reconnection are complete; all external Code/Reviewer/Architect deliveries received. Regression9tests/.891s/OK/no CUDA initialization is valid and was not rerun. Final documentation link check: links1034/broken23/new_broken0, exit0; checker/knownbroken unchanged. 本轮提交范围与实际提交记录以 `git log` 为准，不在当前状态自填commit ID。OXF-ENTRY closure/CPU-card approval unchanged; Doc actual Codex fallback.
 
-## Last verified
+## Accepted scope / next action
 
-- Date: 2026-11-14
-- Source of truth for detailed status: `progress.md` and `plan.md`
+seed1/virtual320/raw→official processed, source137.698/140s partial: all/in/out PSNR9.508/12.495/8.854dB, render-only177.638FPS, TLS F1@.10m .358736. Completed4435 (old2139); checkpoint then TypeError/exit124 remains abnormal, historical occurrence attribution/strict cloud-entry mono unknown. Planner interruption/one compensation and old failures retained; conservative cumulative353.170320234<430s, not exact260s. [Closed dossier](experiments/closed/OXF-ENTRY/meta.md), [contract archive](archive/plan_history/plan_history_oxf_entry_close_20261117.md#oxf-entry).
 
-## Current objective
+**Scientific next step — await user review:** [OXF-GATE and OXF-DOMAIN independent CPU cards](../docs/graduation/oxf_entry_planner_synthesis.md#oxf-cpu-package); not active/INDEX planned, no execution permission. Posegate state-coupling risk located but not modified or proven quality cause. G5/G7 limited measurement received; Oxford multi-seed not done, G13 only2 sources, ≈22dB/≈5 datasets exact metric TBD unchanged.
 
-Continue the approved 2DGS–FAST-LIVO2 research path without upgrading CPU
-preparation, replay, or historical evidence into a completed scientific result.
+2026-11-17: all5 historical references restored from corresponding external originals; links=1023/broken=23/new_broken=0, exit0 in Planner check. No waiver or historical-text/checker alteration. [Confirmed archive mapping](handoff.md#archive-map) supersedes the earlier unknown-path state.
 
-## Current stage
+## Storage location / next action
 
-- Oxford user-entry adaptation has a normal derived source run recorded.
-- Training/GPU scientific evaluation is not yet reported as completed in the current
-  progress record.
-- Historical stage-6 backend work is archived in `docs/stage6/` and `output/s6/`;
-  do not infer a new baseline from the existence of files alone.
-
-## Active blockers
-
-- Confirm the actual next approved experiment in `plan.md` before running GPU work.
-- Keep source timestamps, identities, held-out frames, and replay causality explicit.
-- Do not claim FPS, ATE, NVS, TLS, or causal attribution without the corresponding
-  measurement and contract.
-
-## Next action
-
-0. Read `research/protocol.md` once; look up the experiment in `research/experiments/INDEX.md`.
-1. Read `plan.md` current section and the top of `progress.md`.
-2. Read the relevant report and review under `docs/` before touching code or output.
-3. If an experiment is approved, create a directory under
-   `research/experiments/active/<EXPERIMENT-ID>/` and record its protocol first.
-
-## Files to read first
-
-1. `AGENTS.md`
-2. `plan.md`
-3. `progress.md`
-4. `review.md`
-5. `research/handoff.md`
+Confirmed archive: `/media/zcyf/新加卷/Project/2d-gaussian-splatting/output_archive_older_than_2026-11-10`, with `MOVE_MANIFEST_2026-11-17.txt` identifying this repository’s output, cutoff2026-11-10,38 moved top-level entries, excluding cross_dataset/newer entries. Planner reconnected those38 absent local entries (including s6≈24G) by symlink only; latest global8 remains local. No further path reply needed, no claim that every historical artifact was newly migrated. [Storage policy](protocol.md#storage-policy) unchanged. Git review/regression/reconnection complete; this round’s actual submission scope/record is determined by `git log`, not a self-referential commit ID in state docs. No scientific run or transfer is authorized.
