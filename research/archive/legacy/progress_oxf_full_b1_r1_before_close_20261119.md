@@ -1,0 +1,12 @@
+# OXF-B1-CPU-FIX — closed
+
+2026-11-19 UTC最新批准：用户已批准OXF-FULL-B1-R1：训练launch→exit≤480墙秒、独立评测≤180墙秒，合计≤660s/≤2触CUDA阶段，含失败且不自动补跑。固定seed1/GATE-on/FIX replay/1x/360源秒、work_sec=419.0（C=READY+418.5s）；使用已审CPU-FIX B1副本，真实事件隔离及新train-only坐标合同不变。Architect须确认实际命令，Coder/Reviewer分别独立Hydrogen，尚未派发。 [R1预注册](../../../docs/graduation/oxf_full_b1_r1_prereg.md)。以下CPU-FIX结案证据保留。
+
+2026-11-19 UTC。[解决报告](../../../docs/graduation/oxf_b1_cpu_fix_report.md) · [独立审查](../../../docs/graduation/oxf_b1_cpu_fix_review.md) · [Architect landing](../../../docs/arch/oxf_b1_cpu_fix_landing.md) · [Architect checkpoint](../../../docs/arch/oxf_b1_cpu_fix_checkpoint.md) (`ok`)。
+
+本轮限 CPU（`CUDA_VISIBLE_DEVICES=""`，`0 CUDA`）完成 `OXF-FULL-B1` 的三项 CPU 前置核验与加固，无需重跑 FIX replay：
+1. **FIX 全量来源 100% 物理核验与异常归因**：对照 `bag0.bag` 逐帧核验全量 `6,725/6,725` 关键帧（全部 `exact=true`、`max_u8_diff=0`、`heldout_uid_hits=0`；`keyframes/001789.npz` `pub_ns==0` 系 `LIVMapper.cpp:1266` 先发图后于 `:1280` 发 sidecar 的发布竞态，其 UID 来自 `img_msg.header.stamp`）与全量 `3,743/3,743` 点云（`missing_color_source_uid=0`、`heldout_color_uid_hits=0`、`median_u8_diff` 中位数 `0.4888 u8`；`pc[340]`/`pc[1021]` 及全序列 `1,385` 帧尾差源于 `handleLIO` 在 `:439` 先发 Pre-VIO `/aft_mapped_to_init` 而 `publish_frame_world` `:1311-1315` 用 Post-VIO `T_f_w_` 采色，全部 `1,385/1,385` 帧经 6-DoF 微调后残差回落至 `post_median <= 0.519` / `post_max <= 1.597 u8`，含启发式初筛 `16` 项全部消解；邻帧 `dk=±1,±2` 错配率 `92.4%–98.0%` 彻底否定错帧采色）。
+2. **B1 工作副本旁路闭合与 `10,468` 全链路由隔离**：[`build_b1_workcopy.py`](../../../cross_dataset/oxford_spires/oxf_full_b1/build_b1_workcopy.py) 在隔离 B1 工作副本中以 opt-in（默认 OFF、零新增 CLI flag、主仓/冻结 `A6`/`OXF-GATE`/FIX replay 零修改）闭合 `CameraProvider` 与 `PointCloudProvider`（单帧 + A5 批处理双路径）直连旁路；[`verify_b1_cpu_fix.py`](../../../cross_dataset/oxford_spires/oxf_full_b1/verify_b1_cpu_fix.py) 验证真实 `10,468` FIX 载荷全链 `249` train / 6 类容器与官方 128 留出 UID 零交集、分模态 E2E 反例 `kf/pc` 各 `2+2` 拦截、直连旁路 `Camera`/`PointCloud` 各 `4/4` 拒收、静态单入口锁与 B1 工作副本 `OXF_GATE_WORKCOPY` `28+24` 回归通过。
+3. **B1 预算拆解与候选草稿配置**：实测 import 中位 `1.6152 s`、`FIX _load(10,468)` 热 `6.9484 s` / 较冷 `10.592 s`、`360 s` 首帧释放 `READY + 416.807294 s`、末帧 `READY + 418.038573 s`、`work_sec = 419.0 s`（`C = READY + 418.5 s`）、收尾 `4.5–9.5 s`，端到端 **`434.06–442.71 s`**，量化排除 `420 s` 并产出不含 `140/160/170` 的草稿配置（`DRAFT_CANDIDATE_UNAPPROVED_DO_NOT_EXECUTE_GPU`）。
+
+独立只读 Reviewer（`0c6f4c0c-695e-4be9-86fc-3ad23315178c`）裁定 **`ACCEPT WITH ERRATA`**，4 项非阻断勘误已在报告、checkpoint、脚本及 `B1` `OXF_GATE_WORKCOPY` 重跑中关闭。**B1-R1预算现已批准480+180=660s，GPU尚未启动**；Architect实际命令待确认，独立Hydrogen未派发。

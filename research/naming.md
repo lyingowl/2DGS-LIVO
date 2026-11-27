@@ -24,7 +24,13 @@ snapshots) motivate the rules below. Process rules stay in [`protocol.md`](proto
 Families in use: `GS` (stage-6/A line code & backend work: `GS-A1…A8`, `GS-B1…B11`, `GS-Q*`, `GS-S*`, `GS-P1`, `GS-HOST-B*`),
 `E-S6` (stage-6 research rounds R2/R3, TM tasks), `TB` (TB-1 baseline, TB-N normals), `OFF` (offline quality),
 `EXT` (external baselines), `CROSS` (cross-sequence/dataset), `DYN` (dynamic inputs), `GRAD` (graduation work packages),
-`OXF` (Oxford entry/scientific eval), `CLK` (clock diagnostics). New families need one line in this file.
+`OXF` (Oxford entry/scientific eval), `CLK` (clock diagnostics),
+`DIAG` (Phase 1 low-intrusion diagnostics: `DIAG-B`, `DIAG-D`, `DIAG-G`),
+`CRED` (Innovation I / Module D: class-agnostic spatiotemporal dynamic credibility, or `DYN-CRED`),
+`SCHED` (Innovation II / Module B: credibility- & forgetting-aware fixed-budget keyframe scheduling),
+`DENS` (Innovation III / Module G: static-credibility-constrained adaptive 2DGS densification),
+`ABL` (2³ factorial and module-internal ablations, e.g. `ABL-DBG`),
+`BENCH` (Phase 3 frozen Resource-Constrained Dynamic LIVO-GS Online Mapping Benchmark). New families need one line in this file.
 Lower-case/snake aliases (`gs_budget_b6`) remain valid *file/dir names* and are mapped in
 [`experiments/INDEX.md`](experiments/INDEX.md).
 
@@ -61,7 +67,8 @@ Plan section numbers by era (from `plan_audit.md` headings and `plan_history_*` 
 | 2026-11-09/10 | §23 / §24 | `OFF-Q1` / `OFF-Q2` |
 | 2026-11-10 | §25 / §26 / §27 / §28 | `EXT-G1` / `CROSS-C1` / `CROSS-C2` / `DYN-V1` |
 | slimmed plan (2026-11-11/12) | §6 / §7 / §8 / §9 | `GRAD` P0–P3 packages / `GRAD-R1` (paused) / `CROSS-D1` / `CROSS-D1-R` |
-| current `plan.md` (2026-11-16) | legacy §0 / §2 / §3 / §4–5 / §6 / §7 / §8–9; `[OXF-ENTRY]` (closed_limited) replaces old §10 | discipline / `TB-1` reference / D01 eval reference / seals & stage status / `GRAD` P0–P3 history / `AUDIT-18`+`R0` / old Oxford entry (`CROSS-D1`, `CROSS-D1-R`, `CLK-1`) / `OXF-ENTRY` (O-0/O-1/O-2) |
+| previous `plan.md` (2026-11-16…22) | legacy §0 / §2 / §3 / §4–5 / §6 / §7 / §8–9; `[OXF-*]` | discipline / `TB-1` reference / D01 eval reference / seals & stage status / `GRAD` P0–P3 history / `AUDIT-18`+`R0` / old Oxford entry / `OXF-ENTRY` .. `OXF-FULL-B1-SUPP` |
+| current `plan.md` (2026-11-23 thesis reframe) | `[THESIS-REFRAME]`, `[PHASE1-DIAG]`, `[PHASE2-CORE]`, `[PHASE3-BENCH]` | 2026-11-22 restructured `D/B/G` innovations & three-track benchmark; Phase 1 (`DIAG-B/D/G`); Phase 2 (`B → D → G`); Phase 3 (`ABL-DBG`, `BENCH`) |
 
 Audit rounds ↔ plan revisions: `AUDIT-01` (§19) · `02` (§20) · `03` (§20–21) · `04–05` (§21) · `06` (workflow) · `07` (§21→§22) ·
 `08` (§22→§23) · `09` (§23→§24) · `10` (§24→§25) · `11` (§25→§26) · `12` (§26→§27) · `13` (§27→§28) · `14` (full plan, post DYN-V1) ·

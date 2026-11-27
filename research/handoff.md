@@ -1,34 +1,27 @@
-# Session handoff — OXF-ENTRY closed_limited / accept_with_limits
+# Handoff Note
 
-2026-11-17 UTC. [Plan](../plan.md#oxf-entry) · [closed dossier](experiments/closed/OXF-ENTRY/meta.md) · [report](../docs/graduation/oxford_user_entry_run_report.md) · [Gemini initial](../docs/graduation/oxf_entry_review_gemini.md) · [Codex final closure](../docs/graduation/oxf_entry_review_codex_close.md) · [full contract](archive/plan_history/plan_history_oxf_entry_close_20261117.md#oxf-entry).
+**更新时间**：2026-11-26 UTC（Phase 2 DBG 多模块试点 `CRED-D2 / DENS-G2 / BDG` 与 `Ch.2` 文献清理结案，[DEC-055](decisions.md#dec-055-phase-2-dbg-多模块-gpu-试点cred-d2--dens-g2--bdg与-ch2-文献清理结案)）
 
-## In flight / actual roles
+## 本轮接手要点
 
-No scientific/external task running. Git review, permanent CPU regression and authentic archive reconnection are complete; all external Code/Reviewer/Architect tasks delivered. User required originals restored before submission, no waiver; final Doc link check links1034/broken23/new_broken0, exit0. Regression9tests/.891s/OK remains valid, no rerun. 本轮提交范围与实际提交记录以 `git log` 为准；不在持久状态预写提交成功或自引用commit ID。Reviewed scope excludes original external_baselines, third_party/LRRU, dirty submodules and bulk output. Scientific close and unapproved CPU cards unchanged; archive path confirmed below, no unanswered old path/waiver gate.
-
-Initial scientific Reviewer actual Go Gemini4 Argon succeeded after finite continuation; Go monthly exhaustion prevented same-session close, so final point reviewer actual independent Codex (not implementation/design/hypothesis participant). Hypothesis sources actual main Planner+Sonnet+isolated Codex backup; Gemini hypothesis monthly limit/no final. Doc actual Codex fallback; no further AGY attempt or recharge. Full scientific job/absence ledger remains closed dossier. The new small packaging task does not reopen the OXF-ENTRY scientific close; actual Doc Editor performs only documentation and no Git/test execution.
-
-## Valid conclusions and retained failures
-
-Limited seed1/virtual320/raw→processed measurement: source137.698s partial, checkpoint004450/N423142, completed4435/skip14/cancel1, old completed2139/skip6. All128 PSNR9.508/SSIM.2847086/LPIPS.6262178, in12.495/out8.854; render-only CUDA177.638/host175.361FPS; 87admitted depth surface TLS F1@.05 .156734/@.10 .358736. Report retains full counts/ROI/filtering/other geometry metrics. Not normal train PASS/SOTA/multi-seed/normal causal/full-pipeline FPS.
-
-Checkpoint then TypeError/guard124 is historical abnormal exit; CPU repair does not create a new successful training. Historical participantNULL and strict cloud entrance mono remain unknown/insufficient; source UID is not native occurrence. Old Planner误中断责任, two-stage350 original contract, user sole430/3phase exception and3 pre-CUDA failures preserved. Guard169.93316556 vs wrapper171 separate; old exact exit unknown; rigorous cumulative upper353.170320234<430, observed activity259.019525 is not exact total.
-
-Official NVS bbox is native gauge, not metres. Time outside source window does not prove absent spatial coverage; in15/8 uses consumed cutoff,13/10 lastgradient. Posegate uses correct world centers but last-admitted coupling can freeze source continuity; adjacentmax.429115m vs cumulative14.72098m are different quantities. Risk not fixed and quality contribution unmeasured.
-
-## Scientific next action: user reviews CPU package
-
-[Final synthesis + two independent pending cards](../docs/graduation/oxf_entry_planner_synthesis.md#oxf-cpu-package). Prioritize OXF-GATE then OXF-DOMAIN, no mutual blocking; package≤45min, each single trace/diagnostic≤20min, DOMAIN≤100MiB. No active dossier/INDEX planned entry or execution before user approval, new Architect landing first for code. Proposed paths only: `diagnostics/oxf_gate/`, `diagnostics/oxf_domain/` under Oxford output, common `docs/graduation/oxf_cpu_diagnostics_{report,review}.md` not yet created. No GPU/ROS/frontend/download/new package; future GPU needs separate approval. G8 Oxford seeds unmeasured; G13 remains2 datasets/othersunknown, ≈22dB target exact metric TBD unchanged.
+1. **Phase 2 DBG 多模块 GPU 试点与 360 s TLS 评测已闭环结案（`closed_limited / ACCEPT WITH ERRATA`）**：
+   - **代码健康全部过门**：`train_slam.py=7503`、**`training()=3072`（净缩 `-37` vs `3109`）**、`flags=254`（新增 `6` `[CRED-D2, experimental]` + `6` `[DENS-G2, experimental]` 默认关闭参数）、`ros_bridge.py=1325 (+6)`、`scene/__init__.py=2210 (+9`，锁外 train-only 零泄漏)、`scene/gaussian_model.py=1515 (_merge=158)`；冻结 `A6`/`integration`/`sched_b2/` `0` 改动；纯 CPU 门禁全 PASS（`sched_b2_test 6/6`, `cred_d2_test 6/6 [P95=18.66 ms]`, `dens_g2_test 7/7 [P95<=7.83 ms]`）。
+   - **核心 GPU + 360 s TLS 实测（`100.00 W / 1455 MHz` + `6144 MiB`，`0` 泄漏/`0` OOM/严禁离线精修）**：
+     - **`bdg` (`B3a+D+G`, `571,080 <= 593,098`)**：相对同预算 `b3a` 实现 **`acc -29.3%`（`0.4166 -> 0.2944 m`，P95 `-42.9%`）、`chamfer -10.44%`（`0.6459 -> 0.5784 m`）、`F1@0.10 0.4720 (+0.0276)`**、全组最低 $\Delta_{\mathrm{forget}}$ P90（`+1.699 dB`）、`16.20 iter/s (+3.2%)`、最低峰值显存 `4199 MiB`；
+     - **`g1` (`B0+G`, `595,835 <= 613,056`)**：取得全 5 组最低 `chamfer 0.5745 m`（较 `OXF-FULL-B1-SUPP 0.6959 m` `-17.4%`）与最高 `F1@0.10 0.5480`（`b0_r2` 直配 TLS `not_measured`）；
+     - **`bd` (`B3a+D`)**：`17.30 iter/s (+10.2%)`、`ledger_closed=True`、`243/247` 真 LiDAR 深度、TLS `acc -12.7%` / `F1@0.10 0.4699`、$\Delta_{\mathrm{forget}}$ P90 `+1.984 dB`；
+     - **诚实限制与未测项**：实时 SLAM 并发 `CRED-D2` `P95=29.42 ms` (`bd` 硬停) / `32.87 ms` (`bdg` 豁免 `#58`) `> 20 ms`；`in23` 均值出现 `-0.212..-0.708 dB` 折中；Track B 未知动态类别、M3DGR D01/D02 动态去鬼影与 `b0_r2` TLS 仍为 `not_measured`；**`G14 / G15 / G16 / G17` 均维持 `open`**。
+2. **`Ch.2` / `references.bib` 清理（`lit-audit`）**：独立审核 `[audit PASS]`（`52` 条实证 BibTeX、`0` 伪造占位符，`04/05_*.md` 同步更新，见 [`bib_cleanup_20261126.md`](evidence/literature/bib_cleanup_20261126.md)）。
+3. **产物路径与宿主机 GPU 恢复提醒**：
+   - 产物：`output/graduation/phase2_dbg/{g1,bg,bd,bdg}/` 与 `output/graduation/phase2_dbg/tls_eval/tls_360s_summary.json`（`/dev/shm/phase2_dbg_run` 已删，`0` 后台进程/`0` GPU 占用）；
+   - 档案与审查：[closed CRED-D2](experiments/closed/CRED-D2/meta.md) · [CRED-D2 report](../docs/graduation/cred_d2_report.md) · [REV-CRED-D2](../docs/graduation/cred_d2_review.md) · [closed DENS-G2](experiments/closed/DENS-G2/meta.md) · [DENS-G2 report](../docs/graduation/dens_g2_report.md) · [REV-DENS-G2](../docs/graduation/dens_g2_review.md) · [laptop_gpu_emulation.md](../docs/arch/laptop_gpu_emulation.md)；
+   - **GPU 恢复命令**：Desktop RTX 3060 仍处于 `100.00 W / 1455 MHz` 锁频状态，如暂停 GPU 实验请执行：`sudo nvidia-smi -i 0 -rgc && sudo nvidia-smi -i 0 -pl 170`。
 
 <a id="archive-map"></a>
 
 ## Confirmed archive mapping / restored historical references
 
-2026-11-17 UTC: user rejected the link waiver and required restoration first. Actual archive root is `/media/zcyf/新加卷/Project/2d-gaussian-splatting/output_archive_older_than_2026-11-10`; `MOVE_MANIFEST_2026-11-17.txt` explicitly records “Moved from” this repository’s output, cutoff2026-11-10,38 moved top-level entries, excluding cross_dataset/newer entries. This is the authoritative mapping, not the earlier underscore-named old project or backup candidates; no further user path reply is needed.
-
-Planner restored38 corresponding top-level local `output/...` symlinks where no local entry existed, including `output/s6` (external s6≈24G). No local entry was overwritten; no bulk output was copied/moved/deleted and the external disk was not written. Current global8 remains the local latest-round set. This reconnects existing archived data, not a claim of newly completing every historical migration.
-
-All5 references below now directly open corresponding originals. Planner checked B3/B4 schemas as `gs-b3-review-evidence-v1` / `gs-b4-haiku-review-evidence-v1`; PNG/Q4diff/Q5note readable. No unrelated B6 substitute, placeholder, hash or checker/knownbroken/historical-text edit. Planner’s earlier link check: links1023/broken23/new_broken0, exit0; final Doc check: links1034/broken23/new_broken0, exit0. The remaining23 are the existing known baseline.
+2026-11-17 UTC: user rejected the link waiver and required restoration first. Actual archive root is `/media/zcyf/新加卷/Project/2d-gaussian-splatting/output_archive_older_than_2026-11-10`; `MOVE_MANIFEST_2026-11-17.txt` explicitly records “Moved from” this repository’s output, cutoff2026-11-10,38 moved top-level entries, excluding cross_dataset/newer entries.
 
 | Historical archive reference | Restored root-relative target |
 |---|---|
@@ -38,8 +31,8 @@ All5 references below now directly open corresponding originals. Planner checked
 | `research/archive/legacy/review_before_slim_20261114.md` | `output/s6/gs_budget_b4/analysis/haiku_review_evidence.json` |
 | same archive | `output/s6/gs_budget_b3/analysis/haiku_review_evidence.json` |
 
-Detailed [storage policy](protocol.md#storage-policy) unchanged: only latest full round local, old bulk external, preserve entry points/recovery/unique copies. If the disk is later unmounted, report affected paths and reconnect this authentic mapping; no automatic historical download/copy-back. Earlier5-gap statements inside original audits remain dated history; [DEC-011](decisions.md#dec-011-先恢复外接归档引用再提交git) records current resolution.
+Detailed [storage policy](protocol.md#storage-policy) unchanged: only latest full round local, old bulk external, preserve entry points/recovery/unique copies.
 
-## Git review complete / durable submission record
+## 最新质量主口径
 
-Persistent `scripts/oxf_entry/test_oxf_entry_cpu_regressions.py` is self-contained and already accepted,9tests/0.891s/OK/no CUDA initialization; do not rerun for reassurance. Two snapshot EOF markers preserved original text and were restaged; cached --check0. Git review, regression and reconnection are complete; the actual submission scope/record is authoritative in `git log`, not a commit ID written into its own commit. CPU cards still require separate user approval.
+主口径为同一轨迹留出帧的全图PSNR/SSIM/LPIPS，逐帧均值并报中位数；D01=fixed40、Oxford=in23。每个数据集取3个seed的主口径PSNR均值，≥22dB通过。Oxford out105单列泛化，不参与22dB判定；all128仅汇总参考。人物框外仅动态数据集辅助列，不作通过门。 Replica训练口径为用户说明；原件、历史数值和裁定不变。

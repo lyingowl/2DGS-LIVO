@@ -14,19 +14,22 @@ research/
 ├── README.md  objective.md  current_state.md  handoff.md     # orientation (short, overwritten)
 ├── protocol.md  naming.md                                   # how we work; ID / section / audit naming
 ├── goal_tree.md   code_health.md                            # goals→steps with pass criteria; Architect checkpoint
+├── workflow.md                                              # current workflow execution overlay (Neon stewardship)
 ├── decisions.md   timeline.md                               # append-only ledgers
+├── claims/claim_ledger.md                                   # A/B/C epistemic separation ledger for thesis & reviews
+├── evidence/literature/README.md                            # literature & baseline comparability verification queue
 ├── experiments/
 │   ├── INDEX.md                                             # registry: ID → reports/reviews/snapshots/output
 │   ├── TEMPLATE.md   active/<ID>/  closed/<ID>/             # dossiers for NEW work
 ├── archive/
 │   ├── plan_history/   # superseded plan.md snapshots (verbatim)
 │   └── legacy/         # old audit/review logs, old plans, root-level logs (verbatim)
-└── tools/check_links.py                                     # markdown link check
+└── tools/check_links.py  code_metrics.py                    # markdown link check & Architect metrics
 ```
 
 Other places (unchanged, see [`../docs/README.md`](../docs/README.md)): `docs/` reports, reviews,
 interfaces; `output/` raw artifacts (gitignored); `artifacts/` small manifests/ledgers;
-`dissertation/` thesis material; `.opencode/agents/` agent role prompts.
+[`dissertation/`](../dissertation/README.md) thesis discussion baseline, `chapter_plan.md` & literature `review/`; `.opencode/agents/` agent role prompts.
 
 Rules: evidence separates facts / interpretation / hypothesis / unknown; history is retained but never
 silently overrides current state; code paths and `output/` locations were **not** moved.

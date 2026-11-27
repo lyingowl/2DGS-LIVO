@@ -1,0 +1,7 @@
+# Architect checkpoint — OXF-FULL-B1-R3 — 2026-11-20 UTC
+
+**工程 verdict：ok，限定 CPU 身份接口；宿主启动未接线、未授权。** R3 独立副本将 `source_bag_run_id` 单独传入 `CausalReplayBridge`，仅用于 provenance；原 `run_id` 仍用于 READY/训练身份。省略新字段回退旧语义；显式空值或与 R3 mapping 不同由 resolver 拒绝。`train_slam.py` 的实际改动为 bridge import 与构造实参，借现有行合并维持 `training()` 净增长 0，故无需一行增长 waiver；0 新 CLI flag。root `code_metrics.py` 实测 `train_slam.py` 7339 / `training()` 3109 / flags 241，scene 2201 / 最长 404，scripts 379 / utils 40，与基线一致。未改冻结 A6 或原测量源。
+
+现有报告和 `b1_r3_cpu_summary.json` 记录 **51/51 CPU checks**：真实 FIX 首图/首云按 source ID 经 R3 和两个 provider，两个 provider 成功条件满足后才 `mark_ready`，marker 保留训练 run ID；原错误复现为 RGB/cloud unknown，即使队列清空仍无 bootstrap/READY。错源 ID、错 replay、heldout/unknown 与空字段反例及旧接口回归按报告通过；CUDA tensor、同步、ROS 表面与 Gaussian bootstrap 使用 CPU 替身，不能推出实际 GPU 同步或墙钟。历史 compensation 同一深度绑定异常 32 次、444 行 loss 记录无深度且 `skip`；本轮未改变该路径。独立 Reviewer 应审核上述证据与科学解释。
+
+**重要宿主依赖：当前未完成真实启动接线。** `cross_dataset/oxford_spires/oxf_full_b1_r3/` 提供构建器、补丁与 `config_and_gate_r3.py`，但现有 `oxf_full_b1/prepare_b1_r1.py`、`train_b1_r1.sh`、`eval_b1_r1.sh` 未调用 R3 构建/配置校验或 READY/测量停止/checkpoint 放行门，仍指向旧固定 run 身份。测试工具通过不意味着宿主入口自动使用修订。若另获批准，须在新鲜 run 的实际 prepare→训练→评测入口组装 R3 副本、生成并验证独立训练/源 ID 与 FIX 路径、确保使用实际副本 import；把 `check_train_run_ready_for_eval` 等价门接入评测前，防止缺 READY 或 `measurement_stopped` 的 exit 0 被接受。核 guard、私有 master、run ID、评测路径和完整既有合同后再做独立审查。该接口后续接线和任何第二次训练须按权限办理，本 checkpoint 不授权执行。未重跑测试或启动 GPU/ROS。

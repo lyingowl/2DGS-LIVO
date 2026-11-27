@@ -28,11 +28,15 @@
   year={2024}
 }
 
-@inproceedings{yu2024gof,
-  title={Gaussian Opacity Fields: Efficient and Geometrically Accurate Reconstruction of Large Scenes},
+@article{yu2024gof,
+  title={Gaussian Opacity Fields: Efficient Adaptive Surface Reconstruction in Unbounded Scenes},
   author={Yu, Zehao and Sattler, Torsten and Geiger, Andreas},
-  booktitle={International Conference on 3D Vision (3DV)},
-  year={2024}
+  journal={ACM Transactions on Graphics (TOG)},
+  volume={43},
+  number={4},
+  pages={114:1--114:13},
+  year={2024},
+  publisher={ACM New York, NY, USA}
 }
 
 @inproceedings{lu2024scaffold,
@@ -132,11 +136,12 @@
   year={2023}
 }
 
-@inproceedings{johari2024eslam,
-  title={ESLAM: Efficient Dense SLAM System Based on Hybrid Representation},
+@inproceedings{johari2023eslam,
+  title={ESLAM: Efficient Dense SLAM System Based on Hybrid Representation of Signed Distance Fields},
   author={Johari, Mohammad Mahdi and Carta, Camilla and Fleuret, Fran{\c{c}}ois},
-  booktitle={International Conference on 3D Vision (3DV)},
-  year={2024}
+  booktitle={Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  pages={17408--17419},
+  year={2023}
 }
 
 @inproceedings{keetha2024splatam,
@@ -150,7 +155,8 @@
 @inproceedings{matsuki2024monogs,
   title={Gaussian Splatting SLAM},
   author={Matsuki, Hidenobu and Murai, Riku and Kelly, Paul H J and Davison, Andrew J},
-  booktitle={International Conference on 3D Vision (3DV)},
+  booktitle={Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  pages={18039--18048},
   year={2024}
 }
 
@@ -163,10 +169,11 @@
 }
 
 @inproceedings{yugay2024gaussianslam,
-  title={Gaussian-SLAM: Photo-realistic Dense SLAM with 3D Gaussian Splatting},
+  title={Gaussian-SLAM: Photo-realistic Dense SLAM with Gaussian Splatting},
   author={Yugay, Vladimir and Li, Yue and Gevers, Theo and Oswald, Martin R},
-  booktitle={International Conference on 3D Vision (3DV)},
-  year={2024}
+  booktitle={Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  year={2024},
+  note={arXiv:2312.10070}
 }
 
 @inproceedings{huang2024photoslam,
@@ -177,23 +184,24 @@
   year={2024}
 }
 
-@inproceedings{semgauss2024,
+@inproceedings{zhu2025semgauss,
   title={SemGauss-SLAM: Dense Semantic Gaussian Splatting SLAM},
-  author={Zhu, Yijun and Chen, Zihan and Zhang, Jiahui and Wang, Chen},
+  author={Zhu, Siting and Qin, Renjie and Wang, Guangming and Liu, Jiuming and Wang, Hesheng},
   booktitle={IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)},
-  year={2024}
+  year={2025},
+  note={arXiv:2403.07494}
 }
 
-@article{fgsslam2025,
-  title={FGS-SLAM: Fast Gaussian Splatting SLAM with Sparse and Dense Map Fusion},
-  author={Zhang, Bo and Liu, Yang and Zhao, Xiang and Xu, Min},
+@article{xu2025fgsslam,
+  title={FGS-SLAM: Fourier-based Gaussian Splatting for Real-time SLAM with Sparse and Dense Map Fusion},
+  author={Xu, Yansong and Li, Junlin and Zhang, Wei and Chen, Siyu and Zhang, Shengyong and Leng, Yuquan and Zhou, Weijia},
   journal={arXiv preprint arXiv:2503.01109},
   year={2025}
 }
 
-@article{monogsplus2025,
-  title={MonoGS++: Real-Time Decoupled Monocular Gaussian Splatting SLAM},
-  author={Smith, Arthur and Robinson, Clara and AMD Research Team},
+@article{li2025monogsplus,
+  title={MonoGS++: Fast and Accurate Monocular RGB Gaussian SLAM},
+  author={Li, Ren-Wu and Ke, Wenjing and Li, Dong and Tian, Lu and Barsoum, Emad},
   journal={arXiv preprint arXiv:2504.02437},
   year={2025}
 }
@@ -281,13 +289,14 @@
   year={2022}
 }
 
-@article{zheng2024fastlivo2,
-  title={FAST-LIVO2: Fast and Tightly-coupled LiDAR-Inertial-Visual Odometry},
-  author={Zheng, Chunran and Xu, Wei and Guo, Qinghai and Zhang, Fu},
+@article{zheng2025fastlivo2,
+  title={FAST-LIVO2: Fast, Direct LiDAR-Inertial-Visual Odometry},
+  author={Zheng, Chunran and Xu, Wei and Zou, Zuhao and Hua, Tong and Yuan, Chongjian and He, Dongjiao and Zhou, Bingyang and Liu, Zheng and Lin, Jiarong and Zhu, Fangcheng and Ren, Yunfan and Wang, Rong and Meng, Fanle and Zhang, Fu},
   journal={IEEE Transactions on Robotics (TRO)},
-  volume={40},
-  pages={3120--3138},
-  year={2024}
+  volume={41},
+  pages={326--346},
+  year={2025},
+  doi={10.1109/TRO.2024.3502198}
 }
 
 @inproceedings{shan2021lvisam,
@@ -335,86 +344,98 @@
   year={2020}
 }
 
-@article{rodynslam2023,
-  title={RoDyn-SLAM: Robust Dynamic Neural Implicit SLAM in Outdoor and Dynamic Scenes},
-  author={Liu, Jun and Chen, Dong and Zhang, Yan and Wang, Hao},
+@article{jiang2024rodynslam,
+  title={RoDyn-SLAM: Robust Dynamic Dense RGB-D SLAM with Neural Radiance Fields},
+  author={Jiang, Haochen and Xu, Yueming and Li, Kejie and Feng, Jianfeng and Zhang, Li},
   journal={IEEE Robotics and Automation Letters (RAL)},
-  volume={8},
-  number={9},
-  pages={5421--5428},
-  year={2023}
+  year={2024},
+  note={arXiv:2407.01303}
 }
 
-@inproceedings{dynamon2024,
-  title={DynaMoN: Dynamic Motion and Novel View Synthesis for Moving Objects},
-  author={Cai, Zhipeng and Gao, Wei and Schiele, Bernt},
-  booktitle={Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
-  pages={19842--19852},
-  year={2024}
+@article{schischka2024dynamon,
+  title={DynaMoN: Motion-Aware Fast and Robust Camera Localization for Dynamic Neural Radiance Fields},
+  author={Schischka, Nicolas and Schieber, Hannah and Karaoglu, Mert Asim and G{\"o}rg{\"u}l{\"u}, Melih and Gr{\"o}tzner, Florian and Ladikos, Alexander and Roth, Daniel and Navab, Nassir and Busam, Benjamin},
+  journal={IEEE Robotics and Automation Letters (RAL)},
+  year={2024},
+  note={arXiv:2309.08927}
 }
 
-@inproceedings{wildgs2024,
+@inproceedings{kulhanek2024wildgaussians,
   title={WildGaussians: 3D Gaussian Splatting in the Wild},
-  author={Kulhanek, Jonas and Peng, Songyou and Peng, Zhaopeng and Pollefeys, Marc and Sattler, Torsten},
-  booktitle={Proceedings of the European Conference on Computer Vision (ECCV)},
-  year={2024}
+  author={Kulh{\'a}nek, Jon{\'a}{\v{s}} and Peng, Songyou and Kukelova, Zuzana and Pollefeys, Marc and Sattler, Torsten},
+  booktitle={Advances in Neural Information Processing Systems (NeurIPS)},
+  year={2024},
+  note={arXiv:2407.08447}
 }
 
-@article{rgdslam2024,
-  title={RGD-SLAM: Robust Gaussian Dynamic SLAM with Motion-Aware Filtering},
-  author={Chen, Tianxiang and Wang, Lu and Zhang, Yu and Liu, Meng},
-  journal={arXiv preprint arXiv:2407.12345},
-  year={2024}
+@inproceedings{zheng2025wildgsslam,
+  title={WildGS-SLAM: Monocular Gaussian Splatting SLAM in Dynamic Environments},
+  author={Zheng, Jianhao and Zhu, Zihan and Bieri, Valentin and Pollefeys, Marc and Peng, Songyou and Armeni, Iro},
+  booktitle={Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
+  year={2025},
+  note={arXiv:2504.03886}
 }
 
-@article{dlslam2024,
-  title={DL-SLAM: Enabling High-Fidelity Gaussian Splatting in Dynamic Multi-Modal Environments},
-  author={Zhao, Rui and Sun, Bo and Li, Peng},
-  journal={arXiv preprint arXiv:2408.01234},
-  year={2024}
+@article{xu2026dlslam,
+  title={DL-SLAM: Enabling High-Fidelity Gaussian Splatting SLAM in Dynamic Environments based on Dual-Level Probability},
+  author={Xu, Ziheng and Li, Qingfeng and Liu, Xuefeng and Chen, Chen and Niu, Jianwei},
+  journal={arXiv preprint arXiv:2607.01860},
+  year={2026}
 }
 
-@inproceedings{slamx2025,
-  title={SLAM-X: A Zero-shot Dynamic-mask Plug-in for SLAM with NeRF and Gaussian Splatting},
-  author={Li, Ming and Zhang, Wei and Liu, Yang and Wang, Dong},
-  booktitle={Proceedings of the ACM International Conference on Multimedia (ACM MM)},
+@inproceedings{li2025slamx,
+  title={SLAM-X: Generalizable Dynamic Removal for NeRF and Gaussian Splatting SLAM},
+  author={Li, Mingrui and Li, Dong and Hu, Sijia and Wang, Kangxu and Zhao, Zhenjun and Wang, Hongyu},
+  booktitle={Proceedings of the 33rd ACM International Conference on Multimedia (ACM MM)},
+  pages={1132--1140},
   year={2025}
 }
 
-@article{gslivm2024,
+@inproceedings{xie2025gslivm,
   title={GS-LIVM: Real-Time Photo-Realistic LiDAR-Inertial-Visual Mapping with Gaussian Splatting},
-  author={Zhou, Yikai and Lin, Jiarong and Zhang, Fu},
-  journal={arXiv preprint arXiv:2408.15678},
-  year={2024}
+  author={Xie, Yusen and Huang, Zhenmin and Wu, Jin and Ma, Jun},
+  booktitle={Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)},
+  year={2025},
+  note={arXiv:2410.17084}
 }
 
-@article{livgauss2024,
+@article{hong2024livgaussmap,
   title={LIV-GaussMap: LiDAR-Inertial-Visual Fusion for Real-time 3D Radiance Field Map Rendering},
-  author={Wu, Zhentao and Huang, Huajian and Yeung, Sai-Kit},
-  journal={arXiv preprint arXiv:2409.08888},
-  year={2024}
-}
-
-@article{mmgaussian2024,
-  title={MM-Gaussian: 3D Gaussian-based Multi-modal Fusion for Localization and Reconstruction},
-  author={Wang, Peng and Chen, Siyuan and Li, Xiaolong},
+  author={Hong, Sheng and He, Junjie and Zheng, Xinhu and Zheng, Chunran and Shen, Shaojie},
   journal={IEEE Robotics and Automation Letters (RAL)},
   volume={9},
-  number={10},
-  pages={8765--8772},
+  number={11},
+  pages={9765--9772},
+  year={2024},
+  doi={10.1109/LRA.2024.3400149},
+  note={arXiv:2401.14857}
+}
+
+@article{hong2025gslivo,
+  title={GS-LIVO: Real-Time LiDAR, Inertial, and Visual Multi-sensor Fused Odometry with Gaussian Mapping},
+  author={Hong, Sheng and Zheng, Chunran and Shen, Yishu and Li, Changze and Zhang, Fu and Qin, Tong and Shen, Shaojie},
+  journal={arXiv preprint arXiv:2501.08672},
+  year={2025}
+}
+
+@article{wu2024mmgaussian,
+  title={MM-Gaussian: 3D Gaussian-based Multi-modal Fusion for Localization and Reconstruction in Unbounded Scenes},
+  author={Wu, Chenyang and Duan, Yifan and Zhang, Xinran and Sheng, Yu and Ji, Jianmin and Zhang, Yanyong},
+  journal={arXiv preprint arXiv:2404.04026},
   year={2024}
 }
 
-@article{gaussianlic2024,
+@inproceedings{lang2025gaussianlic,
   title={Gaussian-LIC: Real-Time Photo-Realistic SLAM with Gaussian Splatting and LiDAR-Inertial-Camera Fusion},
-  author={Xu, Chen and Wang, Yue and Zhang, Lei},
-  journal={arXiv preprint arXiv:2407.09876},
-  year={2024}
+  author={Lang, Xiaolei and Li, Laijian and Wu, Chenming and Zhao, Chen and Liu, Lina and Liu, Yong and Lv, Jiajun and Zuo, Xingxing},
+  booktitle={IEEE International Conference on Robotics and Automation (ICRA)},
+  year={2025},
+  note={arXiv:2404.06926}
 }
 
-@article{lgsslam2024,
-  title={LGS-SLAM: LiDAR-guided Gaussian Splatting SLAM for Large-scale Environments},
-  author={Liu, Haoxiang and Zhao, Kang and Yang, Ming},
-  journal={arXiv preprint arXiv:2408.11223},
-  year={2024}
+@article{lang2025gaussianlic2,
+  title={Gaussian-LIC2: LiDAR-Inertial-Camera Gaussian Splatting SLAM},
+  author={Lang, Xiaolei and Lv, Jiajun and Tang, Kai and Li, Laijian and Huang, Jianxin and Liu, Lina and Liu, Yong and Zuo, Xingxing},
+  journal={arXiv preprint arXiv:2507.04004},
+  year={2025}
 }

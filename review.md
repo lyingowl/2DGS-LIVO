@@ -1,62 +1,36 @@
-# Review.md — 当前有效审查结论（索引）
+# 独立审查索引（Review）
 
-> 2026-11-14 瘦身：原 132 KB 累积正文已**逐字**归档至 [review_before_slim_20261114.md](research/archive/legacy/review_before_slim_20261114.md)（更早轮次见 [review_history.md](research/archive/legacy/review_history.md)）。
-> 本文件今后只放**最近一轮**独立审查结论的摘要（≤ 1 屏）+ 下表索引；每轮关闭后，把上一轮摘要从这里移入归档并在表中追加一行。
-> 自 GS-A5 起各轮完整审稿（GS-A5…A8、TB-N、OFF-Q、EXT-G1、CROSS-*、DYN-V1、AUDIT-18+、Oxford）见 [实验索引](research/experiments/INDEX.md) 与各 `docs/**/*_review*.md`。
-> 命名/章节规范见 [research/naming.md](research/naming.md)。
+> 本文件仅保留最新一轮独立审查结论及历史归档索引；更早详细审查记录位于 `research/archive/legacy/`（详见下方索引及 [更早历史](research/archive/legacy/review_history.md)）。
 
-## 最近一轮
+## 最新一轮审查：`REV-DENS-G2` & `REV-CRED-D2`（+ Pre-GPU Gate & `lit-audit`）
 
-**OXF-ENTRY，2026-11-17 UTC：closed_limited / accept_with_limits。** [Gemini初审](docs/graduation/oxf_entry_review_gemini.md)成功；Go月额耗尽后由未参与设计/实现/猜想的[独立Codex定点关闭](docs/graduation/oxf_entry_review_codex_close.md)，非Gemini复审。CPU/账本及单位/时间覆盖解释已关闭。
+- **审查对象**：Phase 2 DBG 多模块试点（`g1`, `bg`, `bd`, `bdg` on Oxford `360 s @ 1.0x`, `seed=1`, RTX 3060 6 GB 仿真 + 纯 CPU 360 s TLS 表面几何）及 `lit-audit` `Ch.2` / `references.bib` 清理
+- **审查结论**：**`REV-DENS-G2` `ACCEPT WITH ERRATA`**（[完整审查](docs/graduation/dens_g2_review.md)）、**`REV-CRED-D2` `ACCEPT WITH ERRATA`**（[完整审查](docs/graduation/cred_d2_review.md)）、**Pre-GPU Gate `[gate PASS]`**、**`lit-audit` `[audit PASS]`**（[DEC-055](research/decisions.md#dec-055-phase-2-dbg-多模块-gpu-试点cred-d2--dens-g2--bdg与-ch2-文献清理结案)）
+- **核心核查**：
+  1. **代码健康与零泄漏**：独立重跑 `code_metrics.py` 与全部 CPU 单测确认 `train_slam.py=7503`、`training()=3072`（净缩 `-37`）、`flags=254`（`6` `[CRED-D2, experimental]` + `6` `[DENS-G2, experimental]` 默认关闭）、`ros_bridge.py=1325 (+6)`、`scene/__init__.py=2210 (+9`，锁外 `not is_test_frame`)、`scene/gaussian_model.py=1515 (_merge=158)`、冻结 `A6`/`integration`/`sched_b2/` `0` 改动、`0` 泄漏/`0` OOM/严禁离线精修。
+  2. **`REV-DENS-G2`（4 项非阻塞勘误 G-E1..G-E4）**：原始 TLS/NVS/遗忘/固定高斯上限（`595.8k`, `591.8k`, `571.1k`）逐项核对精确无误（`bdg` `acc -29.3%` / `chamfer -10.44%` / `F1@0.10 0.4720`；`g1` `chamfer 0.5745 m` / `F1 0.5480`）；勘误记录：`dens_g2_report.md` §2 误写 `B3a` "without IS weights"（实测含 `--sched_b2_use_is_weights`）及 §3.3 漏标 `b0_r2` `torch` VRAM `unverified_in_persisted_r4`（G-E1）、`prune_log`/GiB 换算说明（G-E2）、`b0_r2` TLS 与 D01 遮挡后鬼影 `not_measured`（G-E3）、既有 `:cloud:` 排空竞态/`bdg` 延迟豁免与 `in23` PSNR 折中（G-E4）；**`G16`/`G17` 维持 `open`**。
+  3. **`REV-CRED-D2`（4 项非阻塞勘误 D-E1..D-E4）**：`0` 数值偏差，确认 `bd` `ledger_closed=True`、`17.30 iter/s (+10.2%)`、active `C_i -> Module B` 交接与 TLS 改善；勘误记录：实时并发 `P95=29.42/32.87 ms > 20 ms`（D-E1）、静态 `in23` 均值 `-0.212/-0.708 dB` 与 `bdg` 零回放 `5.56%`（D-E2）、`--causal_replay_dir` 下 `odom_desawtooth=0/0` 与单行 CSV（D-E3）、Track B 未见类别与 D01/D02 动态去鬼影 `not_measured` + `bdg` `:cloud:` 排空竞态（D-E4）；**`G15`/`G17` 维持 `open`**。
+  4. **`lit-audit` `[audit PASS]`**：核实 `dissertation/review/references.bib` `52` 条唯一条目、`361/361` 括号配平、`0` 伪造占位符，以及 `04/05_*.md` 与 [bib_cleanup_20261126.md](research/evidence/literature/bib_cleanup_20261126.md) 口径一致。
 
-接收seed1/partial/raw→processed NVS、render-only FPS及独立TLS受限读数；completed4435（旧2139）、历史归属unknown、checkpoint后TypeError/guard124非正常成功、Planner误中断/用户补偿和保守353.170320234<430s限制保留。不支持SOTA/normal因果/全流程FPS。Architect waiver已交，无运行任务。[完整报告/合同与角色链](research/experiments/closed/OXF-ENTRY/meta.md)保留。
+## 历史审查归档索引
 
-[两张下一CPU卡](docs/graduation/oxf_entry_planner_synthesis.md#oxf-cpu-package)待用户批准，未执行；2026-11-17已按真实外接归档清单恢复5处引用，当前全局new_broken=0；审查当时5缺口保留为历史，见[DEC-011](research/decisions.md#dec-011-先恢复外接归档引用再提交git)。
-
-## 归档索引（原文顺序，标题含日期/审查者/范围）
-
-| 审查 | 原文 |
+| 归档范围 | 归档文件 |
 |---|---|
-| GS-B8 独立审查：Arm D 解锁 + 轻量 R4，两 seed 四跑（2026-11-03，只读 CPU，四项，无算法阻断） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b8-独立审查arm-d-解锁--轻量-r4两-seed-四跑2026-11-03只读-cpu四项无算法阻断) |
-| GS-B6 独立审查：两 seed、两对四跑（2026-11-03，只读 CPU，四项限缩，无算法阻断） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b6-独立审查两-seed两对四跑2026-11-03只读-cpu四项限缩无算法阻断) |
-| GS-B5 独立审查：在线 32 代表视角回放与 B1 重复对照（2026-11-02，只读 CPU，无算法阻断；四项文档返修已定点关闭） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b5-独立审查在线-32-代表视角回放与-b1-重复对照2026-11-02只读-cpu无算法阻断四项文档返修已定点关闭) |
-| GS-B4 独立审查：噪声修正 + 全历史/代表池离线回放（2026-11-02，只读 CPU，条件通过 → 同会话返修关闭） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b4-独立审查噪声修正--全历史代表池离线回放2026-11-02只读-cpu条件通过--同会话返修关闭) |
-| GS-B3 R1/R2/R3 独立审查（2026-11-02，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b3-r1r2r3-独立审查2026-11-02只读-cpu) |
-| GS-B2 + D2-A′ 独立审查（2026-11-02，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b2--d2-a-独立审查2026-11-02只读-cpu) |
-| GS-B1 独立审查（2026-11-02，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b1-独立审查2026-11-02只读-cpu) |
-| GS-Q6-D 独立审查（2026-11-02，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-q6-d-独立审查2026-11-02只读-cpu) |
-| GS-Q5 大尺度低 opacity 盘片贡献对照独立审查（2026-11-01，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-q5-大尺度低-opacity-盘片贡献对照独立审查2026-11-01只读-cpu) |
-| GS-Q4 固定终点全图诊断独立审查（2026-11-01，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-q4-固定终点全图诊断独立审查2026-11-01只读-cpu) |
-| GS-Q3 同终点质量读数独立审查（2026-10-31，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-q3-同终点质量读数独立审查2026-10-31只读-cpu) |
-| GS-S3 同轮返修关闭（2026-10-30，CPU-only） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-s3-同轮返修关闭2026-10-30cpu-only) |
-| GS-S2 新帧单次首更优先独立审查（2026-10-30） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-s2-新帧单次首更优先独立审查2026-10-30) |
-| GS-Q2 修后固定40图质量基线独立审查（2026-10-30） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-q2-修后固定40图质量基线独立审查2026-10-30) |
-| GS-P1 标定主点投影独立审查（2026-10-30） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-p1-标定主点投影独立审查2026-10-30) |
-| GS-Q1-R2 CUDA 就绪后单次补齐独立复核（2026-10-30） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-q1-r2-cuda-就绪后单次补齐独立复核2026-10-30) |
-| GS-Q1-R 160 s 端点补齐独立复核（2026-10-30） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-q1-r-160-s-端点补齐独立复核2026-10-30) |
-| GS-Q1 独立复核摘要（2026-10-29） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-q1-独立复核摘要2026-10-29) |
-| B2-R8 收口摘要（2026-10-29） | [archive](research/archive/legacy/review_before_slim_20261114.md#b2-r8-收口摘要2026-10-29) |
-| B2-R7 最新审查（2026-10-29） | [archive](research/archive/legacy/review_before_slim_20261114.md#b2-r7-最新审查2026-10-29) |
-| B2-R6 最新审查（2026-10-29，最终） | [archive](research/archive/legacy/review_before_slim_20261114.md#b2-r6-最新审查2026-10-29最终) |
-| B2-R5 最新审查（2026-10-28） | [archive](research/archive/legacy/review_before_slim_20261114.md#b2-r5-最新审查2026-10-28) |
-| B2-R4 最新审查（2026-10-28） | [archive](research/archive/legacy/review_before_slim_20261114.md#b2-r4-最新审查2026-10-28) |
-| B2-R3 审查（2026-10-28，历史） | [archive](research/archive/legacy/review_before_slim_20261114.md#b2-r3-审查2026-10-28历史) |
-| T-M1～T-M4 最新Coder交付复审（2026-10-17） | [archive](research/archive/legacy/review_before_slim_20261114.md#t-m1t-m4-最新coder交付复审2026-10-17) |
-| 训练失效归因审查（2026-10-15） | [archive](research/archive/legacy/review_before_slim_20261114.md#训练失效归因审查2026-10-15) |
-| E-S6-R3/T-OR 最新修改独立复审（2026-10-15） | [archive](research/archive/legacy/review_before_slim_20261114.md#e-s6-r3t-or-最新修改独立复审2026-10-15) |
-| Q1-R 与遗忘分层最新复审（2026-10-09） | [archive](research/archive/legacy/review_before_slim_20261114.md#q1-r-与遗忘分层最新复审2026-10-09) |
-| E-S6-R3/G1 补充实验独立复审（2026-10-14） | [archive](research/archive/legacy/review_before_slim_20261114.md#e-s6-r3g1-补充实验独立复审2026-10-14) |
-| Q1-R 之前的审查 | [archive](research/archive/legacy/review_before_slim_20261114.md#q1-r-之前的审查) |
-| 仍有效的历史边界 | [archive](research/archive/legacy/review_before_slim_20261114.md#仍有效的历史边界) |
-| Q0 W1–W4 返工复审（2026-10-07） | [archive](research/archive/legacy/review_before_slim_20261114.md#q0-w1w4-返工复审2026-10-07) |
-| Q1 序贯评测实现复审（2026-10-07） | [archive](research/archive/legacy/review_before_slim_20261114.md#q1-序贯评测实现复审2026-10-07) |
-| 现行方法论底线 | [archive](research/archive/legacy/review_before_slim_20261114.md#现行方法论底线) |
-| GS-S1 独立审查（2026-10-30，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-s1-独立审查2026-10-30只读-cpu) |
-| GS-S4 独立审查（2026-10-31，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-s4-独立审查2026-10-31只读-cpu) |
-| GS-B7 独立四项审查（2026-11-03，Claude Sonnet 5.5，只读） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b7-独立四项审查2026-11-03claude-sonnet-55只读) |
-| GS-B9 独立四项审查（2026-11-03，Claude Code Haiku 5.5，safe-mode，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b9-独立四项审查2026-11-03claude-code-haiku-55safe-mode只读-cpu) |
-| GS-B10 独立四项审查（2026-11-03，Claude Code Haiku 5.5，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-b10-独立四项审查2026-11-03claude-code-haiku-55只读-cpu) |
-| GS-A1 独立审查（2026-11-04，Claude Code Haiku，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-a1-独立审查2026-11-04claude-code-haiku只读-cpu) |
-| GS-A2 独立四项审查（2026-11-05，临时代权：agy Gemini 3.8 Flash，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-a2-独立四项审查2026-11-05临时代权agy-gemini-38-flash只读-cpu) |
-| GS-A3 独立四项审查（2026-11-05，临时代权：agy Gemini 3.8 Flash，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-a3-独立四项审查2026-11-05临时代权agy-gemini-38-flash只读-cpu) |
-| GS-A4 独立四项审查（2026-11-06，临时代权：agy Gemini 3.8 Flash，只读 CPU） | [archive](research/archive/legacy/review_before_slim_20261114.md#gs-a4-独立四项审查2026-11-06临时代权agy-gemini-38-flash只读-cpu) |
+| `PHASE2-DBG`（`CRED-D2 / DENS-G2 / BDG`）结案前（`SCHED-B2-R3`） | [archive](research/archive/legacy/review_before_phase2_dbg_close_20261126.md) |
+| `SCHED-B2-R3` 结案前（`SCHED-B2-R2` 单因素消融） | [archive](research/archive/legacy/review_before_sched_b2_r3_close_20261126.md) |
+| `SCHED-B2-R2` 结案前（`SCHED-B2` Stage 1 & 并行 4 线） | [archive](research/archive/legacy/review_before_sched_b2_r2_close_20261126.md) |
+| `SCHED-B2` 结案前（`CRED-D1 & DENS-G1`） | [archive](research/archive/legacy/review_before_sched_b2_close_20261126.md) |
+| `CRED-D1 & DENS-G1` 结案前（`SCHED-B1`） | [archive](research/archive/legacy/review_before_cred_d1_dens_g1_close_20261124.md) |
+| `SCHED-B1` 结案前（`PHASE1-DIAG`） | [archive](research/archive/legacy/review_before_sched_b1_close_20261123.md) |
+| `PHASE1-DIAG` 结案前（`OXF-FULL-B1-SUPP`） | [archive](research/archive/legacy/review_before_phase1_diag_close_20261123.md) |
+| `OXF-FULL-B1-SUPP` 及此前 | [archive](research/archive/legacy/review_oxf_full_b1_supp_before_close_20261123.md) |
+| `OXF-FULL-B1-HOST` 及此前索引 | [archive](research/archive/legacy/review_before_oxf_full_b1_host_close_20261120.md) |
+| OXF-FULL-B1及此前索引 | [archive](research/archive/legacy/review_oxf_b1_cpu_fix_before_close_20261119.md) |
+| FIX及此前索引 | [archive](research/archive/legacy/review_oxf_full_b1_before_close_20261119.md) |
+| OXF-RAM-OBS及此前索引 | [archive](research/archive/legacy/review_oxf_ram_fix_before_close_20261119.md) |
+| OXF-RAM及此前索引 | [archive](research/archive/legacy/review_oxf_ram_obs_before_close_20261118.md) |
+| R1及此前索引 | [archive](research/archive/legacy/review_oxf_ram_before_close_20261118.md) |
+| B0预检停及此前索引 | [archive](research/archive/legacy/review_oxf_full_b0_r1_before_close_20261118.md) |
+| OXF-HOLE及此前索引 | [archive](research/archive/legacy/review_oxf_full_b0_before_close_20261118.md) |
+| OXF-GATE/DOMAIN及结案前索引 | [archive](research/archive/legacy/review_oxf_hole_before_close_20261118.md) |
+| OXF-ENTRY及结案前索引 | [archive](research/archive/legacy/review_oxf_cpu_before_close_20261117.md) |

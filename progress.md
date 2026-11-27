@@ -1,35 +1,15 @@
-# OXF-ENTRY — closed_limited / accept_with_limits
+# 当前轮次进展（Progress）
 
-2026-11-17 UTC。[Gemini初审](docs/graduation/oxf_entry_review_gemini.md)＋[独立Codex点闭](docs/graduation/oxf_entry_review_codex_close.md)已关闭CPU/账本与两处解释返修，接收本轮受限测量；不等于正常训练、全系统/原目标PASS。[报告](docs/graduation/oxford_user_entry_run_report.md)、[完整合同含DEC-008](research/archive/plan_history/plan_history_oxf_entry_close_20261117.md#oxf-entry)、[closed dossier](research/experiments/closed/OXF-ENTRY/meta.md)、[Architect waiver](docs/arch/oxf_entry_landing.md)为全文链。无运行任务；付费Code核心/小补齐均exit0，无新CUDA。
+> 历史轮次日志已按规范归档至 `research/archive/legacy/`；最近归档：[`progress_before_phase2_dbg_close_20261126.md`](research/archive/legacy/progress_before_phase2_dbg_close_20261126.md) · [`progress_before_sched_b2_r3_close_20261126.md`](research/archive/legacy/progress_before_sched_b2_r3_close_20261126.md)。
 
-## 可引用测量与必须同列的限制
+## 最新一轮：Phase 2 DBG 多模块试点（`CRED-D2` / `DENS-G2` / `BDG`）+ 360 s TLS + `Ch.2` 文献清理
 
-seed1、virtual320、raw训练→official processed GT、源137.6984055/140s partial：checkpoint004450/N423142，87实际准入深度相机；NVS完整128（in23/out105），allPSNR9.5082246dB/strictSSIM.2847086/LPIPS.6262178，in12.4953/out8.8539dB；render-only CUDA177.638/host175.361FPS，非全流程。TLS accuracy.379762m/completeness1.538752m/Chamfer.959257m，F1@.05 .156734/@.10 .358736，原ROI/过滤/分母见报告。
-
-真实completed补偿4435/skip14/cancel1、旧2139/skip6，不能用checkpoint4450/raw2145替代；历史participantNULL仍unknown/insufficient，不回填。checkpoint后TypeError/exit124保留，未来CPU producer修复不追认新成功训练。guard169.93316556s/wrapper171s分列；旧精确exit未知，观测活动259.019525s非精确累计，保守353.170320234s<430。原Planner误中断责任、一次用户补偿和3前CUDA失败/350原合同保留。
-
-NVS bbox原native gauge不能当米，时间out不证空间全未见；in按消费cutoff15/8与末gradient13/10区分。posegate参考自锁风险已定位但本轮未改、画质贡献未测。无SOTA、多seed、normal因果或全流程FPS主张。G5/G7为受限实测，G6适配可用有风险；G8 Oxford多seed未做、G13仅2来源，22dB×约5datasets精确口径仍TBD。
-
-## 下一步只等用户审阅，不派发
-
-[定稿synthesis与OXF-GATE/OXF-DOMAIN两张独立CPU待审卡](docs/graduation/oxf_entry_planner_synthesis.md#oxf-cpu-package)：同次审批/一次报告独审、不互相阻塞，包≤45min，各卡单次≤20min、DOMAIN输出≤100MiB，无GPU/ROS/前端/新下载。新Architect landing与实现须获批后进行，当前无新active/INDEX planned，未来GPU另批。
-
-实际分工：Gemini成功初审，Go月额耗尽后实际独立Codex点闭；主Planner＋Sonnet＋隔离Codex猜想，Gemini猜想无稿；Doc实际Codex替代，架构Terra。Sonnet oracle/填白仅未注册探索，不作成绩/可达提升。旧各模型失败/完整原稿见closed dossier，不改原文。
-
-## 历史与可追溯缺口
-
-[结案前progress全文](research/archive/legacy/progress_oxf_entry_before_close_20261117.md)保留旧状态/过程，[更早历史](research/archive/legacy/progress_history_before_slim_20261114.md)继续有效。2026-11-17已依真实外接归档清单恢复5处原引用；[确认映射/逐项路径](research/handoff.md#archive-map)可查，new_broken=0，未改knownbroken/旧引用或换不相干原件。审查当时5缺口保留历史，不改本轮科学裁定。
-
-## Git审查与可移植CPU回归
-
-2026-11-17 UTC，用户授权审核/提交范围内的打包检查，非科学新轮。原owner付费DeepSeek job `job_1794922279946_0k0gcx` stateok/exit0，用109s仅新增220行`scripts/oxf_entry/test_oxf_entry_cpu_regressions.py`，主Planner已完整审脚本及生产diff并接受；生产代码未改。合成fixtures不依赖ignored output、外接盘、Git HEAD或ROS，覆盖NULL归属/有效live链、replay未知ATS与supersede、gauge extent/固定fit、Sim3刚体pose/CHW RGB/virtual320射线。
-
-实际验证命令（由Coder执行，文书未重跑）：
-
-```bash
-CUDA_VISIBLE_DEVICES='' /home/zcyf/anaconda3/envs/gs_env/bin/python scripts/oxf_entry/test_oxf_entry_cpu_regressions.py
-```
-
-结果9tests/0.891s/OK、未初始化CUDA，无生产变更；已有有效证据未重跑，现无科学/外部Code任务运行。用户明确“先恢复外接盘引用，再提交”，不接受断链例外；Planner按真实manifest恢复38个原本不存在的output顶层软链接（含s6），无覆盖/复制/搬移/删除大产物或写外接盘，5原件皆可读。Planner检查links1023/broken23/new_broken0、exit0，cached --check0。提交前暂存审查快照36files（6代码＋文书），排除原external_baselines、third_party/LRRU、dirty子模块及output大产物。Git审查、常驻CPU回归和原件重连已完成；本轮提交范围/实际提交记录以`git log`为准，不预写提交ID。科学闭案与两CPU卡待批不变，旧路径问答已无需再等。
-
-确认归档根：`/media/zcyf/新加卷/Project/2d-gaussian-splatting/output_archive_older_than_2026-11-10`，`MOVE_MANIFEST_2026-11-17.txt`证明来自本仓库output、cutoff2026-11-10、38moved entries且排除cross_dataset/更新entry；不是早先发现的旧项目output。B3/B4 schema和PNG/Q4diff/Q5note由Planner逐项核可读。此次仅引用恢复；原科学原件/审查当时状态保留，无新实验或GPU。
+- **结论与裁定**：`CRED-D2` 与 `DENS-G2` Stage 1 均 **`closed_limited / ACCEPT WITH ERRATA`**，`Ch.2` / `references.bib` 清理 **`[audit PASS]`**（[DEC-055](research/decisions.md#dec-055-phase-2-dbg-多模块-gpu-试点cred-d2--dens-g2--bdg与-ch2-文献清理结案)，独立审查 [REV-DENS-G2](docs/graduation/dens_g2_review.md) · [REV-CRED-D2](docs/graduation/cred_d2_review.md)）；`G14` / `G15` / `G16` / `G17` 均维持 `open`。
+- **代码健康与 Pre-GPU 门禁（`[gate PASS]`）**：`train_slam.py=7503`、`training()=3072`（较 `3109` 净缩 `-37`）、`flags=254`（新增 `6` `[CRED-D2, experimental]` + `6` `[DENS-G2, experimental]` 默认关闭参数）、`ros_bridge.py=1325 (+6)`、`scene/__init__.py=2210 (+9`，锁外 train-only)、`scene/gaussian_model.py=1515 (_merge=158)`；纯 CPU 单测全 PASS（`sched_b2_test 6/6`, `cred_d2_test 6/6 [P95=18.66 ms]`, `dens_g2_test 7/7 [P95<=7.83 ms]`）；冻结 `A6`/`integration`/`sched_b2/` `0` 改动。
+- **GPU 四臂与纯 CPU 360 s TLS 实测（Oxford `360 s @ 1.0x`, `seed=1`, `100.0 W / 1455 MHz` + `6144 MiB`，`0` 泄漏/`0` OOM/零离线精修）**：
+  - **`g1` (`B0+G`, cap `613,056`)**：`N_term=595,835`、`14.80 iter/s (-9.2%)`、`nvsmi 4233 MiB`；TLS **`chamfer=0.5745 m` / `F1@0.10=0.5480`**（全 5 组最佳；`b0_r2` TLS `not_measured`）；`in23=14.463`（`-0.261 dB` vs `B0`）、`all128 LPIPS=0.5188`。
+  - **`bg` (`B3a+G`, cap `593,098`)**：`N_term=591,777`、`15.00 iter/s (-4.5%)`、`nvsmi 4405 MiB`；TLS `acc=0.3588 m (-13.9%)` / `chamfer=0.6287 m (-2.7%)` / `F1@0.10=0.4485`；离窗零回放 **`1.39%`**、$\Delta_{\mathrm{forget}}$ P90 `+1.997 dB`、`in23=14.174`（`-0.392 dB`）。
+  - **`bd` (`B3a+D`)**：`N_term=619,784`、**`17.30 iter/s (+10.2%)`**、`ledger_closed=True`、`243/247` 真 LiDAR 深度、`nvsmi 4560 MiB`；TLS `acc=0.3635 m (-12.7%)` / `chamfer=0.6268 m (-3.0%)` / `F1@0.10=0.4699 (+0.0256)`；$\Delta_{\mathrm{forget}}$ P90 `+1.984 dB`、`in23=14.354`（med `16.271 > 16.261`）；实时并发 `CRED-D2` `P95=29.42 ms > 20 ms`（触发硬停）。
+  - **`bdg` (`B3a+D+G`, cap `593,098`, `#58` 豁免耗时)**：`N_term=571,080`、`16.20 iter/s (+3.2%)`、`nvsmi 4199 MiB`；TLS **`acc=0.2944 m (-29.3%, P95 -42.9%)` / `chamfer=0.5784 m (-10.44%)` / `F1@0.10=0.4720 (+0.0276)`**；全组最低 $\Delta_{\mathrm{forget}}$ P90 **`+1.699 dB`**、`in23=13.858`（`-0.708 dB`）、`CRED-D2` `P95=32.87 ms`。
+- **`Ch.2` / `references.bib` 清理（`lit-audit`）**：交付 [bib_cleanup_20261126.md](research/evidence/literature/bib_cleanup_20261126.md) 与 `52` 条实证 BibTeX（`0` 伪造占位符），同步修订 `04_lidar_guided_gaussian_slam.md` 与 `05_dynamic_slam_and_antighosting.md`。
+- **产物与文档链**：`output/graduation/phase2_dbg/{g1,bg,bd,bdg,tls_eval}/`；[DENS-G2 report](docs/graduation/dens_g2_report.md) · [REV-DENS-G2](docs/graduation/dens_g2_review.md) · [DENS-G2 checkpoint](docs/arch/dens_g2_checkpoint.md) · [closed DENS-G2](research/experiments/closed/DENS-G2/meta.md) · [CRED-D2 report](docs/graduation/cred_d2_report.md) · [REV-CRED-D2](docs/graduation/cred_d2_review.md) · [CRED-D2 checkpoint](docs/arch/cred_d2_checkpoint.md) · [closed CRED-D2](research/experiments/closed/CRED-D2/meta.md) · [关停快照](research/archive/plan_history/plan_history_phase2_dbg_close_20261126.md)。

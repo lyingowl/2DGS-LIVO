@@ -2,7 +2,7 @@
 
 Normative description of how work is planned, executed, reviewed and recorded.
 It is **tool- and model-independent**: roles are abstract; which model/CLI plays
-a role is recorded per experiment, never hard-coded here.
+a role is recorded per experiment; the current user-approved workflow overlay below specifies the active review steward.
 Scientific contracts (parameters, gates, budgets) live in `plan.md` and the
 experiment's own prereg — this file only governs *process and file layout*.
 
@@ -40,6 +40,14 @@ if they do, fix them in the same session (state drift is a defect).
 
 Concrete tool/model assignment is written in the experiment's `meta.md` (§4) and
 `plan.md` §0 (current roster). Substitutions/absences are recorded truthfully.
+
+## 2a. Current approved workflow overlay — Neon stewardship
+
+2026-11-22用户批准，立即生效：Antigravity Neon（实际模型`gemini-4-neon-high`）独立托管intake、审核与轮次放行；仅在已授权范围内自动推进低风险步骤。Neon标记关键节点并提交用户检查，至少包括首次宿主GPU、科学合同/指标/对照变化、预算变化及重大架构变化；用户检查放行前不得触GPU或执行相应关键动作。角色分离继续：Coder不得自审，科学Reviewer须独立于实现；Architect landing/code-health门、预注册、独审原稿和失败账本/历史留档全部保留。工具故障修复不能代替科学签收，实际模型/会话/缺席如实记录。
+
+Neon独立审核角色不写实现或替Coder完成自审；其轮次放行是现有授权和已完成门禁内的流程决定，不能增加用户权限。前文抽象角色与责任仍适用；具体会话在dossier中登记。授权范围内低风险步骤不需逐步重复确认，未授权新方向仍按step-card intake登记并由用户批准。
+
+只读`.agents/skills/research-workflow/SKILL.md`本次未修改；其固定旧调度描述与本节冲突时，以本节和用户已批准边界为准。可写执行说明见[workflow.md](workflow.md)，不新增另一份科学合同。
 
 ## 3. Round lifecycle (closed loop)
 
@@ -109,7 +117,7 @@ question and pass criterion is not approved. The Planner keeps the tree current;
 
 1. **Progress query** → Planner answers from `goal_tree.md` + `current_state.md`: node, status, last evidence link, next verifiable step. No new run needed.
 2. **New direction** → Planner writes a *step card* (fields in `goal_tree.md` Level 2) within the session and answers: which goal does it serve, what independent experiment tests it, pass criterion and baseline, budget/stop, which flags/modules it touches (Architect landing note if code), what it displaces.
-3. User approves/edits the card → card goes into `plan.md` as `[ID]` section + `goal_tree.md` row + INDEX row (`planned`). Only then Coder is dispatched.
+3. New scope or a Neon-marked critical node requires user approval/check; already-authorized low-risk continuation is released by the independent Neon steward after applicable gates. The accepted card goes into `plan.md` as `[ID]` section + `goal_tree.md` row + INDEX row (`planned`). Only then Coder is dispatched.
 4. Decomposition rule: a step must be runnable and judgeable alone (own arms, own metric, own stop rule); if it needs another unfinished step's output, split or declare the dependency. Prefer CPU-checkable steps before GPU steps.
 
 ## 7. Maintenance checks
