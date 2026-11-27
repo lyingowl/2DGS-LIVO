@@ -73,12 +73,13 @@ def _uid_from_name(name):
     return 'cam0:' + stem.rsplit('_', 1)[-1]
 
 
-def _load_split():
+def _load_split(split_path=None):
     # Import from the experiment copy so the split semantics are the same code.
+    target = SPLIT if split_path is None else Path(split_path)
     sys.path.insert(0, str(OX / 'integration' / 'source' / 'repo'))
     try:
         from utils.oxford_source import Cam0SplitIndex
-        return Cam0SplitIndex.load(str(SPLIT))
+        return Cam0SplitIndex.load(str(target))
     finally:
         sys.path.pop(0)
 
@@ -727,6 +728,7 @@ def _roi_meta():
     if not np.isclose(window[0, 0], 1710256665.028853735, atol=1e-6):
         raise SystemExit('frozen ROI reference does not start at the expected GT time')
     return {
+        'roi_kind': '140s_frozen',
         'path': str(ROI_REF), 'rows': int(len(roi)),
         'gt_start_time': float(window[0, 0]),
         'gt_end_time': float(window[-1, 0]),
@@ -740,10 +742,665 @@ def _roi_meta():
     }
 
 
+def _roi_meta_360s(roi_ref_path, roi_meta_path=None, gt_path=None):
+    """Validate an explicit 360 s full-window prediction-independent GT ROI."""
+    roi_path = Path(roi_ref_path)
+    if roi_path.resolve() == ROI_REF.resolve():
+        raise SystemExit('refusing 140s frozen reference_trajectory_140s.npy for 360s_full_window ROI')
+    if not roi_path.is_file():
+        raise SystemExit('360s ROI reference missing: %s' % roi_path)
+    gt = np.loadtxt(GT if gt_path is None else gt_path)
+    roi = np.load(roi_path)
+    if roi.ndim != 2 or roi.shape[1] != 3 or len(roi) < 100 or not np.isfinite(roi).all():
+        raise SystemExit('invalid 360s ROI reference shape/content: %s' % (roi.shape,))
+    matches = np.where(np.all(np.isclose(gt[:, 1:4], roi[0], atol=1e-9), axis=1))[0]
+    if len(matches) != 1:
+        raise SystemExit('cannot locate 360s ROI reference start in GT')
+    start = int(matches[0])
+    window = gt[start:start + len(roi)]
+    if len(window) != len(roi) or not np.allclose(window[:, 1:4], roi, atol=1e-9):
+        raise SystemExit('360s ROI reference is not a contiguous GT window')
+    span = float(window[-1, 0] - window[0, 0])
+    if span < 350.0:
+        raise SystemExit('360s ROI window too short (%.3fs < 350s); refusing 140s-like trajectory' % span)
+    prep_rows = None
+    if roi_meta_path is not None:
+        meta_p = Path(roi_meta_path)
+        if not meta_p.is_file():
+            raise SystemExit('360s TLS prepare metadata missing: %s' % meta_p)
+        prep = json.loads(meta_p.read_text())
+        if prep.get('roi_kind') != '360s_full_window':
+            raise SystemExit('unexpected roi_kind in %s: %r' % (meta_p, prep.get('roi_kind')))
+        prep_rows = int(prep['frozen']['reference_rows'])
+        if prep_rows != len(roi):
+            raise SystemExit('360s ROI row count %d != metadata %d' % (len(roi), prep_rows))
+    return {
+        'roi_kind': '360s_full_window',
+        'path': str(roi_path),
+        'rows': int(len(roi)),
+        'gt_start_time': float(window[0, 0]),
+        'gt_end_time': float(window[-1, 0]),
+        'window_sec': span,
+        'radius_m': 25.0,
+        'voxel_m': 0.02,
+        'bbox_min': roi.min(0).tolist(),
+        'bbox_max': roi.max(0).tolist(),
+        'reused_frozen_asset': False,
+        'tls_prepare_reference_rows': prep_rows,
+        'note': 'prediction-independent 360s FIX-window GT trajectory; distinct from 140s_frozen',
+        'status': 'ready',
+    }
+
+
+def _load_b1_replay_index(replay_root, split):
+    """Load FIX replay keyframe manifest without silent overwrite or test/global8 mixing."""
+    manifest_path = replay_root / 'manifest.jsonl'
+    if not manifest_path.is_file():
+        raise SystemExit('FIX replay manifest missing: %s' % manifest_path)
+    replay_by_uid = {}
+    replay_kfs = 0
+    for line in manifest_path.read_text().splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if row.get('schema') != 'oxford-a6-replay-v1':
+            raise SystemExit('unexpected replay schema %r (refusing non-FIX replay mix)' % row.get('schema'))
+        if row.get('type') != 'keyframe':
+            continue
+        replay_kfs += 1
+        uid = str(row.get('source_uid') or '')
+        if not uid:
+            raise SystemExit('replay keyframe row missing source_uid (non-FIX replay?): %s' % row)
+        if row.get('split') not in (None, 'train'):
+            raise SystemExit('non-train split %r in replay keyframe manifest: %s' % (row.get('split'), uid))
+        sp_label, sp_reason = split.classify(uid)
+        if sp_label != 'train':
+            raise SystemExit('non-train keyframe %r (%s: %s) in replay manifest' % (uid, sp_label, sp_reason))
+        if uid in replay_by_uid:
+            raise SystemExit('duplicate source_uid %r in replay manifest: %s' % (uid, manifest_path))
+        replay_by_uid[uid] = row
+    if not replay_by_uid:
+        raise SystemExit('no keyframes in replay manifest: %s' % manifest_path)
+    return replay_by_uid, replay_kfs
+
+
+def _load_r4_ledger(r4_events_path, allow_unclosed_audit=False):
+    """Load R4 events and explicitly verify ledger close/integrity state.
+
+    Never promotes an unclosed sqlite3-only ledger or a missing-run_end JSONL
+    to closed completion.
+    """
+    import sqlite3
+
+    r4_path = Path(r4_events_path)
+    if r4_path.is_dir():
+        jsonl_path = r4_path / 'events.jsonl'
+        db_path = r4_path / 'events.sqlite3'
+    elif r4_path.name == 'events.sqlite3':
+        jsonl_path = r4_path.with_name('events.jsonl')
+        db_path = r4_path
+    else:
+        jsonl_path = r4_path
+        db_path = r4_path.with_name('events.sqlite3')
+
+    rows = []
+    ledger_source = 'events_jsonl'
+    integrity_path = jsonl_path.with_name('integrity_service.json')
+    integrity_errors = []
+    integrity_present = integrity_path.is_file()
+
+    if r4_path.name == 'events.sqlite3' or not jsonl_path.is_file():
+        if not allow_unclosed_audit or not db_path.is_file():
+            raise SystemExit('R4 events.jsonl missing or unclosed sqlite-only ledger: %s' % r4_path)
+        ledger_source = 'sqlite3_unclosed'
+        conn = sqlite3.connect('file:%s?mode=ro' % db_path, uri=True, timeout=0.5)
+        try:
+            for (payload_text,) in conn.execute('SELECT payload FROM events ORDER BY event_id'):
+                rows.append(json.loads(payload_text))
+        finally:
+            conn.close()
+        return {
+            'r4_path': str(r4_path),
+            'ledger_source': ledger_source,
+            'ledger_closed': False,
+            'has_run_end': False,
+            'event_ids_contiguous': False,
+            'schema_clock_valid': False,
+            'integrity_present': integrity_present,
+            'integrity_errors': ['unclosed_sqlite_only'],
+            'rows': rows,
+        }
+
+    for line in jsonl_path.read_text().splitlines():
+        if line.strip():
+            rows.append(json.loads(line))
+
+    event_ids = [ev.get('event_id') for ev in rows]
+    event_ids_contiguous = bool(rows) and (event_ids == list(range(1, len(rows) + 1)))
+    schema_clock_valid = bool(rows) and all(
+        ev.get('schema') == 'tmr-r4-flow-v1' and ev.get('clock') == 'host_monotonic_ns'
+        for ev in rows
+    )
+    has_run_end = any(ev.get('stage') == 'run_end' for ev in rows)
+    if integrity_present:
+        try:
+            integ = json.loads(integrity_path.read_text()).get('integrity', {})
+            integrity_errors = list(integ.get('errors') or [])
+            if integ.get('status') == 'invalid' and not integrity_errors:
+                integrity_errors = ['integrity_status_invalid']
+        except Exception as exc:
+            integrity_errors = ['integrity_read_error:%s' % type(exc).__name__]
+    elif db_path.is_file():
+        integrity_errors = ['missing_integrity_service_json_with_sqlite']
+
+    ledger_closed = bool(
+        rows
+        and event_ids_contiguous
+        and schema_clock_valid
+        and has_run_end
+        and not integrity_errors
+    )
+    return {
+        'r4_path': str(jsonl_path),
+        'ledger_source': ledger_source,
+        'ledger_closed': ledger_closed,
+        'has_run_end': has_run_end,
+        'event_ids_contiguous': event_ids_contiguous,
+        'schema_clock_valid': schema_clock_valid,
+        'integrity_present': integrity_present,
+        'integrity_errors': integrity_errors,
+        'rows': rows,
+    }
+
+
+def _parse_checkpoint_cutoff(checkpoint_path):
+    """Resolve terminal checkpoint path and optional iteration cutoff without torch."""
+    import re
+    cp = Path(checkpoint_path)
+    if cp.is_dir():
+        pths = sorted(cp.glob('*.pth'))
+        if len(pths) != 1:
+            raise SystemExit('expected 1 terminal checkpoint in %s, got %d' % (cp, len(pths)))
+        cp = pths[0]
+    if not cp.is_file():
+        raise SystemExit('missing checkpoint: %s' % cp)
+    m = re.search(r'(?:terminal_|chkpnt)(\d+)\.pth$', cp.name)
+    ckpt_iter = int(m.group(1)) if m else None
+    return {'path': str(cp), 'bytes': cp.stat().st_size, 'iteration': ckpt_iter}
+
+
+def _verify_verification_event(ev, ver):
+    """Check R4 optimizer_step_verified receipt consistency (light or full)."""
+    if not ver or ver.get('stage') != 'optimizer_step_verified':
+        return False, 'missing_verification_event'
+    if ev.get('completion_evidence') != 'cuda_event_synchronize':
+        return False, 'missing_cuda_event_synchronize'
+    if ver.get('completion_evidence') != 'cuda_event_synchronize':
+        return False, 'verification_missing_cuda_event_synchronize'
+    if ver.get('event_id') >= ev.get('event_id') or ver.get('monotonic_ns') > ev.get('monotonic_ns'):
+        return False, 'verification_order_violation'
+    if ver.get('step_token') != ev.get('step_token'):
+        return False, 'verification_step_token_mismatch'
+    if ver.get('iteration') != ev.get('iteration'):
+        return False, 'verification_iteration_mismatch'
+    if ver.get('participant_occurrence_ids') != ev.get('participant_occurrence_ids'):
+        return False, 'verification_participants_mismatch'
+    if ver.get('selection_event_ids') != ev.get('selection_event_ids'):
+        return False, 'verification_selections_mismatch'
+    if ev.get('audit_mode') not in (None, 'light'):
+        return False, 'unknown_audit_mode'
+    if ev.get('audit_mode') == 'light':
+        if (ver.get('audit_mode') != 'light'
+                or ver.get('parameter_change_verified') is not False
+                or ev.get('parameter_change_verified') is not False
+                or ver.get('changed') is not None
+                or 'before_digest' in ver
+                or 'after_digest' in ver):
+            return False, 'light_audit_claim_mismatch'
+        return True, None
+    if (ver.get('changed') is not True
+            or not ver.get('before_digest')
+            or not ver.get('after_digest')
+            or ver.get('before_digest') == ver.get('after_digest')):
+        return False, 'full_audit_digest_or_changed_invalid'
+    return True, None
+
+
+def b1_gradient_roster(
+    r4_events_path,
+    replay_dir,
+    out_path,
+    split_path=None,
+    r3_terminal_path=None,
+    r3_events_path=None,
+    checkpoint_path=None,
+    allow_unclosed_audit=False,
+):
+    """Build B1 actual gradient-completed train camera roster from R4 events + FIX replay.
+
+    Strictly verifies R4 ledger close state, optimizer_step_verified receipts,
+    accept_train + selected causal ordering, unique occurrence-to-UID identity,
+    and replay_recv_ts/source_time/image_md5 against the FIX replay manifest/NPZ.
+    Refuses global8 replay mixing, held-out/unknown UIDs, and unclosed/selection-only ledgers.
+    """
+    from collections import Counter
+
+    replay_root = Path(replay_dir)
+    if replay_root.resolve() == REPLAY.resolve():
+        raise SystemExit('refusing global8 replay directory for B1 FIX gradient roster: %s' % replay_root)
+    split = _load_split(split_path)
+    replay_by_uid, replay_kfs = _load_b1_replay_index(replay_root, split)
+    ledger = _load_r4_ledger(r4_events_path, allow_unclosed_audit=allow_unclosed_audit)
+    rows = ledger['rows']
+
+    # Optional cross-checks with R3 terminal manifest, R3 events, and terminal checkpoint.
+    reconcile = {
+        'ledger_source': ledger['ledger_source'],
+        'ledger_closed': ledger['ledger_closed'],
+        'has_run_end': ledger['has_run_end'],
+        'event_ids_contiguous': ledger['event_ids_contiguous'],
+        'schema_clock_valid': ledger['schema_clock_valid'],
+        'integrity_present': ledger['integrity_present'],
+        'integrity_errors': ledger['integrity_errors'],
+    }
+    r3_max_iter = None
+    r3_max_seq = None
+    if r3_terminal_path:
+        rp = Path(r3_terminal_path)
+        if not rp.is_file():
+            raise SystemExit('missing r3 terminal manifest: %s' % rp)
+        tm = json.loads(rp.read_text())
+        if tm.get('iteration') is not None:
+            r3_max_iter = int(tm['iteration'])
+        if tm.get('rgb_update_seq') is not None:
+            r3_max_seq = int(tm['rgb_update_seq'])
+        reconcile['r3_terminal'] = {
+            'path': str(rp),
+            'iteration': tm.get('iteration'),
+            'rgb_update_seq': tm.get('rgb_update_seq'),
+            'consumed_progress_max': tm.get('consumed_progress_max'),
+            'admitted_progress_max': tm.get('admitted_progress_max'),
+            'stop_gate_valid': tm.get('stop_gate_valid'),
+        }
+    if r3_events_path:
+        ep = Path(r3_events_path)
+        if ep.is_file():
+            r3_opt = 0
+            for ln in ep.read_text().splitlines():
+                if not ln.strip():
+                    continue
+                if json.loads(ln).get('event') == 'optimizer_completed':
+                    r3_opt += 1
+            reconcile['r3_events_optimizer_completed'] = r3_opt
+    ckpt_iter = None
+    if checkpoint_path:
+        ckpt_info = _parse_checkpoint_cutoff(checkpoint_path)
+        ckpt_iter = ckpt_info['iteration']
+        reconcile['checkpoint'] = ckpt_info
+
+    event_index = {}
+    rgb_replayed = {}
+    source_uid_to_occ = {}
+    conflicted_occs = set()
+    accept_train = {}
+    rejected_or_terminal_occs = set()
+    selected_events = 0
+    accept_test_events = 0
+    opt_events = []
+    non_effective_opt = 0
+    skip_reasons = Counter()
+    conflicts = 0
+    chain_errors = 0
+    order_errors = 0
+
+    for ev in rows:
+        eid = ev.get('event_id')
+        if type(eid) is int and eid not in event_index:
+            event_index[eid] = ev
+        st = ev.get('stage')
+        occ_id = ev.get('occurrence_id')
+        if st == 'rgb_replayed':
+            if not occ_id or not isinstance(occ_id, str):
+                conflicts += 1
+                continue
+            if occ_id in rgb_replayed:
+                conflicts += 1
+                conflicted_occs.add(occ_id)
+                continue
+            suid = ev.get('source_uid')
+            stime = ev.get('source_time')
+            rrecv = ev.get('replay_recv_ts')
+            valid_rep = (
+                ev.get('domain') == 'replay'
+                and ev.get('topic') == 'rgb'
+                and isinstance(suid, str)
+                and bool(suid)
+                and stime is not None and math.isfinite(float(stime))
+                and rrecv is not None and math.isfinite(float(rrecv))
+            )
+            if not valid_rep:
+                conflicts += 1
+                conflicted_occs.add(occ_id)
+            else:
+                prev_occ = source_uid_to_occ.get(suid)
+                if prev_occ is not None and prev_occ != occ_id:
+                    conflicts += 1
+                    conflicted_occs.add(prev_occ)
+                    conflicted_occs.add(occ_id)
+                else:
+                    source_uid_to_occ[suid] = occ_id
+            rgb_replayed[occ_id] = {
+                'event_id': eid,
+                'monotonic_ns': ev.get('monotonic_ns'),
+                'domain': ev.get('domain'),
+                'topic': ev.get('topic'),
+                'source_uid': suid,
+                'source_time': stime,
+                'replay_recv_ts': rrecv,
+            }
+        elif st == 'accept_train':
+            if not occ_id or not isinstance(occ_id, str):
+                conflicts += 1
+                continue
+            if occ_id in accept_train:
+                conflicts += 1
+                conflicted_occs.add(occ_id)
+                continue
+            accept_train[occ_id] = ev
+        elif st == 'accept_test':
+            accept_test_events += 1
+        elif st in ('policy_reject', 'drop_full', 'flush') and isinstance(occ_id, str) and occ_id:
+            rejected_or_terminal_occs.add(occ_id)
+        elif st == 'selected':
+            selected_events += 1
+        elif st == 'skip':
+            skip_reasons[str(ev.get('reason') or 'unknown')] += 1
+        elif st == 'optimizer_completed':
+            if ev.get('finite_loss') is True and ev.get('effective_gradient') is True:
+                opt_events.append(ev)
+            else:
+                non_effective_opt += 1
+
+    if accept_test_events > 0:
+        raise SystemExit('R4 ledger contains %d accept_test events (leak detected)' % accept_test_events)
+
+    missing_or_empty = 0
+    unresolved_occ = 0
+    missing_verif = 0
+    missing_accept = 0
+    missing_sel = 0
+    replay_mismatches = 0
+    post_ckpt_events = 0
+    resolved_slots = 0
+    total_slots = 0
+    by_uid = {}
+    scalar_cache = {}
+    seen_step_tokens = set()
+    seen_update_seqs = set()
+    prev_update_seq = 0
+    prev_opt_mono_ns = -1
+
+    for ev in opt_events:
+        raw_parts = ev.get('participant_occurrence_ids')
+        raw_sels = ev.get('selection_event_ids')
+        it = ev.get('iteration')
+        seq = ev.get('rgb_update_seq')
+        tok = ev.get('step_token')
+        mono_ns = ev.get('monotonic_ns')
+
+        # Validate per-step receipt & sequence invariants.
+        step_ok = True
+        if type(it) is not int or it < 0:
+            chain_errors += 1
+            step_ok = False
+        if type(seq) is not int or seq <= 0 or seq in seen_update_seqs or seq <= prev_update_seq:
+            conflicts += 1
+            order_errors += 1
+            chain_errors += 1
+            step_ok = False
+        else:
+            seen_update_seqs.add(seq)
+            prev_update_seq = seq
+        if not tok or not isinstance(tok, str) or tok in seen_step_tokens:
+            conflicts += 1
+            chain_errors += 1
+            step_ok = False
+        else:
+            seen_step_tokens.add(tok)
+        if type(mono_ns) is not int or mono_ns < prev_opt_mono_ns:
+            order_errors += 1
+            chain_errors += 1
+            step_ok = False
+        else:
+            prev_opt_mono_ns = mono_ns
+        if ((ckpt_iter is not None and type(it) is int and it > ckpt_iter)
+                or (r3_max_iter is not None and type(it) is int and it > r3_max_iter)
+                or (r3_max_seq is not None and type(seq) is int and seq > r3_max_seq)):
+            post_ckpt_events += 1
+            chain_errors += 1
+            step_ok = False
+
+        ver = event_index.get(ev.get('optimizer_verification_event_id'))
+        ver_ok, ver_err = _verify_verification_event(ev, ver)
+        if not ver_ok:
+            missing_verif += 1
+            if ver_err == 'verification_order_violation':
+                order_errors += 1
+            chain_errors += 1
+            step_ok = False
+
+        if not isinstance(raw_parts, list) or len(raw_parts) == 0:
+            missing_or_empty += 1
+            continue
+        if not isinstance(raw_sels, list) or len(raw_sels) != len(raw_parts):
+            missing_sel += 1
+            chain_errors += 1
+            total_slots += len(raw_parts)
+            continue
+
+        event_seen_occs = set()
+        for p, sel_id in zip(raw_parts, raw_sels):
+            total_slots += 1
+            if not p or not isinstance(p, str):
+                missing_or_empty += 1
+                continue
+            if p in event_seen_occs:
+                conflicts += 1
+                continue
+            event_seen_occs.add(p)
+            if p in conflicted_occs or p in rejected_or_terminal_occs:
+                conflicts += 1
+                continue
+            info = rgb_replayed.get(p)
+            if info is None or not info.get('source_uid'):
+                unresolved_occ += 1
+                continue
+
+            suid = str(info['source_uid'])
+            sp_label, sp_reason = split.classify(suid)
+            if sp_label != 'train':
+                raise SystemExit('non-train identity %r (%s: %s) in optimizer_completed'
+                                 % (suid, sp_label, sp_reason))
+
+            acc_ev = accept_train.get(p)
+            if acc_ev is None:
+                missing_accept += 1
+                chain_errors += 1
+                continue
+            if not (type(info.get('event_id')) is int and type(acc_ev.get('event_id')) is int
+                    and info['event_id'] < acc_ev['event_id']
+                    and info['monotonic_ns'] <= acc_ev['monotonic_ns']):
+                order_errors += 1
+                chain_errors += 1
+                continue
+
+            sel_ev = event_index.get(sel_id)
+            if (sel_ev is None or sel_ev.get('stage') != 'selected'
+                    or sel_ev.get('occurrence_id') != p
+                    or (sel_ev.get('iteration') is not None and sel_ev.get('iteration') != it)):
+                missing_sel += 1
+                chain_errors += 1
+                continue
+            if not step_ok:
+                continue
+            if not (acc_ev['event_id'] < sel_ev['event_id'] < ver['event_id'] < ev['event_id']
+                    and acc_ev['monotonic_ns'] <= sel_ev['monotonic_ns'] <= ver['monotonic_ns'] <= ev['monotonic_ns']):
+                order_errors += 1
+                chain_errors += 1
+                continue
+
+            r_row = replay_by_uid.get(suid)
+            if r_row is None:
+                unresolved_occ += 1
+                conflicts += 1
+                replay_mismatches += 1
+                continue
+            if suid not in scalar_cache:
+                meta = _scalar(replay_root / r_row['path'], (
+                    'image_md5', 'header_ts', 'recv_ts', 'oxford_source_uid', 'pose',
+                    'fx', 'fy', 'cx', 'cy', 'image_width_input', 'image_height_input'))
+                scalar_cache[suid] = meta
+            meta = scalar_cache[suid]
+            m_uid = str(meta.get('oxford_source_uid', '') or '')
+            m_ts = float(meta['header_ts'])
+            m_recv = float(meta['recv_ts']) if 'recv_ts' in meta else float('nan')
+            m_md5 = str(meta['image_md5'])
+            pose = np.asarray(meta['pose'], dtype=np.float64)
+            fx_v, fy_v = float(meta['fx']), float(meta['fy'])
+            cx_v, cy_v = float(meta['cx']), float(meta['cy'])
+            if (m_uid != suid
+                    or info.get('source_time') is None
+                    or not math.isfinite(float(info['source_time']))
+                    or abs(float(info['source_time']) - m_ts) > 1e-6
+                    or info.get('replay_recv_ts') is None
+                    or not math.isfinite(float(info['replay_recv_ts']))
+                    or not math.isfinite(m_recv)
+                    or abs(float(info['replay_recv_ts']) - m_recv) > 1e-6
+                    or pose.shape != (4, 4) or not np.isfinite(pose).all()
+                    or not (math.isfinite(fx_v) and fx_v > 0 and math.isfinite(fy_v) and fy_v > 0
+                            and math.isfinite(cx_v) and math.isfinite(cy_v))):
+                conflicts += 1
+                replay_mismatches += 1
+                continue
+
+            resolved_slots += 1
+            fuid = acc_ev.get('frame_uid')
+            rec = by_uid.get(suid)
+            if rec is None:
+                by_uid[suid] = {
+                    'uid': suid,
+                    'frame_uid': None if fuid is None else int(fuid),
+                    'image_md5': m_md5,
+                    'source_uid': suid,
+                    'source_time': m_ts,
+                    'replay_recv_ts': m_recv,
+                    'w2c': pose.tolist(),
+                    'fx': fx_v,
+                    'fy': fy_v,
+                    'cx': cx_v,
+                    'cy': cy_v,
+                    'width': int(meta.get('image_width_input', 320)),
+                    'height': int(meta.get('image_height_input', 240)),
+                    'K_semantics': 'training virtual320 pinhole used by the renderer',
+                    'replay_path': str(replay_root / r_row['path']),
+                    'replay_idx': int(r_row.get('idx', -1)),
+                    'gradient_updates': 1,
+                    'first_iteration': it,
+                    'last_iteration': it,
+                    'first_rgb_update_seq': seq,
+                    'last_rgb_update_seq': seq,
+                    'occurrence_ids': [p],
+                }
+            else:
+                if rec['image_md5'] != m_md5 or p not in rec['occurrence_ids']:
+                    conflicts += 1
+                    continue
+                rec['gradient_updates'] += 1
+                rec['first_iteration'] = min(rec['first_iteration'], it)
+                rec['last_iteration'] = max(rec['last_iteration'], it)
+                rec['first_rgb_update_seq'] = min(rec['first_rgb_update_seq'], seq)
+                rec['last_rgb_update_seq'] = max(rec['last_rgb_update_seq'], seq)
+
+    entries = sorted(by_uid.values(), key=lambda e: e['source_time'])
+
+    total_opt_completed = len(opt_events) + non_effective_opt
+    closed = bool(
+        ledger['ledger_closed']
+        and len(opt_events) > 0
+        and non_effective_opt == 0
+        and missing_or_empty == 0
+        and unresolved_occ == 0
+        and conflicts == 0
+        and chain_errors == 0
+        and post_ckpt_events == 0
+        and replay_mismatches == 0
+        and len(entries) > 0
+    )
+    payload = {
+        'schema': 'oxford-b1-gradient-roster-v1',
+        'created_utc': _utc(),
+        'status': 'ready' if closed else 'not_measured',
+        'gradient_attribution_closed': closed,
+        'ledger_closed': ledger['ledger_closed'],
+        'b1_unbounded_gradient_roster': True,
+        'r4_events_path': ledger['r4_path'],
+        'replay_dir': str(replay_root),
+        'split_manifest': str(SPLIT if split_path is None else split_path),
+        'replay_keyframes_total': replay_kfs,
+        'selection_events_count': selected_events,
+        'total_optimizer_completed_events': total_opt_completed,
+        'effective_optimizer_completed_events': len(opt_events),
+        'optimizer_completed_events': len(opt_events),
+        'non_effective_optimizer_completed': non_effective_opt,
+        'skip_events_by_reason': dict(skip_reasons),
+        'total_participant_slots': total_slots,
+        'resolved_participants': resolved_slots,
+        'unique_gradient_cameras': len(entries),
+        'missing_or_empty_participants': missing_or_empty,
+        'unresolved_occurrences': unresolved_occ,
+        'identity_conflicts': conflicts,
+        'verification_or_chain_errors': chain_errors,
+        'missing_verification_events': missing_verif,
+        'missing_accept_train': missing_accept,
+        'missing_or_invalid_selection': missing_sel,
+        'order_violations': order_errors,
+        'stale_epoch_or_replay_mismatches': replay_mismatches,
+        'post_checkpoint_events': post_ckpt_events,
+        'reconcile': reconcile,
+        'source_first': entries[0]['source_time'] if entries else None,
+        'source_last': entries[-1]['source_time'] if entries else None,
+        'not_a_prepared_template': True,
+        'entries': entries,
+    }
+    _json(out_path, payload)
+    print('[b1-grad-roster] %s closed=%s total_opt=%d eff_opt=%d slots=%d resolved=%d unique=%d missing=%d unresolved=%d conflicts=%d chain_err=%d'
+          % (out_path, closed, total_opt_completed, len(opt_events), total_slots, resolved_slots,
+             len(entries), missing_or_empty, unresolved_occ, conflicts, chain_errors))
+    if not closed and not allow_unclosed_audit:
+        raise SystemExit(
+            'B1 gradient attribution not closed (ledger_closed=%s opt=%d/%d missing=%d unresolved=%d conflicts=%d chain_err=%d); '
+            'fit/support/TLS must remain not_measured'
+            % (ledger['ledger_closed'], len(opt_events), total_opt_completed,
+               missing_or_empty, unresolved_occ, conflicts, chain_errors)
+        )
+    return payload
+
+
 def fit_references(admitted_path, out_path, gt_tol=0.02, colmap_tol=0.05,
-                   official_tol=0.05, min_matches=6, dry_run=False):
+                   official_tol=0.05, min_matches=6, dry_run=False,
+                   roi_kind='140s_frozen', roi_ref_path=None,
+                   roi_meta_path=None, require_b1_gradient_roster=False,
+                   split_path=None, gt_path=None):
     admitted = json.loads(Path(admitted_path).read_text())
-    split = _load_split()
+    split = _load_split(split_path)
+    if require_b1_gradient_roster or roi_kind == '360s_full_window':
+        if admitted.get('dry_run_not_actual_admitted'):
+            raise SystemExit('refusing B1 fit on dry-run admitted list')
+        if admitted.get('schema') != 'oxford-b1-gradient-roster-v1':
+            raise SystemExit('B1 fit requires oxford-b1-gradient-roster-v1, got %r'
+                             % admitted.get('schema'))
+        if admitted.get('gradient_attribution_closed') is not True:
+            raise SystemExit('B1 gradient roster attribution is not closed; fit is not_measured')
     entries = admitted['entries']
     if not entries:
         raise SystemExit('admitted list is empty')
@@ -840,21 +1497,32 @@ def fit_references(admitted_path, out_path, gt_tol=0.02, colmap_tol=0.05,
                         'reason': colmap_blocked,
                         'colmap_gauge_is_eval_reference_only': True}
 
-    # Shared ROI reference: reuse the frozen 140 s / 25 m asset only after
-    # verifying it reproduces a contiguous official GT window.
+    # Shared ROI reference: default 140s_frozen keeps original global8 semantics;
+    # B1 360s_full_window explicitly requires a 360s prediction-independent ROI.
     try:
-        roi_meta = _roi_meta()
+        if roi_kind == '360s_full_window':
+            if not roi_ref_path:
+                raise SystemExit('360s_full_window ROI requires explicit --roi-ref')
+            roi_meta = _roi_meta_360s(roi_ref_path, roi_meta_path=roi_meta_path, gt_path=gt_path)
+        elif roi_kind == '140s_frozen':
+            roi_meta = _roi_meta()
+        else:
+            raise SystemExit('unsupported roi_kind: %r' % roi_kind)
         roi_blocked = None
     except SystemExit as exc:
-        roi_meta = {'status': 'blocked', 'reason': str(exc)}
+        roi_meta = {'status': 'blocked', 'roi_kind': roi_kind, 'reason': str(exc)}
         roi_blocked = str(exc)
+    is_b1 = bool(require_b1_gradient_roster or roi_kind == '360s_full_window')
     payload = {
         'schema': 'oxford-o2-train-references-v1',
         'created_utc': _utc(),
         'admitted_path': str(admitted_path),
         'dry_run_not_actual_admitted': bool(dry_run),
+        'b1_gradient_roster': bool(is_b1),
         'source': ('recorded train keyframes (CPU physical-chain dry run; NOT an admitted list)'
-                   if dry_run else 'actual admitted train cameras from frame_identity_probe'),
+                   if dry_run else (
+                       'actual gradient-completed train cameras from R4 optimizer_completed events'
+                       if is_b1 else 'actual admitted train cameras from frame_identity_probe')),
         'config': str(CONFIG),
         'extrinsics_camera_from_imu': Tci.tolist(),
         'online_to_tls': fit_body,
@@ -882,6 +1550,8 @@ def fit_references(admitted_path, out_path, gt_tol=0.02, colmap_tol=0.05,
         'gates': {
             'admitted_is_train_only': True,
             'official_test_used_for_fit': False,
+            'b1_gradient_roster_verified': bool(is_b1),
+            'roi_kind': roi_kind,
             'online_to_tls_scale_is_one': bool(fit_body is not None and
                                                abs(float(fit_body['scale']) - 1.0) < 1e-12),
             'online_to_tls_ready': bool(fit_body is not None),
@@ -981,6 +1651,26 @@ def main(argv=None):
     d.add_argument('--replay', default=str(REPLAY))
     d.add_argument('--out', default=str(OUT / 'reference_dryrun.json'))
     d.add_argument('--max-frames', type=int, default=128)
+    b1g = sub.add_parser('b1-grad-roster')
+    b1g.add_argument('--r4-events', required=True)
+    b1g.add_argument('--replay-dir', required=True)
+    b1g.add_argument('--out', required=True)
+    b1g.add_argument('--split', default=str(SPLIT))
+    b1g.add_argument('--r3-terminal', default='')
+    b1g.add_argument('--r3-events', default='')
+    b1g.add_argument('--checkpoint', default='')
+    b1g.add_argument('--allow-unclosed-audit', action='store_true')
+    b1f = sub.add_parser('b1-fit')
+    b1f.add_argument('--admitted', required=True)
+    b1f.add_argument('--out', required=True)
+    b1f.add_argument('--roi-kind', default='360s_full_window',
+                     choices=('360s_full_window', '140s_frozen'))
+    b1f.add_argument('--roi-ref', default=str(OX / 'geometry_b1_360s' / 'reference_trajectory_360s.npy'))
+    b1f.add_argument('--roi-meta', default=str(OX / 'geometry_b1_360s' / 'tls_prepare_360s.json'))
+    b1f.add_argument('--gt-tol', type=float, default=0.02)
+    b1f.add_argument('--colmap-tol', type=float, default=0.05)
+    b1f.add_argument('--official-tol', type=float, default=0.05)
+    b1f.add_argument('--min-matches', type=int, default=6)
     args = parser.parse_args(argv)
     if args.stage == 'manifest':
         build_manifest(args.out)
@@ -995,6 +1685,30 @@ def main(argv=None):
                        args.official_tol)
     elif args.stage == 'dryrun':
         dryrun(args.replay, args.out, args.max_frames)
+    elif args.stage == 'b1-grad-roster':
+        b1_gradient_roster(
+            args.r4_events,
+            args.replay_dir,
+            args.out,
+            split_path=args.split,
+            r3_terminal_path=(args.r3_terminal or None),
+            r3_events_path=(args.r3_events or None),
+            checkpoint_path=(args.checkpoint or None),
+            allow_unclosed_audit=args.allow_unclosed_audit,
+        )
+    elif args.stage == 'b1-fit':
+        fit_references(
+            args.admitted,
+            args.out,
+            args.gt_tol,
+            args.colmap_tol,
+            args.official_tol,
+            min_matches=args.min_matches,
+            roi_kind=args.roi_kind,
+            roi_ref_path=(args.roi_ref or None),
+            roi_meta_path=(args.roi_meta or None),
+            require_b1_gradient_roster=True,
+        )
     return 0
 
 

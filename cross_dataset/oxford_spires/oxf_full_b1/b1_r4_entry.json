@@ -1,0 +1,19 @@
+{
+  "schema": "oxf-full-b1-r4-entry-v1",
+  "mode": "r4",
+  "run_id": "20261122T_oxf_full_b1_r4",
+  "source_bag_run_id": "20261119T_oxf_ram_fix",
+  "replay_dir": "/home/zcyf/Project/2d-gaussian-splatting/output/cross_dataset/oxford_spires/runs/20261119T_oxf_ram_fix/replay",
+  "split_manifest": "/home/zcyf/Project/2d-gaussian-splatting/output/cross_dataset/oxford_spires/integration/inputs/official_cam0_split.json",
+  "official_128_manifest": "/home/zcyf/Project/2d-gaussian-splatting/output/cross_dataset/oxford_spires/eval/o2/manifest_official_cam0_128.json",
+  "hard_limit_sec": 480.0,
+  "work_budget_sec": 419.0,
+  "target_progress_sec": 360.0,
+  "stop_margin_sec": 0.5,
+  "rate": 1.0,
+  "eval_budget_sec": 180.0,
+  "lpips_enabled_in_eval": true,
+  "r3_builder": "cross_dataset/oxford_spires/oxf_full_b1_r3/build_b1_r3_workcopy.py",
+  "r3_config_and_gate": "cross_dataset/oxford_spires/oxf_full_b1_r3/config_and_gate_r3.py",
+  "legacy_r1_run_id_preserved": "20261119T_oxf_full_b1_r1"
+}

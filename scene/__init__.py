@@ -315,9 +315,10 @@ class CameraProvider:
         oxford_split_manifest=None,
         pair_live=None,
         dynamic_order_live=None,
-        dynamic_order_binding=None,
+        dynamic_order_binding=None, cred_adapter=None,
     ):
         self._flow = flow
+        self._cred_adapter = cred_adapter
         # SVC-D2: default None = OFF.  The production controller is attached
         # after the real train acceptance path; it never owns a Camera until a
         # lease lookup succeeds, and pending entries never retain one.
@@ -794,6 +795,7 @@ class CameraProvider:
             }
 
             # 绑定当前时刻最近的点云深度图，供训练时直接用
+            _cred_pts_cpu, _cred_on = None, bool(self._cred_adapter is not None and self._cred_adapter.enabled)
             if self._bridge is not None:
                 svc_runtime.bump('lidar_bind_attempt')
                 try:
@@ -818,17 +820,15 @@ class CameraProvider:
                         # SVC-D2 B3: depth/evidence/provenance come from the
                         # same single best-cloud snapshot.  No second nearest
                         # lookup is allowed on this path.
-                        (lidar_depth, lidar_dt, cloud_ts, lidar_evidence,
-                         lidar_binding) = self._bridge.get_lidar_depth_with_metadata(
-                            query_ts=lidar_query_ts,
-                            pose=kf['pose'],
-                            K=K_np,
-                            H=cam.image_height_input,
-                            W=cam.image_width_input,
+                        _ret = self._bridge.get_lidar_depth_with_metadata(
+                            query_ts=lidar_query_ts, pose=kf['pose'], K=K_np,
+                            H=cam.image_height_input, W=cam.image_width_input,
                             max_dt=self._lidar_depth_max_dt,
-                            return_evidence=True,
-                            return_binding=True,
+                            return_evidence=True, return_binding=True,
+                            **({'return_cpu_points': True} if _cred_on else {}),
                         )
+                        lidar_depth, lidar_dt, cloud_ts, lidar_evidence, lidar_binding = _ret[:5]
+                        _cred_pts_cpu = _ret[5] if _cred_on else None
                         d4_timing['binding_return_mono_ns'] = time.monotonic_ns()
                         if isinstance(lidar_binding, dict):
                             for _key in ('lookup_start_mono_ns', 'lookup_end_mono_ns',
@@ -840,15 +840,14 @@ class CameraProvider:
                                 lidar_binding.get('depth_cuda_reused'))
                     else:
                         # Legacy default 4-value contract is unchanged.
-                        lidar_depth, lidar_dt, cloud_ts, lidar_evidence = self._bridge.get_lidar_depth_with_metadata(
-                            query_ts=lidar_query_ts,
-                            pose=kf['pose'],          # w2c，与 get_lidar_depth_at 约定一致
-                            K=K_np,
-                            H=cam.image_height_input,
-                            W=cam.image_width_input,
-                            max_dt=self._lidar_depth_max_dt,
-                            return_evidence=True,
+                        _ret = self._bridge.get_lidar_depth_with_metadata(
+                            query_ts=lidar_query_ts, pose=kf['pose'], K=K_np,
+                            H=cam.image_height_input, W=cam.image_width_input,
+                            max_dt=self._lidar_depth_max_dt, return_evidence=True,
+                            **({'return_cpu_points': True} if _cred_on else {}),
                         )
+                        lidar_depth, lidar_dt, cloud_ts, lidar_evidence = _ret[:4]
+                        _cred_pts_cpu = _ret[4] if _cred_on else None
                     cam.lidar_depth = lidar_depth
                     cam.lidar_depth_dt = float(lidar_dt) if lidar_dt is not None else 0.0
                     # T-S6 fix (review §AW/§AX): expose the matched LiDAR cloud
@@ -1070,6 +1069,16 @@ class CameraProvider:
                                            split=dynamic_order_split,
                                            is_test_frame=is_test_frame,
                                            iteration=self._lf_iteration())
+            if _cred_on and not is_test_frame:
+                try:
+                    _k_cred = np.array([[cam.fx, 0.0, cam.cx], [0.0, cam.fy, cam.cy], [0.0, 0.0, 1.0]], dtype=np.float64)
+                    _c_ns = int(round(float(cam.header_ts) * 1e9)) if np.isfinite(cam.header_ts) else None
+                    _cred_res = self._cred_adapter.process_keyframe(
+                        int(getattr(cam, 'frame_uid', cam.uid)), kf['image'], kf['pose'], _k_cred,
+                        lidar_points_world=_cred_pts_cpu, curr_ns=_c_ns)
+                    self._cred_adapter.attach_to_camera(cam, _cred_res)
+                except Exception as _cred_exc:
+                    rospy.logwarn_throttle(5.0, '[CameraProvider] CRED-D2 failed open: %s', _cred_exc)
 
             if self._recorder is not None:
                 try:

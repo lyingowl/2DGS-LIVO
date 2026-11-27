@@ -288,6 +288,13 @@ def main(argv=None):
     parser.add_argument('--skip-lpips', action='store_true')
     parser.add_argument('--white-background', action='store_true')
     parser.add_argument('--budget-sec', type=float, default=180.0)
+    parser.add_argument('--allow-over-128', action='store_true',
+                        help='[OXF-FULL-B1-R1, opt-in] Allow exporting >128 actual '
+                             'gradient-completed cameras without truncation.')
+    parser.add_argument('--expected-admitted-schema', default='',
+                        help='[OXF-FULL-B1-R1, opt-in] Require admitted manifest schema.')
+    parser.add_argument('--expected-roi-kind', default='',
+                        help='[OXF-FULL-B1-R1, opt-in] Require matching references roi_kind.')
     args = parser.parse_args(argv)
 
     repo = Path(args.repo).resolve()
@@ -322,6 +329,13 @@ def main(argv=None):
         raise SystemExit('official-NVS->online transform missing')
     if references.get('gates', {}).get('official_test_used_for_fit'):
         raise SystemExit('references used official test identities for fitting')
+    ref_roi_kind = (references.get('roi') or {}).get('roi_kind') or references.get('gates', {}).get('roi_kind')
+    if args.expected_roi_kind:
+        if ref_roi_kind != args.expected_roi_kind:
+            raise SystemExit('references roi_kind %r != expected %r'
+                             % (ref_roi_kind, args.expected_roi_kind))
+        if references.get('gates', {}).get('roi_ready') is not True:
+            raise SystemExit('references ROI gate is not ready for %r' % args.expected_roi_kind)
     entries = manifest['entries']
     if args.max_frames and args.max_frames < len(entries):
         entries = entries[:args.max_frames]
@@ -434,23 +448,45 @@ def main(argv=None):
     # Admitted training cameras: depth/alpha/full K/Twc, never test.
     admitted_exported = 0
     admitted_rows = []
+    admitted_schema = None
+    admitted_expected_count = 0
     admitted_path = args.admitted_manifest
     if admitted_path:
         admitted = json.loads(Path(admitted_path).read_text())
+        admitted_schema = admitted.get('schema')
         if admitted.get('dry_run_not_actual_admitted'):
             raise SystemExit('refusing to export a dry-run admitted list')
+        if args.expected_admitted_schema and admitted_schema != args.expected_admitted_schema:
+            raise SystemExit('admitted manifest schema %r != expected %r'
+                             % (admitted_schema, args.expected_admitted_schema))
+        if args.allow_over_128 or admitted_schema == 'oxford-b1-gradient-roster-v1':
+            if admitted_schema != 'oxford-b1-gradient-roster-v1':
+                raise SystemExit('--allow-over-128 requires oxford-b1-gradient-roster-v1, got %r'
+                                 % admitted_schema)
+            if admitted.get('gradient_attribution_closed') is not True or admitted.get('status') != 'ready':
+                raise SystemExit('refusing depth export on unclosed B1 gradient roster')
+            if not references.get('b1_gradient_roster') or not references.get('gates', {}).get('b1_gradient_roster_verified'):
+                raise SystemExit('B1 gradient roster export requires B1-verified references')
         test_uids = set()
         split_path = manifest.get('split_manifest')
         if split_path and Path(split_path).is_file():
             split_payload = json.loads(Path(split_path).read_text())
             test_uids = set(split_payload.get('in', [])) | set(split_payload.get('out', []))
-        if len(admitted['entries']) > 128:
-            raise SystemExit('admitted list exceeds 128: %d' % len(admitted['entries']))
+        admitted_entries = admitted['entries']
+        admitted_expected_count = len(admitted_entries)
+        if not args.allow_over_128 and admitted_expected_count > 128:
+            raise SystemExit('admitted list exceeds 128: %d' % admitted_expected_count)
+        seen_admitted_uids = set()
         t5 = time.perf_counter()
-        for entry in admitted['entries']:
-            uid = entry.get('source_uid')
-            if uid is not None and uid in test_uids:
-                raise SystemExit('official test identity in admitted list: %s' % uid)
+        for entry in admitted_entries:
+            uid_key = str(entry.get('source_uid') or entry.get('uid') or '')
+            if not uid_key:
+                raise SystemExit('admitted entry missing uid/source_uid: %s' % entry)
+            if uid_key in seen_admitted_uids:
+                raise SystemExit('duplicate uid in admitted list: %s' % uid_key)
+            seen_admitted_uids.add(uid_key)
+            if uid_key in test_uids or str(entry.get('uid')) in test_uids:
+                raise SystemExit('official test identity in admitted list: %s' % uid_key)
             zero = torch.zeros(3, int(entry['height']), int(entry['width']),
                                device='cuda')
             w2c = np.asarray(entry['w2c'], dtype=np.float64)
@@ -469,7 +505,7 @@ def main(argv=None):
                      alpha=alpha.astype(np.float32), K=K, Twc=Twc,
                      source_time=np.float64(entry['source_time']),
                      image_md5=np.array(entry.get('image_md5', '')),
-                     uid=np.array(str(uid or entry['uid'])),
+                     uid=np.array(uid_key),
                      width=np.int32(entry['width']),
                      height=np.int32(entry['height']))
             admitted_rows.append({'uid': entry['uid'], 'source_time': entry['source_time'],
@@ -480,6 +516,9 @@ def main(argv=None):
                                   'depth_max': float(depth.max())})
             admitted_exported += 1
             del zero, cam, rets, depth, alpha
+        if admitted_exported != admitted_expected_count:
+            raise SystemExit('exported depth count %d != admitted count %d'
+                             % (admitted_exported, admitted_expected_count))
         export_sec = time.perf_counter() - t5
 
     # Aggregates: per-split and all, per-image mean/median and pooled PSNR.
@@ -547,17 +586,25 @@ def main(argv=None):
             'note': 'D2H, metrics, PNG writes and admitted export are excluded from render FPS and reported separately',
         },
         'admitted_export': {'count': admitted_exported,
-                            'budget_cap': 128,
+                            'expected_count': admitted_expected_count,
+                            'budget_cap': None if args.allow_over_128 else 128,
+                            'allow_over_128': bool(args.allow_over_128),
+                            'admitted_schema': admitted_schema,
                             'entries': admitted_rows},
+        'roi_kind': ref_roi_kind,
         'coordinate_chain': {
             'official_to_online_scale': float(references['official_to_online']['scale']),
             'official_gauge_is_eval_reference_only': True,
             'camera_pose_composition': ('R_online = R_gauge @ R_camera; '
                                         't_online = s * R_gauge @ t_camera + t_gauge; '
                                         'w2c = inverse(c2w), rotation remains SO(3)'),
-            'colmap_to_online_scale_cross_check': float(references['colmap_to_online']['scale']),
+            'colmap_to_online_scale_cross_check': (
+                float(references['colmap_to_online']['scale'])
+                if references.get('colmap_to_online') is not None else None),
             'colmap_gauge_not_applied_to_official_poses': True,
-            'online_to_tls_scale_is_one': bool(references['online_to_tls']['scale'] == 1.0),
+            'online_to_tls_scale_is_one': bool(
+                references.get('online_to_tls') is not None
+                and abs(float(references['online_to_tls']['scale']) - 1.0) < 1e-12),
         },
         'photometric_chain': {
             'status': 'unknown',

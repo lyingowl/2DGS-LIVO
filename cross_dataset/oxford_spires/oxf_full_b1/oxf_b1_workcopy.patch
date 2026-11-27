@@ -1,0 +1,369 @@
+--- a/scene/__init__.py
++++ b/scene/__init__.py
+@@ -310,6 +310,7 @@
+         flow=None,
+         identity_split_manifest=None,
+         oxford_split_manifest=None,
++        oxf_gate_source_continuity=False,
+         pair_live=None,
+         dynamic_order_live=None,
+         dynamic_order_binding=None,
+@@ -415,6 +416,17 @@
+         self._total_ingested: int = 0
+         self._prev_cam_center: Optional[np.ndarray] = None
+         self._prev_w2c_R: Optional[np.ndarray] = None
++        # [OXF-GATE, experimental] Oxford-only source-continuity reference.
++        # None (default) keeps the legacy admission path unchanged.
++        self._oxf_gate = None
++        if oxf_gate_source_continuity:
++            from scene.oxf_gate_pose_continuity import OxfGateContinuity
++            self._oxf_gate = OxfGateContinuity(
++                max_step_m=self._max_pose_step_m,
++                max_rot_deg=self._max_pose_rot_deg,
++                min_step_m=self._min_pose_step_m,
++                min_rot_deg=self._min_pose_rot_deg,
++            )
+         self._bridge = None
+ 
+         # [DUAL-MAP] per-camera photometric-error history will live here
+@@ -981,7 +993,53 @@
+                 cur_center = cam.camera_center.detach().cpu().numpy().copy()
+                 cur_w2c_R = cam.R.T.astype(np.float64)
+ 
+-                if self._prev_cam_center is not None:
++                # [OXF-GATE] identity is resolved locally for the opt-in path
++                # so it can key on a real train source; with the option off the
++                # legacy block below runs exactly as before.
++                split = None
++                identity_reason = None
++                if self._oxf_gate is not None:
++                    if (self._identity_split is not None
++                                or getattr(self, '_oxford_split', None) is not None):
++                        split, identity_reason = self._resolve_frame_split(cam)
++                if (self._oxf_gate is not None
++                        and getattr(self, '_oxford_split', None) is not None
++                        and split != 'train'):
++                    _rej_reason = ('oxford_bypass_test_frame_rejected'
++                                   if split == 'test'
++                                   else 'identity_' + str(identity_reason))
++                    self._oxf_gate.note_bypass_rejected(_rej_reason)
++                    emit(flow, 'policy_reject', kf, reason=_rej_reason)
++                    self._pair_note(kf, 'rejected', reason=_rej_reason, cam=cam)
++                    if self._probe is not None:
++                        self._probe.record_drop(_rej_reason, kf)
++                    continue
++                if self._oxf_gate is not None and split == 'train':
++                    _oxf_rec = self._oxf_gate.decide(
++                        cur_center, cur_w2c_R, kf.get('header_ts'))
++                    if not _oxf_rec['keep']:
++                        pose_drop_reason = _oxf_rec['reason']
++                        if _oxf_rec['reason'] == 'outlier':
++                            rospy.logwarn_throttle(
++                                1.0,
++                                '[CameraProvider] [OXF-GATE] Drop source outlier: '
++                                'step=%.4f m rot=%.2f deg dt=%.3f s '
++                                '(limits: %.3f m / %.2f deg)',
++                                _oxf_rec['step_source_m'] or 0.0,
++                                _oxf_rec['rot_source_deg'] or 0.0,
++                                _oxf_rec['dt_source_sec'] or -1.0,
++                                self._max_pose_step_m, self._max_pose_rot_deg,
++                            )
++                        else:
++                            rospy.logwarn_throttle(
++                                1.0,
++                                '[CameraProvider] [OXF-GATE] Drop %s: '
++                                'train_step=%.4f train_rot=%.2f deg',
++                                _oxf_rec['reason'],
++                                _oxf_rec['step_train_m'] or 0.0,
++                                _oxf_rec['rot_train_deg'] or 0.0,
++                            )
++                elif self._prev_cam_center is not None:
+                     step = float(np.linalg.norm(cur_center - self._prev_cam_center))
+                     rot_deg = (_rotation_geodesic_deg(self._prev_w2c_R, cur_w2c_R)
+                                if self._prev_w2c_R is not None else 0.0)
+@@ -1111,6 +1169,11 @@
+ 
+                     accept_start_mono_ns = time.monotonic_ns()
+                     self._append_accepted_camera(cam, is_test_frame, self._lf_iteration())
++                    if not is_test_frame and self._oxf_gate is not None:
++                        # [OXF-GATE] the train reference advances only after a
++                        # real training append returned.
++                        self._oxf_gate.note_train_admitted(
++                            cur_center, cur_w2c_R, kf.get('header_ts'))
+                     if not is_test_frame and rate_limit_source_ts is not None:
+                         # Advance only after the accept call returned; a failed
+                         # append must not consume the rate-limit interval.
+@@ -1301,6 +1364,7 @@
+         a5_latest_max: int = 4,
+         a5_source_filter=None,
+         a5_observation_queue=None,
++        oxford_split_index=None,
+     ):
+         self._r3_probe = getattr(gaussians, '_r3_probe', getattr(slam_args, '_r3_probe', None))
+         self._pc_queue          = pointcloud_queue
+@@ -1339,6 +1403,13 @@
+         self._a5_latest_max = max(1, int(a5_latest_max))
+         self._a5_source_filter_enabled = bool(a5_source_filter)
+         self._a5_observation_queue = a5_observation_queue
++        if oxford_split_index is None and slam_args is not None:
++            if (bool(getattr(slam_args, 'oxf_gate_source_continuity', False))
++                    and str(getattr(slam_args, 'oxford_split_manifest', '') or '')):
++                from utils.oxford_source import Cam0SplitIndex as _Cam0SplitIndex
++                oxford_split_index = _Cam0SplitIndex.load(
++                    str(getattr(slam_args, 'oxford_split_manifest')))
++        self._oxford_split_index = oxford_split_index
+         self._a5_match_stats = dict(
+             offered=0, matched=0, dt_fail=0, no_obs=0, malformed=0,
+             dt_abs_sum=0.0, dt_abs_n=0)
+@@ -1417,6 +1488,7 @@
+             'sampled_empty': 0,       # 采样后为空被丢弃的数量
+             'extend_disabled': 0,     # freeze_map_after_bootstrap 导致的跳过数
+             'loss_gate_skip': 0,      # EMA loss 超阈值导致的跳过数
++            'skipped_oxford_gate': 0, # [OXF-B1-CPU-FIX] opt-in cloud_source_gate 拒收数
+             'processed': 0,           # 完整走完 bootstrap/extend 路径的数量
+             # GS-S4: cumulative critical-section time that actually ran an
+             # extend under gaussians_lock (acquired -> released, wait excluded).
+@@ -1749,6 +1821,25 @@
+         # re-entry during its in-memory lifetime.
+         return ('object', id(pc_data))
+ 
++    def _oxford_cloud_allowed(self, pc_data, *, pre_dequeued=False):
++        """Opt-in Oxford cloud gate before queue/bootstrap/extend."""
++        split_idx = getattr(self, '_oxford_split_index', None)
++        if split_idx is None:
++            return True
++        from utils.oxford_source import cloud_source_gate
++        ok, reason = cloud_source_gate(pc_data, split_index=split_idx)
++        if ok:
++            return True
++        self._stats['skipped_oxford_gate'] = int(self._stats.get('skipped_oxford_gate', 0)) + 1
++        rtag = 'oxford_bypass_' + str(reason)
++        flow = getattr(getattr(self, 'gaussians', None), '_r4_flow', None)
++        self._emit_cloud_terminal(flow, pc_data, reason=rtag)
++        if self._a4_batch_enabled or self._a5_latest_enabled:
++            self._a4_note_no_commit(pc_data, rtag)
++        if self._a5_latest_enabled:
++            self._a5_write_outcome(pc_data, rtag)
++        return False
++
+     def _cloud_terminal_seen(self, pc_data):
+         flow = getattr(getattr(self, 'gaussians', None), '_r4_flow', None)
+         if flow is None:
+@@ -1777,6 +1868,8 @@
+         from utils.tmr_flow import emit
+         flow = getattr(getattr(self, 'gaussians', None), '_r4_flow', None)
+         if self._cloud_terminal_seen(pc_data):
++            return
++        if not self._oxford_cloud_allowed(pc_data, pre_dequeued=True):
+             return
+         pending = getattr(self, '_r3_pending_cloud', None)
+         is_pending = (pending is pc_data or
+@@ -1838,6 +1931,10 @@
+     def _process_a4_batch(self, batch):
+         """GS-A4 Q0/F0: merged consumption for the oldest queued clouds."""
+         from utils.tmr_flow import emit
++        if getattr(self, '_oxford_split_index', None) is not None:
++            batch = [pc for pc in batch if self._oxford_cloud_allowed(pc, pre_dequeued=True)]
++            if not batch:
++                return
+         wm = self._a4_watermarks
+         probe = getattr(self, '_r3_probe', None)
+         self._a4_batch_seq += 1
+--- a/scene/oxf_gate_pose_continuity.py
++++ b/scene/oxf_gate_pose_continuity.py
+@@ -0,0 +1,175 @@
++"""OXF-GATE: independent source-continuity reference for Oxford pose admission.
++
++Experimental CPU-only module (default off).  It is the canonical source of the
++new Oxford-only path; ``build_workcopy.py`` copies it to
++``scene/oxf_gate_pose_continuity.py`` in the working copy and emits
++``oxf_gate.patch``.
++
++Why (approved OXF-GATE card, docs/graduation/oxf_cpu_diagnostics_prereg.md):
++the legacy pose gate measures the frame-to-frame jump against the *last
++admitted training camera*.  The rate limit admits at most one training camera
++per 1.4285714286 s, so the reference is stale by design; after a real
++admission gap the next source frame can be >2 m away and is rejected, and
++because a rejected frame never advances the reference, every later frame stays
++further away and the run self-locks (frozen run: last accept 6791.027,
++first reject 6792.777 step 2.200 m, then 3.531 / 4.719 / ...).
++
++The new path separates two references and changes **no threshold**:
++
++* ``source`` reference: the last source-observed train pose.  A frame advances
++  it only when it is a real train source, its world centre/rotation are finite,
++  and the jump to the current source reference is within the *fixed* limits
++  (2 m / 45 deg).  It advances before the min-motion / rate gates, so a
++  training admission gap cannot freeze it.  A frame outside the fixed limits is
++  a real source anomaly: it advances nothing (no automatic reset, no
++  time-scaled allowance, no pending/anomaly confirmation).
++* ``train`` reference: the last *really admitted* training camera.  Min-motion
++  uses it; the rate limit keeps the existing last accepted train source stamp.
++  It advances only after a real training append.
++
++A single source spike therefore costs exactly one rejected frame: the next
++frame is again within the fixed limits of the untouched source reference and is
++accepted.  A source stream that really moves >2 m and stays there can still
++stop the run; that boundary is reported, not fixed by relaxing the gate.
++"""
++import numpy as np
++
++from scene.pose_filter_utils import rotation_geodesic_deg
++
++OXF_GATE_SCHEMA = 'oxf-gate-pose-continuity-v1'
++# Approved card constant (recorded for the trace docs; never used to scale a
++# distance or rotation allowance at runtime).
++MAX_SOURCE_INTERVAL_SEC = 1.4285714286
++
++
++class OxfGateContinuity(object):
++    """CPU-only state machine for the Oxford-only admission path."""
++
++    def __init__(self, max_step_m=2.0, max_rot_deg=45.0,
++                 min_step_m=0.1, min_rot_deg=5.0,
++                 max_interval_sec=MAX_SOURCE_INTERVAL_SEC):
++        self.max_step_m = float(max_step_m)
++        self.max_rot_deg = float(max_rot_deg)
++        self.min_step_m = float(min_step_m)
++        self.min_rot_deg = float(min_rot_deg)
++        self.max_interval_sec = float(max_interval_sec)
++
++        self.source_center = None
++        self.source_R = None
++        self.source_ts = None
++        self.train_center = None
++        self.train_R = None
++        self.train_ts = None
++
++        self.stats = {
++            'frames': 0,
++            'source_advanced': 0,
++            'train_advanced': 0,
++            'keep': 0,
++            'outlier': 0,
++            'low_motion': 0,
++            'nonfinite': 0,
++            'bypass_rejected': 0,
++        }
++        self.trace = []
++
++    # ── state helpers ───────────────────────────────────────────────────────
++    def _advance_source(self, center, R, source_ts):
++        self.source_center = np.array(center, dtype=np.float64, copy=True)
++        self.source_R = np.array(R, dtype=np.float64, copy=True)
++        self.source_ts = None if source_ts is None else float(source_ts)
++        self.stats['source_advanced'] += 1
++
++    def _advance_train(self, center, R, source_ts):
++        self.train_center = np.array(center, dtype=np.float64, copy=True)
++        self.train_R = np.array(R, dtype=np.float64, copy=True)
++        self.train_ts = None if source_ts is None else float(source_ts)
++        self.stats['train_advanced'] += 1
++
++    def note_bypass_rejected(self, reason=None):
++        """Count a non-train/unknown bypass frame rejected at CameraProvider."""
++        self.stats['bypass_rejected'] = int(self.stats.get('bypass_rejected', 0)) + 1
++
++    def note_train_admitted(self, center, R, source_ts):
++        """Called by the provider only after a real training append returned."""
++        self._advance_train(center, R, source_ts)
++
++    # ── decision ────────────────────────────────────────────────────────────
++    def decide(self, center, R, source_ts):
++        """One decision record for a known, real train-source frame.
++
++        Advances the source reference as soon as the *fixed* source-continuity
++        gate passes, even if the provider later rejects the frame on min-motion
++        or the rate limit.  A real anomaly advances nothing.
++        """
++        record = self._record(source_ts)
++        self.stats['frames'] += 1
++
++        if not (self._finite(center) and self._finite(R)):
++            record['reason'] = 'nonfinite'
++            self.stats['nonfinite'] += 1
++            self.trace.append(record)
++            return record
++
++        if self.source_center is None:
++            # First real train frame initialises the trusted reference.  The
++            # train reference is initialised by the real append (provider).
++            self._advance_source(center, R, source_ts)
++            record.update(source_advanced=True, keep=True, reason=None)
++            self.stats['keep'] += 1
++            self.trace.append(record)
++            return record
++
++        step = float(np.linalg.norm(np.asarray(center) - self.source_center))
++        rot = rotation_geodesic_deg(self.source_R, np.asarray(R, dtype=np.float64))
++        record.update(step_source_m=step, rot_source_deg=rot)
++
++        if step > self.max_step_m or rot > self.max_rot_deg:
++            # Real source anomaly: no reference advances, no auto reset.
++            record['reason'] = 'outlier'
++            self.stats['outlier'] += 1
++            self.trace.append(record)
++            return record
++
++        self._advance_source(center, R, source_ts)
++        record['source_advanced'] = True
++
++        # Min-motion against the last really admitted training camera.
++        if (self.train_center is not None and
++                (self.min_step_m > 0.0 or self.min_rot_deg > 0.0)):
++            step_t = float(np.linalg.norm(np.asarray(center) - self.train_center))
++            rot_t = rotation_geodesic_deg(self.train_R,
++                                          np.asarray(R, dtype=np.float64))
++            record.update(step_train_m=step_t, rot_train_deg=rot_t)
++            if ((self.min_step_m > 0.0 and step_t < self.min_step_m) and
++                    (self.min_rot_deg > 0.0 and rot_t < self.min_rot_deg)):
++                record['reason'] = 'low_motion'
++                self.stats['low_motion'] += 1
++                self.trace.append(record)
++                return record
++
++        record.update(keep=True, reason=None)
++        self.stats['keep'] += 1
++        self.trace.append(record)
++        return record
++
++    # ── helpers ─────────────────────────────────────────────────────────────
++    @staticmethod
++    def _finite(value):
++        return bool(np.isfinite(np.asarray(value, dtype=np.float64)).all())
++
++    @staticmethod
++    def _record(source_ts):
++        return {
++            'schema': OXF_GATE_SCHEMA,
++            'source_ts': None if source_ts is None else float(source_ts),
++            'step_source_m': None,
++            'rot_source_deg': None,
++            'dt_source_sec': None,
++            'step_train_m': None,
++            'rot_train_deg': None,
++            'source_advanced': False,
++            'train_advanced': False,
++            'keep': False,
++            'reason': None,
++        }
+--- a/train_slam.py
++++ b/train_slam.py
+@@ -4295,6 +4295,7 @@
+             flow=r4_flow,
+             identity_split_manifest=(str(getattr(slam_args, 'tmr_identity_split', '') or '') or None),
+             oxford_split_manifest=(_oxford_split_path or None),
++            oxf_gate_source_continuity=bool(getattr(slam_args, 'oxf_gate_source_continuity', False)),
+             pair_live=pair_live,
+             dynamic_order_binding=bool(getattr(slam_args, 'dynamic_order_live', False)),
+             a3_observation_queue=_a3_observation_queue,
+@@ -7621,6 +7622,9 @@
+                              'Default OFF keeps the legacy M3DGR path unchanged.')
+     parser.add_argument('--oxford_split_manifest', type=str, default='',
+                         help='Official Oxford cam0 in/out split JSON; unknown UIDs fail closed.')
++    parser.add_argument('--oxf_gate_source_continuity', action='store_true',
++                        help='[OXF-GATE, experimental] Oxford-only source-continuity '
++                             'pose reference; default OFF keeps legacy admission.')
+     parser.add_argument('--oxford_source_meta_topic', type=str,
+                         default='/slam_2dgs/source_meta',
+                         help='Bounded frontend source-metadata sidecar topic.')

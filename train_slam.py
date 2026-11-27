@@ -66,6 +66,7 @@ from collections import deque
 from contextlib import nullcontext
 from random import Random, randint, random, seed as random_seed
 from argparse import ArgumentParser, Namespace
+from utils import sched_slam_adapter as _sched_b2
 import matplotlib
 matplotlib.use('Agg')
 
@@ -259,7 +260,8 @@ class BudgetAllocator:
         # RNG, no log handle and no pool reference; it also never calls the
         # draw helper, so the original selection chain and RNG are untouched.
         self.history_replay_enabled = bool(
-            getattr(slam_args, 'history_replay_enabled', False))
+            getattr(slam_args, 'history_replay_enabled', False)
+            or str(getattr(slam_args, 'sched_b2_mode', 'off') or 'off') != 'off')
         self.history_replay_probability = float(getattr(
             slam_args, 'history_replay_probability', 0.3) or 0.0)
         if not (0.0 <= self.history_replay_probability <= 1.0):
@@ -283,6 +285,7 @@ class BudgetAllocator:
             slam_args, 'history_replay_log', '') or '')
         self._replay_log = None
         self._replay_log_writer = None
+        self._sched_adapter = _sched_b2.build_adapter(slam_args, replay_pool)
 
     @staticmethod
     def _uid(cam):
@@ -439,17 +442,22 @@ class BudgetAllocator:
                     pool_empty=bool(hit and pool_size == 0),
                     sample_index=None, sample_pool_size=None)
 
-    def history_replay_camera(self, draw):
+    def history_replay_camera(self, draw, iteration=None):
         """Sample one pool member on a non-empty hit; otherwise return None."""
         if not self.history_replay_enabled or draw is None:
             return None
         if not draw['hit'] or draw['pool_size'] <= 0:
+            if self._sched_adapter is not None:
+                self._sched_adapter.note_pool_sample(None)
             return None
-        cam, index, size = self._replay_pool.sample_meta(draw['u'])
+        _kw = {'iteration': iteration} if (self._sched_adapter is not None and self._sched_adapter.active) else {}
+        cam, index, size = self._replay_pool.sample_meta(draw['u'], **_kw)
         draw['sample_index'] = index
         draw['sample_pool_size'] = size
         if cam is not None:
             self._replay_stats['selected'] += 1
+        if self._sched_adapter is not None:
+            self._sched_adapter.note_pool_sample(cam)
         return cam
 
     def note_history_replay(self, iteration, cam, budget_tag, draw,
@@ -459,6 +467,8 @@ class BudgetAllocator:
             return
         window_uids = {self._uid(c)
                        for c in camera_provider.get_train_priority_cameras()}
+        if self._sched_adapter is not None:
+            self._sched_adapter.note_window_uids(window_uids)
         uid = self._uid(cam)
         in_window = bool(uid in window_uids)
         replay = bool(budget_tag == 'history')
@@ -496,18 +506,19 @@ class BudgetAllocator:
     def history_replay_stats(self):
         if not self.history_replay_enabled:
             return None
-        return dict(selection=dict(self._replay_stats),
-                    pool=self._replay_pool.stats(),
-                    probability=self.history_replay_probability,
-                    seed=dict(global_seed=self._replay_seed,
-                              p_stream=self._replay_seed,
-                              u_stream=self._replay_seed + 1),
-                    log_path=self._replay_log_path)
+        return _sched_b2.attach_stats(dict(
+            selection=dict(self._replay_stats), pool=self._replay_pool.stats(),
+            probability=self.history_replay_probability,
+            seed=dict(global_seed=self._replay_seed,
+                      p_stream=self._replay_seed, u_stream=self._replay_seed + 1),
+            log_path=self._replay_log_path), self._sched_adapter)
 
     def close_history_replay_log(self):
         if self._replay_log is not None:
             self._replay_log.close()
             self._replay_log = None
+        if self._sched_adapter is not None:
+            self._sched_adapter.close()
 
     def history_camera(self, camera_provider, iteration):
         """A frame that already left the window, or None when this is not a replay step."""
@@ -534,8 +545,13 @@ def _choose_viewpoint_camera(slam_args, budget_allocator, camera_provider,
     Provider attempt/stalled state is consumed for that iteration.  A miss or
     an empty pool executes the exact original chain, including its own RNG use.
     """
+    if budget_allocator._sched_adapter is not None and budget_allocator._sched_adapter.active:
+        _sched_pick = budget_allocator._sched_adapter.choose_camera(
+            budget_allocator, camera_provider, viewpoint_stack, mixed_batch_step, iteration, _take_stack_camera)
+        if _sched_pick is not None:
+            return _sched_pick
     _replay_draw = budget_allocator.history_replay_draw()
-    _replay_cam = budget_allocator.history_replay_camera(_replay_draw)
+    _replay_cam = budget_allocator.history_replay_camera(_replay_draw, iteration=iteration)
     if _replay_cam is not None:
         return (_take_stack_camera(viewpoint_stack, _replay_cam),
                 'history', mixed_batch_step, _replay_draw)
@@ -655,13 +671,17 @@ _MERGE_LOG_FIELDS = (
 
 
 def _run_scheduled_gaussian_merge(gaussians, slam_args, visibility_filter,
-                                  iteration, log_path, densification_interval):
+                                  iteration, log_path, densification_interval,
+                                  dens_adapter=None):
     """One densification tick; normal scheduled calls commit a stats boundary.
 
     Scheduling state belongs to GaussianModel so capture/restore preserves the
     remainder. Exceptions propagate: continuing after a failed structural
     mutation would make the next cycle and checkpoint uninterpretable.
     """
+    if dens_adapter is not None and hasattr(gaussians, 'set_dens_g2_adapter'):
+        if getattr(gaussians, '_dens_g2_adapter', None) is not dens_adapter:
+            gaussians.set_dens_g2_adapter(dens_adapter)
     gaussians.merge_densify_since_call += 1
     merge_every = int(getattr(slam_args, 'merge_every', 0))
     if merge_every <= 0 or gaussians.merge_densify_since_call < merge_every:
@@ -704,6 +724,164 @@ def _run_scheduled_gaussian_merge(gaussians, slam_args, visibility_filter,
             writer.writeheader()
         writer.writerow({key: row.get(key, '') for key in _MERGE_LOG_FIELDS})
     return row
+
+
+def _build_cred_d2_adapter(slam_args):
+    """Instantiate CRED-D2 pure-CPU adapter; returns None when --cred_d2_mode off."""
+    mode = str(getattr(slam_args, 'cred_d2_mode', 'off') or 'off')
+    if mode == 'off':
+        return None
+    from utils.cred_slam_adapter import build_credibility_adapter
+    return build_credibility_adapter(slam_args)
+
+
+def _build_dens_g2_adapter(slam_args):
+    """Instantiate DENS-G2 adaptive densification adapter; None when --dens_g2_mode off."""
+    mode = str(getattr(slam_args, 'dens_g2_mode', 'off') or 'off')
+    if mode == 'off':
+        return None
+    from utils.dens_adaptive import DensificationConfig
+    from utils.dens_slam_adapter import DensSlamConfig, DensificationSlamAdapter
+    dcfg = DensificationConfig(
+        e_tol_m=float(getattr(slam_args, 'dens_g2_e_tol_m', 0.02)),
+        tau_static_densify=float(getattr(slam_args, 'dens_g2_tau_static_densify', 0.65)),
+        quarantine_confirm_hits=int(getattr(slam_args, 'dens_g2_quarantine_hits', 2)),
+    )
+    scfg = DensSlamConfig(
+        mode=mode,
+        credibility_source=str(getattr(slam_args, 'dens_g2_credibility_source', 'auto') or 'auto'),
+        max_gaussians=int(getattr(slam_args, 'dens_g2_max_gaussians', 0) or 0),
+        dens_cfg=dcfg,
+    )
+    return DensificationSlamAdapter(scfg)
+
+
+def _compute_weighted_rgb_loss(image, gt_image, residual_map, dynamic_mask,
+                               slam_args, iteration, opt, l1_loss_fn, ssim_fn,
+                               cred_adapter=None, viewpoint_cam=None):
+    """Extracted RGB loss block supporting legacy masks and CRED-D2 soft q_hat weights."""
+    static_pixel_mask = torch.ones_like(residual_map, dtype=torch.bool)
+    if bool(getattr(slam_args, 'exclude_dynamic_from_rgb_loss', False)) and dynamic_mask is not None:
+        static_pixel_mask &= ~dynamic_mask
+    robust_mask_ratio = torch.tensor(1.0, device=image.device)
+    rgb_loss_prod = None
+    cred_w = None
+    if (cred_adapter is not None and cred_adapter.enabled
+            and bool(getattr(slam_args, 'cred_d2_loss_weight', False))):
+        q_hat = getattr(viewpoint_cam, 'cred_q_hat', None)
+        if q_hat is None and viewpoint_cam is not None:
+            uid = int(getattr(viewpoint_cam, 'frame_uid', getattr(viewpoint_cam, 'uid', -1)))
+            q_hat = cred_adapter.get_q_hat(uid)
+        w_np = cred_adapter.compute_soft_l1_weight_map(q_hat)
+        if w_np is not None and w_np.shape == tuple(residual_map.shape):
+            cred_w = torch.from_numpy(w_np).to(device=image.device, dtype=image.dtype).unsqueeze(0)
+    if (bool(getattr(slam_args, 'robust_rgb_loss', False)) and
+            iteration >= int(getattr(slam_args, 'robust_rgb_loss_from_iter', 0))):
+        robust_mode = str(getattr(slam_args, 'robust_rgb_loss_mode', 'quantile')).lower()
+        if robust_mode == 'robustnerf':
+            robust_w = _build_robustnerf_weight(
+                residual_map,
+                float(getattr(slam_args, 'robustnerf_inlier_quantile', 0.5)),
+                int(getattr(slam_args, 'robustnerf_box_size', 3)),
+                int(getattr(slam_args, 'robustnerf_neighborhood', 16)),
+                float(getattr(slam_args, 'robustnerf_neighborhood_tr', 0.5)),
+            )
+            robust_mask = (robust_w.bool() & static_pixel_mask).float().unsqueeze(0)
+        else:
+            robust_quantile = min(max(float(getattr(slam_args, 'robust_loss_quantile', 0.8)), 0.01), 1.0)
+            threshold = torch.quantile(residual_map.detach().flatten(), robust_quantile)
+            robust_mask = ((residual_map <= threshold) & static_pixel_mask).float().unsqueeze(0)
+        if cred_w is not None:
+            robust_mask = robust_mask * cred_w
+        robust_mask_ratio = robust_mask.mean()
+        Ll1 = (torch.abs(image - gt_image) * robust_mask).sum() / robust_mask.sum().clamp_min(1.0) / image.shape[0]
+    elif bool(getattr(slam_args, 'exclude_dynamic_from_rgb_loss', False)) and dynamic_mask is not None:
+        static_mask = static_pixel_mask.float().unsqueeze(0)
+        if cred_w is not None:
+            static_mask = static_mask * cred_w
+        robust_mask_ratio = static_mask.mean()
+        Ll1 = (torch.abs(image - gt_image) * static_mask).sum() / static_mask.sum().clamp_min(1.0) / image.shape[0]
+    elif cred_w is not None:
+        robust_mask_ratio = cred_w.mean()
+        Ll1 = (torch.abs(image - gt_image) * cred_w).sum() / cred_w.sum().clamp_min(1.0) / image.shape[0]
+    else:
+        Ll1, rgb_loss_prod = _compute_rgb_loss(image, gt_image, l1_loss_fn, ssim_fn, opt.lambda_dssim)
+    return static_pixel_mask, robust_mask_ratio, Ll1, rgb_loss_prod
+
+
+def _run_densify_and_merge_step(gaussians, opt, slam_args, camera_provider,
+                                visibility_filter, iteration, prune_log_path,
+                                model_path, size_threshold, dens_adapter=None,
+                                cred_adapter=None, viewpoint_cam=None):
+    """Extracted densify_and_prune + prune log + scheduled merge step."""
+    dp_kwargs = {}
+    if dens_adapter is not None and dens_adapter.enabled:
+        if (cred_adapter is not None and cred_adapter.enabled
+                and dens_adapter.cfg.credibility_source != 'uniform'):
+            q_hat = getattr(viewpoint_cam, 'cred_q_hat', None)
+            if q_hat is None and viewpoint_cam is not None:
+                uid = int(getattr(viewpoint_cam, 'frame_uid', getattr(viewpoint_cam, 'uid', -1)))
+                q_hat = cred_adapter.get_q_hat(uid)
+            if q_hat is not None:
+                dp_kwargs['static_cred'] = q_hat
+                dp_kwargs['current_camera'] = viewpoint_cam
+        elif viewpoint_cam is not None:
+            dp_kwargs['current_camera'] = viewpoint_cam
+    _prune_stats = gaussians.densify_and_prune(
+        opt.densify_grad_threshold,
+        opt.opacity_cull,
+        camera_provider.cameras_extent,
+        size_threshold,
+        **dp_kwargs,
+    )
+    _write_prune_log_row(
+        prune_log_path,
+        dict(_prune_stats,
+             iteration=iteration, kind='densify_and_prune',
+             opacity_cull=float(opt.opacity_cull),
+             size_threshold=size_threshold))
+    _run_scheduled_gaussian_merge(
+        gaussians, slam_args, visibility_filter, iteration,
+        os.path.join(model_path, 'merge_log.csv'),
+        opt.densification_interval, dens_adapter=dens_adapter)
+    return _prune_stats
+
+
+def _flush_cred_d2_outputs(cred_adapter, slam_args, model_path):
+    """Write CRED-D2 summary JSON and optional CSV telemetry on shutdown."""
+    if cred_adapter is None or not cred_adapter.enabled:
+        return
+    st = cred_adapter.stats()
+    rospy.loginfo('[CRED-D2] stats %s', json.dumps(st, sort_keys=True))
+    with open(os.path.join(model_path, 'cred_d2_summary.json'), 'w') as fh:
+        json.dump(st, fh, indent=2, sort_keys=True)
+        fh.write('\n')
+    csv_path = str(getattr(slam_args, 'cred_d2_log_csv', '') or '')
+    if csv_path:
+        if not os.path.isabs(csv_path):
+            csv_path = os.path.join(model_path, csv_path)
+        os.makedirs(os.path.dirname(os.path.abspath(csv_path)), exist_ok=True)
+        lat = st.get('latency') or {}
+        cnt = st.get('counters') or {}
+        row = {
+            'mode': st.get('mode'),
+            'frames_processed': cnt.get('frames_processed', 0),
+            'bootstrap_frames': cnt.get('bootstrap_frames', 0),
+            'empty_depth_fallbacks': cnt.get('empty_depth_fallbacks', 0),
+            'odom_accepted': cnt.get('odom_accepted', 0),
+            'odom_rejected': cnt.get('odom_rejected', 0),
+            'lat_n': lat.get('n', 0),
+            'lat_mean_ms': lat.get('mean_ms'),
+            'lat_p50_ms': lat.get('p50_ms'),
+            'lat_p95_ms': lat.get('p95_ms'),
+            'lat_max_ms': lat.get('max_ms'),
+        }
+        new_file = not os.path.exists(csv_path)
+        with open(csv_path, 'a', newline='') as fh:
+            w = csv.DictWriter(fh, fieldnames=list(row.keys()))
+            if new_file:
+                w.writeheader()
+            w.writerow(row)
 
 
 def _write_loss_plot(rows, path: str):
@@ -3863,18 +4041,11 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     # GS-B5: construct the bounded representative pool once, before either
     # provider starts.  OFF allocates nothing.  The pool is fed only by real
     # accepted-train evictions inside CameraProvider.
-    _replay_pool = None
-    if bool(getattr(slam_args, 'history_replay_enabled', False)):
-        if offline_replay_dir:
-            raise SystemExit('--history_replay_enabled requires the online '
-                             'CameraProvider (offline replay is not supported)')
-        from scene.representative_replay import RepresentativeReplayPool
-        _replay_pool = RepresentativeReplayPool(
-            capacity=int(getattr(slam_args, 'history_replay_capacity', 32)))
-        rospy.loginfo('[B5] representative replay ON capacity=%d probability=%.9f',
-                      _replay_pool.capacity,
-                      float(getattr(slam_args,
-                                    'history_replay_probability', 0.3)))
+    _replay_pool = _sched_b2.build_replay_pool(slam_args, offline_replay_dir, log=rospy.loginfo)
+    _cred_adapter = _build_cred_d2_adapter(slam_args)
+    _dens_adapter = _build_dens_g2_adapter(slam_args)
+    if _dens_adapter is not None and hasattr(gaussians, 'set_dens_g2_adapter'):
+        gaussians.set_dens_g2_adapter(_dens_adapter)
 
     if offline_replay_dir:
         bridge = None
@@ -4058,7 +4229,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                                 dst_intrinsics=_dst_intrinsics,
                                 oxford_profile=_oxford_profile,
                                 oxford_split_index=_oxford_split,
-                                oxford_recorder=_oxford_recorder)
+                                oxford_recorder=_oxford_recorder,
+                                cred_adapter=_cred_adapter)
         camera_provider = CameraProvider(
             keyframe_queue=bridge.keyframe_queue,
             model_path=dataset.model_path,
@@ -4087,6 +4259,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             oxford_split_manifest=(str(getattr(slam_args, 'oxford_split_manifest', '') or '') or None),
             pair_live=pair_live,
             dynamic_order_binding=bool(getattr(slam_args, 'dynamic_order_live', False)),
+            cred_adapter=_cred_adapter,
         )
         camera_provider._bridge = bridge
         if r3_probe is not None:
@@ -4632,6 +4805,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                       rgb_invalid=0, effective_update=0)
     # [T-M4, plan 12.8.23.4] iteration-budget candidates, both off by default.
     budget_allocator = BudgetAllocator(slam_args, replay_pool=_replay_pool)
+    if (_cred_adapter is not None and bool(getattr(slam_args, 'cred_d2_feed_sched_b', False))
+            and budget_allocator._sched_adapter is not None):
+        budget_allocator._sched_adapter.bind_cred_adapter(_cred_adapter)
     # N5 counts only real R4 optimizer_completed events.  Refuse to start a
     # quota run without that common ledger instead of silently never crediting
     # a completion.
@@ -5382,35 +5558,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             if _sub is not None:
                 _sub.add('mask', _ts)
             _ts = time.time()
-            static_pixel_mask = torch.ones_like(residual_map, dtype=torch.bool)
-            if bool(getattr(slam_args, 'exclude_dynamic_from_rgb_loss', False)) and dynamic_mask is not None:
-                static_pixel_mask &= ~dynamic_mask
-            if (bool(getattr(slam_args, 'robust_rgb_loss', False)) and
-                    iteration >= int(getattr(slam_args, 'robust_rgb_loss_from_iter', 0))):
-                robust_mode = str(getattr(slam_args, 'robust_rgb_loss_mode', 'quantile')).lower()
-                if robust_mode == 'robustnerf':
-                    robust_w = _build_robustnerf_weight(
-                        residual_map,
-                        float(getattr(slam_args, 'robustnerf_inlier_quantile', 0.5)),
-                        int(getattr(slam_args, 'robustnerf_box_size', 3)),
-                        int(getattr(slam_args, 'robustnerf_neighborhood', 16)),
-                        float(getattr(slam_args, 'robustnerf_neighborhood_tr', 0.5)),
-                    )
-                    robust_mask = (robust_w.bool() & static_pixel_mask).float().unsqueeze(0)
-                else:
-                    robust_quantile = float(getattr(slam_args, 'robust_loss_quantile', 0.8))
-                    robust_quantile = min(max(robust_quantile, 0.01), 1.0)
-                    threshold = torch.quantile(residual_map.detach().flatten(), robust_quantile)
-                    robust_mask = ((residual_map <= threshold) & static_pixel_mask).float().unsqueeze(0)
-                robust_mask_ratio = robust_mask.mean()
-                Ll1 = (torch.abs(image - gt_image) * robust_mask).sum() / robust_mask.sum().clamp_min(1.0) / image.shape[0]
-            elif bool(getattr(slam_args, 'exclude_dynamic_from_rgb_loss', False)) and dynamic_mask is not None:
-                static_mask = static_pixel_mask.float().unsqueeze(0)
-                robust_mask_ratio = static_mask.mean()
-                Ll1 = (torch.abs(image - gt_image) * static_mask).sum() / static_mask.sum().clamp_min(1.0) / image.shape[0]
-            else:
-                Ll1, _rgb_loss_from_production = _compute_rgb_loss(
-                    image, gt_image, l1_loss, ssim, opt.lambda_dssim)
+            static_pixel_mask, robust_mask_ratio, Ll1, _rgb_loss_from_production = _compute_weighted_rgb_loss(
+                image, gt_image, residual_map, dynamic_mask, slam_args, iteration,
+                opt, l1_loss, ssim, cred_adapter=_cred_adapter, viewpoint_cam=viewpoint_cam)
             if _sub is not None:
                 _sub.add('rgbloss', _ts)
             _ts = time.time()
@@ -5552,7 +5702,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 _b7_t_bwd = time.monotonic() if _b7_rec else None
                 if _b7_be is not None:
                     _b7_be[0].record()
-                total_loss.backward()
+                _sched_b2.scale_loss(budget_allocator._sched_adapter, total_loss).backward()
                 if _b7_be is not None:
                     _b7_be[1].record()
                     _b7_prof.seg('backward_host', _b7_t_bwd)
@@ -5603,23 +5753,11 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                                     1.0,
                                     '[map] skipped densify_and_prune: rejected at/before submission deadline')
                             else:
-                                _prune_stats = gaussians.densify_and_prune(
-                                    opt.densify_grad_threshold,
-                                    opt.opacity_cull,
-                                    camera_provider.cameras_extent,
-                                    size_threshold,
-                                )
-                                _write_prune_log_row(
-                                    prune_log_path,
-                                    dict(_prune_stats,
-                                         iteration=iteration, kind='densify_and_prune',
-                                         opacity_cull=float(opt.opacity_cull),
-                                         size_threshold=size_threshold))
-
-                                _run_scheduled_gaussian_merge(
-                                    gaussians, slam_args, visibility_filter, iteration,
-                                    os.path.join(dataset.model_path, 'merge_log.csv'),
-                                    opt.densification_interval)
+                                _prune_stats = _run_densify_and_merge_step(
+                                    gaussians, opt, slam_args, camera_provider, visibility_filter,
+                                    iteration, prune_log_path, dataset.model_path, size_threshold,
+                                    dens_adapter=_dens_adapter, cred_adapter=_cred_adapter,
+                                    viewpoint_cam=viewpoint_cam)
 
                     if (iteration % opt.opacity_reset_interval == 0
                             or (dataset.white_background
@@ -5730,6 +5868,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                             and _r4_completion_event.get('stage') == 'optimizer_completed'):
                         budget_allocator.note_effective_completion(viewpoint_cam)
                 gaussians.optimizer.zero_grad(set_to_none=True)
+                if budget_allocator._sched_adapter is not None:
+                    budget_allocator._sched_adapter.note_step(viewpoint_cam, iteration, _budget_tag, loss, gaussians, pipe, background, dataset.model_path, effective=(True if r4_flow is None else (_r4_completion_event is not None and _r4_completion_event.get('stage') == 'optimizer_completed')))
                 if _b7_rec and r4_flow is not None:
                     _b7_prof.seg('optimizer', _b7_t_zg)
                 if _b7_defer is not None:
@@ -6397,6 +6537,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             json.dump(_replay_payload, _b5_out, indent=2, sort_keys=True)
             _b5_out.write('\n')
         budget_allocator.close_history_replay_log()
+    _flush_cred_d2_outputs(_cred_adapter, slam_args, dataset.model_path)
 
     if submit_ledger.enabled:
         submit_ledger.drain(at_ns=time.monotonic_ns())
@@ -6790,19 +6931,6 @@ if __name__ == "__main__":
     parser.add_argument('--oxford_replay_budget_root', type=str,
                         default='output/cross_dataset/oxford_spires',
                         help='Existing asset root whose actual bytes are charged.')
-    parser.add_argument('--oxford_source_meta_en', action='store_true',
-                        help='[Oxford explicit profile] Enable bounded source identity/'
-                             'time sidecar handling. Default OFF keeps legacy M3DGR.')
-    parser.add_argument('--oxford_split_manifest', type=str, default='',
-                        help='Official cam0 in/out UID split JSON (Oxford profile only).')
-    parser.add_argument('--oxford_source_meta_topic', type=str,
-                        default='/slam_2dgs/source_meta',
-                        help='Bounded frontend source metadata topic (Oxford profile only).')
-    parser.add_argument('--oxford_replay_dir', type=str, default='',
-                        help='Write A6-compatible replay of post-bridge 320x240 RGB and '
-                             'gated world clouds (Oxford profile only).')
-    parser.add_argument('--oxford_replay_max_gib', type=float, default=12.0,
-                        help='Hard byte cap for the Oxford replay recorder.')
     parser.add_argument('--fx',          type=float, default=458.654,
                         help='Focal length x (pixels)')
     parser.add_argument('--fy',          type=float, default=457.296,
@@ -7000,6 +7128,18 @@ if __name__ == "__main__":
                              'when --history_replay_enabled is set).')
     parser.add_argument('--history_replay_log', default='',
                         help='GS-B5 optional per-selection CSV audit path.')
+    parser.add_argument('--sched_b2_mode', choices=['off', 'forgetting_pool', 'three_tier'], default='off',
+                        help='[SCHED-B2, experimental] Keyframe scheduling mode (default off preserves GS-B5/B1).')
+    parser.add_argument('--sched_b2_use_is_weights', action='store_true', default=False,
+                        help='[SCHED-B2, experimental] Scale training loss by clipped importance-sampling weight w_is.')
+    parser.add_argument('--sched_b2_u_floor', type=int, default=6,
+                        help='[SCHED-B2, experimental] Tier-1 per-keyframe update floor before Tier-2/3.')
+    parser.add_argument('--sched_b2_p_replay_base', type=float, default=0.35,
+                        help='[SCHED-B2, experimental] Base Tier-3 replay probability when window is healthy.')
+    parser.add_argument('--sched_b2_snapshot_every', type=int, default=0,
+                        help='[SCHED-B2, experimental] Record leave-window PSNR_leave every N evictions (0 disables).')
+    parser.add_argument('--sched_b2_anchor_slots', type=int, default=0,
+                        help='[SCHED-B2-R2, experimental] Protected spatial anchor slots inside replay capacity (0=off).')
     parser.add_argument('--window_evict_by_updates', action='store_true', default=False,
                         help='Evict the window frame with the most optimizer updates instead '
                              'of the oldest one, so under-trained frames stay in the window '
@@ -7277,6 +7417,30 @@ if __name__ == "__main__":
 
     parser.add_argument('--min_visible_gaussians_for_merge', type=int, default=128,
                         help='Skip merge if visible Gaussian count is below this threshold.')
+    parser.add_argument('--cred_d2_mode', choices=['off', 'fast_preset', 'full', 'adaptive_cov_only'], default='off',
+                        help='[CRED-D2, experimental] Class-agnostic dynamic credibility mode (default off).')
+    parser.add_argument('--cred_d2_odom_desawtooth', action='store_true', default=False,
+                        help='[CRED-D2, experimental] Suppress <=25 ms FAST-LIVO2 dual-branch odom sawtooth pairs.')
+    parser.add_argument('--cred_d2_loss_weight', action='store_true', default=False,
+                        help='[CRED-D2, experimental] Weight photometric L1 loss by floored soft posterior q_hat.')
+    parser.add_argument('--cred_d2_soft_floor', type=float, default=0.05,
+                        help='[CRED-D2, experimental] Minimum soft L1 loss weight floor in [0,1].')
+    parser.add_argument('--cred_d2_feed_sched_b', action='store_true', default=False,
+                        help='[CRED-D2, experimental] Feed scalar keyframe credibility C_i into Module B scheduler.')
+    parser.add_argument('--cred_d2_log_csv', type=str, default='',
+                        help='[CRED-D2, experimental] Optional CSV path for CRED-D2 summary telemetry.')
+    parser.add_argument('--dens_g2_mode', choices=['off', 'curv_init', 'gated_densify', 'full'], default='off',
+                        help='[DENS-G2, experimental] Curvature/credibility-adaptive 2DGS densification mode (default off).')
+    parser.add_argument('--dens_g2_credibility_source', choices=['auto', 'uniform', 'module_d'], default='auto',
+                        help='[DENS-G2, experimental] Credibility source for Module G gating (auto/uniform/module_d).')
+    parser.add_argument('--dens_g2_e_tol_m', type=float, default=0.02,
+                        help='[DENS-G2, experimental] Curvature tangent-error tolerance e_tol in meters.')
+    parser.add_argument('--dens_g2_tau_static_densify', type=float, default=0.65,
+                        help='[DENS-G2, experimental] Minimum static credibility threshold for clone/split.')
+    parser.add_argument('--dens_g2_max_gaussians', type=int, default=0,
+                        help='[DENS-G2, experimental] Hard Gaussian count cap for equal-N densification (0=uncapped).')
+    parser.add_argument('--dens_g2_quarantine_hits', type=int, default=2,
+                        help='[DENS-G2, experimental] Delayed-fusion quarantine confirmation hits before spawn.')
 
     args = parser.parse_args(sys.argv[1:])
     if args.use_vectorized_dedup:

@@ -104,8 +104,9 @@ class SLAMDataBridge:
                  bag_provenance_file=None, bag_run_id=None, bag_sha256=None,
                  pair_live=None, image_preprocess=None, dst_intrinsics=None,
                  oxford_profile=None, oxford_split_index=None,
-                 oxford_recorder=None):
+                 oxford_recorder=None, cred_adapter=None):
         self._flow = flow
+        self._cred_adapter = cred_adapter
         # [PAIR-LIVE-1] execution provenance.  None means completely OFF: no
         # receive tap, no per-message metadata, no file.  The recorder only
         # reads message fields; it never rewrites payload/header/seq.
@@ -693,6 +694,9 @@ class SLAMDataBridge:
 
         img_ts = img_msg.header.stamp.to_sec()
         odom_ts = odom_msg.header.stamp.to_sec()
+        _cred = getattr(self, '_cred_adapter', None)
+        if _cred is not None and _cred.enabled and not _cred.accept_odom_stamp(int(odom_msg.header.stamp.to_nsec())):
+            return
         recv_ts = rospy.Time.now().to_sec()
         ts_delta = img_ts - odom_ts
         if self._verbose_logs:
@@ -1135,7 +1139,7 @@ class SLAMDataBridge:
         return depth
 
     def get_lidar_depth_with_metadata(self, query_ts, pose, K, H, W, max_dt=0.3,
-                                      return_evidence=False, return_binding=False):
+                                      return_evidence=False, return_binding=False, return_cpu_points=False):
         """Return projected depth together with nearest-cloud timing metadata.
 
         The legacy :meth:`get_lidar_depth_at` API deliberately remains depth-only.
@@ -1160,6 +1164,7 @@ class SLAMDataBridge:
                     values.append(None)
                 if return_binding:
                     values.append(None)
+                if return_cpu_points: values.append(None)
                 return tuple(values)
             # The dict and its arrays are immutable after pc_callback creates it.
             best = min(self._pc_cache, key=lambda x: abs(x['ts'] - query_ts))
@@ -1200,12 +1205,13 @@ class SLAMDataBridge:
                 'bag_record_index': provenance.get('bag_record_index'),
             })
 
-        def _as_return(depth):
+        def _as_return(depth, pts_cpu=None):
             values = [depth, abs(best['ts'] - query_ts), best['ts']]
             if return_evidence:
                 values.append(best_evidence)
             if return_binding:
                 values.append(binding)
+            if return_cpu_points: values.append(pts_cpu)
             return tuple(values)
 
         # 找时间最近的点云
@@ -1247,7 +1253,7 @@ class SLAMDataBridge:
         depth = project_lidar_to_depth(points_t, pose_t, K_t, H, W, verbose_logs=self._verbose_logs)
         binding['depth_end_mono_ns'] = time.monotonic_ns()
         binding['depth_cuda_pending'] = bool(depth is not None and depth.is_cuda)
-        return _as_return(depth)
+        return _as_return(depth, points_np)
 
     def _pc_cache_size(self):
         with self._pc_cache_lock:

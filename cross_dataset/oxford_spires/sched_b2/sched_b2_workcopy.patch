@@ -1,0 +1,3061 @@
+--- a/scene/__init__.py
++++ b/scene/__init__.py
+@@ -310,6 +310,7 @@
+         flow=None,
+         identity_split_manifest=None,
+         oxford_split_manifest=None,
++        oxf_gate_source_continuity=False,
+         pair_live=None,
+         dynamic_order_live=None,
+         dynamic_order_binding=None,
+@@ -415,6 +416,17 @@
+         self._total_ingested: int = 0
+         self._prev_cam_center: Optional[np.ndarray] = None
+         self._prev_w2c_R: Optional[np.ndarray] = None
++        # [OXF-GATE, experimental] Oxford-only source-continuity reference.
++        # None (default) keeps the legacy admission path unchanged.
++        self._oxf_gate = None
++        if oxf_gate_source_continuity:
++            from scene.oxf_gate_pose_continuity import OxfGateContinuity
++            self._oxf_gate = OxfGateContinuity(
++                max_step_m=self._max_pose_step_m,
++                max_rot_deg=self._max_pose_rot_deg,
++                min_step_m=self._min_pose_step_m,
++                min_rot_deg=self._min_pose_rot_deg,
++            )
+         self._bridge = None
+ 
+         # [DUAL-MAP] per-camera photometric-error history will live here
+@@ -981,7 +993,53 @@
+                 cur_center = cam.camera_center.detach().cpu().numpy().copy()
+                 cur_w2c_R = cam.R.T.astype(np.float64)
+ 
+-                if self._prev_cam_center is not None:
++                # [OXF-GATE] identity is resolved locally for the opt-in path
++                # so it can key on a real train source; with the option off the
++                # legacy block below runs exactly as before.
++                split = None
++                identity_reason = None
++                if self._oxf_gate is not None:
++                    if (self._identity_split is not None
++                                or getattr(self, '_oxford_split', None) is not None):
++                        split, identity_reason = self._resolve_frame_split(cam)
++                if (self._oxf_gate is not None
++                        and getattr(self, '_oxford_split', None) is not None
++                        and split != 'train'):
++                    _rej_reason = ('oxford_bypass_test_frame_rejected'
++                                   if split == 'test'
++                                   else 'identity_' + str(identity_reason))
++                    self._oxf_gate.note_bypass_rejected(_rej_reason)
++                    emit(flow, 'policy_reject', kf, reason=_rej_reason)
++                    self._pair_note(kf, 'rejected', reason=_rej_reason, cam=cam)
++                    if self._probe is not None:
++                        self._probe.record_drop(_rej_reason, kf)
++                    continue
++                if self._oxf_gate is not None and split == 'train':
++                    _oxf_rec = self._oxf_gate.decide(
++                        cur_center, cur_w2c_R, kf.get('header_ts'))
++                    if not _oxf_rec['keep']:
++                        pose_drop_reason = _oxf_rec['reason']
++                        if _oxf_rec['reason'] == 'outlier':
++                            rospy.logwarn_throttle(
++                                1.0,
++                                '[CameraProvider] [OXF-GATE] Drop source outlier: '
++                                'step=%.4f m rot=%.2f deg dt=%.3f s '
++                                '(limits: %.3f m / %.2f deg)',
++                                _oxf_rec['step_source_m'] or 0.0,
++                                _oxf_rec['rot_source_deg'] or 0.0,
++                                _oxf_rec['dt_source_sec'] or -1.0,
++                                self._max_pose_step_m, self._max_pose_rot_deg,
++                            )
++                        else:
++                            rospy.logwarn_throttle(
++                                1.0,
++                                '[CameraProvider] [OXF-GATE] Drop %s: '
++                                'train_step=%.4f train_rot=%.2f deg',
++                                _oxf_rec['reason'],
++                                _oxf_rec['step_train_m'] or 0.0,
++                                _oxf_rec['rot_train_deg'] or 0.0,
++                            )
++                elif self._prev_cam_center is not None:
+                     step = float(np.linalg.norm(cur_center - self._prev_cam_center))
+                     rot_deg = (_rotation_geodesic_deg(self._prev_w2c_R, cur_w2c_R)
+                                if self._prev_w2c_R is not None else 0.0)
+@@ -1111,6 +1169,11 @@
+ 
+                     accept_start_mono_ns = time.monotonic_ns()
+                     self._append_accepted_camera(cam, is_test_frame, self._lf_iteration())
++                    if not is_test_frame and self._oxf_gate is not None:
++                        # [OXF-GATE] the train reference advances only after a
++                        # real training append returned.
++                        self._oxf_gate.note_train_admitted(
++                            cur_center, cur_w2c_R, kf.get('header_ts'))
+                     if not is_test_frame and rate_limit_source_ts is not None:
+                         # Advance only after the accept call returned; a failed
+                         # append must not consume the rate-limit interval.
+@@ -1301,6 +1364,7 @@
+         a5_latest_max: int = 4,
+         a5_source_filter=None,
+         a5_observation_queue=None,
++        oxford_split_index=None,
+     ):
+         self._r3_probe = getattr(gaussians, '_r3_probe', getattr(slam_args, '_r3_probe', None))
+         self._pc_queue          = pointcloud_queue
+@@ -1339,6 +1403,13 @@
+         self._a5_latest_max = max(1, int(a5_latest_max))
+         self._a5_source_filter_enabled = bool(a5_source_filter)
+         self._a5_observation_queue = a5_observation_queue
++        if oxford_split_index is None and slam_args is not None:
++            if (bool(getattr(slam_args, 'oxf_gate_source_continuity', False))
++                    and str(getattr(slam_args, 'oxford_split_manifest', '') or '')):
++                from utils.oxford_source import Cam0SplitIndex as _Cam0SplitIndex
++                oxford_split_index = _Cam0SplitIndex.load(
++                    str(getattr(slam_args, 'oxford_split_manifest')))
++        self._oxford_split_index = oxford_split_index
+         self._a5_match_stats = dict(
+             offered=0, matched=0, dt_fail=0, no_obs=0, malformed=0,
+             dt_abs_sum=0.0, dt_abs_n=0)
+@@ -1417,6 +1488,7 @@
+             'sampled_empty': 0,       # 采样后为空被丢弃的数量
+             'extend_disabled': 0,     # freeze_map_after_bootstrap 导致的跳过数
+             'loss_gate_skip': 0,      # EMA loss 超阈值导致的跳过数
++            'skipped_oxford_gate': 0, # [OXF-B1-CPU-FIX] opt-in cloud_source_gate 拒收数
+             'processed': 0,           # 完整走完 bootstrap/extend 路径的数量
+             # GS-S4: cumulative critical-section time that actually ran an
+             # extend under gaussians_lock (acquired -> released, wait excluded).
+@@ -1749,6 +1821,25 @@
+         # re-entry during its in-memory lifetime.
+         return ('object', id(pc_data))
+ 
++    def _oxford_cloud_allowed(self, pc_data, *, pre_dequeued=False):
++        """Opt-in Oxford cloud gate before queue/bootstrap/extend."""
++        split_idx = getattr(self, '_oxford_split_index', None)
++        if split_idx is None:
++            return True
++        from utils.oxford_source import cloud_source_gate
++        ok, reason = cloud_source_gate(pc_data, split_index=split_idx)
++        if ok:
++            return True
++        self._stats['skipped_oxford_gate'] = int(self._stats.get('skipped_oxford_gate', 0)) + 1
++        rtag = 'oxford_bypass_' + str(reason)
++        flow = getattr(getattr(self, 'gaussians', None), '_r4_flow', None)
++        self._emit_cloud_terminal(flow, pc_data, reason=rtag)
++        if self._a4_batch_enabled or self._a5_latest_enabled:
++            self._a4_note_no_commit(pc_data, rtag)
++        if self._a5_latest_enabled:
++            self._a5_write_outcome(pc_data, rtag)
++        return False
++
+     def _cloud_terminal_seen(self, pc_data):
+         flow = getattr(getattr(self, 'gaussians', None), '_r4_flow', None)
+         if flow is None:
+@@ -1777,6 +1868,8 @@
+         from utils.tmr_flow import emit
+         flow = getattr(getattr(self, 'gaussians', None), '_r4_flow', None)
+         if self._cloud_terminal_seen(pc_data):
++            return
++        if not self._oxford_cloud_allowed(pc_data, pre_dequeued=True):
+             return
+         pending = getattr(self, '_r3_pending_cloud', None)
+         is_pending = (pending is pc_data or
+@@ -1838,6 +1931,10 @@
+     def _process_a4_batch(self, batch):
+         """GS-A4 Q0/F0: merged consumption for the oldest queued clouds."""
+         from utils.tmr_flow import emit
++        if getattr(self, '_oxford_split_index', None) is not None:
++            batch = [pc for pc in batch if self._oxford_cloud_allowed(pc, pre_dequeued=True)]
++            if not batch:
++                return
+         wm = self._a4_watermarks
+         probe = getattr(self, '_r3_probe', None)
+         self._a4_batch_seq += 1
+--- a/scene/oxf_gate_pose_continuity.py
++++ b/scene/oxf_gate_pose_continuity.py
+@@ -0,0 +1,175 @@
++"""OXF-GATE: independent source-continuity reference for Oxford pose admission.
++
++Experimental CPU-only module (default off).  It is the canonical source of the
++new Oxford-only path; ``build_workcopy.py`` copies it to
++``scene/oxf_gate_pose_continuity.py`` in the working copy and emits
++``oxf_gate.patch``.
++
++Why (approved OXF-GATE card, docs/graduation/oxf_cpu_diagnostics_prereg.md):
++the legacy pose gate measures the frame-to-frame jump against the *last
++admitted training camera*.  The rate limit admits at most one training camera
++per 1.4285714286 s, so the reference is stale by design; after a real
++admission gap the next source frame can be >2 m away and is rejected, and
++because a rejected frame never advances the reference, every later frame stays
++further away and the run self-locks (frozen run: last accept 6791.027,
++first reject 6792.777 step 2.200 m, then 3.531 / 4.719 / ...).
++
++The new path separates two references and changes **no threshold**:
++
++* ``source`` reference: the last source-observed train pose.  A frame advances
++  it only when it is a real train source, its world centre/rotation are finite,
++  and the jump to the current source reference is within the *fixed* limits
++  (2 m / 45 deg).  It advances before the min-motion / rate gates, so a
++  training admission gap cannot freeze it.  A frame outside the fixed limits is
++  a real source anomaly: it advances nothing (no automatic reset, no
++  time-scaled allowance, no pending/anomaly confirmation).
++* ``train`` reference: the last *really admitted* training camera.  Min-motion
++  uses it; the rate limit keeps the existing last accepted train source stamp.
++  It advances only after a real training append.
++
++A single source spike therefore costs exactly one rejected frame: the next
++frame is again within the fixed limits of the untouched source reference and is
++accepted.  A source stream that really moves >2 m and stays there can still
++stop the run; that boundary is reported, not fixed by relaxing the gate.
++"""
++import numpy as np
++
++from scene.pose_filter_utils import rotation_geodesic_deg
++
++OXF_GATE_SCHEMA = 'oxf-gate-pose-continuity-v1'
++# Approved card constant (recorded for the trace docs; never used to scale a
++# distance or rotation allowance at runtime).
++MAX_SOURCE_INTERVAL_SEC = 1.4285714286
++
++
++class OxfGateContinuity(object):
++    """CPU-only state machine for the Oxford-only admission path."""
++
++    def __init__(self, max_step_m=2.0, max_rot_deg=45.0,
++                 min_step_m=0.1, min_rot_deg=5.0,
++                 max_interval_sec=MAX_SOURCE_INTERVAL_SEC):
++        self.max_step_m = float(max_step_m)
++        self.max_rot_deg = float(max_rot_deg)
++        self.min_step_m = float(min_step_m)
++        self.min_rot_deg = float(min_rot_deg)
++        self.max_interval_sec = float(max_interval_sec)
++
++        self.source_center = None
++        self.source_R = None
++        self.source_ts = None
++        self.train_center = None
++        self.train_R = None
++        self.train_ts = None
++
++        self.stats = {
++            'frames': 0,
++            'source_advanced': 0,
++            'train_advanced': 0,
++            'keep': 0,
++            'outlier': 0,
++            'low_motion': 0,
++            'nonfinite': 0,
++            'bypass_rejected': 0,
++        }
++        self.trace = []
++
++    # ── state helpers ───────────────────────────────────────────────────────
++    def _advance_source(self, center, R, source_ts):
++        self.source_center = np.array(center, dtype=np.float64, copy=True)
++        self.source_R = np.array(R, dtype=np.float64, copy=True)
++        self.source_ts = None if source_ts is None else float(source_ts)
++        self.stats['source_advanced'] += 1
++
++    def _advance_train(self, center, R, source_ts):
++        self.train_center = np.array(center, dtype=np.float64, copy=True)
++        self.train_R = np.array(R, dtype=np.float64, copy=True)
++        self.train_ts = None if source_ts is None else float(source_ts)
++        self.stats['train_advanced'] += 1
++
++    def note_bypass_rejected(self, reason=None):
++        """Count a non-train/unknown bypass frame rejected at CameraProvider."""
++        self.stats['bypass_rejected'] = int(self.stats.get('bypass_rejected', 0)) + 1
++
++    def note_train_admitted(self, center, R, source_ts):
++        """Called by the provider only after a real training append returned."""
++        self._advance_train(center, R, source_ts)
++
++    # ── decision ────────────────────────────────────────────────────────────
++    def decide(self, center, R, source_ts):
++        """One decision record for a known, real train-source frame.
++
++        Advances the source reference as soon as the *fixed* source-continuity
++        gate passes, even if the provider later rejects the frame on min-motion
++        or the rate limit.  A real anomaly advances nothing.
++        """
++        record = self._record(source_ts)
++        self.stats['frames'] += 1
++
++        if not (self._finite(center) and self._finite(R)):
++            record['reason'] = 'nonfinite'
++            self.stats['nonfinite'] += 1
++            self.trace.append(record)
++            return record
++
++        if self.source_center is None:
++            # First real train frame initialises the trusted reference.  The
++            # train reference is initialised by the real append (provider).
++            self._advance_source(center, R, source_ts)
++            record.update(source_advanced=True, keep=True, reason=None)
++            self.stats['keep'] += 1
++            self.trace.append(record)
++            return record
++
++        step = float(np.linalg.norm(np.asarray(center) - self.source_center))
++        rot = rotation_geodesic_deg(self.source_R, np.asarray(R, dtype=np.float64))
++        record.update(step_source_m=step, rot_source_deg=rot)
++
++        if step > self.max_step_m or rot > self.max_rot_deg:
++            # Real source anomaly: no reference advances, no auto reset.
++            record['reason'] = 'outlier'
++            self.stats['outlier'] += 1
++            self.trace.append(record)
++            return record
++
++        self._advance_source(center, R, source_ts)
++        record['source_advanced'] = True
++
++        # Min-motion against the last really admitted training camera.
++        if (self.train_center is not None and
++                (self.min_step_m > 0.0 or self.min_rot_deg > 0.0)):
++            step_t = float(np.linalg.norm(np.asarray(center) - self.train_center))
++            rot_t = rotation_geodesic_deg(self.train_R,
++                                          np.asarray(R, dtype=np.float64))
++            record.update(step_train_m=step_t, rot_train_deg=rot_t)
++            if ((self.min_step_m > 0.0 and step_t < self.min_step_m) and
++                    (self.min_rot_deg > 0.0 and rot_t < self.min_rot_deg)):
++                record['reason'] = 'low_motion'
++                self.stats['low_motion'] += 1
++                self.trace.append(record)
++                return record
++
++        record.update(keep=True, reason=None)
++        self.stats['keep'] += 1
++        self.trace.append(record)
++        return record
++
++    # ── helpers ─────────────────────────────────────────────────────────────
++    @staticmethod
++    def _finite(value):
++        return bool(np.isfinite(np.asarray(value, dtype=np.float64)).all())
++
++    @staticmethod
++    def _record(source_ts):
++        return {
++            'schema': OXF_GATE_SCHEMA,
++            'source_ts': None if source_ts is None else float(source_ts),
++            'step_source_m': None,
++            'rot_source_deg': None,
++            'dt_source_sec': None,
++            'step_train_m': None,
++            'rot_train_deg': None,
++            'source_advanced': False,
++            'train_advanced': False,
++            'keep': False,
++            'reason': None,
++        }
+--- a/train_slam.py
++++ b/train_slam.py
+@@ -66,6 +66,7 @@
+ from contextlib import nullcontext
+ from random import Random, randint, random, seed as random_seed
+ from argparse import ArgumentParser, Namespace
++from utils import sched_slam_adapter as _sched_b2
+ import matplotlib
+ matplotlib.use('Agg')
+ 
+@@ -259,7 +260,8 @@
+         # RNG, no log handle and no pool reference; it also never calls the
+         # draw helper, so the original selection chain and RNG are untouched.
+         self.history_replay_enabled = bool(
+-            getattr(slam_args, 'history_replay_enabled', False))
++            getattr(slam_args, 'history_replay_enabled', False)
++            or str(getattr(slam_args, 'sched_b2_mode', 'off') or 'off') != 'off')
+         self.history_replay_probability = float(getattr(
+             slam_args, 'history_replay_probability', 0.3) or 0.0)
+         if not (0.0 <= self.history_replay_probability <= 1.0):
+@@ -283,6 +285,7 @@
+             slam_args, 'history_replay_log', '') or '')
+         self._replay_log = None
+         self._replay_log_writer = None
++        self._sched_adapter = _sched_b2.build_adapter(slam_args, replay_pool)
+ 
+     @staticmethod
+     def _uid(cam):
+@@ -439,17 +442,22 @@
+                     pool_empty=bool(hit and pool_size == 0),
+                     sample_index=None, sample_pool_size=None)
+ 
+-    def history_replay_camera(self, draw):
++    def history_replay_camera(self, draw, iteration=None):
+         """Sample one pool member on a non-empty hit; otherwise return None."""
+         if not self.history_replay_enabled or draw is None:
+             return None
+         if not draw['hit'] or draw['pool_size'] <= 0:
++            if self._sched_adapter is not None:
++                self._sched_adapter.note_pool_sample(None)
+             return None
+-        cam, index, size = self._replay_pool.sample_meta(draw['u'])
++        _kw = {'iteration': iteration} if (self._sched_adapter is not None and self._sched_adapter.active) else {}
++        cam, index, size = self._replay_pool.sample_meta(draw['u'], **_kw)
+         draw['sample_index'] = index
+         draw['sample_pool_size'] = size
+         if cam is not None:
+             self._replay_stats['selected'] += 1
++        if self._sched_adapter is not None:
++            self._sched_adapter.note_pool_sample(cam)
+         return cam
+ 
+     def note_history_replay(self, iteration, cam, budget_tag, draw,
+@@ -459,6 +467,8 @@
+             return
+         window_uids = {self._uid(c)
+                        for c in camera_provider.get_train_priority_cameras()}
++        if self._sched_adapter is not None:
++            self._sched_adapter.note_window_uids(window_uids)
+         uid = self._uid(cam)
+         in_window = bool(uid in window_uids)
+         replay = bool(budget_tag == 'history')
+@@ -496,18 +506,19 @@
+     def history_replay_stats(self):
+         if not self.history_replay_enabled:
+             return None
+-        return dict(selection=dict(self._replay_stats),
+-                    pool=self._replay_pool.stats(),
+-                    probability=self.history_replay_probability,
+-                    seed=dict(global_seed=self._replay_seed,
+-                              p_stream=self._replay_seed,
+-                              u_stream=self._replay_seed + 1),
+-                    log_path=self._replay_log_path)
++        return _sched_b2.attach_stats(dict(
++            selection=dict(self._replay_stats), pool=self._replay_pool.stats(),
++            probability=self.history_replay_probability,
++            seed=dict(global_seed=self._replay_seed,
++                      p_stream=self._replay_seed, u_stream=self._replay_seed + 1),
++            log_path=self._replay_log_path), self._sched_adapter)
+ 
+     def close_history_replay_log(self):
+         if self._replay_log is not None:
+             self._replay_log.close()
+             self._replay_log = None
++        if self._sched_adapter is not None:
++            self._sched_adapter.close()
+ 
+     def history_camera(self, camera_provider, iteration):
+         """A frame that already left the window, or None when this is not a replay step."""
+@@ -534,8 +545,13 @@
+     Provider attempt/stalled state is consumed for that iteration.  A miss or
+     an empty pool executes the exact original chain, including its own RNG use.
+     """
++    if budget_allocator._sched_adapter is not None and budget_allocator._sched_adapter.active:
++        _sched_pick = budget_allocator._sched_adapter.choose_camera(
++            budget_allocator, camera_provider, viewpoint_stack, mixed_batch_step, iteration, _take_stack_camera)
++        if _sched_pick is not None:
++            return _sched_pick
+     _replay_draw = budget_allocator.history_replay_draw()
+-    _replay_cam = budget_allocator.history_replay_camera(_replay_draw)
++    _replay_cam = budget_allocator.history_replay_camera(_replay_draw, iteration=iteration)
+     if _replay_cam is not None:
+         return (_take_stack_camera(viewpoint_stack, _replay_cam),
+                 'history', mixed_batch_step, _replay_draw)
+@@ -4038,18 +4054,7 @@
+     # GS-B5: construct the bounded representative pool once, before either
+     # provider starts.  OFF allocates nothing.  The pool is fed only by real
+     # accepted-train evictions inside CameraProvider.
+-    _replay_pool = None
+-    if bool(getattr(slam_args, 'history_replay_enabled', False)):
+-        if offline_replay_dir:
+-            raise SystemExit('--history_replay_enabled requires the online '
+-                             'CameraProvider (offline replay is not supported)')
+-        from scene.representative_replay import RepresentativeReplayPool
+-        _replay_pool = RepresentativeReplayPool(
+-            capacity=int(getattr(slam_args, 'history_replay_capacity', 32)))
+-        rospy.loginfo('[B5] representative replay ON capacity=%d probability=%.9f',
+-                      _replay_pool.capacity,
+-                      float(getattr(slam_args,
+-                                    'history_replay_probability', 0.3)))
++    _replay_pool = _sched_b2.build_replay_pool(slam_args, offline_replay_dir, log=rospy.loginfo)
+ 
+     if offline_replay_dir and not causal_replay_dir:
+         bridge = None
+@@ -4232,7 +4237,7 @@
+                 rospy.loginfo('[train_slam] Oxford replay recorder: %s (cap=%d bytes)',
+                               _replay_dir, _max_bytes)
+         if causal_replay_dir:
+-            from utils.causal_replay import CausalReplayBridge
++            from utils.causal_replay import CausalReplayBridge, resolve_release_plan_source_bag_run_id
+             from queue import Queue as _Queue
+             from scene.gs_a5_pipeline import LatestCloudQueue
+             _causal_pc = _a5_latest_queue or LatestCloudQueue(
+@@ -4245,10 +4250,10 @@
+                 pointcloud_queue=_causal_pc,
+                 bootstrap_pause=True,
+                 ready_path=(_causal_ready_path or None),
+-                run_id=(None if _release_plan is None
+-                        else _release_plan.get('run_id', '')),
+-                source_first=(None if _release_plan is None
+-                              else _release_plan.get('source_first')),
++                run_id=(None if _release_plan is None else _release_plan.get('run_id', '')),
++                source_bag_run_id=resolve_release_plan_source_bag_run_id(
++                    _release_plan, r3_probe),
++                source_first=(None if _release_plan is None else _release_plan.get('source_first')),
+                 flow=r4_flow)
+             causal_bridge = bridge
+             bridge.start()
+@@ -4295,6 +4300,7 @@
+             flow=r4_flow,
+             identity_split_manifest=(str(getattr(slam_args, 'tmr_identity_split', '') or '') or None),
+             oxford_split_manifest=(_oxford_split_path or None),
++            oxf_gate_source_continuity=bool(getattr(slam_args, 'oxf_gate_source_continuity', False)),
+             pair_live=pair_live,
+             dynamic_order_binding=bool(getattr(slam_args, 'dynamic_order_live', False)),
+             a3_observation_queue=_a3_observation_queue,
+@@ -6054,7 +6060,7 @@
+                 _b7_t_bwd = time.monotonic() if _b7_rec else None
+                 if _b7_be is not None:
+                     _b7_be[0].record()
+-                total_loss.backward()
++                _sched_b2.scale_loss(budget_allocator._sched_adapter, total_loss).backward()
+                 if _b7_be is not None:
+                     _b7_be[1].record()
+                     _b7_prof.seg('backward_host', _b7_t_bwd)
+@@ -6232,6 +6238,8 @@
+                             and _r4_completion_event.get('stage') == 'optimizer_completed'):
+                         budget_allocator.note_effective_completion(viewpoint_cam)
+                 gaussians.optimizer.zero_grad(set_to_none=True)
++                if budget_allocator._sched_adapter is not None:
++                    budget_allocator._sched_adapter.note_step(viewpoint_cam, iteration, _budget_tag, loss, gaussians, pipe, background, dataset.model_path, effective=(True if r4_flow is None else (_r4_completion_event is not None and _r4_completion_event.get('stage') == 'optimizer_completed')))
+                 if _a5_latest_enabled and not _a5_first_opt_done[0]:
+                     # Exact first optimizer-completion watermark: written once,
+                     # after a real optimizer.step() returned, before any later
+@@ -7621,6 +7629,9 @@
+                              'Default OFF keeps the legacy M3DGR path unchanged.')
+     parser.add_argument('--oxford_split_manifest', type=str, default='',
+                         help='Official Oxford cam0 in/out split JSON; unknown UIDs fail closed.')
++    parser.add_argument('--oxf_gate_source_continuity', action='store_true',
++                        help='[OXF-GATE, experimental] Oxford-only source-continuity '
++                             'pose reference; default OFF keeps legacy admission.')
+     parser.add_argument('--oxford_source_meta_topic', type=str,
+                         default='/slam_2dgs/source_meta',
+                         help='Bounded frontend source-metadata sidecar topic.')
+@@ -7838,6 +7849,18 @@
+                              'when --history_replay_enabled is set).')
+     parser.add_argument('--history_replay_log', default='',
+                         help='GS-B5 optional per-selection CSV audit path.')
++    parser.add_argument('--sched_b2_mode', choices=['off', 'forgetting_pool', 'three_tier'], default='off',
++                        help='[SCHED-B2, experimental] Keyframe scheduling mode (default off preserves GS-B5/B1).')
++    parser.add_argument('--sched_b2_use_is_weights', action='store_true', default=False,
++                        help='[SCHED-B2, experimental] Scale training loss by clipped importance-sampling weight w_is.')
++    parser.add_argument('--sched_b2_u_floor', type=int, default=6,
++                        help='[SCHED-B2, experimental] Tier-1 per-keyframe update floor before Tier-2/3.')
++    parser.add_argument('--sched_b2_p_replay_base', type=float, default=0.35,
++                        help='[SCHED-B2, experimental] Base Tier-3 replay probability when window is healthy.')
++    parser.add_argument('--sched_b2_snapshot_every', type=int, default=0,
++                        help='[SCHED-B2, experimental] Record leave-window PSNR_leave every N evictions (0 disables).')
++    parser.add_argument('--sched_b2_anchor_slots', type=int, default=0,
++                        help='[SCHED-B2-R2, experimental] Protected spatial anchor slots inside replay capacity (0=off).')
+     parser.add_argument('--window_evict_by_updates', action='store_true', default=False,
+                         help='Evict the window frame with the most optimizer updates instead '
+                              'of the oldest one, so under-trained frames stay in the window '
+--- a/utils/causal_replay.py
++++ b/utils/causal_replay.py
+@@ -53,12 +53,39 @@
+ _SCHEMA = 'oxford-causal-replay-ready-runtime-v1'
+ 
+ 
++def resolve_release_plan_source_bag_run_id(release_plan, r3_probe=None):
++    """Resolve provenance bag_run_id from release_plan without conflating run_id.
++
++    Legacy release plans omit ``source_bag_run_id``; returning ``None`` keeps
++    ``CausalReplayBridge``'s legacy fallback to ``run_id``.  When the key is
++    explicitly present, empty/null/whitespace values fail closed (never falling
++    back to ``run_id`` or passing ``None`` to bypass R3), and when R3 is active
++    its ``mapping.bag_run_id`` must be a matching non-empty string.
++    """
++    if release_plan is None or 'source_bag_run_id' not in release_plan:
++        return None
++    val = release_plan.get('source_bag_run_id')
++    if not isinstance(val, str) or not val.strip() or val != val.strip():
++        raise CausalReplayError(
++            'release_plan.source_bag_run_id must be a non-empty string when present')
++    if r3_probe is not None:
++        r3_bag_id = getattr(getattr(r3_probe, 'ledger', None), 'bag_run_id', None)
++        if not isinstance(r3_bag_id, str) or not r3_bag_id.strip():
++            raise CausalReplayError(
++                'R3 mapping.bag_run_id must be non-empty when source_bag_run_id is specified')
++        if val != r3_bag_id:
++            raise CausalReplayError(
++                'release_plan.source_bag_run_id %r != R3 mapping.bag_run_id %r'
++                % (val, r3_bag_id))
++    return val
++
++
+ class CausalReplayBridge:
+     def __init__(self, replay_dir, split_index, keyframe_queue,
+                  pointcloud_queue, speed=1.0, max_events=0,
+                  max_source_sec=0.0, bootstrap_pause=False,
+                  ready_path=None, run_id='', bootstrap_timeout_sec=300.0,
+-                 source_first=None, flow=None):
++                 source_first=None, flow=None, source_bag_run_id=None):
+         self.replay_dir = Path(replay_dir)
+         self.split = split_index
+         self.keyframe_queue = keyframe_queue
+@@ -69,6 +96,15 @@
+         self.bootstrap_pause = bool(bootstrap_pause)
+         self.ready_path = None if not ready_path else Path(ready_path)
+         self.run_id = str(run_id or '')
++        if source_bag_run_id is None:
++            self.source_bag_run_id = self.run_id or None
++        else:
++            if (not isinstance(source_bag_run_id, str)
++                    or not source_bag_run_id.strip()
++                    or source_bag_run_id != source_bag_run_id.strip()):
++                raise CausalReplayError(
++                    'source_bag_run_id must be a non-empty string without surrounding whitespace')
++            self.source_bag_run_id = source_bag_run_id
+         self.bootstrap_timeout_sec = max(0.0, float(bootstrap_timeout_sec))
+         self._source_first_override = (
+             None if source_first is None else float(source_first))
+@@ -222,7 +258,7 @@
+             'input_id': '%s:%s' % (event['kind'], event['uid']),
+             'bag_progress_sec': progress,
+             'bag_record_index': event.get('row_idx'),
+-            'bag_run_id': self.run_id or None,
++            'bag_run_id': self.source_bag_run_id,
+             'topic': 'rgb' if event['kind'] == 'keyframe' else 'cloud',
+             'source_time': float(event['source_ts']),
+             'progress_semantics': ('recorded source-header progress; release '
+--- a/utils/gpu_laptop_emu.py
++++ b/utils/gpu_laptop_emu.py
+@@ -0,0 +1,936 @@
++"""Laptop RTX 3060 6 GB GPU emulation utilities for desktop RTX 3060 12 GB hosts.
++
++Provides four composable layers so desktop GPU experiments stay faithful to the
++thesis laptop target (RTX 3060 Laptop 6 GB: 6144 MiB VRAM, 3840 CUDA cores,
++~80-115 W TGP, sustained boost ~1425-1550 MHz):
++1. Strict per-process 6144 MiB VRAM ceiling via torch.cuda.set_per_process_memory_fraction.
++2. Optional hardware power/clock lock (100 W, 210-1455 MHz) with external-lock
++   detection and guaranteed restore (-rgc, -pl 170) via finally/atexit.
++3. Opt-in CUDA-event calibrated step pacer matching the OXF-FULL-B1-R4 Laptop
++   RTX 3060 6 GB baseline (9,624 steps / 467.67 s, ~21-24 iter/s median).
++4. Lightweight 1 Hz nvidia-smi CSV background telemetry sampler -> JSONL + summary JSON.
++"""
++
++from __future__ import annotations
++
++import argparse
++import atexit
++import dataclasses
++import json
++import os
++import runpy
++import signal
++import statistics
++import subprocess
++import sys
++import threading
++import time
++from pathlib import Path
++from typing import Any, Dict, List, Optional, Sequence, Tuple
++
++LAPTOP_TARGET_VRAM_MIB: float = 6144.0
++DEFAULT_TARGET_POWER_W: int = 100
++DEFAULT_RESTORE_POWER_W: int = 170
++DEFAULT_MIN_CLOCK_MHZ: int = 210
++DEFAULT_MAX_CLOCK_MHZ: int = 1455
++# OXF-FULL-B1-R4 Laptop RTX 3060 6 GB baseline: 9,624 steps in 467.67 s (~21-24 iter/s median)
++DEFAULT_PACING_ITER_PER_SEC: float = 22.5
++DEFAULT_TELEMETRY_INTERVAL_SEC: float = 1.0
++
++
++@dataclasses.dataclass
++class VramCapResult:
++    """Result metadata from applying a per-process CUDA VRAM ceiling."""
++
++    applied: bool
++    device: int
++    vram_limit_mib: float
++    physical_total_mib: Optional[float]
++    cuda_total_mib: float
++    denominator_mib: float
++    fraction: float
++    effective_allocator_limit_mib: float
++    reason: str = ""
++
++    def to_dict(self) -> Dict[str, Any]:
++        return dataclasses.asdict(self)
++
++
++@dataclasses.dataclass
++class HardwareLockStatus:
++    """Status of GPU hardware power/clock lock acquisition and restoration."""
++
++    device: int
++    attempted: bool
++    acquired: bool
++    external_lock_detected: bool
++    requires_root: bool
++    target_power_w: int
++    target_min_clock_mhz: int
++    target_max_clock_mhz: int
++    restore_power_w: int
++    initial_power_limit_w: Optional[float]
++    initial_max_clock_mhz: Optional[float]
++    active_power_limit_w: Optional[float]
++    active_max_clock_mhz: Optional[float]
++    restored: bool = False
++    error: str = ""
++    sudo_lock_command: str = ""
++    sudo_restore_command: str = ""
++
++    def to_dict(self) -> Dict[str, Any]:
++        return dataclasses.asdict(self)
++
++
++def get_sudo_lock_command(
++    device: int = 0,
++    power_w: int = DEFAULT_TARGET_POWER_W,
++    min_clock_mhz: int = DEFAULT_MIN_CLOCK_MHZ,
++    max_clock_mhz: int = DEFAULT_MAX_CLOCK_MHZ,
++) -> str:
++    """Return the exact 1-line sudo command to apply Laptop-equivalent GPU lock."""
++    return (
++        f"sudo nvidia-smi -i {int(device)} -pm 1 && "
++        f"sudo nvidia-smi -i {int(device)} -pl {int(power_w)} && "
++        f"sudo nvidia-smi -i {int(device)} -lgc {int(min_clock_mhz)},{int(max_clock_mhz)}"
++    )
++
++
++def get_sudo_restore_command(
++    device: int = 0,
++    restore_power_w: int = DEFAULT_RESTORE_POWER_W,
++) -> str:
++    """Return the exact 1-line sudo command to restore desktop default clocks/power."""
++    return (
++        f"sudo nvidia-smi -i {int(device)} -rgc && "
++        f"sudo nvidia-smi -i {int(device)} -pl {int(restore_power_w)}"
++    )
++
++
++def _parse_float(value: str) -> Optional[float]:
++    text = value.strip()
++    if not text or text.upper() in {"N/A", "[N/A]", "NOT SUPPORTED"}:
++        return None
++    try:
++        return float(text)
++    except ValueError:
++        return None
++
++
++def _run_nvidia_smi(args: Sequence[str], timeout_sec: float = 5.0) -> Tuple[int, str, str]:
++    cmd = ["nvidia-smi", *args]
++    try:
++        proc = subprocess.run(
++            cmd,
++            stdout=subprocess.PIPE,
++            stderr=subprocess.PIPE,
++            text=True,
++            timeout=timeout_sec,
++            check=False,
++        )
++        return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
++    except FileNotFoundError:
++        return 127, "", "nvidia-smi not found in PATH"
++    except subprocess.TimeoutExpired:
++        return 124, "", f"nvidia-smi timed out after {timeout_sec}s"
++
++
++def query_gpu_snapshot(device: int = 0) -> Optional[Dict[str, Any]]:
++    """Query one CSV snapshot of GPU telemetry from nvidia-smi."""
++    fields = (
++        "timestamp,name,memory.used,memory.total,"
++        "clocks.gr,clocks.max.gr,power.draw,power.limit,"
++        "power.default_limit,utilization.gpu,temperature.gpu"
++    )
++    rc, out, _err = _run_nvidia_smi(
++        [
++            "-i",
++            str(int(device)),
++            f"--query-gpu={fields}",
++            "--format=csv,noheader,nounits",
++        ]
++    )
++    if rc != 0 or not out:
++        return None
++    first_line = out.splitlines()[0]
++    parts = [p.strip() for p in first_line.split(",")]
++    if len(parts) < 11:
++        return None
++    return {
++        "wall_time_unix": time.time(),
++        "nvidia_timestamp": parts[0],
++        "gpu_name": parts[1],
++        "vram_used_mib": _parse_float(parts[2]),
++        "vram_total_mib": _parse_float(parts[3]),
++        "graphics_clock_mhz": _parse_float(parts[4]),
++        "max_graphics_clock_mhz": _parse_float(parts[5]),
++        "power_draw_w": _parse_float(parts[6]),
++        "power_limit_w": _parse_float(parts[7]),
++        "power_default_limit_w": _parse_float(parts[8]),
++        "gpu_util_pct": _parse_float(parts[9]),
++        "temp_c": _parse_float(parts[10]),
++    }
++
++
++def query_clock_lock_state(device: int = 0) -> Dict[str, Optional[float]]:
++    """Inspect nvidia-smi -q -d CLOCK,POWER to see current power limit and max clock."""
++    snap = query_gpu_snapshot(device=device) or {}
++    return {
++        "power_limit_w": snap.get("power_limit_w"),
++        "power_default_limit_w": snap.get("power_default_limit_w"),
++        "graphics_clock_mhz": snap.get("graphics_clock_mhz"),
++        "max_graphics_clock_mhz": snap.get("max_graphics_clock_mhz"),
++        "vram_total_mib": snap.get("vram_total_mib"),
++    }
++
++
++def apply_vram_ceiling(
++    vram_limit_mib: float = LAPTOP_TARGET_VRAM_MIB,
++    device: int = 0,
++    use_physical_total: bool = True,
++) -> VramCapResult:
++    """Enforce a strict per-process CUDA VRAM ceiling via PyTorch memory fraction.
++
++    On a 12288 MiB desktop RTX 3060, `use_physical_total=True` computes
++    `fraction = 6144.0 / 12288.0 = 0.5000`, giving a ~6018 MiB PyTorch caching
++    allocator limit (matching the usable allocator budget of a physical 6144 MiB
++    laptop GPU after CUDA context overhead and guaranteeing >6144 MiB fails OOM).
++    """
++    import torch
++
++    if not torch.cuda.is_available():
++        return VramCapResult(
++            applied=False,
++            device=int(device),
++            vram_limit_mib=float(vram_limit_mib),
++            physical_total_mib=None,
++            cuda_total_mib=0.0,
++            denominator_mib=0.0,
++            fraction=1.0,
++            effective_allocator_limit_mib=0.0,
++            reason="CUDA is not available",
++        )
++
++    dev = int(device)
++    props = torch.cuda.get_device_properties(dev)
++    cuda_total_mib = float(props.total_memory) / (1024.0 * 1024.0)
++    snap = query_gpu_snapshot(device=dev)
++    physical_total_mib = snap["vram_total_mib"] if snap else None
++
++    if use_physical_total and physical_total_mib and physical_total_mib >= cuda_total_mib:
++        denominator_mib = float(physical_total_mib)
++    else:
++        denominator_mib = cuda_total_mib
++
++    fraction = min(1.0, max(0.01, float(vram_limit_mib) / denominator_mib))
++    torch.cuda.set_per_process_memory_fraction(fraction, device=dev)
++    effective_mib = fraction * cuda_total_mib
++    return VramCapResult(
++        applied=True,
++        device=dev,
++        vram_limit_mib=float(vram_limit_mib),
++        physical_total_mib=physical_total_mib,
++        cuda_total_mib=round(cuda_total_mib, 3),
++        denominator_mib=round(denominator_mib, 3),
++        fraction=round(fraction, 6),
++        effective_allocator_limit_mib=round(effective_mib, 3),
++        reason="ok",
++    )
++
++
++def verify_vram_ceiling(
++    vram_limit_mib: float = LAPTOP_TARGET_VRAM_MIB,
++    safe_alloc_mib: float = 3000.0,
++    over_alloc_mib: float = 6200.0,
++    device: int = 0,
++    apply_cap_first: bool = False,
++) -> Dict[str, Any]:
++    """Verify <= safe_alloc_mib succeeds and > vram_limit_mib triggers CUDA OOM."""
++    import torch
++
++    cap_result = None
++    if apply_cap_first:
++        cap_result = apply_vram_ceiling(vram_limit_mib=vram_limit_mib, device=device)
++
++    dev_str = f"cuda:{int(device)}"
++    torch.cuda.empty_cache()
++    safe_ok = False
++    safe_error = ""
++    safe_bytes = int(safe_alloc_mib * 1024 * 1024)
++    try:
++        buf = torch.empty(safe_bytes, dtype=torch.uint8, device=dev_str)
++        buf[0] = 1
++        torch.cuda.synchronize(device)
++        safe_ok = True
++        del buf
++    except Exception as exc:  # noqa: BLE001
++        safe_error = f"{type(exc).__name__}: {exc}"
++    finally:
++        torch.cuda.empty_cache()
++
++    over_oom = False
++    over_error = ""
++    over_bytes = int(over_alloc_mib * 1024 * 1024)
++    try:
++        buf_big = torch.empty(over_bytes, dtype=torch.uint8, device=dev_str)
++        torch.cuda.synchronize(device)
++        del buf_big
++    except torch.cuda.OutOfMemoryError as exc:
++        over_oom = True
++        over_error = f"{type(exc).__name__}: {exc}"
++    except RuntimeError as exc:
++        if "out of memory" in str(exc).lower():
++            over_oom = True
++        over_error = f"{type(exc).__name__}: {exc}"
++    finally:
++        torch.cuda.empty_cache()
++
++    return {
++        "passed": bool(safe_ok and over_oom),
++        "device": int(device),
++        "vram_limit_mib": float(vram_limit_mib),
++        "safe_alloc_mib": float(safe_alloc_mib),
++        "safe_alloc_ok": safe_ok,
++        "safe_error": safe_error,
++        "over_alloc_mib": float(over_alloc_mib),
++        "over_alloc_oom": over_oom,
++        "over_error": over_error,
++        "cap_result": cap_result.to_dict() if cap_result is not None else None,
++    }
++
++
++class GpuHardwareLock:
++    """Context manager for optional nvidia-smi power/clock lock with guaranteed restore."""
++
++    def __init__(
++        self,
++        device: int = 0,
++        power_w: int = DEFAULT_TARGET_POWER_W,
++        min_clock_mhz: int = DEFAULT_MIN_CLOCK_MHZ,
++        max_clock_mhz: int = DEFAULT_MAX_CLOCK_MHZ,
++        restore_power_w: int = DEFAULT_RESTORE_POWER_W,
++        attempt_lock: bool = True,
++        print_sudo_hint: bool = True,
++    ) -> None:
++        self.device = int(device)
++        self.power_w = int(power_w)
++        self.min_clock_mhz = int(min_clock_mhz)
++        self.max_clock_mhz = int(max_clock_mhz)
++        self.restore_power_w = int(restore_power_w)
++        self.attempt_lock = bool(attempt_lock)
++        self.print_sudo_hint = bool(print_sudo_hint)
++        self._atexit_registered = False
++        self._power_changed = False
++        self._clock_changed = False
++        self.status = HardwareLockStatus(
++            device=self.device,
++            attempted=False,
++            acquired=False,
++            external_lock_detected=False,
++            requires_root=False,
++            target_power_w=self.power_w,
++            target_min_clock_mhz=self.min_clock_mhz,
++            target_max_clock_mhz=self.max_clock_mhz,
++            restore_power_w=self.restore_power_w,
++            initial_power_limit_w=None,
++            initial_max_clock_mhz=None,
++            active_power_limit_w=None,
++            active_max_clock_mhz=None,
++            sudo_lock_command=get_sudo_lock_command(
++                self.device, self.power_w, self.min_clock_mhz, self.max_clock_mhz
++            ),
++            sudo_restore_command=get_sudo_restore_command(
++                self.device, self.restore_power_w
++            ),
++        )
++
++    def _is_permission_error(self, rc: int, out: str, err: str) -> bool:
++        combined = f"{out} {err}".lower()
++        return rc == 4 or "permission" in combined or "root" in combined
++
++    def acquire(self) -> HardwareLockStatus:
++        """Detect an external lock or attempt to apply hardware power/clock limits."""
++        before = query_clock_lock_state(self.device)
++        self.status.initial_power_limit_w = before["power_limit_w"]
++        self.status.initial_max_clock_mhz = before["max_graphics_clock_mhz"]
++        self.status.active_power_limit_w = before["power_limit_w"]
++        self.status.active_max_clock_mhz = before["max_graphics_clock_mhz"]
++
++        if (
++            before["power_limit_w"] is not None
++            and before["power_limit_w"] <= float(self.power_w) + 5.0
++        ):
++            self.status.external_lock_detected = True
++            return self.status
++
++        if not self.attempt_lock:
++            return self.status
++
++        self.status.attempted = True
++        pl_rc, pl_out, pl_err = _run_nvidia_smi(
++            ["-i", str(self.device), "-pl", str(self.power_w)]
++        )
++        if pl_rc == 0:
++            self._power_changed = True
++            self._register_atexit()
++
++        lgc_rc, lgc_out, lgc_err = _run_nvidia_smi(
++            [
++                "-i",
++                str(self.device),
++                "-lgc",
++                f"{self.min_clock_mhz},{self.max_clock_mhz}",
++            ]
++        )
++        if lgc_rc == 0:
++            self._clock_changed = True
++            self._register_atexit()
++
++        if pl_rc == 0 and lgc_rc == 0:
++            after = query_clock_lock_state(self.device)
++            self.status.acquired = True
++            self.status.active_power_limit_w = after["power_limit_w"]
++            self.status.active_max_clock_mhz = after["max_graphics_clock_mhz"]
++            return self.status
++
++        self.release()
++        perm_fail = self._is_permission_error(pl_rc, pl_out, pl_err) or (
++            self._is_permission_error(lgc_rc, lgc_out, lgc_err)
++        )
++        self.status.requires_root = perm_fail
++        self.status.error = (
++            f"pl_rc={pl_rc} ({pl_out or pl_err}); lgc_rc={lgc_rc} ({lgc_out or lgc_err})"
++        )
++        if perm_fail and self.print_sudo_hint:
++            print(
++                "[gpu_laptop_emu] Hardware clock/power lock requires root. "
++                f"To enable manually run:\n  {self.status.sudo_lock_command}\n"
++                f"Restore after runs with:\n  {self.status.sudo_restore_command}",
++                file=sys.stderr,
++            )
++        return self.status
++
++    def _register_atexit(self) -> None:
++        if not self._atexit_registered:
++            atexit.register(self.release)
++            self._atexit_registered = True
++
++    def release(self) -> bool:
++        """Restore clocks (-rgc) and power limit (-pl) if modified by this instance."""
++        if not self._clock_changed and not self._power_changed:
++            return True
++        ok = True
++        if self._clock_changed:
++            rc, _out, _err = _run_nvidia_smi(["-i", str(self.device), "-rgc"])
++            ok = ok and (rc == 0)
++            self._clock_changed = False
++        if self._power_changed:
++            restore_w = (
++                int(round(self.status.initial_power_limit_w))
++                if self.status.initial_power_limit_w
++                else self.restore_power_w
++            )
++            rc, _out, _err = _run_nvidia_smi(
++                ["-i", str(self.device), "-pl", str(restore_w)]
++            )
++            ok = ok and (rc == 0)
++            self._power_changed = False
++        self.status.restored = ok
++        return ok
++
++    def __enter__(self) -> "GpuHardwareLock":
++        self.acquire()
++        return self
++
++    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
++        self.release()
++
++
++class CalibratedStepPacer:
++    """Opt-in per-iteration step pacer calibrated to Laptop RTX 3060 6 GB throughput.
++
++    Measures each training step with CUDA events (when CUDA is active) and sleeps
++    only for the positive deficit below `1 / target_iter_per_sec` so desktop runs
++    without root hardware clock lock match the OXF-FULL-B1-R4 laptop step cadence.
++    """
++
++    def __init__(
++        self,
++        enabled: bool = False,
++        target_iter_per_sec: float = DEFAULT_PACING_ITER_PER_SEC,
++        device: int = 0,
++        use_cuda_events: bool = True,
++    ) -> None:
++        self.enabled = bool(enabled)
++        self.target_iter_per_sec = max(1e-3, float(target_iter_per_sec))
++        self.target_step_sec = 1.0 / self.target_iter_per_sec
++        self.device = int(device)
++        self.use_cuda_events = bool(use_cuda_events)
++        self._start_wall: Optional[float] = None
++        self._start_event: Any = None
++        self._end_event: Any = None
++        self._measured_step_s: List[float] = []
++        self._effective_step_s: List[float] = []
++        self._total_sleep_s: float = 0.0
++        self._paced_steps: int = 0
++
++    def _cuda_ready(self) -> bool:
++        if not self.use_cuda_events:
++            return False
++        try:
++            import torch
++
++            return bool(torch.cuda.is_available())
++        except Exception:  # noqa: BLE001
++            return False
++
++    def begin_step(self) -> None:
++        """Mark the start of one optimization step."""
++        if not self.enabled:
++            return
++        self._start_wall = time.perf_counter()
++        if self._cuda_ready():
++            import torch
++
++            self._start_event = torch.cuda.Event(enable_timing=True)
++            self._end_event = torch.cuda.Event(enable_timing=True)
++            self._start_event.record()
++        else:
++            self._start_event = None
++            self._end_event = None
++
++    def end_step(self) -> float:
++        """Finish one optimization step, sleep for positive deficit, return sleep seconds."""
++        if not self.enabled or self._start_wall is None:
++            return 0.0
++        if self._start_event is not None and self._end_event is not None:
++            import torch
++
++            self._end_event.record()
++            torch.cuda.synchronize(self.device)
++            gpu_elapsed_s = float(self._start_event.elapsed_time(self._end_event)) / 1000.0
++            wall_elapsed_s = time.perf_counter() - self._start_wall
++            elapsed_s = max(gpu_elapsed_s, wall_elapsed_s)
++        else:
++            elapsed_s = time.perf_counter() - self._start_wall
++
++        deficit_s = self.target_step_sec - elapsed_s
++        slept_s = 0.0
++        if deficit_s > 0.0005:
++            t_sleep0 = time.perf_counter()
++            time.sleep(deficit_s)
++            slept_s = time.perf_counter() - t_sleep0
++            self._paced_steps += 1
++            self._total_sleep_s += slept_s
++
++        effective_s = time.perf_counter() - self._start_wall
++        self._measured_step_s.append(elapsed_s)
++        self._effective_step_s.append(effective_s)
++        self._start_wall = None
++        return slept_s
++
++    def summary(self) -> Dict[str, Any]:
++        """Return pacing telemetry summary."""
++        med_meas = statistics.median(self._measured_step_s) if self._measured_step_s else 0.0
++        med_eff = statistics.median(self._effective_step_s) if self._effective_step_s else 0.0
++        return {
++            "enabled": self.enabled,
++            "target_iter_per_sec": round(self.target_iter_per_sec, 4),
++            "target_step_ms": round(self.target_step_sec * 1000.0, 3),
++            "steps": len(self._effective_step_s),
++            "paced_steps": self._paced_steps,
++            "total_sleep_s": round(self._total_sleep_s, 4),
++            "measured_median_iter_s": round(1.0 / med_meas, 3) if med_meas > 0 else 0.0,
++            "effective_median_iter_s": round(1.0 / med_eff, 3) if med_eff > 0 else 0.0,
++        }
++
++
++class GpuTelemetrySampler:
++    """Background 1 Hz nvidia-smi CSV sampler writing JSONL and summary JSON."""
++
++    def __init__(
++        self,
++        jsonl_path: Optional[str | Path] = None,
++        summary_path: Optional[str | Path] = None,
++        device: int = 0,
++        interval_sec: float = DEFAULT_TELEMETRY_INTERVAL_SEC,
++        active_throttle_mode: str = "unconfigured",
++        metadata: Optional[Dict[str, Any]] = None,
++    ) -> None:
++        self.jsonl_path = Path(jsonl_path) if jsonl_path else None
++        self.summary_path = Path(summary_path) if summary_path else None
++        self.device = int(device)
++        self.interval_sec = max(0.2, float(interval_sec))
++        self.active_throttle_mode = str(active_throttle_mode)
++        self.metadata = dict(metadata or {})
++        self._stop_event = threading.Event()
++        self._thread: Optional[threading.Thread] = None
++        self._samples: List[Dict[str, Any]] = []
++        self._lock = threading.Lock()
++        self._start_time: Optional[float] = None
++        self._stopped = False
++
++    def start(self) -> None:
++        """Start the background telemetry polling thread."""
++        if self._thread is not None and self._thread.is_alive():
++            return
++        if self.jsonl_path is not None:
++            self.jsonl_path.parent.mkdir(parents=True, exist_ok=True)
++            self.jsonl_path.write_text("", encoding="utf-8")
++        self._stop_event.clear()
++        self._stopped = False
++        self._start_time = time.time()
++        self._thread = threading.Thread(
++            target=self._poll_loop,
++            name=f"gpu-telemetry-dev{self.device}",
++            daemon=True,
++        )
++        self._thread.start()
++
++    def _poll_loop(self) -> None:
++        fh = None
++        if self.jsonl_path is not None:
++            fh = self.jsonl_path.open("a", encoding="utf-8")
++        try:
++            while not self._stop_event.is_set():
++                t0 = time.monotonic()
++                snap = query_gpu_snapshot(device=self.device)
++                if snap is not None:
++                    snap["active_throttle_mode"] = self.active_throttle_mode
++                    with self._lock:
++                        self._samples.append(snap)
++                    if fh is not None:
++                        fh.write(json.dumps(snap, sort_keys=True) + "\n")
++                        fh.flush()
++                elapsed = time.monotonic() - t0
++                wait_s = max(0.0, self.interval_sec - elapsed)
++                self._stop_event.wait(wait_s)
++        finally:
++            if fh is not None:
++                fh.close()
++
++    def build_summary(self) -> Dict[str, Any]:
++        """Compute aggregate summary statistics from collected samples."""
++        with self._lock:
++            samples = list(self._samples)
++
++        def _vals(key: str) -> List[float]:
++            return [float(s[key]) for s in samples if s.get(key) is not None]
++
++        vram = _vals("vram_used_mib")
++        clocks = _vals("graphics_clock_mhz")
++        power = _vals("power_draw_w")
++        util = _vals("gpu_util_pct")
++        temp = _vals("temp_c")
++        duration = (time.time() - self._start_time) if self._start_time else 0.0
++        last = samples[-1] if samples else {}
++
++        summary: Dict[str, Any] = {
++            "device": self.device,
++            "gpu_name": last.get("gpu_name", "unknown"),
++            "sample_count": len(samples),
++            "interval_sec": self.interval_sec,
++            "duration_sec": round(duration, 3),
++            "peak_vram_mib": round(max(vram), 2) if vram else None,
++            "median_vram_mib": round(statistics.median(vram), 2) if vram else None,
++            "vram_total_mib": last.get("vram_total_mib"),
++            "median_graphics_clock_mhz": round(statistics.median(clocks), 2) if clocks else None,
++            "max_graphics_clock_mhz": round(max(clocks), 2) if clocks else None,
++            "min_graphics_clock_mhz": round(min(clocks), 2) if clocks else None,
++            "median_power_w": round(statistics.median(power), 2) if power else None,
++            "max_power_w": round(max(power), 2) if power else None,
++            "power_limit_w": last.get("power_limit_w"),
++            "gpu_util_pct": round(statistics.median(util), 2) if util else None,
++            "median_gpu_util_pct": round(statistics.median(util), 2) if util else None,
++            "max_gpu_util_pct": round(max(util), 2) if util else None,
++            "mean_gpu_util_pct": round(statistics.mean(util), 2) if util else None,
++            "max_temp_c": round(max(temp), 2) if temp else None,
++            "active_throttle_mode": self.active_throttle_mode,
++            "jsonl_path": str(self.jsonl_path) if self.jsonl_path else None,
++        }
++        if self.metadata:
++            summary["metadata"] = self.metadata
++            if "torch_cuda_peaks_mib" in self.metadata:
++                summary["torch_cuda_peaks_mib"] = self.metadata["torch_cuda_peaks_mib"]
++        return summary
++
++    def stop(self) -> Dict[str, Any]:
++        """Stop polling thread and write summary JSON if configured."""
++        if not self._stopped:
++            self._stop_event.set()
++            if self._thread is not None:
++                self._thread.join(timeout=max(2.0, self.interval_sec * 2.5))
++            self._stopped = True
++        summary = self.build_summary()
++        if self.summary_path is not None:
++            self.summary_path.parent.mkdir(parents=True, exist_ok=True)
++            self.summary_path.write_text(
++                json.dumps(summary, indent=2, sort_keys=True) + "\n",
++                encoding="utf-8",
++            )
++        return summary
++
++    def __enter__(self) -> "GpuTelemetrySampler":
++        self.start()
++        return self
++
++    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
++        self.stop()
++
++
++class LaptopGpuEmulator:
++    """Unified context manager for Laptop RTX 3060 6 GB emulation."""
++
++    def __init__(
++        self,
++        device: int = 0,
++        vram_limit_mib: float = LAPTOP_TARGET_VRAM_MIB,
++        apply_vram_cap: bool = True,
++        attempt_hw_lock: bool = True,
++        power_w: int = DEFAULT_TARGET_POWER_W,
++        min_clock_mhz: int = DEFAULT_MIN_CLOCK_MHZ,
++        max_clock_mhz: int = DEFAULT_MAX_CLOCK_MHZ,
++        restore_power_w: int = DEFAULT_RESTORE_POWER_W,
++        enable_pacing: bool = False,
++        pacing_iter_per_sec: float = DEFAULT_PACING_ITER_PER_SEC,
++        force_pacing: bool = False,
++        telemetry_jsonl: Optional[str | Path] = None,
++        summary_json: Optional[str | Path] = None,
++        telemetry_interval_sec: float = DEFAULT_TELEMETRY_INTERVAL_SEC,
++        print_sudo_hint: bool = True,
++    ) -> None:
++        self.device = int(device)
++        self.vram_limit_mib = float(vram_limit_mib)
++        self.apply_vram_cap = bool(apply_vram_cap)
++        self.hw_lock = GpuHardwareLock(
++            device=self.device,
++            power_w=power_w,
++            min_clock_mhz=min_clock_mhz,
++            max_clock_mhz=max_clock_mhz,
++            restore_power_w=restore_power_w,
++            attempt_lock=attempt_hw_lock,
++            print_sudo_hint=print_sudo_hint,
++        )
++        self._enable_pacing_requested = bool(enable_pacing)
++        self._force_pacing = bool(force_pacing)
++        self.pacer = CalibratedStepPacer(
++            enabled=False,
++            target_iter_per_sec=pacing_iter_per_sec,
++            device=self.device,
++        )
++        self._telemetry_jsonl = telemetry_jsonl
++        self._summary_json = summary_json
++        self._telemetry_interval_sec = float(telemetry_interval_sec)
++        self.vram_result: Optional[VramCapResult] = None
++        self.telemetry: Optional[GpuTelemetrySampler] = None
++        self.active_throttle_mode: str = "unconfigured"
++        self.last_summary: Optional[Dict[str, Any]] = None
++
++    def _resolve_throttle_mode(self) -> str:
++        st = self.hw_lock.status
++        if st.acquired:
++            return "hw_lock"
++        if st.external_lock_detected:
++            return "external_hw_lock"
++        if self.pacer.enabled:
++            return "vram_cap_plus_pacing" if self.apply_vram_cap else "pacing_only"
++        return "vram_cap_only" if self.apply_vram_cap else "telemetry_only"
++
++    def start(self) -> "LaptopGpuEmulator":
++        """Activate VRAM cap, hardware lock (or fallback pacer), and telemetry."""
++        if self.apply_vram_cap:
++            self.vram_result = apply_vram_ceiling(
++                vram_limit_mib=self.vram_limit_mib,
++                device=self.device,
++            )
++        st = self.hw_lock.acquire()
++        hw_active = st.acquired or st.external_lock_detected
++        self.pacer.enabled = bool(
++            self._enable_pacing_requested and (self._force_pacing or not hw_active)
++        )
++        self.active_throttle_mode = self._resolve_throttle_mode()
++
++        if self._telemetry_jsonl or self._summary_json:
++            meta = {
++                "vram_cap": self.vram_result.to_dict() if self.vram_result else None,
++                "hw_lock": st.to_dict(),
++                "pacer_config": self.pacer.summary(),
++            }
++            self.telemetry = GpuTelemetrySampler(
++                jsonl_path=self._telemetry_jsonl,
++                summary_path=self._summary_json,
++                device=self.device,
++                interval_sec=self._telemetry_interval_sec,
++                active_throttle_mode=self.active_throttle_mode,
++                metadata=meta,
++            )
++            self.telemetry.start()
++        return self
++
++    def stop(self) -> Dict[str, Any]:
++        """Stop telemetry, flush summary (with final pacer & torch CUDA peaks), and restore GPU."""
++        cuda_peaks = _collect_torch_cuda_peaks_mib(self.device)
++        try:
++            if self.telemetry is not None:
++                self.telemetry.metadata["pacer_summary"] = self.pacer.summary()
++                if cuda_peaks is not None:
++                    self.telemetry.metadata["torch_cuda_peaks_mib"] = cuda_peaks
++                self.last_summary = self.telemetry.stop()
++            else:
++                self.last_summary = {
++                    "active_throttle_mode": self.active_throttle_mode,
++                    "vram_cap": self.vram_result.to_dict() if self.vram_result else None,
++                    "hw_lock": self.hw_lock.status.to_dict(),
++                    "pacer_summary": self.pacer.summary(),
++                    "torch_cuda_peaks_mib": cuda_peaks,
++                }
++        finally:
++            self.hw_lock.release()
++        return self.last_summary
++
++
++    def __enter__(self) -> "LaptopGpuEmulator":
++        return self.start()
++
++    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
++        self.stop()
++
++
++def _collect_torch_cuda_peaks_mib(device: int = 0) -> Optional[Dict[str, float]]:
++    try:
++        import torch
++
++        if not torch.cuda.is_available() or not torch.cuda.is_initialized():
++            return None
++        return {
++            "max_allocated_mib": round(float(torch.cuda.max_memory_allocated(device)) / (1024.0 * 1024.0), 3),
++            "max_reserved_mib": round(float(torch.cuda.max_memory_reserved(device)) / (1024.0 * 1024.0), 3),
++        }
++    except Exception:
++        return None
++
++
++def apply_from_env() -> Optional[VramCapResult]:
++    """Apply VRAM ceiling from GPU_EMU_* environment variables if GPU_EMU_ACTIVE=1."""
++    if os.environ.get("GPU_EMU_ACTIVE", "0").strip() not in {"1", "true", "TRUE", "yes"}:
++        return None
++    vram_mib = float(os.environ.get("GPU_EMU_VRAM_LIMIT_MIB", str(LAPTOP_TARGET_VRAM_MIB)))
++    device = int(os.environ.get("GPU_EMU_DEVICE", "0"))
++    return apply_vram_ceiling(vram_limit_mib=vram_mib, device=device)
++
++
++def _build_cli_parser() -> argparse.ArgumentParser:
++    parser = argparse.ArgumentParser(
++        description="Run a Python script or command under Laptop RTX 3060 6 GB GPU emulation.",
++    )
++    parser.add_argument("--device", type=int, default=0, help="CUDA GPU index (default: 0).")
++    parser.add_argument(
++        "--vram-limit-mib",
++        type=float,
++        default=LAPTOP_TARGET_VRAM_MIB,
++        help="Strict per-process VRAM ceiling in MiB (default: 6144).",
++    )
++    parser.add_argument("--power-w", type=int, default=DEFAULT_TARGET_POWER_W)
++    parser.add_argument("--min-clock-mhz", type=int, default=DEFAULT_MIN_CLOCK_MHZ)
++    parser.add_argument("--max-clock-mhz", type=int, default=DEFAULT_MAX_CLOCK_MHZ)
++    parser.add_argument("--restore-power-w", type=int, default=DEFAULT_RESTORE_POWER_W)
++    parser.add_argument(
++        "--no-hw-lock",
++        action="store_true",
++        help="Skip attempting nvidia-smi -pl/-lgc (still detects external lock).",
++    )
++    parser.add_argument(
++        "--enable-pacing",
++        action="store_true",
++        help="Enable opt-in calibrated step pacing when hardware lock is unavailable.",
++    )
++    parser.add_argument(
++        "--pacing-iter-s",
++        type=float,
++        default=DEFAULT_PACING_ITER_PER_SEC,
++        help="Target median iter/s for calibrated pacing fallback (default: 22.5).",
++    )
++    parser.add_argument("--telemetry-jsonl", type=str, default=None)
++    parser.add_argument("--summary-json", type=str, default=None)
++    parser.add_argument(
++        "--telemetry-interval-sec",
++        type=float,
++        default=DEFAULT_TELEMETRY_INTERVAL_SEC,
++    )
++    parser.add_argument(
++        "--run-script",
++        type=str,
++        default=None,
++        help="Run target Python script in-process so set_per_process_memory_fraction applies directly.",
++    )
++    parser.add_argument(
++        "--print-sudo-cmd",
++        action="store_true",
++        help="Print the 1-line sudo nvidia-smi lock & restore commands and exit.",
++    )
++    parser.add_argument("cmd", nargs=argparse.REMAINDER, help="Command after '--' to execute.")
++    return parser
++
++
++def main(argv: Optional[Sequence[str]] = None) -> int:
++    """CLI entrypoint supporting in-process --run-script and subprocess '-- <cmd>' modes."""
++    parser = _build_cli_parser()
++    args = parser.parse_args(argv)
++    if args.print_sudo_cmd:
++        print(
++            get_sudo_lock_command(
++                args.device, args.power_w, args.min_clock_mhz, args.max_clock_mhz
++            )
++        )
++        print(get_sudo_restore_command(args.device, args.restore_power_w))
++        return 0
++
++    cmd = list(args.cmd)
++    if cmd and cmd[0] == "--":
++        cmd = cmd[1:]
++
++    emu = LaptopGpuEmulator(
++        device=args.device,
++        vram_limit_mib=args.vram_limit_mib,
++        apply_vram_cap=bool(args.run_script),
++        attempt_hw_lock=not args.no_hw_lock,
++        power_w=args.power_w,
++        min_clock_mhz=args.min_clock_mhz,
++        max_clock_mhz=args.max_clock_mhz,
++        restore_power_w=args.restore_power_w,
++        enable_pacing=args.enable_pacing,
++        pacing_iter_per_sec=args.pacing_iter_s,
++        telemetry_jsonl=args.telemetry_jsonl,
++        summary_json=args.summary_json,
++        telemetry_interval_sec=args.telemetry_interval_sec,
++    )
++
++    def _handle_sig(signum: int, _frame: Any) -> None:
++        emu.stop()
++        raise SystemExit(128 + signum)
++
++    signal.signal(signal.SIGTERM, _handle_sig)
++    signal.signal(signal.SIGINT, _handle_sig)
++
++    with emu:
++        if args.run_script:
++            script_path = str(Path(args.run_script).resolve())
++            sys.argv = [script_path, *cmd]
++            runpy.run_path(script_path, run_name="__main__")
++            return 0
++        if not cmd:
++            print(json.dumps(emu.hw_lock.status.to_dict(), indent=2, sort_keys=True))
++            return 0
++        env = os.environ.copy()
++        env["GPU_EMU_ACTIVE"] = "1"
++        env["GPU_EMU_DEVICE"] = str(args.device)
++        env["GPU_EMU_VRAM_LIMIT_MIB"] = str(args.vram_limit_mib)
++        env["GPU_EMU_ENABLE_PACING"] = "1" if args.enable_pacing else "0"
++        env["GPU_EMU_PACING_ITER_S"] = str(args.pacing_iter_s)
++        env["GPU_EMU_THROTTLE_MODE"] = emu.active_throttle_mode
++        proc = subprocess.run(cmd, env=env, check=False)
++        return int(proc.returncode)
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+--- a/utils/sched_budget.py
++++ b/utils/sched_budget.py
+@@ -0,0 +1,869 @@
++#!/usr/bin/env python3
++"""SCHED-B1 (G14 / Module B): Credibility- and forgetting-aware keyframe scheduler.
++
++Standalone pure-CPU module with zero CUDA/ROS imports. Provides:
++- Normalized priority scoring S_i and clipped importance-sampling weights w_i^IS;
++- First-order historical gradient conflict projection (Thesis Sec. 4.4);
++- ForgettingAwareReplayPool (duck-type compatible with RepresentativeReplayPool,
++  including bit-exact `legacy_b5` mode);
++- ThreeTierBudgetScheduler coordinating Tier-1 urgent new-frame floor,
++  Tier-2 forgetting/error-aware live window selection, and Tier-3 replay pool.
++"""
++from __future__ import annotations
++
++import math
++import threading
++import time
++from typing import Any, Dict, List, Optional, Sequence, Tuple
++
++import numpy as np
++
++from scene.representative_replay import (
++    DEFAULT_CAPACITY,
++    DEFAULT_ROTATION_SCALE_M,
++    DEFAULT_ROTATION_UNIT_RAD,
++    pose_distance,
++    pose_from_camera,
++)
++
++
++DEFAULT_ALPHA = 0.50
++DEFAULT_BETA = 0.30
++DEFAULT_GAMMA = 0.20
++DEFAULT_TAU_0 = 400.0
++DEFAULT_U_TARGET = 20
++DEFAULT_W_GAP = 0.65
++DEFAULT_E_0 = 0.02
++DEFAULT_D_0 = 0.50
++DEFAULT_EPS = 1e-6
++DEFAULT_DELTA = 1e-4
++DEFAULT_W_MIN = 0.25
++DEFAULT_W_MAX = 2.50
++
++
++def compute_frame_priority(
++    credibility: float,
++    iteration: float,
++    last_iter: float,
++    updates: int,
++    error_ema: float,
++    min_pose_dist: float,
++    cost: float = 1.0,
++    *,
++    e_ref: float = DEFAULT_E_0,
++    tau_0: float = DEFAULT_TAU_0,
++    u_target: int = DEFAULT_U_TARGET,
++    w_gap: float = DEFAULT_W_GAP,
++    d_0: float = DEFAULT_D_0,
++    alpha: float = DEFAULT_ALPHA,
++    beta: float = DEFAULT_BETA,
++    gamma: float = DEFAULT_GAMMA,
++    eps: float = DEFAULT_EPS,
++) -> Tuple[float, Dict[str, float]]:
++    """Compute normalized Module-B priority score S_i in [0, 1] and components."""
++    c_val = min(1.0, max(0.0, float(credibility)))
++    gap = max(0.0, float(iteration) - float(last_iter))
++    f_gap = gap / (gap + max(1e-9, float(tau_0)))
++    u_tgt = max(1, int(u_target))
++    f_def = max(0.0, 1.0 - float(max(0, int(updates))) / float(u_tgt))
++    wg = min(1.0, max(0.0, float(w_gap)))
++    f_tilde = wg * f_gap + (1.0 - wg) * f_def
++
++    e_val = max(0.0, float(error_ema))
++    e_tilde = e_val / (e_val + max(1e-9, float(e_ref)))
++    d_val = max(0.0, float(min_pose_dist))
++    n_tilde = d_val / (d_val + max(1e-9, float(d_0)))
++
++    # Normalize alpha+beta+gamma sum so numerator stays bounded in [0, 1].
++    w_sum = max(1e-9, float(alpha) + float(beta) + float(gamma))
++    numer = c_val * (alpha * f_tilde + beta * e_tilde + gamma * n_tilde) / w_sum
++    t_val = max(1e-9, float(cost))
++    raw_score = numer / (t_val + float(eps))
++    score = min(1.0, max(0.0, raw_score))
++    return score, {
++        "c_i": c_val,
++        "f_gap": f_gap,
++        "f_def": f_def,
++        "f_tilde": f_tilde,
++        "e_tilde": e_tilde,
++        "n_tilde": n_tilde,
++        "cost": t_val,
++        "score": score,
++    }
++
++
++def compute_priority_distribution(
++    candidates: Sequence[Dict[str, Any]],
++    iteration: float,
++    *,
++    eta: float = 1.0,
++    delta: float = DEFAULT_DELTA,
++    w_min: float = DEFAULT_W_MIN,
++    w_max: float = DEFAULT_W_MAX,
++    e_0: float = DEFAULT_E_0,
++    tau_0: float = DEFAULT_TAU_0,
++    u_target: int = DEFAULT_U_TARGET,
++    w_gap: float = DEFAULT_W_GAP,
++    d_0: float = DEFAULT_D_0,
++    alpha: float = DEFAULT_ALPHA,
++    beta: float = DEFAULT_BETA,
++    gamma: float = DEFAULT_GAMMA,
++    eps: float = DEFAULT_EPS,
++) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
++    """Compute (scores, probs q_i, raw IS weights w_raw, clipped w_is) over M frames."""
++    m = len(candidates)
++    if m == 0:
++        empty = np.zeros((0,), dtype=np.float64)
++        return empty, empty, empty, empty
++
++    errors = [max(0.0, float(c.get("error_ema", 0.0))) for c in candidates]
++    e_ref = max(float(np.median(errors)), float(e_0))
++    costs = [max(1e-6, float(c.get("cost", 1.0))) for c in candidates]
++    c_min = min(costs)
++
++    scores = np.zeros((m,), dtype=np.float64)
++    for i, c in enumerate(candidates):
++        t_norm = costs[i] / c_min  # >= 1.0 guarantees S_i in [0, 1]
++        s_i, _ = compute_frame_priority(
++            credibility=float(c.get("credibility", 1.0)),
++            iteration=iteration,
++            last_iter=float(c.get("last_iter", c.get("entry_iter", 0))),
++            updates=int(c.get("updates", 0)),
++            error_ema=errors[i],
++            min_pose_dist=float(c.get("min_pose_dist", d_0)),
++            cost=t_norm,
++            e_ref=e_ref,
++            tau_0=tau_0,
++            u_target=u_target,
++            w_gap=w_gap,
++            d_0=d_0,
++            alpha=alpha,
++            beta=beta,
++            gamma=gamma,
++            eps=eps,
++        )
++        scores[i] = s_i
++
++    weights = np.power(np.maximum(0.0, scores) + float(delta), float(eta))
++    w_total = float(np.sum(weights))
++    probs = weights / w_total if w_total > 0.0 else np.full((m,), 1.0 / m, dtype=np.float64)
++    w_raw = 1.0 / (float(m) * np.maximum(probs, 1e-15))
++    w_is = np.clip(w_raw, float(w_min), float(w_max))
++    return scores, probs, w_raw, w_is
++
++
++def project_historical_gradient(
++    g_new: np.ndarray,
++    g_hist: np.ndarray,
++    eps: float = 1e-12,
++) -> Tuple[np.ndarray, Dict[str, Any]]:
++    """First-order historical loss protection (Thesis Sec. 4.4).
++
++    If <g_new, g_hist> < 0, project g_new onto {g : <g, g_hist> >= 0}:
++        g' = g_new - (<g_new, g_hist> / (||g_hist||^2 + eps)) * g_hist.
++    """
++    gn_arr = np.asarray(g_new)
++    gh_arr = np.asarray(g_hist)
++    orig_shape = gn_arr.shape
++    orig_dtype = gn_arr.dtype
++    gn = gn_arr.reshape(-1).astype(np.float64, copy=False)
++    gh = gh_arr.reshape(-1).astype(np.float64, copy=False)
++
++    n2_h = float(np.dot(gh, gh))
++    n2_g = float(np.dot(gn, gn))
++    dot_before = float(np.dot(gn, gh))
++    denom_cos = math.sqrt(max(0.0, n2_g * n2_h))
++    cos_before = (dot_before / denom_cos) if denom_cos > eps else 0.0
++
++    if dot_before < 0.0 and n2_h > eps:
++        scale = dot_before / n2_h
++        gp = gn - scale * gh
++        out = gp.reshape(orig_shape)
++        if orig_dtype == np.float32:
++            out = out.astype(np.float32)
++        out_flat = out.reshape(-1).astype(np.float64, copy=False)
++        dot_after = float(np.dot(out_flat, gh))
++        n2_p = float(np.dot(out_flat, out_flat))
++        denom_p = math.sqrt(max(0.0, n2_p * n2_h))
++        cos_after = (dot_after / denom_p) if denom_p > eps else 0.0
++        return out, {
++            "conflict": True,
++            "dot_before": dot_before,
++            "dot_after": dot_after,
++            "cos_before": cos_before,
++            "cos_after": cos_after,
++            "norm_before": math.sqrt(max(0.0, n2_g)),
++            "norm_after": math.sqrt(max(0.0, n2_p)),
++        }
++
++    return gn_arr.copy(), {
++        "conflict": False,
++        "dot_before": dot_before,
++        "dot_after": dot_before,
++        "cos_before": cos_before,
++        "cos_after": cos_before,
++        "norm_before": math.sqrt(max(0.0, n2_g)),
++        "norm_after": math.sqrt(max(0.0, n2_g)),
++    }
++
++
++def _nearest_neighbor_distances(
++    members: Sequence[Dict[str, Any]],
++    rotation_scale_m: float,
++    rotation_unit_rad: float,
++) -> Dict[int, float]:
++    """Vectorized pairwise nearest-neighbor pose distance inside a candidate list."""
++    n = len(members)
++    if n == 0:
++        return {}
++    if n == 1:
++        return {int(members[0]["uid"]): float("inf")}
++
++    centers = np.stack([m["center"] for m in members], axis=0)  # (N, 3)
++    rots = np.stack([m["rotation"] for m in members], axis=0)   # (N, 3, 3)
++    diff = centers[:, None, :] - centers[None, :, :]
++    metres = np.linalg.norm(diff, axis=-1)
++    # trace(Ra^T @ Rb) = sum_{i,j} Ra[i,j] * Rb[i,j]
++    traces = np.einsum("aik,bik->ab", rots, rots)
++    cos = np.clip((traces - 1.0) * 0.5, -1.0, 1.0)
++    thetas = np.arccos(cos)
++    dmat = metres + float(rotation_scale_m) * thetas / float(rotation_unit_rad)
++    np.fill_diagonal(dmat, np.inf)
++    nn_vals = np.min(dmat, axis=1)
++    return {int(members[i]["uid"]): float(nn_vals[i]) for i in range(n)}
++
++
++class ForgettingAwareReplayPool:
++    """Bounded replay pool supporting `legacy_b5` parity and `forgetting_aware` rotation."""
++
++    def __init__(
++        self,
++        capacity: int = DEFAULT_CAPACITY,
++        mode: str = "forgetting_aware",
++        rotation_scale_m: float = DEFAULT_ROTATION_SCALE_M,
++        rotation_unit_rad: float = DEFAULT_ROTATION_UNIT_RAD,
++        *,
++        eta: float = 1.0,
++        alpha: float = DEFAULT_ALPHA,
++        beta: float = DEFAULT_BETA,
++        gamma: float = DEFAULT_GAMMA,
++        tau_0: float = DEFAULT_TAU_0,
++        u_target: int = DEFAULT_U_TARGET,
++        w_gap: float = DEFAULT_W_GAP,
++        d_0: float = DEFAULT_D_0,
++        e_0: float = DEFAULT_E_0,
++        n_replay_sat: float = 4.0,
++        lambda_def: float = 0.50,
++        w_min: float = DEFAULT_W_MIN,
++        w_max: float = DEFAULT_W_MAX,
++        anchor_slots: int = 0,
++        log: Any = None,
++    ):
++        self.capacity = int(capacity)
++        if self.capacity <= 0:
++            raise ValueError("capacity must be positive")
++        if mode not in ("legacy_b5", "forgetting_aware"):
++            raise ValueError(f"unsupported pool mode: {mode!r}")
++        self.anchor_slots = int(anchor_slots)
++        if self.anchor_slots < 0 or self.anchor_slots >= self.capacity:
++            raise ValueError(f"anchor_slots must satisfy 0 <= anchor_slots < capacity ({self.capacity})")
++        self.mode = mode
++        self.rotation_scale_m = float(rotation_scale_m)
++        self.rotation_unit_rad = float(rotation_unit_rad)
++        self.eta = float(eta)
++        self.alpha = float(alpha)
++        self.beta = float(beta)
++        self.gamma = float(gamma)
++        self.tau_0 = float(tau_0)
++        self.u_target = int(u_target)
++        self.w_gap = float(w_gap)
++        self.d_0 = float(d_0)
++        self.e_0 = float(e_0)
++        self.n_replay_sat = max(1e-6, float(n_replay_sat))
++        self.lambda_def = float(lambda_def)
++        self.w_min = float(w_min)
++        self.w_max = float(w_max)
++        self._log = log
++
++        self._lock = threading.RLock()
++        self._members: List[Dict[str, Any]] = []
++        self._by_uid: Dict[int, Dict[str, Any]] = {}
++        self._uids: set[int] = set()
++        self._anchor_uids: set[int] = set()
++        self._max_iter_seen: int = 0
++        self._last_sample_info: Optional[Dict[str, Any]] = None
++        self._stats = dict(
++            offers=0, added=0, replaced=0, rejected_new=0, duplicate_offers=0,
++            sample_calls=0, sample_hits=0, sample_empty=0, max_size=0,
++            evictions=0, unique_uids=0,
++        )
++        self._events: List[Dict[str, Any]] = []
++        self._rejections: List[Dict[str, Any]] = []
++        self._cached_nn: Optional[Dict[int, float]] = None
++
++    @staticmethod
++    def uid_of(camera: Any) -> int:
++        return int(getattr(camera, "frame_uid", getattr(camera, "uid", -1)))
++
++    @staticmethod
++    def source_time_of(camera: Any) -> float:
++        value = getattr(camera, "header_ts", getattr(camera, "ts", None))
++        try:
++            value = float(value)
++        except (TypeError, ValueError):
++            return float("inf")
++        return value if math.isfinite(value) else float("inf")
++
++    def size(self) -> int:
++        with self._lock:
++            return len(self._members)
++
++    def uids(self) -> set[int]:
++        with self._lock:
++            return set(self._uids)
++
++    def _sort_key(self, m: Dict[str, Any]) -> Tuple[float, int]:
++        return (m["source_time"], m["uid"])
++
++    def _score_eviction(
++        self, candidates: List[Dict[str, Any]], new_uid: int
++    ) -> Tuple[Dict[str, Any], float, str, Dict[int, float]]:
++        nn = _nearest_neighbor_distances(candidates, self.rotation_scale_m, self.rotation_unit_rad)
++        if self.mode == "legacy_b5":
++            util = nn
++        else:
++            util = {}
++            for c in candidates:
++                uid = int(c["uid"])
++                sat = 1.0 / (1.0 + float(c.get("replay_count", 0)) / self.n_replay_sat)
++                deficit = max(0.0, 1.0 - float(c.get("updates", 0)) / float(max(1, self.u_target)))
++                # Keep infinitesimal distance floor so zero-distance pairs still rotate out saturated members.
++                d_eff = max(float(nn[uid]), 1e-3)
++                util[uid] = d_eff * sat * (1.0 + self.lambda_def * deficit)
++
++        best = min(util.values())
++        tied = [c for c in candidates if abs(util[int(c["uid"])] - best) <= 1e-12]
++        if any(int(c["uid"]) == new_uid for c in tied):
++            victim = next(c for c in tied if int(c["uid"]) == new_uid)
++            tie_rule = "new_frame"
++        else:
++            victim = min(tied, key=self._sort_key)
++            tie_rule = "old_source_time_uid"
++        return victim, best, tie_rule, util
++
++    def offer(
++        self,
++        camera: Any,
++        *,
++        updates: int = 0,
++        last_iter: int = 0,
++        error_ema: float = 0.05,
++        credibility: float = 1.0,
++        cost: float = 1.0,
++    ) -> Dict[str, Any]:
++        """Offer an evicted accepted train camera into the bounded replay pool."""
++        with self._lock:
++            return self._offer_locked(
++                camera,
++                updates=updates,
++                last_iter=last_iter,
++                error_ema=error_ema,
++                credibility=credibility,
++                cost=cost,
++            )
++
++    def _offer_locked(
++        self,
++        camera: Any,
++        *,
++        updates: int,
++        last_iter: int,
++        error_ema: float,
++        credibility: float,
++        cost: float,
++    ) -> Dict[str, Any]:
++        uid = self.uid_of(camera)
++        source_time = self.source_time_of(camera)
++        self._max_iter_seen = max(self._max_iter_seen, int(last_iter))
++        if uid in self._uids:
++            self._stats["duplicate_offers"] += 1
++            return dict(action="duplicate", uid=uid, pool_size=self.size())
++
++        self._stats["offers"] += 1
++        center, rotation = pose_from_camera(camera)
++        member = dict(
++            uid=uid,
++            source_time=source_time,
++            center=center,
++            rotation=rotation,
++            camera=camera,
++            updates=int(updates),
++            replay_count=0,
++            last_iter=int(last_iter),
++            error_ema=float(error_ema),
++            credibility=float(credibility),
++            cost=float(cost),
++        )
++        if self.mode == "forgetting_aware" and self.anchor_slots > 0:
++            return self._offer_dual_subpool_locked(member)
++
++        if len(self._members) < self.capacity:
++            self._members.append(member)
++            self._members.sort(key=self._sort_key)
++            self._uids.add(uid)
++            self._by_uid[uid] = member
++            self._cached_nn = None
++            self._stats["added"] += 1
++            self._stats["max_size"] = max(self._stats["max_size"], self.size())
++            self._stats["unique_uids"] = len(self._uids)
++            return dict(action="add", uid=uid, source_time=source_time,
++                        pool_size=self.size(), pool_capacity=self.capacity)
++
++        candidates = self._members + [member]
++        victim, best, tie_rule, metric_map = self._score_eviction(candidates, uid)
++        event = dict(
++            new_uid=uid,
++            new_source_time=source_time,
++            pool_size_before=self.capacity,
++            min_distance=best,
++            tie_rule=tie_rule,
++            evicted_uid=victim["uid"],
++            evicted_is_new=bool(victim["uid"] == uid),
++            candidates=[
++                dict(uid=c["uid"], source_time=c["source_time"], nearest_distance=metric_map[c["uid"]])
++                for c in candidates
++            ],
++        )
++        self._events.append(event)
++        self._stats["evictions"] += 1
++        if victim["uid"] == uid:
++            self._stats["rejected_new"] += 1
++            self._rejections.append(event)
++            return dict(action="reject_new", uid=uid, evicted_uid=uid,
++                        min_distance=best, tie_rule=tie_rule,
++                        pool_size=self.size(), pool_capacity=self.capacity)
++
++        removed_uid = int(victim["uid"])
++        self._members = [c for c in self._members if c["uid"] != removed_uid]
++        self._uids.discard(removed_uid)
++        self._by_uid.pop(removed_uid, None)
++        self._members.append(member)
++        self._members.sort(key=self._sort_key)
++        self._uids.add(uid)
++        self._by_uid[uid] = member
++        self._cached_nn = None
++        self._stats["replaced"] += 1
++        self._stats["unique_uids"] = len(self._uids)
++        return dict(action="replace", uid=uid, evicted_uid=removed_uid,
++                    min_distance=best, tie_rule=tie_rule,
++                    pool_size=self.size(), pool_capacity=self.capacity)
++
++    def _sync_union_locked(self) -> None:
++        self._members.sort(key=self._sort_key)
++        self._uids = {int(m["uid"]) for m in self._members}
++        self._by_uid = {int(m["uid"]): m for m in self._members}
++        self._cached_nn = None
++        self._stats["max_size"] = max(self._stats["max_size"], len(self._members))
++        self._stats["unique_uids"] = len(self._uids)
++
++    def _offer_dual_subpool_locked(self, member: Dict[str, Any]) -> Dict[str, Any]:
++        """Partition capacity into spatial anchors (`legacy_b5` nn) + rotating anti-starvation slots."""
++        uid = int(member["uid"])
++        source_time = float(member["source_time"])
++        anchors = [m for m in self._members if int(m["uid"]) in self._anchor_uids]
++        rotating = [m for m in self._members if int(m["uid"]) not in self._anchor_uids]
++        rot_cap = self.capacity - self.anchor_slots
++
++        if len(anchors) < self.anchor_slots:
++            self._anchor_uids.add(uid)
++            self._members.append(member)
++            self._sync_union_locked()
++            self._stats["added"] += 1
++            return dict(action="add", subpool="anchor", uid=uid, source_time=source_time,
++                        pool_size=len(self._members), pool_capacity=self.capacity)
++
++        cands = anchors + [member]
++        nn = _nearest_neighbor_distances(cands, self.rotation_scale_m, self.rotation_unit_rad)
++        best = min(nn.values())
++        tied = [c for c in cands if abs(nn[int(c["uid"])] - best) <= 1e-12]
++        if any(int(c["uid"]) == uid for c in tied):
++            victim_anchor = member
++            tie_rule = "new_frame"
++        else:
++            victim_anchor = min(tied, key=self._sort_key)
++            tie_rule = "old_source_time_uid"
++
++        self._stats["evictions"] += 1
++        displaced: Optional[Dict[str, Any]] = None
++        if int(victim_anchor["uid"]) == uid:
++            rot_candidate = member
++            evicted_uid = uid
++        else:
++            old_anc_uid = int(victim_anchor["uid"])
++            self._anchor_uids.discard(old_anc_uid)
++            self._anchor_uids.add(uid)
++            anchors = [m for m in anchors if int(m["uid"]) != old_anc_uid] + [member]
++            rot_candidate = victim_anchor if int(victim_anchor.get("replay_count", 0)) == 0 else None
++            displaced = None if rot_candidate is not None else victim_anchor
++            evicted_uid = old_anc_uid
++
++        if rot_candidate is not None and rot_cap > 0:
++            if len(rotating) >= rot_cap:
++                rot_victim = max(
++                    rotating,
++                    key=lambda m: (int(m.get("replay_count", 0)), -float(m["source_time"]), -int(m["uid"])),
++                )
++                rotating = [m for m in rotating if int(m["uid"]) != int(rot_victim["uid"])]
++                displaced = rot_victim
++            rotating.append(rot_candidate)
++            action = "replace" if displaced is not None else "add_rotating"
++        else:
++            action = "reject_new" if int(victim_anchor["uid"]) == uid else "replace"
++
++        self._members = anchors + rotating
++        self._sync_union_locked()
++        if action in ("replace", "add_rotating"):
++            self._stats["replaced"] += 1
++        else:
++            self._stats["rejected_new"] += 1
++        ev_id = int(displaced["uid"]) if displaced is not None else evicted_uid
++        return dict(action=action, uid=uid, evicted_uid=ev_id, min_distance=best,
++                    tie_rule=tie_rule, pool_size=len(self._members), pool_capacity=self.capacity)
++
++    def note_update(
++        self,
++        uid: int,
++        iteration: int,
++        error_ema: Optional[float] = None,
++        credibility: Optional[float] = None,
++        in_replay: bool = True,
++    ) -> None:
++        with self._lock:
++            self._max_iter_seen = max(self._max_iter_seen, int(iteration))
++            m = self._by_uid.get(int(uid))
++            if m is None:
++                return
++            m["updates"] += 1
++            if in_replay:
++                m["replay_count"] += 1
++            m["last_iter"] = int(iteration)
++            if error_ema is not None:
++                m["error_ema"] = float(error_ema)
++            if credibility is not None:
++                m["credibility"] = float(credibility)
++
++    def sample(self, u: float, iteration: Optional[int] = None) -> Any:
++        return self.sample_meta(u, iteration=iteration)[0]
++
++    def sample_meta(
++        self, u: float, iteration: Optional[int] = None
++    ) -> Tuple[Any, Optional[int], int]:
++        """Select a pool member via uniform (`legacy_b5`) or priority CDF (`forgetting_aware`)."""
++        with self._lock:
++            self._stats["sample_calls"] += 1
++            if not self._members:
++                self._stats["sample_empty"] += 1
++                self._last_sample_info = None
++                return None, None, 0
++
++            value = float(u)
++            if not math.isfinite(value):
++                value = 0.0
++            value = min(max(value, 0.0), 1.0 - 1e-12)
++            size = len(self._members)
++            if self.mode == "legacy_b5":
++                index = min(int(math.floor(value * size)), size - 1)
++                self._stats["sample_hits"] += 1
++                m = self._members[index]
++                self._last_sample_info = {
++                    "uid": m["uid"], "index": index, "size": size,
++                    "prob": 1.0 / size, "is_weight": 1.0, "raw_weight": 1.0, "score": 1.0,
++                }
++                return m["camera"], index, size
++
++            it_now = int(iteration) if iteration is not None else self._max_iter_seen
++            if self._cached_nn is None:
++                self._cached_nn = _nearest_neighbor_distances(
++                    self._members, self.rotation_scale_m, self.rotation_unit_rad
++                )
++            nn = self._cached_nn
++            cands = []
++            for m in self._members:
++                uid = int(m["uid"])
++                d_val = nn[uid] if math.isfinite(nn[uid]) else self.d_0
++                cands.append({
++                    "uid": uid,
++                    "last_iter": m["last_iter"],
++                    "updates": m["updates"],
++                    "error_ema": m["error_ema"],
++                    "credibility": m["credibility"],
++                    "min_pose_dist": d_val,
++                    "cost": m["cost"],
++                })
++            scores, probs, w_raw, w_is = compute_priority_distribution(
++                cands, it_now, eta=self.eta, w_min=self.w_min, w_max=self.w_max,
++                e_0=self.e_0, tau_0=self.tau_0, u_target=self.u_target,
++                w_gap=self.w_gap, d_0=self.d_0, alpha=self.alpha,
++                beta=self.beta, gamma=self.gamma,
++            )
++            cdf = np.cumsum(probs)
++            index = min(int(np.searchsorted(cdf, value, side="right")), size - 1)
++            self._stats["sample_hits"] += 1
++            m = self._members[index]
++            self._last_sample_info = {
++                "uid": m["uid"],
++                "index": index,
++                "size": size,
++                "prob": float(probs[index]),
++                "raw_weight": float(w_raw[index]),
++                "is_weight": float(w_is[index]),
++                "score": float(scores[index]),
++            }
++            return m["camera"], index, size
++
++    def last_sample_info(self) -> Optional[Dict[str, Any]]:
++        with self._lock:
++            return dict(self._last_sample_info) if self._last_sample_info is not None else None
++
++    def members(self) -> List[Dict[str, Any]]:
++        with self._lock:
++            return [
++                dict(
++                    uid=m["uid"],
++                    source_time=m["source_time"],
++                    center=m["center"].tolist(),
++                    rotation=m["rotation"].tolist(),
++                    updates=m["updates"],
++                    replay_count=m["replay_count"],
++                )
++                for m in self._members
++            ]
++
++    def events(self) -> List[Dict[str, Any]]:
++        with self._lock:
++            return list(self._events)
++
++    def stats(self) -> Dict[str, Any]:
++        with self._lock:
++            return dict(
++                schema=f"sched-b1-pool-{self.mode}-v1",
++                capacity=self.capacity,
++                mode=self.mode,
++                anchor_slots=self.anchor_slots,
++                anchor_uids_count=len(self._anchor_uids),
++                rotating_uids_count=max(0, len(self._members) - len(self._anchor_uids)),
++                stats=dict(self._stats),
++                final_pool_size=self.size(),
++                final_members=self.members(),
++                eviction_events=self.events(),
++                rejected_new_events=list(self._rejections),
++            )
++
++
++class ThreeTierBudgetScheduler:
++    """Three-tier fixed-budget scheduler with starvation guard and IS weights.
++
++    Tier 1: Urgent / floor protection on newly admitted window frames (u < u_floor).
++    Tier 2: Priority-weighted sampling across active live window frames.
++    Tier 3: ForgettingAwareReplayPool for representative evicted keyframes.
++    """
++
++    def __init__(
++        self,
++        pool: Optional[ForgettingAwareReplayPool] = None,
++        *,
++        p_replay_base: float = 0.35,
++        p_min_ratio: float = 0.20,
++        u_urgent: int = 2,
++        u_floor: int = 6,
++        u_target: int = DEFAULT_U_TARGET,
++        eta_window: float = 1.0,
++        rotation_scale_m: float = DEFAULT_ROTATION_SCALE_M,
++        rotation_unit_rad: float = DEFAULT_ROTATION_UNIT_RAD,
++    ):
++        self.pool = pool if pool is not None else ForgettingAwareReplayPool(capacity=DEFAULT_CAPACITY)
++        self.p_replay_base = float(p_replay_base)
++        self.p_min_ratio = float(p_min_ratio)
++        self.u_urgent = int(u_urgent)
++        self.u_floor = int(u_floor)
++        self.u_target = int(u_target)
++        self.eta_window = float(eta_window)
++        self.rotation_scale_m = float(rotation_scale_m)
++        self.rotation_unit_rad = float(rotation_unit_rad)
++
++        self._lock = threading.RLock()
++        self._window: Dict[int, Dict[str, Any]] = {}
++        self._window_order: List[int] = []
++        self._cached_win_nn: Optional[Dict[int, float]] = None
++        self._stats = dict(tier1_urgent=0, tier1_floor=0, tier2_window=0, tier3_replay=0)
++
++    def admit_window_frame(
++        self,
++        camera: Any,
++        iteration: int,
++        *,
++        error_ema: float = 0.05,
++        credibility: float = 1.0,
++        cost: float = 1.0,
++    ) -> None:
++        uid = ForgettingAwareReplayPool.uid_of(camera)
++        center, rotation = pose_from_camera(camera)
++        source_time = ForgettingAwareReplayPool.source_time_of(camera)
++        with self._lock:
++            if uid in self._window:
++                return
++            self._window[uid] = dict(
++                uid=uid,
++                camera=camera,
++                source_time=source_time,
++                center=center,
++                rotation=rotation,
++                entry_iter=int(iteration),
++                last_iter=int(iteration),
++                updates=0,
++                error_ema=float(error_ema),
++                credibility=float(credibility),
++                cost=float(cost),
++            )
++            self._window_order.append(uid)
++            self._cached_win_nn = None
++
++    def evict_window_frame(self, uid: int, iteration: int) -> Optional[Dict[str, Any]]:
++        uid = int(uid)
++        with self._lock:
++            rec = self._window.pop(uid, None)
++            if uid in self._window_order:
++                self._window_order.remove(uid)
++            self._cached_win_nn = None
++            if rec is None:
++                return None
++            return self.pool.offer(
++                rec["camera"],
++                updates=rec["updates"],
++                last_iter=rec["last_iter"],
++                error_ema=rec["error_ema"],
++                credibility=rec["credibility"],
++                cost=rec["cost"],
++            )
++
++    def effective_replay_prob(self) -> float:
++        with self._lock:
++            if not self._window or self.pool.size() == 0:
++                return 0.0
++            if any(rec["updates"] < self.u_urgent for rec in self._window.values()):
++                return 0.0
++            n_starved = sum(1 for rec in self._window.values() if rec["updates"] < self.u_floor)
++            frac_ok = 1.0 - float(n_starved) / float(max(1, len(self._window)))
++            return self.p_replay_base * max(self.p_min_ratio, frac_ok)
++
++    def select_next(
++        self,
++        iteration: int,
++        p_draw: float,
++        u_draw: float,
++    ) -> Tuple[Optional[int], Any, str, float]:
++        """Choose next keyframe: returns (uid, camera, tier_tag, is_weight)."""
++        with self._lock:
++            if not self._window and self.pool.size() == 0:
++                return None, None, "empty", 1.0
++
++            urgent = [r for r in self._window.values() if r["updates"] < self.u_urgent]
++            if urgent:
++                chosen = min(urgent, key=lambda r: (r["updates"], r["entry_iter"], r["uid"]))
++                self._stats["tier1_urgent"] += 1
++                return chosen["uid"], chosen["camera"], "tier1_urgent", 1.0
++
++            p_eff = self.effective_replay_prob()
++            if self.pool.size() > 0 and float(p_draw) < p_eff:
++                cam, _, _ = self.pool.sample_meta(u_draw, iteration=iteration)
++                if cam is not None:
++                    info = self.pool.last_sample_info() or {}
++                    self._stats["tier3_replay"] += 1
++                    return self.pool.uid_of(cam), cam, "tier3_replay", float(info.get("is_weight", 1.0))
++
++            floor_cands = [r for r in self._window.values() if r["updates"] < self.u_floor]
++            if floor_cands:
++                chosen = min(floor_cands, key=lambda r: (r["updates"], r["last_iter"], -r["entry_iter"], r["uid"]))
++                self._stats["tier1_floor"] += 1
++                return chosen["uid"], chosen["camera"], "tier1_floor", 1.0
++
++            win_list = [self._window[u] for u in self._window_order if u in self._window]
++            if not win_list:
++                return None, None, "empty", 1.0
++            if self._cached_win_nn is None:
++                self._cached_win_nn = _nearest_neighbor_distances(
++                    win_list, self.rotation_scale_m, self.rotation_unit_rad
++                )
++            nn = self._cached_win_nn
++            cands = []
++            for r in win_list:
++                d_val = nn[r["uid"]] if math.isfinite(nn[r["uid"]]) else self.pool.d_0
++                cands.append({
++                    "uid": r["uid"],
++                    "last_iter": r["last_iter"],
++                    "updates": r["updates"],
++                    "error_ema": r["error_ema"],
++                    "credibility": r["credibility"],
++                    "min_pose_dist": d_val,
++                    "cost": r["cost"],
++                })
++            _, probs, _, w_is = compute_priority_distribution(
++                cands,
++                iteration,
++                eta=self.eta_window,
++                w_min=self.pool.w_min,
++                w_max=self.pool.w_max,
++                e_0=self.pool.e_0,
++                tau_0=self.pool.tau_0,
++                u_target=self.u_target,
++                w_gap=self.pool.w_gap,
++                d_0=self.pool.d_0,
++                alpha=self.pool.alpha,
++                beta=self.pool.beta,
++                gamma=self.pool.gamma,
++            )
++            u_clamped = min(max(float(u_draw), 0.0), 1.0 - 1e-12)
++            idx = min(int(np.searchsorted(np.cumsum(probs), u_clamped, side="right")), len(win_list) - 1)
++            chosen = win_list[idx]
++            self._stats["tier2_window"] += 1
++            return chosen["uid"], chosen["camera"], "tier2_window", float(w_is[idx])
++
++    def note_update(
++        self,
++        uid: int,
++        iteration: int,
++        *,
++        in_replay: bool = False,
++        error_ema: Optional[float] = None,
++        credibility: Optional[float] = None,
++    ) -> None:
++        uid = int(uid)
++        with self._lock:
++            rec = self._window.get(uid)
++            if rec is not None and not in_replay:
++                rec["updates"] += 1
++                rec["last_iter"] = int(iteration)
++                if error_ema is not None:
++                    rec["error_ema"] = float(error_ema)
++                if credibility is not None:
++                    rec["credibility"] = float(credibility)
++            else:
++                self.pool.note_update(
++                    uid, iteration, error_ema=error_ema, credibility=credibility, in_replay=True
++                )
++
++    def window_uids(self) -> List[int]:
++        with self._lock:
++            return list(self._window_order)
++
++    def window_updates(self) -> Dict[int, int]:
++        with self._lock:
++            return {uid: int(r["updates"]) for uid, r in self._window.items()}
++
++    def stats(self) -> Dict[str, Any]:
++        with self._lock:
++            return {
++                "window_size": len(self._window),
++                "pool_size": self.pool.size(),
++                "tier_counts": dict(self._stats),
++            }
+--- a/utils/sched_slam_adapter.py
++++ b/utils/sched_slam_adapter.py
+@@ -0,0 +1,627 @@
++#!/usr/bin/env python3
++"""SCHED-B2 (G14 / Module B): Online SLAM adapter for sched_budget.py.
++
++Bridges ``ForgettingAwareReplayPool`` and ``ThreeTierBudgetScheduler``
++(``utils/sched_budget.py``) into ``train_slam.py`` without modifying
++``scene/__init__.py`` or perturbing the default ``--sched_b2_mode off`` path.
++
++All functions are kept <= 150 lines per ``research/code_health.md``.
++"""
++from __future__ import annotations
++
++import json
++import math
++import os
++import threading
++from collections import deque
++from typing import Any, Callable, Dict, List, Optional, Tuple
++
++import numpy as np
++
++from scene.representative_replay import RepresentativeReplayPool
++from utils.sched_budget import ForgettingAwareReplayPool, ThreeTierBudgetScheduler
++
++
++VALID_MODES = ("off", "forgetting_pool", "three_tier")
++
++
++def _uid_of(cam: Any) -> int:
++    return int(getattr(cam, "frame_uid", getattr(cam, "uid", -1)))
++
++
++def _source_ts_of(cam: Any) -> float:
++    val = getattr(cam, "header_ts", getattr(cam, "ts", float("nan")))
++    try:
++        return float(val)
++    except (TypeError, ValueError):
++        return float("nan")
++
++
++def _extract_mode(slam_args: Any) -> str:
++    mode = str(getattr(slam_args, "sched_b2_mode", "off") or "off")
++    if mode not in VALID_MODES:
++        raise ValueError(f"unsupported --sched_b2_mode: {mode!r}")
++    return mode
++
++
++def _render_leave_psnr(
++    camera: Any,
++    gaussians: Any,
++    pipe: Any,
++    background: Any,
++    render_fn: Optional[Callable[..., Dict[str, Any]]] = None,
++) -> Optional[Dict[str, float]]:
++    """Render one evicted train camera under torch.no_grad() for PSNR_leave."""
++    if render_fn is None:
++        from gaussian_renderer import render as _default_render
++        render_fn = _default_render
++    import torch
++
++    with torch.no_grad():
++        pkg = render_fn(camera, gaussians, pipe, background)
++        pred = pkg["render"].clamp(0.0, 1.0)
++        gt = camera.original_image.to(device=pred.device, dtype=pred.dtype).clamp(0.0, 1.0)
++        diff = pred - gt
++        mse = float(torch.mean(diff * diff).item())
++        l1 = float(torch.mean(torch.abs(diff)).item())
++        psnr = 10.0 * math.log10(1.0 / max(mse, 1e-12))
++    return {"psnr_leave": float(psnr), "l1_leave": float(l1), "mse_leave": float(mse)}
++
++
++def _serialize_leave_record(
++    eviction_seq: int,
++    uid: int,
++    camera: Any,
++    leave_iteration: int,
++    updates_at_leave: int,
++    in_pool: bool,
++    metrics: Dict[str, float],
++) -> Dict[str, Any]:
++    R = np.asarray(camera.R, dtype=np.float64).tolist()
++    T = np.asarray(camera.T, dtype=np.float64).tolist()
++    return {
++        "schema": "sched-b2-leave-snapshot-v1",
++        "eviction_seq": int(eviction_seq),
++        "uid": int(uid),
++        "oxford_source_uid": str(getattr(camera, "oxford_source_uid", "") or ""),
++        "image_md5": str(getattr(camera, "image_md5", "") or ""),
++        "image_name": str(getattr(camera, "image_name", "") or ""),
++        "source_ts": _source_ts_of(camera),
++        "leave_iteration": int(leave_iteration),
++        "updates_at_leave": int(updates_at_leave),
++        "in_pool_at_leave": bool(in_pool),
++        "width": int(getattr(camera, "image_width", 0)),
++        "height": int(getattr(camera, "image_height", 0)),
++        "FoVx": float(getattr(camera, "FoVx", 0.0)),
++        "FoVy": float(getattr(camera, "FoVy", 0.0)),
++        "R": R,
++        "T": T,
++        **metrics,
++    }
++
++
++class SchedPoolFacade:
++    """Duck-type proxy for CameraProvider._replay_pool (zero edits to scene/__init__.py).
++
++    Wraps either ``RepresentativeReplayPool`` (mode='off' with snapshots) or
++    ``ForgettingAwareReplayPool`` (mode in {'forgetting_pool', 'three_tier'}).
++    Captures every eviction offered by ``CameraProvider`` and feeds metadata and
++    leave-window snapshot queues cleanly across the ingestion/training threads.
++    """
++
++    def __init__(
++        self,
++        inner_pool: Any,
++        *,
++        mode: str,
++        snapshot_every: int = 0,
++        max_pending_snapshots: int = 32,
++    ):
++        self._inner = inner_pool
++        self.mode = mode
++        self.capacity = int(inner_pool.capacity)
++        self.snapshot_every = max(0, int(snapshot_every))
++        self._lock = threading.RLock()
++        self._adapter: Optional[SchedSlamAdapter] = None
++        self._eviction_seq = 0
++        self._evicted_uids: Dict[int, int] = {}
++        self._pending_snapshots: deque = deque(maxlen=max(1, int(max_pending_snapshots)))
++        self._dropped_snapshots = 0
++
++    def bind_adapter(self, adapter: "SchedSlamAdapter") -> None:
++        with self._lock:
++            self._adapter = adapter
++
++    @staticmethod
++    def uid_of(camera: Any) -> int:
++        return _uid_of(camera)
++
++    @staticmethod
++    def source_time_of(camera: Any) -> float:
++        return _source_ts_of(camera)
++
++    def size(self) -> int:
++        return int(self._inner.size())
++
++    def uids(self) -> set[int]:
++        return set(self._inner.uids())
++
++    def offer(self, camera: Any) -> Dict[str, Any]:
++        uid = _uid_of(camera)
++        adapter = self._adapter
++        if self.mode == "off":
++            res = self._inner.offer(camera)
++            updates_at_leave = adapter.get_uid_updates(uid) if adapter is not None else 0
++        else:
++            res, updates_at_leave = self._offer_sched(camera, uid, adapter)
++
++        with self._lock:
++            self._eviction_seq += 1
++            seq = self._eviction_seq
++            self._evicted_uids[uid] = updates_at_leave
++            if self.snapshot_every > 0 and (seq % self.snapshot_every == 0):
++                if len(self._pending_snapshots) == self._pending_snapshots.maxlen:
++                    self._dropped_snapshots += 1
++                in_pool = uid in self._inner.uids()
++                self._pending_snapshots.append((seq, uid, camera, updates_at_leave, in_pool))
++        return res
++
++    def _offer_sched(
++        self, camera: Any, uid: int, adapter: Optional["SchedSlamAdapter"]
++    ) -> Tuple[Dict[str, Any], int]:
++        if adapter is not None and adapter.scheduler is not None:
++            res = adapter.evict_from_window(camera, uid)
++            updates = adapter.get_uid_updates(uid)
++            return res, updates
++        if adapter is not None:
++            st = adapter.get_frame_state(uid)
++            res = self._inner.offer(
++                camera,
++                updates=st["updates"],
++                last_iter=st["last_iter"],
++                error_ema=st["error_ema"],
++                credibility=st["credibility"],
++            )
++            return res, st["updates"]
++        return self._inner.offer(camera), 0
++
++    def pop_pending_snapshot(self) -> Optional[Tuple[int, int, Any, int, bool]]:
++        with self._lock:
++            if not self._pending_snapshots:
++                return None
++            return self._pending_snapshots.popleft()
++
++    def sample(self, u: float, iteration: Optional[int] = None) -> Any:
++        if self.mode == "off":
++            return self._inner.sample(u)
++        return self._inner.sample(u, iteration=iteration)
++
++    def sample_meta(
++        self, u: float, iteration: Optional[int] = None
++    ) -> Tuple[Any, Optional[int], int]:
++        if self.mode == "off":
++            return self._inner.sample_meta(u)
++        return self._inner.sample_meta(u, iteration=iteration)
++
++    def last_sample_info(self) -> Optional[Dict[str, Any]]:
++        if hasattr(self._inner, "last_sample_info"):
++            return self._inner.last_sample_info()
++        return None
++
++    def members(self) -> List[Dict[str, Any]]:
++        return self._inner.members()
++
++    def events(self) -> List[Dict[str, Any]]:
++        return self._inner.events()
++
++    def stats(self) -> Dict[str, Any]:
++        return self._inner.stats()
++
++    def eviction_summary(self) -> Tuple[int, Dict[int, int], int]:
++        with self._lock:
++            return self._eviction_seq, dict(self._evicted_uids), self._dropped_snapshots
++
++
++class SchedSlamAdapter:
++    """Coordinates Module-B scheduling, IS loss weighting, and leave snapshots."""
++
++    def __init__(
++        self,
++        slam_args: Any,
++        replay_pool: Any,
++        render_fn: Optional[Callable[..., Dict[str, Any]]] = None,
++    ):
++        self.mode = _extract_mode(slam_args)
++        self.use_is_weights = bool(getattr(slam_args, "sched_b2_use_is_weights", False))
++        self.u_floor = max(1, int(getattr(slam_args, "sched_b2_u_floor", 6) or 6))
++        self.p_replay_base = float(getattr(slam_args, "sched_b2_p_replay_base", 0.35) or 0.35)
++        self.snapshot_every = max(0, int(getattr(slam_args, "sched_b2_snapshot_every", 0) or 0))
++        self.anchor_slots = max(0, int(getattr(slam_args, "sched_b2_anchor_slots", 0) or 0))
++        self.active = self.mode != "off"
++        self._pool = replay_pool
++        self._render_fn = render_fn
++
++        self._lock = threading.RLock()
++        self._last_iter = 0
++        self._current_is_weight = 1.0
++        self._is_weights_seen: List[float] = []
++        self._frame_state: Dict[int, Dict[str, Any]] = {}
++        self._replay_updates: Dict[int, int] = {}
++        self._window_uids_last: List[int] = []
++        self._snapshot_handle: Any = None
++        self._snapshot_path: str = ""
++        self._snapshots_written = 0
++        self._snapshot_errors = 0
++        self._pacer: Any = None
++        _pace_hz = float(os.environ.get("SCHED_B2_PACE_ITER_S", "0") or 0.0)
++        if _pace_hz > 0.0:
++            from utils.gpu_laptop_emu import CalibratedStepPacer
++            self._pacer = CalibratedStepPacer(target_iter_per_sec=_pace_hz, enabled=True)
++
++        self.scheduler: Optional[ThreeTierBudgetScheduler] = None
++        if self.mode == "three_tier":
++            inner = replay_pool._inner if isinstance(replay_pool, SchedPoolFacade) else replay_pool
++            self.scheduler = ThreeTierBudgetScheduler(
++                pool=inner,
++                p_replay_base=self.p_replay_base,
++                u_floor=self.u_floor,
++            )
++
++        if isinstance(replay_pool, SchedPoolFacade):
++            replay_pool.bind_adapter(self)
++
++    def get_uid_updates(self, uid: int) -> int:
++        with self._lock:
++            st = self._frame_state.get(int(uid))
++            return int(st["updates"]) if st is not None else 0
++
++    def get_frame_state(self, uid: int) -> Dict[str, Any]:
++        with self._lock:
++            st = self._frame_state.get(int(uid))
++            if st is None:
++                return {"updates": 0, "last_iter": self._last_iter, "error_ema": 0.05, "credibility": 1.0}
++            return dict(st)
++
++    def evict_from_window(self, camera: Any, uid: int) -> Dict[str, Any]:
++        """Called on ingestion thread when CameraProvider evicts a train frame."""
++        if self.scheduler is None:
++            return self._pool._inner.offer(camera)
++        with self._lock:
++            it_now = self._last_iter
++            st = self._frame_state.get(int(uid))
++        res = self.scheduler.evict_window_frame(uid, it_now)
++        if res is not None:
++            return res
++        updates = int(st["updates"]) if st is not None else 0
++        last_iter = int(st["last_iter"]) if st is not None else it_now
++        err = float(st["error_ema"]) if st is not None else 0.05
++        return self.scheduler.pool.offer(camera, updates=updates, last_iter=last_iter, error_ema=err)
++
++    def _sync_window_with_provider(self, camera_provider: Any, iteration: int) -> List[Any]:
++        snapshot = list(camera_provider.get_train_priority_cameras())
++        live_uids = [_uid_of(c) for c in snapshot]
++        live_set = set(live_uids)
++        with self._lock:
++            self._last_iter = int(iteration)
++            self._window_uids_last = live_uids
++        if self.scheduler is None:
++            return snapshot
++        cur_win = set(self.scheduler.window_uids())
++        for old_uid in cur_win - live_set:
++            self.scheduler.evict_window_frame(old_uid, iteration)
++        for cam, uid in zip(snapshot, live_uids):
++            if uid not in cur_win:
++                self.scheduler.admit_window_frame(cam, iteration)
++        return snapshot
++
++    def note_window_uids(self, window_uids: Any) -> None:
++        with self._lock:
++            self._window_uids_last = [int(u) for u in window_uids]
++
++    def note_pool_sample(self, cam: Any) -> None:
++        if cam is None:
++            self._current_is_weight = 1.0
++            return
++        info = self._pool.last_sample_info() if hasattr(self._pool, "last_sample_info") else None
++        w_is = float((info or {}).get("is_weight", 1.0))
++        self._record_is_weight(w_is)
++
++    def choose_camera(
++        self,
++        budget_allocator: Any,
++        camera_provider: Any,
++        viewpoint_stack: List[Any],
++        mixed_batch_step: int,
++        iteration: int,
++        take_stack_fn: Callable[[List[Any], Any], Any],
++    ) -> Optional[Tuple[Any, str, int, Dict[str, Any]]]:
++        """Select next keyframe for `three_tier` mode (returns None for other modes)."""
++        if self.mode != "three_tier" or self.scheduler is None:
++            return None
++
++        self._sync_window_with_provider(camera_provider, iteration)
++        p_draw = budget_allocator._replay_p_rng.random()
++        u_draw = budget_allocator._replay_u_rng.random()
++        pool_size = int(self.scheduler.pool.size())
++        p_eff = float(self.scheduler.effective_replay_prob())
++
++        uid, cam, tier_tag, is_weight = self.scheduler.select_next(iteration, p_draw, u_draw)
++        if cam is None:
++            self._current_is_weight = 1.0
++            return None
++
++        is_replay = tier_tag == "tier3_replay"
++        info = self.scheduler.pool.last_sample_info() if is_replay else None
++        budget_allocator._replay_stats["draws"] += 1
++        if is_replay:
++            budget_allocator._replay_stats["hits"] += 1
++            budget_allocator._replay_stats["selected"] += 1
++        elif pool_size == 0 and p_draw < p_eff:
++            budget_allocator._replay_stats["pool_empty"] += 1
++
++        self._record_is_weight(float(is_weight))
++        draw = {
++            "p": p_draw,
++            "u": u_draw,
++            "hit": bool(is_replay),
++            "pool_size": pool_size,
++            "pool_empty": bool(pool_size == 0),
++            "sample_index": (info.get("index") if info else None),
++            "sample_pool_size": (info.get("size") if info else None),
++            "tier_tag": tier_tag,
++            "is_weight": float(is_weight),
++        }
++        budget_tag = "history" if is_replay else str(tier_tag)
++        return take_stack_fn(viewpoint_stack, cam), budget_tag, mixed_batch_step, draw
++
++    def _record_is_weight(self, weight: float) -> None:
++        w = float(weight) if math.isfinite(weight) else 1.0
++        self._current_is_weight = w
++        if len(self._is_weights_seen) < 100000:
++            self._is_weights_seen.append(w)
++
++    def scale_loss(self, total_loss: Any) -> Any:
++        if not self.active or not self.use_is_weights:
++            return total_loss
++        w = float(self._current_is_weight)
++        if abs(w - 1.0) <= 1e-12:
++            return total_loss
++        return total_loss * w
++
++    def note_step(
++        self,
++        cam: Any,
++        iteration: int,
++        budget_tag: str,
++        loss: Any,
++        gaussians: Any,
++        pipe: Any,
++        background: Any,
++        model_path: str,
++        *,
++        effective: bool = True,
++    ) -> None:
++        uid = _uid_of(cam)
++        is_replay = str(budget_tag) == "history"
++        loss_val: Optional[float] = None
++        if effective and loss is not None:
++            try:
++                lv = float(loss.detach().item() if hasattr(loss, "detach") else loss)
++                if math.isfinite(lv):
++                    loss_val = lv
++            except Exception:
++                loss_val = None
++
++        if effective:
++            with self._lock:
++                self._last_iter = int(iteration)
++                st = self._frame_state.get(uid)
++                if st is None:
++                    err = loss_val if loss_val is not None else 0.05
++                    st = {"updates": 0, "last_iter": int(iteration), "error_ema": err, "credibility": 1.0}
++                    self._frame_state[uid] = st
++                st["updates"] += 1
++                st["last_iter"] = int(iteration)
++                if loss_val is not None:
++                    st["error_ema"] = 0.3 * loss_val + 0.7 * float(st["error_ema"])
++                if is_replay:
++                    self._replay_updates[uid] = self._replay_updates.get(uid, 0) + 1
++                err_now = float(st["error_ema"])
++
++            if self.scheduler is not None:
++                self.scheduler.note_update(
++                    uid, int(iteration), in_replay=is_replay, error_ema=err_now
++                )
++            elif self.mode == "forgetting_pool" and is_replay:
++                inner = self._pool._inner if isinstance(self._pool, SchedPoolFacade) else self._pool
++                inner.note_update(uid, int(iteration), error_ema=err_now, in_replay=True)
++
++        if self.snapshot_every > 0 and isinstance(self._pool, SchedPoolFacade):
++            self._drain_one_snapshot(int(iteration), gaussians, pipe, background, model_path)
++        if self._pacer is not None:
++            self._pacer.end_step()
++            self._pacer.begin_step()
++
++    def _drain_one_snapshot(
++        self,
++        iteration: int,
++        gaussians: Any,
++        pipe: Any,
++        background: Any,
++        model_path: str,
++    ) -> None:
++        item = self._pool.pop_pending_snapshot()
++        if item is None:
++            return
++        seq, uid, cam, updates_at_leave, in_pool = item
++        try:
++            metrics = _render_leave_psnr(cam, gaussians, pipe, background, render_fn=self._render_fn)
++            if metrics is None:
++                return
++            rec = _serialize_leave_record(seq, uid, cam, iteration, updates_at_leave, in_pool, metrics)
++            self._write_snapshot_row(model_path, rec)
++        except Exception:
++            self._snapshot_errors += 1
++
++    def _write_snapshot_row(self, model_path: str, rec: Dict[str, Any]) -> None:
++        if self._snapshot_handle is None:
++            os.makedirs(model_path, exist_ok=True)
++            self._snapshot_path = os.path.join(model_path, "sched_b2_leave_snapshots.jsonl")
++            self._snapshot_handle = open(self._snapshot_path, "a", encoding="utf-8")
++        self._snapshot_handle.write(json.dumps(rec, sort_keys=True) + "\n")
++        self._snapshot_handle.flush()
++        self._snapshots_written += 1
++
++    def stats(self) -> Dict[str, Any]:
++        ev_total, ev_map, dropped = (
++            self._pool.eviction_summary()
++            if isinstance(self._pool, SchedPoolFacade)
++            else (0, {}, 0)
++        )
++        with self._lock:
++            zero_replay = sum(1 for u in ev_map if self._replay_updates.get(u, 0) == 0)
++            ev_n = len(ev_map)
++            win_uids = (
++                self.scheduler.window_uids()
++                if self.scheduler is not None
++                else list(self._window_uids_last)
++            )
++            win_updates = [
++                int(self._frame_state.get(u, {}).get("updates", 0)) for u in win_uids
++            ]
++            w_arr = np.asarray(self._is_weights_seen, dtype=np.float64)
++            is_summary = (
++                {
++                    "count": int(w_arr.size),
++                    "min": float(np.min(w_arr)),
++                    "median": float(np.median(w_arr)),
++                    "mean": float(np.mean(w_arr)),
++                    "max": float(np.max(w_arr)),
++                }
++                if w_arr.size > 0
++                else {"count": 0}
++            )
++            win_summary = (
++                {
++                    "size": len(win_updates),
++                    "min_updates": int(min(win_updates)),
++                    "p10_updates": float(np.percentile(win_updates, 10)),
++                    "median_updates": float(np.median(win_updates)),
++                    "max_updates": int(max(win_updates)),
++                }
++                if win_updates
++                else {"size": 0}
++            )
++            replay_total = int(sum(self._replay_updates.values()))
++            replayed_unique = int(sum(1 for v in self._replay_updates.values() if v > 0))
++
++        return {
++            "schema": "sched-b2-adapter-stats-v1",
++            "mode": self.mode,
++            "use_is_weights": self.use_is_weights,
++            "u_floor": self.u_floor,
++            "p_replay_base": self.p_replay_base,
++            "snapshot_every": self.snapshot_every,
++            "anchor_slots": self.anchor_slots,
++            "evictions_total": int(ev_total),
++            "evicted_unique": int(ev_n),
++            "evicted_zero_replay_count": int(zero_replay),
++            "evicted_zero_replay_rate": (float(zero_replay) / float(ev_n) if ev_n > 0 else None),
++            "replay_updates_total": replay_total,
++            "replay_updates_effective_total": replay_total,
++            "replayed_unique_uids": replayed_unique,
++            "terminal_window": win_summary,
++            "scheduler": (self.scheduler.stats() if self.scheduler is not None else None),
++            "is_weights": is_summary,
++            "leave_snapshots": {
++                "path": self._snapshot_path,
++                "written": int(self._snapshots_written),
++                "dropped": int(dropped),
++                "errors": int(self._snapshot_errors),
++            },
++            "step_pacer": (self._pacer.summary() if self._pacer is not None else None),
++        }
++
++    def close(self) -> None:
++        if self._snapshot_handle is not None:
++            self._snapshot_handle.flush()
++            self._snapshot_handle.close()
++            self._snapshot_handle = None
++
++
++def build_replay_pool(
++    slam_args: Any,
++    offline_replay_dir: str = "",
++    log: Optional[Callable[..., Any]] = None,
++) -> Any:
++    """Hook (a): construct replay pool for train_slam.training() in 1 line.
++
++    When ``--sched_b2_mode off`` and ``--sched_b2_snapshot_every 0``, returns
++    the exact original ``RepresentativeReplayPool`` (or ``None`` if replay OFF)
++    for 100% bit-identical pre-wiring behavior.
++    """
++    mode = _extract_mode(slam_args)
++    hist_on = bool(getattr(slam_args, "history_replay_enabled", False))
++    snap_every = max(0, int(getattr(slam_args, "sched_b2_snapshot_every", 0) or 0))
++    cap = int(getattr(slam_args, "history_replay_capacity", 32) or 32)
++
++    if mode == "off" and not hist_on:
++        return None
++    if offline_replay_dir:
++        raise SystemExit(
++            "--history_replay_enabled / --sched_b2_mode requires the online "
++            "CameraProvider (offline replay is not supported)"
++        )
++
++    if mode == "off":
++        pool = RepresentativeReplayPool(capacity=cap)
++        if log is not None:
++            log(
++                "[B5] representative replay ON capacity=%d probability=%.9f",
++                pool.capacity,
++                float(getattr(slam_args, "history_replay_probability", 0.3)),
++            )
++        if snap_every > 0:
++            return SchedPoolFacade(pool, mode="off", snapshot_every=snap_every)
++        return pool
++
++    anchor_slots = max(0, int(getattr(slam_args, "sched_b2_anchor_slots", 0) or 0))
++    inner = ForgettingAwareReplayPool(capacity=cap, mode="forgetting_aware", anchor_slots=anchor_slots)
++    facade = SchedPoolFacade(inner, mode=mode, snapshot_every=snap_every)
++    if log is not None:
++        log(
++            "[SCHED-B2] pool ON mode=%s capacity=%d anchor_slots=%d u_floor=%d p_replay_base=%.4f "
++            "use_is=%s snapshot_every=%d",
++            mode,
++            cap,
++            anchor_slots,
++            int(getattr(slam_args, "sched_b2_u_floor", 6) or 6),
++            float(getattr(slam_args, "sched_b2_p_replay_base", 0.35) or 0.35),
++            bool(getattr(slam_args, "sched_b2_use_is_weights", False)),
++            snap_every,
++        )
++    return facade
++
++
++def build_adapter(slam_args: Any, replay_pool: Any) -> Optional[SchedSlamAdapter]:
++    """Build adapter when sched_b2_mode != off OR leave snapshots are requested."""
++    mode = _extract_mode(slam_args)
++    snap_every = max(0, int(getattr(slam_args, "sched_b2_snapshot_every", 0) or 0))
++    if mode == "off" and snap_every <= 0:
++        return None
++    if replay_pool is None:
++        return None
++    return SchedSlamAdapter(slam_args, replay_pool)
++
++
++def scale_loss(adapter: Optional[SchedSlamAdapter], total_loss: Any) -> Any:
++    if adapter is None:
++        return total_loss
++    return adapter.scale_loss(total_loss)
++
++
++def attach_stats(payload: Dict[str, Any], adapter: Optional[SchedSlamAdapter]) -> Dict[str, Any]:
++    if adapter is not None:
++        payload["sched_b2"] = adapter.stats()
++    return payload
++

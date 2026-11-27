@@ -180,6 +180,11 @@ class GaussianModel:
         # E-S6-R2 Task-O3: xyz-append epoch, bumped only by extend_xyz (used to
         # bin raster tail-latency samples against structural changes).
         self._xyz_epoch = 0
+        # [DENS-G2, experimental] default-OFF Module G adapter & aligned buffers
+        self._dens_g2_adapter = None
+        self._surfel_ids = None
+        self._visible_views = None
+        self._surfel_kappa = None
         self.setup_functions()
 
     def optimizer_step(self, _r4_context=None, **kwargs):
@@ -431,6 +436,184 @@ class GaussianModel:
         # 2DGS convention: the surfel normal is the 3rd column of the rotation matrix.
         return build_rotation(rotation)[:, :, 2]
 
+    def _dens_g2_active(self):
+        return (self._dens_g2_adapter is not None
+                and bool(getattr(self._dens_g2_adapter, 'enabled', False)))
+
+    def set_dens_g2_adapter(self, adapter):
+        """Attach or detach a DENS-G2 DensificationSlamAdapter (None or mode='off' -> passthrough)."""
+        self._dens_g2_adapter = adapter
+        if not self._dens_g2_active():
+            self._surfel_ids = None
+            self._visible_views = None
+            self._surfel_kappa = None
+            return
+        n = int(self._xyz.shape[0]) if isinstance(self._xyz, torch.Tensor) and self._xyz.ndim >= 1 else 0
+        self._sync_dens_g2_buffers(n)
+
+    def _sync_dens_g2_buffers(self, n, kappa=None):
+        if not self._dens_g2_active():
+            self._surfel_ids = None
+            self._visible_views = None
+            self._surfel_kappa = None
+            return
+        dev = self._xyz.device if isinstance(self._xyz, torch.Tensor) else torch.device('cpu')
+        ids_np = self._dens_g2_adapter.id_tracker.reset(int(n))
+        self._surfel_ids = torch.as_tensor(ids_np, dtype=torch.int64, device=dev)
+        self._visible_views = torch.zeros((int(n),), dtype=torch.int32, device=dev)
+        if kappa is not None:
+            self._surfel_kappa = torch.as_tensor(kappa, dtype=torch.float32, device=dev).reshape(int(n))
+        elif int(n) > 0 and getattr(self._dens_g2_adapter.cfg, 'mode', 'off') in ('curv_init', 'full'):
+            out = self._dens_g2_adapter.adapt_extend_init_scales(self._xyz)
+            kg = out.get('kappa_geom')
+            self._surfel_kappa = (
+                torch.as_tensor(kg, dtype=torch.float32, device=dev).reshape(int(n))
+                if kg is not None else torch.zeros((int(n),), dtype=torch.float32, device=dev)
+            )
+        else:
+            self._surfel_kappa = torch.zeros((int(n),), dtype=torch.float32, device=dev)
+
+    def _dens_g2_init_scales(self, points_np, default_log_scales):
+        if not self._dens_g2_active():
+            return default_log_scales, None
+        n = int(default_log_scales.shape[0])
+        if n == 0:
+            return default_log_scales, torch.zeros((0,), dtype=torch.float32, device=default_log_scales.device)
+        knn_scales = torch.exp(default_log_scales[:, 0].detach()).cpu().numpy()
+        out = self._dens_g2_adapter.adapt_extend_init_scales(points_np, knn_scales=knn_scales)
+        kg = out.get('kappa_geom')
+        kappa_t = (
+            torch.as_tensor(kg, dtype=torch.float32, device=default_log_scales.device).reshape(n)
+            if kg is not None else torch.zeros((n,), dtype=torch.float32, device=default_log_scales.device)
+        )
+        if not out.get('passthrough', True) and out.get('log_scales_2d') is not None:
+            log_s = torch.as_tensor(
+                out['log_scales_2d'], dtype=default_log_scales.dtype, device=default_log_scales.device
+            )
+            return log_s, kappa_t
+        return default_log_scales, kappa_t
+
+    def _dens_g2_on_append(self, n_new, inherited_kappa=None, device=None):
+        if not self._dens_g2_active():
+            return
+        dev = self._xyz.device if device is None else device
+        n_new = int(n_new)
+        if self._surfel_ids is None:
+            self._sync_dens_g2_buffers(int(self.get_xyz.shape[0]))
+            return
+        if n_new <= 0:
+            return
+        new_ids = torch.as_tensor(self._dens_g2_adapter.id_tracker.on_extend(n_new), dtype=torch.int64, device=dev)
+        new_vis = torch.zeros((n_new,), dtype=torch.int32, device=dev)
+        if inherited_kappa is None:
+            new_kap = torch.zeros((n_new,), dtype=torch.float32, device=dev)
+        else:
+            new_kap = torch.as_tensor(inherited_kappa, dtype=torch.float32, device=dev).reshape(n_new)
+        self._surfel_ids = torch.cat((self._surfel_ids, new_ids), dim=0)
+        self._visible_views = torch.cat((self._visible_views, new_vis), dim=0)
+        self._surfel_kappa = torch.cat((self._surfel_kappa, new_kap), dim=0)
+
+    def _dens_g2_on_prune(self, mask):
+        if not self._dens_g2_active() or self._surfel_ids is None:
+            return
+        valid = ~mask
+        self._surfel_ids = self._surfel_ids[valid]
+        self._visible_views = self._visible_views[valid]
+        self._surfel_kappa = self._surfel_kappa[valid]
+        tracked = self._dens_g2_adapter.id_tracker.current_ids()
+        if tracked.shape[0] == int(mask.shape[0]):
+            self._dens_g2_adapter.id_tracker.on_prune(mask)
+        else:
+            self._dens_g2_adapter.id_tracker.reset(int(self._surfel_ids.shape[0]))
+
+    def _sample_surfel_credibility(self, static_cred, current_camera):
+        """Resolve per-surfel (N,) credibility from direct 1D input or 2D camera q_hat."""
+        q_map = None
+        if static_cred is not None:
+            raw = static_cred
+            if isinstance(raw, dict):
+                raw = raw.get('q_hat', raw.get('static_cred'))
+            elif hasattr(raw, 'q_hat') and getattr(raw, 'q_hat') is not None:
+                raw = getattr(raw, 'q_hat')
+            if isinstance(raw, (np.ndarray, torch.Tensor)) and raw.ndim == 2:
+                q_map = raw
+            else:
+                return static_cred
+        if q_map is None and current_camera is not None:
+            q_map = getattr(current_camera, 'cred_q_hat', getattr(current_camera, 'q_hat', None))
+        if q_map is None or current_camera is None:
+            return static_cred
+        xyz = self.get_xyz.detach()
+        n = int(xyz.shape[0])
+        if n == 0:
+            return np.zeros((0,), dtype=np.float32)
+        dev = xyz.device
+        q_t = torch.as_tensor(q_map, dtype=torch.float32, device=dev)
+        h, w = int(q_t.shape[0]), int(q_t.shape[1])
+        w2v = current_camera.world_view_transform.to(device=dev, dtype=xyz.dtype)
+        pts_cam = xyz @ w2v[:3, :3] + w2v[3, :3]
+        z = pts_cam[:, 2]
+        intr = getattr(current_camera, 'intrinsics', None)
+        if intr is not None:
+            fx, fy, cx, cy = float(intr['fx']), float(intr['fy']), float(intr['cx']), float(intr['cy'])
+        elif hasattr(current_camera, 'fx'):
+            fx, fy = float(current_camera.fx), float(current_camera.fy)
+            cx, cy = float(current_camera.cx), float(current_camera.cy)
+        else:
+            fx = 0.5 * w / max(float(np.tan(0.5 * float(current_camera.FoVx))), 1e-6)
+            fy = 0.5 * h / max(float(np.tan(0.5 * float(current_camera.FoVy))), 1e-6)
+            cx, cy = 0.5 * w, 0.5 * h
+        valid_z = z > 1e-3
+        u = torch.floor(fx * (pts_cam[:, 0] / torch.clamp_min(z, 1e-3)) + cx).to(torch.int64)
+        v = torch.floor(fy * (pts_cam[:, 1] / torch.clamp_min(z, 1e-3)) + cy).to(torch.int64)
+        in_img = valid_z & (u >= 0) & (u < w) & (v >= 0) & (v < h)
+        cred = torch.ones((n,), dtype=torch.float32, device=dev)
+        if bool(in_img.any()):
+            cred[in_img] = q_t[v[in_img], u[in_img]]
+        return cred
+
+    def _apply_merge_normal_filter(self, candidate_idx, inverse, counts, n_groups,
+                                   keep_group, reject_normal, scaling, rotation,
+                                   normal_consistency_threshold):
+        if normal_consistency_threshold > 0:
+            order = torch.argsort(inverse)
+            sorted_positions = order
+            group_sizes = counts.to(torch.int64)
+            group_offsets = torch.zeros(n_groups + 1, dtype=torch.int64, device=inverse.device)
+            group_offsets[1:] = torch.cumsum(group_sizes, dim=0)
+            for g in torch.nonzero(keep_group, as_tuple=False).squeeze(-1).tolist():
+                start, end = int(group_offsets[g].item()), int(group_offsets[g + 1].item())
+                member_positions = sorted_positions[start:end]
+                group_global_idx = candidate_idx[member_positions]
+                normals_group = self._rotation_to_normals(rotation[group_global_idx])
+                if not self._merge_group_normal_consistent(normals_group, normal_consistency_threshold):
+                    keep_group[g] = False
+                    reject_normal[g] = True
+        if (self._dens_g2_active()
+                and getattr(self._dens_g2_adapter.cfg, 'mode', 'off') in ('gated_densify', 'full')
+                and bool(keep_group.any())):
+            local_keep = keep_group[inverse]
+            if bool(local_keep.any()):
+                cand_keep = candidate_idx[local_keep]
+                gids_keep = inverse[local_keep]
+                kappa_keep = (
+                    self._surfel_kappa[cand_keep]
+                    if self._surfel_kappa is not None
+                    else torch.zeros((cand_keep.shape[0],), dtype=torch.float32, device=cand_keep.device)
+                )
+                out = self._dens_g2_adapter.adapt_merge_candidates(
+                    scaling[cand_keep], kappa_keep, rotation[cand_keep], gids_keep
+                )
+                if not out.get('passthrough', True):
+                    acc = torch.zeros(n_groups, dtype=torch.bool, device=keep_group.device)
+                    if out['accepted_groups']:
+                        acc_idx = torch.as_tensor(out['accepted_groups'], dtype=torch.int64, device=keep_group.device)
+                        acc[acc_idx] = True
+                    rejected_g2 = keep_group & (~acc)
+                    keep_group = keep_group & acc
+                    reject_normal = reject_normal | rejected_g2
+        return keep_group, reject_normal
+
     @_map_writer
     def create_from_pcd(self, pcd : BasicPointCloud, spatial_lr_scale : float, scale_multiplier : float = 1.0):
         self.spatial_lr_scale = spatial_lr_scale
@@ -444,6 +627,7 @@ class GaussianModel:
 
         dist2 = torch.clamp_min(distCUDA2(torch.from_numpy(np.asarray(pcd.points)).float().cuda()), 0.0000001)
         scales = torch.log(torch.sqrt(dist2) * scale_multiplier)[...,None].repeat(1, 2)
+        scales, _g2_kappa = self._dens_g2_init_scales(pcd.points, scales)
 
         pcd_normals = getattr(pcd, "normals", None)
         if pcd_normals is not None and np.linalg.norm(np.asarray(pcd_normals), axis=1).sum() > 0:
@@ -462,15 +646,31 @@ class GaussianModel:
         self._rotation = nn.Parameter(rots.requires_grad_(True))
         self._opacity = nn.Parameter(opacities.requires_grad_(True))
         self.max_radii2D = torch.zeros((self.get_xyz.shape[0]), device="cuda")
+        if self._dens_g2_active():
+            self._sync_dens_g2_buffers(self.get_xyz.shape[0], kappa=_g2_kappa)
         self.map_epoch += 1   # E-S6-R2 O2b: structural change
 
     @_map_writer
     def extend_xyz(self, pcd : BasicPointCloud, spatial_lr_scale : float, training_args):
-        new_xyz = torch.tensor(np.asarray(pcd.points)).float().cuda()
-        if new_xyz.shape[0] == 0:
+        pts_np = np.asarray(pcd.points)
+        colors_np = np.asarray(pcd.colors)
+        pcd_normals = getattr(pcd, "normals", None)
+        if pts_np.shape[0] == 0:
             return
+        if self._dens_g2_active():
+            cap = int(getattr(self._dens_g2_adapter.cfg, 'max_gaussians', 0))
+            if cap > 0:
+                headroom = max(0, cap - int(self.get_xyz.shape[0]))
+                if headroom == 0:
+                    return
+                if pts_np.shape[0] > headroom:
+                    pts_np = pts_np[:headroom]
+                    colors_np = colors_np[:headroom]
+                    if pcd_normals is not None:
+                        pcd_normals = np.asarray(pcd_normals)[:headroom]
 
-        new_color = RGB2SH(torch.tensor(np.asarray(pcd.colors)).float().cuda())
+        new_xyz = torch.tensor(pts_np).float().cuda()
+        new_color = RGB2SH(torch.tensor(colors_np).float().cuda())
         features = torch.zeros((new_color.shape[0], 3, (self.max_sh_degree + 1) ** 2)).float().cuda()
         features[:, :3, 0] = new_color
         features[:, 3:, 1:] = 0.0
@@ -492,10 +692,10 @@ class GaussianModel:
                     fallback = fallback.median()
                 new_scales = torch.log(torch.clamp_min(fallback, 1e-6)).reshape(1, 1).repeat(1, 2)
         else:
-            dist2 = torch.clamp_min(distCUDA2(torch.from_numpy(np.asarray(pcd.points)).float().cuda()), 0.0000001)
+            dist2 = torch.clamp_min(distCUDA2(torch.from_numpy(pts_np).float().cuda()), 0.0000001)
             new_scales = torch.log(torch.sqrt(dist2))[..., None].repeat(1, 2)
+        new_scales, _g2_kappa = self._dens_g2_init_scales(pts_np, new_scales)
 
-        pcd_normals = getattr(pcd, "normals", None)
         if pcd_normals is not None and np.linalg.norm(np.asarray(pcd_normals), axis=1).sum() > 0:
             normals_t = torch.from_numpy(np.asarray(pcd_normals)).float().cuda()
             new_rots = self.normals_to_quaternions(normals_t)
@@ -553,6 +753,7 @@ class GaussianModel:
             if self.prune_radii is not None:
                 self.prune_radii = torch.cat(
                     (self.prune_radii, torch.zeros(n_new, device="cuda")), dim=0)
+            self._dens_g2_on_append(n_new, inherited_kappa=_g2_kappa, device=new_xyz.device)
         else:
             # No optimizer yet (shouldn't happen in the normal SLAM flow where
             # bootstrap always calls training_setup first): fall back to a plain
@@ -565,6 +766,7 @@ class GaussianModel:
             self._rotation = nn.Parameter(torch.cat((self._rotation, new_rots), dim=0).requires_grad_(True))
             self._opacity = nn.Parameter(torch.cat((self._opacity, new_opacities), dim=0).requires_grad_(True))
             self.max_radii2D = torch.zeros((self.get_xyz.shape[0]), device="cuda")
+            self._dens_g2_on_append(n_new, inherited_kappa=_g2_kappa, device=new_xyz.device)
         self.map_epoch += 1   # E-S6-R2 O2b: structural change
         self._xyz_epoch += 1  # E-S6-R2 Task-O3: xyz append epoch
 
@@ -572,6 +774,10 @@ class GaussianModel:
         self.percent_dense = training_args.percent_dense
         self.xyz_gradient_accum = torch.zeros((self.get_xyz.shape[0], 1), device="cuda")
         self.denom = torch.zeros((self.get_xyz.shape[0], 1), device="cuda")
+        if self._dens_g2_active() and (
+            self._surfel_ids is None or self._surfel_ids.shape[0] != self.get_xyz.shape[0]
+        ):
+            self._sync_dens_g2_buffers(self.get_xyz.shape[0])
         # [T-M2] gates live on OptimizationParams so they arrive as CLI flags and
         # are recorded in cfg_args; both default to OFF, which leaves every buffer
         # below as None and the behaviour identical to before T-M2.
@@ -781,6 +987,7 @@ class GaussianModel:
             self.merge_grad_denom = self.merge_grad_denom[valid_points_mask]
         if self.prune_radii is not None:
             self.prune_radii = self.prune_radii[valid_points_mask]
+        self._dens_g2_on_prune(mask)
         self.map_epoch += 1   # E-S6-R2 O2b: structural change
 
     @_map_writer
@@ -809,7 +1016,7 @@ class GaussianModel:
     @_map_writer
     def densification_postfix(self, new_xyz, new_features_dc, new_features_rest, new_opacities,
                               new_scaling, new_rotation, inherited_merge_stats=None,
-                              reset_merge_stats=False):
+                              reset_merge_stats=False, dens_g2_kappa=None):
         d = {"xyz": new_xyz,
         "f_dc": new_features_dc,
         "f_rest": new_features_rest,
@@ -860,6 +1067,7 @@ class GaussianModel:
         if self.prune_radii is not None:
             self.prune_radii = torch.cat(
                 (self.prune_radii, torch.zeros(n_new, device="cuda")), dim=0)
+        self._dens_g2_on_append(n_new, inherited_kappa=dens_g2_kappa, device=new_xyz.device)
 
     def _inherit_merge_stats(self, mask, repeat=1):
         """Statistics handed to freshly created points (T-M2, gate OFF -> None)."""
@@ -873,14 +1081,17 @@ class GaussianModel:
         return accum, denom
 
     @_map_writer
-    def densify_and_split(self, grads, grad_threshold, scene_extent, N=2):
+    def densify_and_split(self, grads, grad_threshold, scene_extent, N=2, selected_mask=None):
         n_init_points = self.get_xyz.shape[0]
-        # Extract points that satisfy the gradient condition
-        padded_grad = torch.zeros((n_init_points), device="cuda")
-        padded_grad[:grads.shape[0]] = grads.squeeze()
-        selected_pts_mask = torch.where(padded_grad >= grad_threshold, True, False)
-        selected_pts_mask = torch.logical_and(selected_pts_mask,
-                                              torch.max(self.get_scaling, dim=1).values > self.percent_dense*scene_extent)
+        if selected_mask is not None:
+            selected_pts_mask = selected_mask.to(device=self._xyz.device, dtype=torch.bool)
+        else:
+            # Extract points that satisfy the gradient condition
+            padded_grad = torch.zeros((n_init_points), device="cuda")
+            padded_grad[:grads.shape[0]] = grads.squeeze()
+            selected_pts_mask = torch.where(padded_grad >= grad_threshold, True, False)
+            selected_pts_mask = torch.logical_and(selected_pts_mask,
+                                                  torch.max(self.get_scaling, dim=1).values > self.percent_dense*scene_extent)
 
         stds = self.get_scaling[selected_pts_mask].repeat(N,1)
         stds = torch.cat([stds, 0 * torch.ones_like(stds[:,:1])], dim=-1)
@@ -893,9 +1104,12 @@ class GaussianModel:
         new_features_dc = self._features_dc[selected_pts_mask].repeat(N,1,1)
         new_features_rest = self._features_rest[selected_pts_mask].repeat(N,1,1)
         new_opacity = self._opacity[selected_pts_mask].repeat(N,1)
+        inh_kappa = (self._surfel_kappa[selected_pts_mask].repeat(N)
+                     if self._surfel_kappa is not None else None)
 
         self.densification_postfix(new_xyz, new_features_dc, new_features_rest, new_opacity, new_scaling, new_rotation,
-                                   inherited_merge_stats=self._inherit_merge_stats(selected_pts_mask, N))
+                                   inherited_merge_stats=self._inherit_merge_stats(selected_pts_mask, N),
+                                   dens_g2_kappa=inh_kappa)
 
         prune_filter = torch.cat((selected_pts_mask, torch.zeros(N * selected_pts_mask.sum(), device="cuda", dtype=bool)))
         self.prune_points(prune_filter)
@@ -903,11 +1117,14 @@ class GaussianModel:
         return int(selected_pts_mask.sum()), int(new_xyz.shape[0])
 
     @_map_writer
-    def densify_and_clone(self, grads, grad_threshold, scene_extent):
-        # Extract points that satisfy the gradient condition
-        selected_pts_mask = torch.where(torch.norm(grads, dim=-1) >= grad_threshold, True, False)
-        selected_pts_mask = torch.logical_and(selected_pts_mask,
-                                              torch.max(self.get_scaling, dim=1).values <= self.percent_dense*scene_extent)
+    def densify_and_clone(self, grads, grad_threshold, scene_extent, selected_mask=None):
+        if selected_mask is not None:
+            selected_pts_mask = selected_mask.to(device=self._xyz.device, dtype=torch.bool)
+        else:
+            # Extract points that satisfy the gradient condition
+            selected_pts_mask = torch.where(torch.norm(grads, dim=-1) >= grad_threshold, True, False)
+            selected_pts_mask = torch.logical_and(selected_pts_mask,
+                                                  torch.max(self.get_scaling, dim=1).values <= self.percent_dense*scene_extent)
         
         new_xyz = self._xyz[selected_pts_mask]
         new_features_dc = self._features_dc[selected_pts_mask]
@@ -915,14 +1132,17 @@ class GaussianModel:
         new_opacities = self._opacity[selected_pts_mask]
         new_scaling = self._scaling[selected_pts_mask]
         new_rotation = self._rotation[selected_pts_mask]
+        inh_kappa = self._surfel_kappa[selected_pts_mask] if self._surfel_kappa is not None else None
 
         self.densification_postfix(new_xyz, new_features_dc, new_features_rest, new_opacities, new_scaling, new_rotation,
-                                   inherited_merge_stats=self._inherit_merge_stats(selected_pts_mask))
+                                   inherited_merge_stats=self._inherit_merge_stats(selected_pts_mask),
+                                   dens_g2_kappa=inh_kappa)
 
         return int(new_xyz.shape[0])
 
     @_map_writer
-    def densify_and_prune(self, max_grad, min_opacity, extent, max_screen_size):
+    def densify_and_prune(self, max_grad, min_opacity, extent, max_screen_size,
+                          static_cred=None, visible_views=None, current_camera=None):
         grads = self.xyz_gradient_accum / self.denom
         grads[grads.isnan()] = 0.0
 
@@ -938,8 +1158,26 @@ class GaussianModel:
         if self.screen_prune_pre_densify_radii:
             self.prune_radii = self.max_radii2D.clone()
 
-        n_clone = self.densify_and_clone(grads, max_grad, extent)
-        n_split_parents, n_split = self.densify_and_split(grads, max_grad, extent)
+        if (self._dens_g2_active()
+                and getattr(self._dens_g2_adapter.cfg, 'mode', 'off') in ('gated_densify', 'full')):
+            cred_in = self._sample_surfel_credibility(static_cred, current_camera)
+            vis_in = self._visible_views if visible_views is None else visible_views
+            g2_res = self._dens_g2_adapter.adapt_densify_masks(
+                grads, self.get_scaling, kappa_geom=self._surfel_kappa,
+                static_cred=cred_in, visible_views=vis_in, scene_extent=extent,
+                percent_dense=self.percent_dense, grad_threshold=max_grad,
+                current_n=n_before, surfel_ids=self._surfel_ids,
+            )
+            clone_mask_t = torch.as_tensor(g2_res['clone_mask'], dtype=torch.bool, device=self._xyz.device)
+            split_mask_pre = torch.as_tensor(g2_res['split_mask'], dtype=torch.bool, device=self._xyz.device)
+            n_clone = self.densify_and_clone(grads, max_grad, extent, selected_mask=clone_mask_t)
+            split_mask_t = torch.cat(
+                (split_mask_pre, torch.zeros(n_clone, dtype=torch.bool, device=self._xyz.device)), dim=0
+            )
+            n_split_parents, n_split = self.densify_and_split(grads, max_grad, extent, selected_mask=split_mask_t)
+        else:
+            n_clone = self.densify_and_clone(grads, max_grad, extent)
+            n_split_parents, n_split = self.densify_and_split(grads, max_grad, extent)
 
         radii_for_prune = self.max_radii2D
         if self.screen_prune_pre_densify_radii:
@@ -995,6 +1233,8 @@ class GaussianModel:
         if self.merge_grad_accum is not None:
             self.merge_grad_accum[update_filter] += grad_norm
             self.merge_grad_denom[update_filter] += 1
+        if self._visible_views is not None:
+            self._visible_views[update_filter] += 1
 
     def _merge_group_normal_consistent(self, normals_group, threshold):
         if threshold <= 0:
@@ -1012,7 +1252,8 @@ class GaussianModel:
         return torch.nn.functional.normalize(avg, dim=0)
 
     @_map_writer
-    def append_merged_points(self, xyz, scaling, rotation, opacity, features_dc, features_rest, reset_momentum=False):
+    def append_merged_points(self, xyz, scaling, rotation, opacity, features_dc, features_rest,
+                             reset_momentum=False, dens_g2_kappa=None):
         if xyz.shape[0] == 0:
             return
 
@@ -1021,7 +1262,7 @@ class GaussianModel:
 
         n_before = self.get_xyz.shape[0]
         self.densification_postfix(xyz, features_dc, features_rest, opacity_param, scaling_param, rotation,
-                                   reset_merge_stats=True)
+                                   reset_merge_stats=True, dens_g2_kappa=dens_g2_kappa)
 
         if reset_momentum:
             n_after = self.get_xyz.shape[0]
@@ -1131,24 +1372,9 @@ class GaussianModel:
         scaling = self.get_scaling
 
         reject_normal = torch.zeros_like(keep_group)
-        if normal_consistency_threshold > 0:
-            # Exact pairwise-min semantics, but limit the per-group loop to
-            # groups that already survived the cheap filters, and avoid a
-            # torch.nonzero() call per group by presorting once.
-            order = torch.argsort(inverse)
-            sorted_groups = inverse[order]
-            sorted_positions = order
-            group_sizes = counts.to(torch.int64)
-            group_offsets = torch.zeros(n_groups + 1, dtype=torch.int64, device=device)
-            group_offsets[1:] = torch.cumsum(group_sizes, dim=0)
-            for g in torch.nonzero(keep_group, as_tuple=False).squeeze(-1).tolist():
-                start, end = int(group_offsets[g].item()), int(group_offsets[g + 1].item())
-                member_positions = sorted_positions[start:end]
-                group_global_idx = candidate_idx[member_positions]
-                normals_group = self._rotation_to_normals(rotation[group_global_idx])
-                if not self._merge_group_normal_consistent(normals_group, normal_consistency_threshold):
-                    keep_group[g] = False
-                    reject_normal[g] = True
+        keep_group, reject_normal = self._apply_merge_normal_filter(
+            candidate_idx, inverse, counts, n_groups, keep_group, reject_normal,
+            scaling, rotation, normal_consistency_threshold)
 
         for name, mask in (('unobserved', reject_unobserved), ('grad', reject_grad),
                            ('size', reject_size), ('spread', reject_spread),
@@ -1190,8 +1416,12 @@ class GaussianModel:
         prune_mask = torch.zeros(n_total, dtype=torch.bool, device=device)
         prune_mask[remove_global_idx] = True
 
+        merged_kappa = None
+        if self._surfel_kappa is not None:
+            merged_kappa = group_reduce(self._surfel_kappa[candidate_idx].unsqueeze(-1), 'amax',
+                                        include_self=True, fill=float('-inf')).squeeze(-1)[keep_idx]
         self.append_merged_points(new_xyz, new_scaling, new_rotation, new_opacity, new_fdc, new_frest,
-                                   reset_momentum=reset_momentum)
+                                   reset_momentum=reset_momentum, dens_g2_kappa=merged_kappa)
 
         if self.get_xyz.shape[0] > n_total:
             extra = self.get_xyz.shape[0] - n_total
