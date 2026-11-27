@@ -12,3 +12,6 @@ data
 eval
 *.npz
 **/tmp
+*.so
+*.egg-info/
+third_party/LRRU/
