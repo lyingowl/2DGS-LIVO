@@ -1211,6 +1211,9 @@ class PointCloudProvider:
         filter).
     """
 
+    _cloud_batch_min_points = 500
+    _cloud_batch_observer = None
+
     def __init__(
         self,
         pointcloud_queue,
@@ -1246,6 +1249,20 @@ class PointCloudProvider:
         self._cameras_extent_fn = cameras_extent_fn
         self._opt               = opt
         self._min_new_points    = min_new_points
+        cloud_batch_min_points = getattr(slam_args, 'cloud_batch_min_points', None)
+        if cloud_batch_min_points is not None:
+            if type(cloud_batch_min_points) is not int or cloud_batch_min_points < 1:
+                raise ValueError('cloud_batch_min_points must be a positive integer')
+            self._cloud_batch_min_points = cloud_batch_min_points
+            model_path = getattr(slam_args, 'model_path', None)
+            if model_path:
+                from utils.cloud_batch_observer import CloudBatchObserver
+                self._cloud_batch_observer = CloudBatchObserver(
+                    model_path, cloud_batch_min_points, model_initialized)
+                if model_initialized:
+                    self._cloud_batch_observer.bootstrap(
+                        gaussians.get_xyz.detach().cpu().numpy())
+                    self._cloud_batch_observer.finish_cloud()
         # 收敛保护：只有当前 EMA loss 低于阈值时才允许插入新点
         # ema_loss_fn 是一个零参 callable，返回当前 EMA loss float
         # 传 None 则禁用保护（与原始行为一致）
@@ -1429,6 +1446,9 @@ class PointCloudProvider:
                     '[PointCloudProvider] cloud processing raised (thread kept alive): %s',
                     self._stats['last_error'].strip().splitlines()[-1],
                 )
+            finally:
+                if self._cloud_batch_observer is not None:
+                    self._cloud_batch_observer.finish_cloud()
 
     def _measurement_closed(self):
         """Shared OFF/ON stop: no new cloud may enter after C or the deadline."""
@@ -1600,7 +1620,11 @@ class PointCloudProvider:
 
         _lp = self._lock_profile
         _t_wait0 = time.time()
+        observer = self._cloud_batch_observer
+        wait_start_ns = time.monotonic_ns() if observer is not None else None
         with self._lock:
+            if observer is not None:
+                observer.lock_acquired(wait_start_ns)
             # E-S6-R2 Task-O2a: ingest-thread acquire wait / critical-section hold.
             if _lp is not None:
                 _lp.record_ingest_wait((time.time() - _t_wait0) * 1000.0)
@@ -1655,12 +1679,16 @@ class PointCloudProvider:
                     # loss 正常，追加到 pending 缓冲
                     self._pending_pcd_list.append((xyz, rgb, normals))
                     self._pending_total += len(xyz)
+                    if observer is not None:
+                        observer.admit(xyz)
                     self._emit_cloud_terminal(
                         flow, pc_data, reason='pending_aggregate', sampled_points=len(xyz),
                         pending_points=self._pending_total,
                         map_points=int(self.gaussians.get_xyz.shape[0]))
 
-                    if self._pending_total >= 500:
+                    if self._pending_total >= self._cloud_batch_min_points:
+                        if observer is not None:
+                            observer.dispatch(self._pending_total, len(self._pending_pcd_list))
                         all_xyz = np.concatenate([p[0] for p in self._pending_pcd_list])
                         all_rgb = np.concatenate([p[1] for p in self._pending_pcd_list])
                         all_nrm = np.concatenate([p[2] for p in self._pending_pcd_list])
@@ -1704,7 +1732,11 @@ class PointCloudProvider:
         _lp = self._lock_profile
         batch = None
         _t_wait0 = time.time()
+        observer = self._cloud_batch_observer
+        wait_start_ns = time.monotonic_ns() if observer is not None else None
         with self._lock:
+            if observer is not None:
+                observer.lock_acquired(wait_start_ns)
             if _lp is not None:
                 _lp.record_ingest_wait((time.time() - _t_wait0) * 1000.0)
                 _t_hold0 = time.time()
@@ -1744,11 +1776,15 @@ class PointCloudProvider:
                                     threshold=float(self._loss_threshold))
                 self._pending_pcd_list.append((xyz, rgb, normals))
                 self._pending_total += len(xyz)
-                if self._pending_total < 500:
+                if observer is not None:
+                    observer.admit(xyz)
+                if self._pending_total < self._cloud_batch_min_points:
                     self._stats['processed'] += 1
                     return dict(reason='pending_aggregate', sampled_points=len(xyz),
                                 pending_points=self._pending_total,
                                 map_points=int(self.gaussians.get_xyz.shape[0]))
+                if observer is not None:
+                    observer.dispatch(self._pending_total, len(self._pending_pcd_list))
                 batch_xyz = np.concatenate([p[0] for p in self._pending_pcd_list])
                 batch_rgb = np.concatenate([p[1] for p in self._pending_pcd_list])
                 batch_nrm = np.concatenate([p[2] for p in self._pending_pcd_list])
@@ -1781,6 +1817,7 @@ class PointCloudProvider:
         explicit snapshot; production always passes the phase-1 snapshot.
         """
         _lp = self._lock_profile
+        observer = self._cloud_batch_observer
         snapshot_keys = self._dedup_basis_keys(snapshot_xyz)
 
         # Phase 2: dedup without holding the lock.
@@ -1789,6 +1826,8 @@ class PointCloudProvider:
             snapshot_xyz, batch_xyz, batch_rgb, batch_nrm)
         dedup_ms = (time.time() - _t_dedup0) * 1000.0
         if len(new_xyz) == 0:
+            if observer is not None:
+                observer.no_novel()
             if _lp is not None:
                 _lp.record_extend(snapshot_copy_ms + dedup_ms,
                                   copy_dedup_ms=snapshot_copy_ms + dedup_ms,
@@ -1799,7 +1838,10 @@ class PointCloudProvider:
 
         # Phase 3: basis recheck + atomic commit (and re-dedup if stale).
         _t_wait1 = time.time()
+        wait_start_ns = time.monotonic_ns() if observer is not None else None
         with self._lock:
+            if observer is not None:
+                observer.lock_acquired(wait_start_ns)
             if _lp is not None:
                 _lp.record_ingest_wait((time.time() - _t_wait1) * 1000.0)
             _t_hold1 = time.time()
@@ -1829,6 +1871,8 @@ class PointCloudProvider:
                         current_xyz, batch_xyz, batch_rgb, batch_nrm)
                     recheck_ms = (time.time() - _rt0) * 1000.0
                     if len(new_xyz) == 0:
+                        if observer is not None:
+                            observer.no_novel()
                         if _lp is not None:
                             _lp.record_extend(snapshot_copy_ms + dedup_ms + recheck_ms,
                                               copy_dedup_ms=snapshot_copy_ms + dedup_ms + recheck_ms,
@@ -1854,7 +1898,11 @@ class PointCloudProvider:
                                     sampled_points=sampled_points,
                                     recheck_n=int(need_recheck))
                     _did_extend = True
+                    if observer is not None:
+                        observer.write_started(self.gaussians.get_xyz.shape[0])
                     self.gaussians.extend_xyz(pcd_new, extent_now, self._training_setup_args)
+                    if observer is not None:
+                        observer.write_returned(pcd_new.points, self.gaussians.get_xyz.shape[0])
                 _commit_ms = (time.time() - _t0) * 1000.0
                 if _lp is not None:
                     _lp.record_extend(
@@ -1931,6 +1979,8 @@ class PointCloudProvider:
         self.gaussians.create_from_pcd(pcd, extent)
         self.gaussians.training_setup(self._training_setup_args)
         self._initialized = True
+        if self._cloud_batch_observer is not None:
+            self._cloud_batch_observer.bootstrap(xyz)
 
         rospy.loginfo(
             '[PointCloudProvider] Bootstrapped from %d points (extent=%.2f).',
@@ -1965,6 +2015,8 @@ class PointCloudProvider:
         _copy_dedup_ms = _copy_ms + _dedup_ms
 
         if len(new_xyz) == 0:
+            if self._cloud_batch_observer is not None:
+                self._cloud_batch_observer.no_novel()
             if _lp is not None:
                 _lp.record_extend(_copy_dedup_ms, copy_dedup_ms=_copy_dedup_ms,
                                   commit_ms=0.0, committed=False,
@@ -1982,7 +2034,12 @@ class PointCloudProvider:
         # extend_xyz appends the new Gaussian parameters and the matching
         # optimizer/statistics rows in place.
         _t0 = time.time()
+        observer = self._cloud_batch_observer
+        if observer is not None:
+            observer.write_started(self.gaussians.get_xyz.shape[0])
         self.gaussians.extend_xyz(pcd_new, extent, self._training_setup_args)
+        if observer is not None:
+            observer.write_returned(pcd_new.points, self.gaussians.get_xyz.shape[0])
         _commit_ms = (time.time() - _t0) * 1000.0
         if _lp is not None:
             _lp.record_extend((time.time() - _t_ext0) * 1000.0,
@@ -2226,3 +2283,6 @@ class PointCloudProvider:
 
     def shutdown(self):
         self.stop_ingest(timeout=5.0)
+        if self._cloud_batch_observer is not None:
+            self._cloud_batch_observer.close(
+                self._pending_total, self._pc_queue.qsize(), self._stats)

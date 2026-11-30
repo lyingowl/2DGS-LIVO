@@ -7336,6 +7336,8 @@ if __name__ == "__main__":
                         help='Diagnostics: initialize gaussians from first cloud, then disable online point-cloud extension.')
     parser.add_argument('--disable_pointcloud_sampling', action='store_true',
                         help='Disable voxel / distance / gray-based point-cloud sampling.')
+    parser.add_argument('--cloud_batch_min_points', type=int, default=None,
+                        help='[CLOUD-BATCH-R1, experimental] Override the 500-point live LiDAR batch minimum and enable batch telemetry.')
     parser.add_argument('--pointcloud_voxel_size', type=float, default=0.05,
                         help='Voxel size for point-cloud downsampling in meters. <=0 uses a scene-scale fallback.')
     parser.add_argument('--pointcloud_near_keep_prob', type=float, default=1.0,
@@ -7478,6 +7480,8 @@ if __name__ == "__main__":
                         help='[SLAM-QUAL-R1, experimental] Initial linear opacity for points added via extend_xyz (default 0.1).')
 
     args = parser.parse_args(sys.argv[1:])
+    if args.cloud_batch_min_points is not None and args.cloud_batch_min_points < 1:
+        parser.error('--cloud_batch_min_points must be a positive integer')
     if args.use_vectorized_dedup:
         # explicit --use_vectorized_dedup (floor, same-voxel) keeps its old meaning;
         # resolved here so slam_cfg.json records the path actually used
