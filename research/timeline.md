@@ -129,3 +129,4 @@ Add new events at the **bottom**.
 | 2026-11-30 | SLAM-QUAL-R1 结案 | 独审接受七次运行记录，画质、几何及显存条件未全部通过；状态为 closed_limited。工程检查安排后续 G12 等价重构。 | [独立审查](../docs/graduation/slam_qual_r1_review.md) · [工程检查](../docs/arch/slam_qual_r1_checkpoint.md) |
 | 2026-11-30 | SLAM-POSE-R2 | 3 次训练启动，D02 两臂完成并配对评测。D02 重复调整未改善定位；Oxford 10 步对照保存检查点后超时，5 步与配对评测待测。整批 14 分 11 秒。 | [报告](../docs/graduation/slam_pose_r2_report.md) |
 | 2026-11-30 | SLAM-POSE-R2 D02 CPU 补查 | 复核原始、离窗、最终三处位姿；定位到稀疏激光深度的非有限损失，真实拒绝次数未知。 | [证据](../docs/graduation/slam_pose_r2_d02_pose_audit.md) |
+| 2026-11-30 | SLAM-POSE-R3 | 140 s 双臂实测，配对 77 帧。首次非有限损失拒绝 1461→0，修正位置误差 13.08→15.67 cm。接受单种子负结果。 | [报告](../docs/graduation/slam_pose_r3_report.md) |

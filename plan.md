@@ -1,6 +1,6 @@
 # 2DGS—FAST-LIVO2 毕业计划
 
-> [SLAM-POSE-R3] 已批准 D02 两臂定位对照，总计 15 分钟。[验证卡](docs/graduation/slam_pose_r3_prereg.md)
+> [SLAM-POSE-R3] D02 两臂已完成，数值错误修复，定位误差增加，保持实验性位姿配置。[结案档案](research/experiments/closed/SLAM-POSE-R3/meta.md)
 
 > [SLAM-POSE-R2] 候选 A 有限结案。D02 重复调整未改善定位；Oxford 对照在 480 秒硬截止时退出，5 步收益待测。[结案档案](research/experiments/closed/SLAM-POSE-R2/meta.md)
 

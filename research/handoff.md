@@ -1,8 +1,12 @@
 # Handoff Note
 
-**更新时间**：2026-11-30 UTC（`SLAM-POSE-R2` 结案）
+**更新时间**：2026-11-30 UTC（`SLAM-POSE-R3` 结案）
 
 ## 最近一轮
+
+`SLAM-POSE-R3` 已完成并通过结果独审，运行结束。代码修复消除了非有限损失，但在同一在线预算下定位更差、建图吞吐下降，继续保持后端重复精修默认关闭。[结果与结论](../docs/graduation/slam_pose_r3_report.md)
+
+## R2 位姿对照
 
 `SLAM-POSE-R2` 已停止，GPU 无计算任务。D02 成对结果已核验；Oxford 在第一个臂收尾时超时，退出码 124，检查点保留在原目录。历史两次训练的配置存在差异，Oxford 的步数选择仍需受控配对。硬截止与单种子限制见[本轮报告](../docs/graduation/slam_pose_r2_report.md)。
 
