@@ -70,6 +70,7 @@ Plan-snapshot column links into [`../archive/plan_history/`](../archive/plan_his
 | **SLAM-POSE-R2** | G10/G5/G12 位姿精修单因素对照 | closed_limited；D02 未改善，Oxford 配对待测 | [档案](closed/SLAM-POSE-R2/meta.md) · [独审](../../docs/graduation/slam_pose_r2_review.md) | [轮前](../archive/plan_history/plan_history_slam_pose_r2_before_20261130.md) | `output/graduation/slam_pose_r2/` |
 | **SLAM-POSE-R3** | G10，D02 位姿深度损失修复 | closed_limited；定位改善条件未满足 | [档案](closed/SLAM-POSE-R3/meta.md) · [独审](../../docs/graduation/slam_pose_r3_review.md) | [轮前](../archive/plan_history/plan_history_slam_pose_r3_before_20261130.md) | `output/graduation/slam_pose_r3/` |
 | **SLAM-POSE-R4** | G10，后端位姿深度项消融 | closed_limited；含深度相对仅图像误差低 1.32 cm | [档案](closed/SLAM-POSE-R4/meta.md) · [独审](../../docs/graduation/slam_pose_r4_review.md) | [轮前](../archive/plan_history/plan_history_slam_pose_r4_before_20261130.md) | `output/graduation/slam_pose_r4/` |
+| **SLAM-POSE-R5** | G10，D02 已存地图画质比较 | planned | [档案](active/SLAM-POSE-R5/meta.md) | — | `output/graduation/slam_pose_r5/` |
 
 Non-experiment tracks: thesis review `dissertation/review/`, chapter plan `dissertation/chapter_plan.md`,
 midterm report `docs/midterm/`, literature/hypothesis packs `docs/web_hypothesis/`, `docs/research/`.

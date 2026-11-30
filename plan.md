@@ -1,5 +1,7 @@
 # 2DGS—FAST-LIVO2 毕业计划
 
+> [SLAM-POSE-R5] 已批准 D02 固定 40 帧地图质量对照，最多 180 秒，只评测。[验证卡](docs/graduation/slam_pose_r5_prereg.md)
+
 > [SLAM-POSE-R4] D02 单臂补测已结案。深度项使重复精修误差降低 1.32 cm，前端仍最佳。[结案档案](research/experiments/closed/SLAM-POSE-R4/meta.md)
 
 > [SLAM-POSE-R3] D02 两臂已完成，数值错误修复，定位误差增加，保持实验性位姿配置。[结案档案](research/experiments/closed/SLAM-POSE-R3/meta.md)
