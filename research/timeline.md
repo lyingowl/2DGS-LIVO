@@ -134,3 +134,5 @@ Add new events at the **bottom**.
 | 2026-11-30 | SLAM-POSE-R5 | 只评测无训练，关闭精修在 D02 fixed40 取得 16.70 dB，两种精修为 15.69 / 16.23 dB。 | [报告](../docs/graduation/slam_pose_r5_report.md) |
 | 2026-11-30 | SLAM-POSE-R5 画质补查 | CPU 复核最差 8/40 帧的框内外误差及 8 张既有代表面板的边缘误差，无新训练。 | [报告](../docs/graduation/slam_pose_r5_worst_frames.md) |
 | 2026-11-30 | EDGE-MAP-R1 | 同期 D02 双臂，框外/全图均值 +0.118/+0.058 dB，保留实验候选。 | [报告](../docs/graduation/edge_map_r1_report.md) |
+
+2026-11-30 UTC | VIEW-AUDIT-R1 | D02/Oxford 逐帧覆盖、离窗回放与计时证据有限结案，零 GPU。[报告](../docs/graduation/view_audit_r1_report.md)

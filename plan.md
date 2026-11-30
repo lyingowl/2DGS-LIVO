@@ -1,6 +1,8 @@
 # 2DGS—FAST-LIVO2 毕业计划
 
-> [EDGE-MAP-R1] D02 单种子两项门槛通过，默认关闭，待多种子复验。[报告](docs/graduation/edge_map_r1_report.md)
+> VIEW-AUDIT-R1 · CPU 诊断完成。下一轮建议在 D02 区分在线更新的渲染、反传及主机等待，GPU 预算 12 分钟待批准。[报告](docs/graduation/view_audit_r1_report.md)
+
+> [EDGE-MAP-R1] D02 单种子两项门槛通过，默认关闭，多种子复验搁置。[报告](docs/graduation/edge_map_r1_report.md)
 
 > [SLAM-POSE-R5] D02 已存地图评测完成。关闭精修平均 16.70 dB，优于两种开启配置。[报告](docs/graduation/slam_pose_r5_report.md)
 

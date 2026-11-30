@@ -75,3 +75,4 @@ Plan-snapshot column links into [`../archive/plan_history/`](../archive/plan_his
 
 Non-experiment tracks: thesis review `dissertation/review/`, chapter plan `dissertation/chapter_plan.md`,
 midterm report `docs/midterm/`, literature/hypothesis packs `docs/web_hypothesis/`, `docs/research/`.
+| VIEW-AUDIT-R1 | 两场景视角诊断 | closed_limited | [报告](../../docs/graduation/view_audit_r1_report.md) · [独审](../../docs/graduation/view_audit_r1_review.md) | [档案](closed/VIEW-AUDIT-R1/meta.md) | archived D02/Oxford |

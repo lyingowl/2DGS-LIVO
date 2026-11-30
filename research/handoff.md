@@ -1,8 +1,12 @@
 # Handoff Note
 
-**更新时间**：2026-11-30 UTC（`SLAM-POSE-R4` 结案）
+**更新时间**：2026-11-30 UTC（VIEW-AUDIT-R1 结案）
 
 ## 最近一轮
+
+VIEW-AUDIT-R1 完成 CPU 诊断和独立复核。下一项建议为 D02 在线计时对照，最多 12 分钟 GPU，待批准。当前无运行中实验。[报告](../docs/graduation/view_audit_r1_report.md)
+
+## 前轮 EDGE-MAP-R1
 
 EDGE-MAP-R1 已有限结案。关闭后端精修时可信边缘加权达到单种子预注册条件，目前仅保留实验候选。[报告](../docs/graduation/edge_map_r1_report.md)
 

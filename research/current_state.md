@@ -1,6 +1,8 @@
 # 当前研究状态（Current State）
 
-**更新时间**：2026-11-30 UTC。EDGE-MAP-R1 单种子小幅通过。框外平均 PSNR 提高 0.118 dB，全图提高 0.058 dB，LPIPS 略差。正式配置仍关闭边缘加权，待多种子复验。[报告](../docs/graduation/edge_map_r1_report.md)
+VIEW-AUDIT-R1 已有限结案。两场景在终点多数留出视角有近邻，D02 的 47 个离窗训练帧中有 27 帧画质下降。下一步建议在 D02 实测在线更新各段耗时，等待授权。[本轮结果](../docs/graduation/view_audit_r1_report.md)
+
+**更新时间**：2026-11-30 UTC。EDGE-MAP-R1 单种子小幅通过。框外平均 PSNR 提高 0.118 dB，全图提高 0.058 dB，LPIPS 略差。正式配置关闭边缘加权，多种子复验搁置。[报告](../docs/graduation/edge_map_r1_report.md)
 
 ## 项目阶段与核心裁定
 
