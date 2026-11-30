@@ -15,7 +15,7 @@ VIEW-AUDIT-R1 已有限结案。两场景在终点多数留出视角有近邻，
 
 ## In flight（运行中任务）
 
-- **none**。两臂和评测已于 11:19:44 UTC 完成。
+- SLAM-TIMING-R1 已进入执行，systemd 用户服务 slam-timing-r1.service，两臂共享 12 分钟预算。
 - **宿主机 GPU 锁状态提示**：台式机 RTX 3060 若仍保持 `100.00 W / 1455 MHz` 仿真锁，用户可在交接后按需恢复默认：`sudo nvidia-smi -i 0 -rgc && sudo nvidia-smi -i 0 -pl 170`（如已恢复默认则无需操作）。
 
 ## `SLAM-POSE-R1` 6 臂实机汇总（`seed=1`, `100.0 W / 1455.0 MHz` + `6144 MiB`）

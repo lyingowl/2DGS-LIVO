@@ -139,6 +139,8 @@ def check_cfgs(cfgs):
     ref.update(sh_upgrade_interval=1000, slam_extend_init_opacity=0.1, cred_d2_ssim_weight=False)
     for arm, (cfg_args, cfg) in cfgs.items():
         expected = dict(ref, git_commit_hash=cfg["git_commit_hash"], credible_edge_l1=arm == "d02_edge")
+        if "b7_profile_start_delay_sec" in cfg:
+            expected["b7_profile_start_delay_sec"] = 20.0
         differences = sorted(key for key in expected.keys() | cfg.keys()
                              if key not in cfg or key not in expected or cfg[key] != expected[key])
         if cfg_args != ref_args or differences:

@@ -6981,6 +6981,8 @@ if __name__ == "__main__":
     parser.add_argument('--b7_profile', type=str, default='',
                         help='GS-B7 B7-1: one-shot profiler output directory. Default empty = OFF '
                              '(no object, no timers, no CSV).')
+    parser.add_argument('--b7_profile_start_delay_sec', type=float, default=20.0,
+                        help='[SLAM-TIMING-R1, experimental] Seconds after ready before enabled B7 sampling starts.')
     parser.add_argument('--b7_defer_readbacks', action='store_true', default=False,
                         help='GS-B7 B7-2 fix: defer scalar readbacks without training-branch '
                              'semantics to the existing GPU-completion sync. Default OFF.')

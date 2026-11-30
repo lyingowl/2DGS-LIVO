@@ -266,7 +266,8 @@ def test_code_health_ast_and_flag_tags() -> None:
                 and "[EDGE-MAP-R1, experimental]" in kw.value.value for kw in node.keywords)
     ]
     assert len(edge_flags) == 1 and edge_flags[0].args[0].value == "--credible_edge_l1"
-    assert train["add_argument"] == 271 + 3 + 1, train
+    assert ts_src.count("[SLAM-TIMING-R1, experimental]") == 1
+    assert train["add_argument"] == 271 + 3 + 1 + 1, train
     assert core["ros_bridge.py"]["lines"] == 1325, core["ros_bridge.py"]
     assert core["replay_bridge.py"]["lines"] == 967, core["replay_bridge.py"]
     training_lines = next(lines for lines, name in train["longest_funcs"] if name == "training")
