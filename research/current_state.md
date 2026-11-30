@@ -2,7 +2,7 @@
 
 **更新时间**：2026-11-30 UTC（`SLAM-QUAL-R1` 交接复核）
 
-四个最终臂已有输出。Oxford 两臂 TLS 已用原深度补算，Chamfer 均较 Phase A 退化；完整臂触发显存门。参数偏离预注册，整轮通过条件未满足。[复核档案](experiments/active/SLAM-QUAL-R1/meta.md)
+四个最终臂已有输出。Oxford 两臂 TLS 已用原深度补算，Chamfer 均较 Phase A 退化；完整臂触发显存门。配置偏离预注册。独审接受负结果，已有限结案。[复核档案](experiments/closed/SLAM-QUAL-R1/meta.md)
 
 ## 项目阶段与核心裁定
 
@@ -15,7 +15,7 @@
 
 ## In flight（运行中任务）
 
-- **none**（无运行中 GPU / ROS / 后台实验任务；GPU 0 空闲 `0` 进程，`0` 残留 `roscore` / `train_slam.py`）。
+- `SLAM-POSE-R2`，06:46:30 UTC 启动，单一 45 分钟总预算；状态与退出码保存在 `output/graduation/slam_pose_r2/batch.jsonl`，宿主机单元 `slam-pose-r2-20261130.service`。
 - **宿主机 GPU 锁状态提示**：台式机 RTX 3060 若仍保持 `100.00 W / 1455 MHz` 仿真锁，用户可在交接后按需恢复默认：`sudo nvidia-smi -i 0 -rgc && sudo nvidia-smi -i 0 -pl 170`（如已恢复默认则无需操作）。
 
 ## `SLAM-POSE-R1` 6 臂实机汇总（`seed=1`, `100.0 W / 1455.0 MHz` + `6144 MiB`）

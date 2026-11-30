@@ -2,7 +2,7 @@
 
 **更新时间**：2026-11-30 UTC（`SLAM-QUAL-R1` 交接复核）
 
-七套 CPU 脚本通过。下一项是独立审查已有七次运行的参数、Oxford 显存硬停止和 TLS 补算；原始运行与补算的路径均在档案中。[复核档案](experiments/active/SLAM-QUAL-R1/meta.md)
+七套 CPU 脚本通过。独审接受负结果，现已有限结案。复核参数偏离、Oxford 显存超限和 TLS 几何退化的证据见档案。[复核档案](experiments/closed/SLAM-QUAL-R1/meta.md)
 
 ## 本轮接手要点
 

@@ -1,6 +1,6 @@
 # SLAM-QUAL-R1 交接复核（2026-11-30 UTC）
 
-状态为 `reported`，独审待办。本轮挂靠 G5/G10/G12/G14/G15/G16。预注册要求在相同在线预算下提升留出帧画质，同时满足 TLS 几何不退化、资源硬门和 CPU 门禁。以下记录区分当时训练日志和本次使用已有深度的 CPU 补算。[预注册](../../../../docs/graduation/slam_qual_r1_prereg.md) · [Architect landing](../../../../docs/arch/slam_qual_r1_landing.md)
+状态为 `closed_limited`。独立审查接受本轮单种子负结果。本轮挂靠 G5/G10/G12/G14/G15/G16。预注册要求在相同在线预算下提升留出帧画质，同时满足 TLS 几何不退化、资源硬门和 CPU 门禁。以下记录区分当时训练日志和本次使用已有深度的 CPU 补算。[预注册](../../../../docs/graduation/slam_qual_r1_prereg.md) · [Architect landing](../../../../docs/arch/slam_qual_r1_landing.md)
 
 ### 已有运行（seed=1）
 
@@ -32,4 +32,6 @@
 ### 工程门禁和待办
 
 - 在 `surfel_splatting` 环境复验通过质量、位姿桥、位姿回归、Stage 2 及 Phase A 的 B/D/G 共七套 CPU 脚本；调度测试使用 ROS Noetic 的 Python 模块路径。代码健康实测为 `training()=3061 ≤ 3072`，CLI 274 项（位姿轮次 271 项加质量轮次 3 项）。
-- 链接检查仍报 5 个 `output/s6` 外置历史引用不可读，原归档卷缺席。独审须分别核对首次尝试、协议偏离、显存硬停止与两份 TLS 补算；整轮通过条件未满足。
+- 链接检查仍报 5 个 `output/s6` 外置历史引用不可读，原归档卷缺席。独审已核对首次尝试、协议偏离、显存硬停止与两份 TLS 补算。整轮通过条件未满足。
+
+[结案报告](../../../../docs/graduation/slam_qual_r1_report.md) · [独立审查](../../../../docs/graduation/slam_qual_r1_review.md) · [Architect 检查与 G12 后续](../../../../docs/arch/slam_qual_r1_checkpoint.md)
