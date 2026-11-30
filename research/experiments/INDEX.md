@@ -77,4 +77,4 @@ Non-experiment tracks: thesis review `dissertation/review/`, chapter plan `disse
 midterm report `docs/midterm/`, literature/hypothesis packs `docs/web_hypothesis/`, `docs/research/`.
 | VIEW-AUDIT-R1 | 两场景视角诊断 | closed_limited | [报告](../../docs/graduation/view_audit_r1_report.md) · [独审](../../docs/graduation/view_audit_r1_review.md) | [档案](closed/VIEW-AUDIT-R1/meta.md) | archived D02/Oxford |
 | SLAM-TIMING-R1 | D02 在线更新计时 | closed | [报告](../../docs/graduation/slam_timing_r1_report.md) · [复核](../../docs/graduation/slam_timing_r1_review.md) | [档案](closed/SLAM-TIMING-R1/meta.md) | output/graduation/slam_timing_r1 |
-| CLOUD-BATCH-R1 | D02 点云写入批量综合对照 | planned | [方案](../../docs/graduation/cloud_batch_r1_prereg.md) | — | output/graduation/cloud_batch_r1 |
+| CLOUD-BATCH-R1 | D02 点云写入批量综合对照 | closed_limited | [报告](../../docs/graduation/cloud_batch_r1_report.md) · [复核](../../docs/graduation/cloud_batch_r1_review.md) | [档案](closed/CLOUD-BATCH-R1/meta.md) | output/graduation/cloud_batch_r1 |

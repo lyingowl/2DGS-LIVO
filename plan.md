@@ -1,8 +1,8 @@
 # 2DGS—FAST-LIVO2 毕业计划
 
-> CLOUD-BATCH-R1 · 已批准 D02 500/1000 点写入批量综合对照。
+> CLOUD-BATCH-R1 · D02 1,000 点组少写入 20.8%，有效更新率仅 +2.98%，全图 +0.096 dB，未达到晋级条件。默认保留 500 点。 下一项建议测试地图辅助定位，待批准。[报告](docs/graduation/cloud_batch_r1_report.md)
 
-> SLAM-TIMING-R1 · D02 在线更新计时通过：3,368 / 3,300 次有效更新，计时组差 −2.02%，共享地图锁请求到取得平均 14.15 ms。 下一轮建议比较点云写入批量，待批准。[报告](docs/graduation/slam_timing_r1_report.md)
+> SLAM-TIMING-R1 · D02 在线更新计时通过：3,368 / 3,300 次有效更新，计时组差 −2.02%，共享地图锁请求到取得平均 14.15 ms。 批量对照已实测。[报告](docs/graduation/slam_timing_r1_report.md)
 
 > VIEW-AUDIT-R1 · CPU 诊断完成。下一轮建议在 D02 区分在线更新的渲染、反传及主机等待，已由 SLAM-TIMING-R1 完成。[报告](docs/graduation/view_audit_r1_report.md)
 

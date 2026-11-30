@@ -1,6 +1,8 @@
 # 当前研究状态（Current State）
 
-SLAM-TIMING-R1 D02 在线更新计时通过：3,368 / 3,300 次有效更新，计时组差 −2.02%，共享地图锁请求到取得平均 14.15 ms。 下一轮建议比较点云批量，待批准。[报告](../docs/graduation/slam_timing_r1_report.md)
+CLOUD-BATCH-R1 D02 1,000 点组少写入 20.8%，有效更新率仅 +2.98%，全图 +0.096 dB，未达到晋级条件。默认保留 500 点。[报告](../docs/graduation/cloud_batch_r1_report.md)
+
+SLAM-TIMING-R1 D02 在线更新计时通过：3,368 / 3,300 次有效更新，计时组差 −2.02%，共享地图锁请求到取得平均 14.15 ms。 批量对照已实测。[报告](../docs/graduation/slam_timing_r1_report.md)
 
 VIEW-AUDIT-R1 已有限结案。两场景在终点多数留出视角有近邻，D02 的 47 个离窗训练帧中有 27 帧画质下降。后续 SLAM-TIMING-R1 已完成计时对照。[本轮结果](../docs/graduation/view_audit_r1_report.md)
 
@@ -17,7 +19,7 @@ VIEW-AUDIT-R1 已有限结案。两场景在终点多数留出视角有近邻，
 
 ## In flight（运行中任务）
 
-- CLOUD-BATCH-R1 准备执行，cloud-batch-r1.service，两次训练与留出评测共用 12 分钟预算。
+- none。CLOUD-BATCH-R1 四个阶段完成，13:00:44 UTC 结束。
 - **宿主机 GPU 锁状态提示**：台式机 RTX 3060 若仍保持 `100.00 W / 1455 MHz` 仿真锁，用户可在交接后按需恢复默认：`sudo nvidia-smi -i 0 -rgc && sudo nvidia-smi -i 0 -pl 170`（如已恢复默认则无需操作）。
 
 ## `SLAM-POSE-R1` 6 臂实机汇总（`seed=1`, `100.0 W / 1455.0 MHz` + `6144 MiB`）

@@ -1,6 +1,7 @@
 """Compare the two archived D02 runs on the preregistered denominators."""
 import argparse
 import csv
+import hashlib
 import math
 import json
 import sys
@@ -94,6 +95,14 @@ def main():
     parser.add_argument("root", type=Path)
     args = parser.parse_args()
     batch = timing.read_jsonl(args.root / "batch.jsonl")
+    if batch[-1]["event"] == "batch_stop":
+        plan = timing.read_json(args.root / "continue_preflight.json")
+        assert plan["prior_batch_sha256"] == hashlib.sha256((args.root / "batch.jsonl").read_bytes()).hexdigest()
+        assert plan["prior_preflight_sha256"] == hashlib.sha256((args.root / "preflight.json").read_bytes()).hexdigest()
+        batch = timing.read_jsonl(args.root / "continue_batch.jsonl")
+        assert [(row["arm"], row["stage"]) for row in batch if row["event"] == "stage_start"] == [
+            ("d02_500", "eval"), ("d02_1000", "train"), ("d02_1000", "eval")]
+        assert batch[-1]["combined_budget_upper_seconds"] <= 720
     assert batch[-1]["event"] == "batch_complete" and 0 < batch[-1]["elapsed_seconds"] <= 720
     views = identities()
     base, first, regions_a = arm(args.root / "d02_500", views)

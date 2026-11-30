@@ -43,7 +43,7 @@ Resource-constrained (RTX 3060 Laptop 6 GB, 320×240, ROS 1× ~20 Hz) online, ca
 
 ## Level 2 — Step cards (granularity of a single round)
 
-G10/G14 · CLOUD-BATCH-R1：检验点云写入批量的速度、画质及运行约束。
+G10/G14 · CLOUD-BATCH-R1：D02 1,000 点组少写入 20.8%，有效更新率仅 +2.98%，全图 +0.096 dB，未达到晋级条件。默认保留 500 点。[记录](../docs/graduation/cloud_batch_r1_report.md)
 
 G10/G14 · SLAM-TIMING-R1：D02 在线更新计时通过：3,368 / 3,300 次有效更新，计时组差 −2.02%，共享地图锁请求到取得平均 14.15 ms。 [记录](../docs/graduation/slam_timing_r1_report.md)
 

@@ -138,3 +138,5 @@ Add new events at the **bottom**.
 2026-11-30 UTC | VIEW-AUDIT-R1 | D02/Oxford 逐帧覆盖、离窗回放与计时证据有限结案，零 GPU。[报告](../docs/graduation/view_audit_r1_report.md)
 
 2026-11-30 UTC | SLAM-TIMING-R1 | D02 在线更新计时通过：3,368 / 3,300 次有效更新，计时组差 −2.02%，共享地图锁请求到取得平均 14.15 ms。 [报告](../docs/graduation/slam_timing_r1_report.md)
+
+2026-11-30 UTC | CLOUD-BATCH-R1 | D02 1,000 点组少写入 20.8%，有效更新率仅 +2.98%，全图 +0.096 dB，未达到晋级条件。默认保留 500 点。 [报告](../docs/graduation/cloud_batch_r1_report.md)
