@@ -43,6 +43,8 @@ Resource-constrained (RTX 3060 Laptop 6 GB, 320×240, ROS 1× ~20 Hz) online, ca
 
 ## Level 2 — Step cards (granularity of a single round)
 
+G10 · SLAM-POSE-R4：在共同源时间戳上比较后端位姿精修含深度和仅用图像的位置误差。[验证卡](../docs/graduation/slam_pose_r4_prereg.md)
+
 G10 · SLAM-POSE-R3 已有限结案。77 个共同源时间戳的修复组 RMSE 比自身原始值高 2.62 cm，比对照组高 2.59 cm。G10 保持开放。[结案档案](experiments/closed/SLAM-POSE-R3/meta.md)
 
 G10/G5/G12 · SLAM-POSE-R2 已有限结案。D02 在 68 个共同时间点上未降低位置误差；Oxford 10 步对照收尾超时，5 步配对待测。G10 保持开放。[结案记录](experiments/closed/SLAM-POSE-R2/meta.md)

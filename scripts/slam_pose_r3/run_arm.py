@@ -93,14 +93,14 @@ def eval_argv(dest: Path) -> list[str]:
             "--arm", BASE_ARM, "--max-gaussians", str(CAP), "--run-dir", str(dest)]
 
 
-def evaluate(arm: str, dest: Path) -> int:
+def evaluate(arm: str, dest: Path, *, batch_root: Path = DEST) -> int:
     result = json.loads((dest / "run_result.json").read_text())
     if result.get("status") != "ok" or result.get("arm") != arm:
         raise ValueError(f"successful training record for {arm} required in {dest}")
     if (dest / "eval_stage2_m3dgr").exists():
         raise FileExistsError(dest / "eval_stage2_m3dgr")
     cmd = eval_argv(dest)
-    plan = json.loads((DEST / "preflight.json").read_text())
+    plan = json.loads((batch_root / "preflight.json").read_text())
     if plan["arms"][arm]["eval"] != cmd:
         raise ValueError("evaluation command differs from batch preflight")
     with (dest / "eval_command.json").open("x", encoding="utf-8") as f:

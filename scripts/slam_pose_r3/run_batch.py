@@ -87,24 +87,24 @@ def preflight():
     }
 
 
-def check_service():
+def check_service(unit=UNIT, runtime="14min 55s"):
     expected = {
         "MainPID": str(os.getpid()),
         "InvocationID": os.environ.get("INVOCATION_ID"),
-        "RuntimeMaxUSec": "14min 55s",
+        "RuntimeMaxUSec": runtime,
         "TimeoutStopUSec": "4s",
         "KillMode": "control-group",
         "Type": "exec",
     }
     if not expected["InvocationID"]:
-        raise ValueError(f"run inside the budgeted {UNIT} systemd user service")
+        raise ValueError(f"run inside the budgeted {unit} systemd user service")
     output = subprocess.check_output(
-        ["systemctl", "--user", "show", UNIT, *(f"--property={key}" for key in expected)],
+        ["systemctl", "--user", "show", unit, *(f"--property={key}" for key in expected)],
         env=dict(os.environ, LC_ALL="C"), text=True, timeout=5,
     )
     props = dict(line.split("=", 1) for line in output.splitlines() if "=" in line)
     if props != expected:
-        raise ValueError(f"unexpected {UNIT} properties {props}, expected {expected}")
+        raise ValueError(f"unexpected {unit} properties {props}, expected {expected}")
     return props
 
 
@@ -155,13 +155,13 @@ def run_stage(argv, log_path, deadline, *, work_dir=None, archive=None):
     return proc.returncode
 
 
-def training_checks(arm, folder, plan):
+def training_checks(arm, folder, plan, *, emit=save_event):
     from scripts.slam_pose_r3.summarize_attempts import summarize
 
     result = json.loads((folder / "run_result.json").read_text())
     if result.get("wall_timeout"):
         raise TimeoutError(f"{arm} exceeded its training wall limit")
-    check_training(arm, folder, emit=save_event)
+    check_training(arm, folder, emit=emit)
     executed = json.loads((folder / "executed_pose_loss.json").read_text())
     expected = plan["arms"][arm]["commands"]
     if (any(executed[key] != value for key, value in expected["loss"].items())
