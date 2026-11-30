@@ -43,6 +43,8 @@ Resource-constrained (RTX 3060 Laptop 6 GB, 320×240, ROS 1× ~20 Hz) online, ca
 
 ## Level 2 — Step cards (granularity of a single round)
 
+G10/G5/G12 · SLAM-POSE-R2 将在固定预算下分别判断 D02 重复调整是否降低共同时间点的位置误差、Oxford 五步是否节省时间且定位误差不升。[预注册](../docs/graduation/slam_pose_r2_prereg.md)
+
 A round is a node under a goal and must be answerable by yes/no/not_measured. Template fields (also in
 [`experiments/TEMPLATE.md`](experiments/TEMPLATE.md)): `Goal` · `Question` · `Arms` · `Metric+denominator` · `Pass criterion` ·
 `Budget/stop` · `Artifacts` · `Reviewer`. Example decomposition of the current work:

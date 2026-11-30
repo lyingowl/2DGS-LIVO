@@ -320,7 +320,8 @@ def _prepare_oxford_governance(work_dir: Path, run_id: str) -> None:
     assemble_oxf_pose_workcopy(work_dir / "workcopy")
 
 
-def _run_live(arm: str, run_id: str, work_dir: Path, dest_dir: Path, max_gaussians: Optional[int]) -> int:
+def _run_live(arm: str, run_id: str, work_dir: Path, dest_dir: Path, max_gaussians: Optional[int],
+              *, commands: Optional[Dict[str, Any]] = None, env: Optional[Dict[str, str]] = None) -> int:
     if dest_dir.exists() or work_dir.exists():
         raise SystemExit(f"refusing to overwrite existing {dest_dir} or {work_dir}")
     chk = preflight_arm(arm, max_gaussians, dry_run=False)
@@ -340,13 +341,13 @@ def _run_live(arm: str, run_id: str, work_dir: Path, dest_dir: Path, max_gaussia
     else:
         _prepare_oxford_governance(work_dir, run_id)
 
-    cmds = build_arm_commands(arm, work_dir, run_id, max_gaussians=max_gaussians)
+    cmds = commands if commands is not None else build_arm_commands(arm, work_dir, run_id, max_gaussians=max_gaussians)
     _write_json(work_dir / "commands.json", cmds)
 
     port = _alloc_free_port()
     uri = f"http://127.0.0.1:{port}"
     ros_py = "/opt/ros/noetic/lib/python3/dist-packages"
-    base_env = dict(os.environ)
+    base_env = dict(os.environ if env is None else env)
     pp_front = [str(work_dir / "workcopy")] if spec["domain"] == "oxf" else [str(ROOT)]
     base_env.update({
         "ROS_HOSTNAME": "127.0.0.1", "ROS_IP": "127.0.0.1", "ROS_MASTER_URI": uri,
@@ -358,7 +359,7 @@ def _run_live(arm: str, run_id: str, work_dir: Path, dest_dir: Path, max_gaussia
 
     logs = {k: (work_dir / f"{k}.log").open("w", encoding="utf-8") for k in ("roscore", "publisher", "train")}
     procs: Dict[str, Optional[subprocess.Popen]] = {"roscore": None, "publisher": None, "train": None}
-    result: Dict[str, Any] = {"schema": "slam-pose-r1-run-v1", "arm": arm, "run_id": run_id, "port": port, "started_utc": _now_utc()}
+    result: Dict[str, Any] = {"schema": "slam-pose-r1-run-v1", "arm": cmds["arm"], "run_id": run_id, "port": port, "started_utc": _now_utc()}
     t0 = time.monotonic()
     try:
         procs["roscore"] = subprocess.Popen(

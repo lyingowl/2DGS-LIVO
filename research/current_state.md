@@ -31,10 +31,12 @@
 
 - **证据链**：[SLAM-POSE-R1 报告](../docs/graduation/slam_pose_fix_report.md) · [REV-SLAM-POSE-R1](../docs/graduation/slam_pose_fix_review.md) · [Architect checkpoint](../docs/arch/slam_pose_fix_checkpoint.md) · [closed dossier](experiments/closed/SLAM-POSE-R1/meta.md) · [Track B SOP](../docs/graduation/track_b_capture_protocol.md)
 
-## 下一步建议
+本轮执行 [SLAM-POSE-R2 验证卡](../docs/graduation/slam_pose_r2_prereg.md)，总预算 45 分钟，用户批准由独立 Codex 审查。
 
-1. **候选 A（连续定位优化 `G10` + Oxford 补齐）**：修复 `eval_oxf_pose_r1.py` `_parse_fps` 列名 bug 并开启 `--run-tls`；室外测 `pose_refine_steps=4–5` 回收算力预算，室内动态测 `--pose_refine_mode window` 连续滑动窗口 BA（闭环 `PR1-E3`/`PR1-E4`）；
-2. **候选 B（Track B 采集 `G13`/`G15` + Phase D 扩展 + Stage 3 多 seed）**：按 [track_b_capture_protocol.md](../docs/graduation/track_b_capture_protocol.md) 采集 `TB-S1..S6`、推进 `/home/zcyf/dataset_search`（`M2DGR` / `UrbanNav`）前端回放及 Stage 3 $2^3 \times 3$ 种子（`G4`/`G8`/`G14`–`G17`）。
+## 已选候选 A
+
+1. **已选 A（连续定位优化 `G10` + Oxford 补齐）**：修复 `eval_oxf_pose_r1.py` `_parse_fps` 列名 bug 并开启 `--run-tls`；室外测 `pose_refine_steps=4–5` 回收算力预算，室内动态测 `--pose_refine_mode window` 连续滑动窗口 BA（闭环 `PR1-E3`/`PR1-E4`）；
+2. **暂缓 B（Track B 采集 `G13`/`G15` + Phase D 扩展 + Stage 3 多 seed）**：按 [track_b_capture_protocol.md](../docs/graduation/track_b_capture_protocol.md) 采集 `TB-S1..S6`、推进 `/home/zcyf/dataset_search`（`M2DGR` / `UrbanNav`）前端回放及 Stage 3 $2^3 \times 3$ 种子（`G4`/`G8`/`G14`–`G17`）。
 
 ## 历史引用依赖
 

@@ -1,5 +1,7 @@
 # 2DGS—FAST-LIVO2 毕业计划
 
+> [SLAM-POSE-R2] 用户已选候选 A，批准单种子四臂共 45 分钟及独立 Codex 复核。[验证卡](docs/graduation/slam_pose_r2_prereg.md)
+
 > 2026-11-30 UTC 交接复核：`SLAM-QUAL-R1` 已有单种子运行及 TLS 补算，存在配置偏离和显存硬停止，待独审。[运行档案](research/experiments/active/SLAM-QUAL-R1/meta.md)
 
 > 导航：流程规范 [research/protocol.md](research/protocol.md)｜目标树 [goal_tree.md](research/goal_tree.md)｜主张账本 [claim_ledger.md](research/claims/claim_ledger.md)｜讨论基线 [thesis_innovation_and_targets_20261122.md](dissertation/thesis_innovation_and_targets_20261122.md)｜实验索引 [INDEX.md](research/experiments/INDEX.md)｜时间线 [timeline.md](research/timeline.md)｜历史快照 [plan_history/](research/archive/plan_history/)｜文档地图 [docs/README.md](docs/README.md)。
