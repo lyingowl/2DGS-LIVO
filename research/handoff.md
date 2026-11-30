@@ -1,10 +1,14 @@
 # Handoff Note
 
-**更新时间**：2026-11-30 UTC（`SLAM-QUAL-R1` 交接复核）
+**更新时间**：2026-11-30 UTC（`SLAM-POSE-R2` 结案）
 
-七套 CPU 脚本通过。独审接受负结果，现已有限结案。复核参数偏离、Oxford 显存超限和 TLS 几何退化的证据见档案。[复核档案](experiments/closed/SLAM-QUAL-R1/meta.md)
+## 最近一轮
 
-## 本轮接手要点
+`SLAM-POSE-R2` 已停止，GPU 无计算任务。D02 成对结果已核验；Oxford 在第一个臂收尾时超时，退出码 124，检查点保留在原目录。历史两次训练的配置存在差异，Oxford 的步数选择仍需受控配对。硬截止与单种子限制见[本轮报告](../docs/graduation/slam_pose_r2_report.md)。
+
+## 之前轮次
+
+`SLAM-QUAL-R1` 已独审结案。参数偏离、Oxford 显存超限和 TLS 几何退化的证据见[档案](experiments/closed/SLAM-QUAL-R1/meta.md)。
 
 1. **`SLAM-POSE-R1` 已完成并获独立只读审查 `REV-SLAM-POSE-R1: PASS`**（零阻塞勘误，附 `PR1-E1..PR1-E5`）：
    - **正式场景治理**：`M3DGR Occlusion01` (`occ_b0/bd3/bdg3`) 已于 `DEC-058` **正式作废（INVALIDATED）**（真值为纯青色镜头遮挡屏，严禁引用），并排除剧烈光照变化的 `Varying-illu01`。有效评测严格限定于正常光照 `D02` 与 `Oxford keble_04`。

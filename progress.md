@@ -1,15 +1,5 @@
-# 当前轮次进展（Progress）
+# 当前轮次进展
 
-> 2026-11-30 UTC 交接复核：`SLAM-QUAL-R1` 已有单种子运行及 TLS 补算，独审接受配置偏离、几何退化和显存超限的负结果，已有限结案。[运行档案](research/experiments/closed/SLAM-QUAL-R1/meta.md)
+`SLAM-POSE-R2` 已有限结案。D02 的 68 个共同时间点上，重复调整未改善位置误差，累计调整耗时由 0.88 s 增至 16.71 s。Oxford 的 10 步对照在保存检查点后超时，进程内预留显存峰值超限 58 MiB。5 步臂与 Oxford 正式评测未启动。批次耗时 14 分 11 秒。[报告](docs/graduation/slam_pose_r2_report.md) · [独审](docs/graduation/slam_pose_r2_review.md)
 
-> 历史轮次日志已按规范归档至 `research/archive/legacy/`；最近归档：[`progress_before_slam_pose_r1_close_20261129.md`](research/archive/legacy/progress_before_slam_pose_r1_close_20261129.md) · [`progress_before_stage2_m3dgr_close_20261128.md`](research/archive/legacy/progress_before_stage2_m3dgr_close_20261128.md) · [`progress_before_phase_a_close_20261126.md`](research/archive/legacy/progress_before_phase_a_close_20261126.md)。
-
-## 最新一轮：`SLAM-POSE-R1`（在线 SE(3) 位姿精修、轨迹桥接、`--cred_d2_raw_cadence` 与 Oxford `--white_background`）+ `Occlusion01` 正式作废
-
-- **结论与裁定**：`SLAM-POSE-R1` **`closed / REV-SLAM-POSE-R1 PASS`**（零阻塞勘误，附 `PR1-E1..PR1-E5`），同时**正式作废 `M3DGR Occlusion01`（纯青色遮挡屏）并排除 `Varying-illu01`**（[DEC-058](research/decisions.md#dec-058-slam-pose-r1-结案与-occlusion01-正式作废)，独立审查 [REV-SLAM-POSE-R1](docs/graduation/slam_pose_fix_review.md)）；**`G4 / G8 / G10 / G14 / G15 / G16 / G17` 均如实维持 `open`**。
-- **代码健康与纯 CPU 门禁（`checkpoint: ok`）**：`code_metrics.py` 实证 `train_slam.py=7516`、**`training()=3060 <= 3072 (-12` 净缩)**、`flags=271 (+15` `[SLAM-POSE-R1, experimental]` 默认关闭)、`ros_bridge=1325`/`replay_bridge=967`/`gaussian_renderer=286`/冻结 `A6` `0` 改动、`scene/__init__=2229`、`scene/gaussian_model=1523 [_merge=158]`、`utils=51`、`scripts=391`；AST `<= 139 <= 150`；`slam_pose_bridge_test.py` `5/5`、`slam_pose_r1_test.py` `4/4`、`stage2_m3dgr_test.py` `4/4` PASS；7 次失败/试探尝试原样留档。
-- **6 臂实机/因果回放结果（`seed=1`, `100.0 W / 1455.0 MHz` + `6144 MiB`, `0` 泄漏, `0` OOM, `hard_stops=[]`）**：
-  - **动态 `D02`（4 臂，`140 s`）**：`--cred_d2_raw_cadence` 闭环 `S2-E3`（`q_mean` 4.11× `0.1259->0.5170`, `dyn_ratio 86.3%->38.3%`, `CRED P95=12.81–13.66 ms`）；`d02_fix_b0` 修复灰雾崩塌（`15.9435 dB`, `outside_box 16.8920`, `LPIPS 0.5599`, `22.0 iter/s`, `954 MiB`, `ATE 0.1288 m`）；`d02_fix_bdg_pose`（`15.4698 dB`, `24.2 iter/s`, `842 MiB`, `Δ_forget 1.8756 dB [-23.3%]`, `N=177,902<=183,206`, `ATE 0.1298->0.1300 m`, `pose acc 1/78`）在零语义先验下**视觉消除行走人影鬼影**（`rep_11_fixed_11.png`）。
-  - **静态 `Oxford keble_04`（2 臂，`360 s`, `--white_background`）**：消除天空黑洞（`near_black 0.002%–0.005%`），官方 NVS-128 **`+4.49 dB`**（`17.4053`）/ `out105 +5.00 dB`（`17.5216`），同域 `raw_virtual_rgb 20.3887`（`oxf_fix_b0`）与 **`20.4729 (in) / 19.7430 (all) dB`**（`oxf_fix_bdg_pose`）；`oxf_fix_bdg_pose` 消除遗忘（`+2.5080 -> -0.2026 dB`）并达 `PoseRefiner 247/248 (99.60%)`（`ATE mean 0.0350->0.0343 m [-2.2%]`, `med -6.1%`, `RPE trans 2.3762->2.3700 m`, `RMSE 0.0366->0.0381 m`, `4,380 MiB`, `tls_360s: not_run`）。
-- **Phase D 原始包盘点**：`/home/zcyf/dataset_search`（`M2DGR` `door_01.bag 5.7 GiB`, `street_01.bag 5.9 GiB`, `walk_01.bag.partial`; `UrbanNav` `Medium-Urban-1.bag 30 GiB` + `Deep`/`Harsh` + GT，`not_measured`）。
-- **产物与文档链**：`output/graduation/slam_pose_r1/`；[prereg](docs/graduation/slam_pose_fix_prereg.md) · [landing](docs/arch/slam_pose_fix_landing.md) · [report](docs/graduation/slam_pose_fix_report.md) · [review `REV-SLAM-POSE-R1`](docs/graduation/slam_pose_fix_review.md) · [checkpoint](docs/arch/slam_pose_fix_checkpoint.md) · [closed dossier](research/experiments/closed/SLAM-POSE-R1/meta.md) · [关停快照](research/archive/plan_history/plan_history_slam_pose_r1_close_20261129.md)。
+历史进展见[上一版记录与归档索引](research/archive/legacy/progress_before_slam_pose_r2_close_20261130.md)。

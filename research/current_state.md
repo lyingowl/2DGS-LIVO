@@ -1,8 +1,6 @@
 # 当前研究状态（Current State）
 
-**更新时间**：2026-11-30 UTC（`SLAM-QUAL-R1` 交接复核）
-
-四个最终臂已有输出。Oxford 两臂 TLS 已用原深度补算，Chamfer 均较 Phase A 退化；完整臂触发显存门。配置偏离预注册。独审接受负结果，已有限结案。[复核档案](experiments/closed/SLAM-QUAL-R1/meta.md)
+**更新时间**：2026-11-30 UTC。`SLAM-POSE-R2` 有限结案。D02 重复调整花费更多时间，定位误差没有下降。Oxford 的 10 步对照在保存检查点后触发 480 秒硬截止，进程内峰值预留显存也超过上限 58 MiB，5 步对比待测。此前的 `SLAM-QUAL-R1` 已由独立审查接受为单种子负结果。[R2 结果](../docs/graduation/slam_pose_r2_report.md) · [质量轮次档案](experiments/closed/SLAM-QUAL-R1/meta.md)
 
 ## 项目阶段与核心裁定
 
@@ -15,7 +13,7 @@
 
 ## In flight（运行中任务）
 
-- `SLAM-POSE-R2`，06:46:30 UTC 启动，单一 45 分钟总预算；状态与退出码保存在 `output/graduation/slam_pose_r2/batch.jsonl`，宿主机单元 `slam-pose-r2-20261130.service`。
+- **none**。本轮已于 07:00:41 UTC 停止，服务退出，显卡计算进程数为 0。
 - **宿主机 GPU 锁状态提示**：台式机 RTX 3060 若仍保持 `100.00 W / 1455 MHz` 仿真锁，用户可在交接后按需恢复默认：`sudo nvidia-smi -i 0 -rgc && sudo nvidia-smi -i 0 -pl 170`（如已恢复默认则无需操作）。
 
 ## `SLAM-POSE-R1` 6 臂实机汇总（`seed=1`, `100.0 W / 1455.0 MHz` + `6144 MiB`）
@@ -31,12 +29,9 @@
 
 - **证据链**：[SLAM-POSE-R1 报告](../docs/graduation/slam_pose_fix_report.md) · [REV-SLAM-POSE-R1](../docs/graduation/slam_pose_fix_review.md) · [Architect checkpoint](../docs/arch/slam_pose_fix_checkpoint.md) · [closed dossier](experiments/closed/SLAM-POSE-R1/meta.md) · [Track B SOP](../docs/graduation/track_b_capture_protocol.md)
 
-本轮执行 [SLAM-POSE-R2 验证卡](../docs/graduation/slam_pose_r2_prereg.md)，总预算 45 分钟，用户批准由独立 Codex 审查。
+## 候选 A 的结论与剩余问题
 
-## 已选候选 A
-
-1. **已选 A（连续定位优化 `G10` + Oxford 补齐）**：修复 `eval_oxf_pose_r1.py` `_parse_fps` 列名 bug 并开启 `--run-tls`；室外测 `pose_refine_steps=4–5` 回收算力预算，室内动态测 `--pose_refine_mode window` 连续滑动窗口 BA（闭环 `PR1-E3`/`PR1-E4`）；
-2. **暂缓 B（Track B 采集 `G13`/`G15` + Phase D 扩展 + Stage 3 多 seed）**：按 [track_b_capture_protocol.md](../docs/graduation/track_b_capture_protocol.md) 采集 `TB-S1..S6`、推进 `/home/zcyf/dataset_search`（`M2DGR` / `UrbanNav`）前端回放及 Stage 3 $2^3 \times 3$ 种子（`G4`/`G8`/`G14`–`G17`）。
+D02 的 68 个共同时间点上，原始定位误差为 13.26 cm，每帧调整一次为 13.28 cm，允许重复调整为 13.30 cm。继续保留现有默认设置。Oxford 的 5 步收益尚无同配置配对证据；10 步对照此次就绪耗时 37.40 s（历史同配置为 16.94 s），收尾时触发硬截止。G10 保持开放。[结案档案](experiments/closed/SLAM-POSE-R2/meta.md)
 
 ## 历史引用依赖
 
