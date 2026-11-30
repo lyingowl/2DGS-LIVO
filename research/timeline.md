@@ -133,3 +133,4 @@ Add new events at the **bottom**.
 | 2026-11-30 | SLAM-POSE-R4 | D02 新增仅图像精修，与 R3 含深度臂配对。76 帧误差 17.03 vs 15.71 cm，前端原始 13.04 cm。新增实机 180.925 s。 | [报告](../docs/graduation/slam_pose_r4_report.md) |
 | 2026-11-30 | SLAM-POSE-R5 | 只评测无训练，关闭精修在 D02 fixed40 取得 16.70 dB，两种精修为 15.69 / 16.23 dB。 | [报告](../docs/graduation/slam_pose_r5_report.md) |
 | 2026-11-30 | SLAM-POSE-R5 画质补查 | CPU 复核最差 8/40 帧的框内外误差及 8 张既有代表面板的边缘误差，无新训练。 | [报告](../docs/graduation/slam_pose_r5_worst_frames.md) |
+| 2026-11-30 | EDGE-MAP-R1 | 同期 D02 双臂，框外/全图均值 +0.118/+0.058 dB，保留实验候选。 | [报告](../docs/graduation/edge_map_r1_report.md) |

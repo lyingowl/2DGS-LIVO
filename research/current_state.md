@@ -1,6 +1,6 @@
 # 当前研究状态（Current State）
 
-**更新时间**：2026-11-30 UTC。SLAM-POSE-R5 有限结案。D02 fixed40 上，关闭后端精修的地图画质最好（16.70 dB），继续采用前端位姿。[报告](../docs/graduation/slam_pose_r5_report.md)
+**更新时间**：2026-11-30 UTC。EDGE-MAP-R1 单种子小幅通过。框外平均 PSNR 提高 0.118 dB，全图提高 0.058 dB，LPIPS 略差。正式配置仍关闭边缘加权，待多种子复验。[报告](../docs/graduation/edge_map_r1_report.md)
 
 ## 项目阶段与核心裁定
 
@@ -13,7 +13,7 @@
 
 ## In flight（运行中任务）
 
-- **none**。R5 评测已完成，服务成功退出，显卡无计算进程。
+- **none**。两臂和评测已于 11:19:44 UTC 完成。
 - **宿主机 GPU 锁状态提示**：台式机 RTX 3060 若仍保持 `100.00 W / 1455 MHz` 仿真锁，用户可在交接后按需恢复默认：`sudo nvidia-smi -i 0 -rgc && sudo nvidia-smi -i 0 -pl 170`（如已恢复默认则无需操作）。
 
 ## `SLAM-POSE-R1` 6 臂实机汇总（`seed=1`, `100.0 W / 1455.0 MHz` + `6144 MiB`）
@@ -35,7 +35,7 @@ D02 的 68 个共同时间点上，原始定位误差为 13.26 cm，每帧调整
 
 D02 的 CPU 补查确认 UID 80 至少接受过 7 次调整，窗口内与回放时的修正均有留存。稀疏激光深度可使定位误差计算产生 NaN，后续 R3 已完成该修复对照。[补查与待批计划](../docs/graduation/slam_pose_r2_d02_pose_audit.md)
 
-R4 已完成深度项对照。R5 已完成该画质比较，CPU 补查已定位低分帧的前景影响及框外高对比细节误差；下一轮建议在关闭精修时测试一次可信边缘的颜色损失加权。[补查证据](../docs/graduation/slam_pose_r5_worst_frames.md)
+R4 已完成深度项对照。R5 已完成该画质比较，CPU 补查已定位低分帧的前景影响及框外高对比细节误差；已完成可信边缘颜色加权的单种子对照。[补查证据](../docs/graduation/slam_pose_r5_worst_frames.md)
 
 ## 历史引用依赖
 

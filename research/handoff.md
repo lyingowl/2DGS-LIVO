@@ -4,6 +4,10 @@
 
 ## 最近一轮
 
+EDGE-MAP-R1 已有限结案。关闭后端精修时可信边缘加权达到单种子预注册条件，目前仅保留实验候选。[报告](../docs/graduation/edge_map_r1_report.md)
+
+## 前轮 R5
+
 R5 重评关闭精修的地图，复用两组已存结果。同一 40 帧上，关闭精修画质最好。[报告](../docs/graduation/slam_pose_r5_report.md)
 
 ## 前轮 R4
