@@ -1,5 +1,7 @@
 # 当前轮次进展（Progress）
 
+> 2026-11-30 UTC 交接复核：`SLAM-QUAL-R1` 已有单种子运行及 TLS 补算，存在配置偏离和显存硬停止，待独审。[运行档案](research/experiments/active/SLAM-QUAL-R1/meta.md)
+
 > 历史轮次日志已按规范归档至 `research/archive/legacy/`；最近归档：[`progress_before_slam_pose_r1_close_20261129.md`](research/archive/legacy/progress_before_slam_pose_r1_close_20261129.md) · [`progress_before_stage2_m3dgr_close_20261128.md`](research/archive/legacy/progress_before_stage2_m3dgr_close_20261128.md) · [`progress_before_phase_a_close_20261126.md`](research/archive/legacy/progress_before_phase_a_close_20261126.md)。
 
 ## 最新一轮：`SLAM-POSE-R1`（在线 SE(3) 位姿精修、轨迹桥接、`--cred_d2_raw_cadence` 与 Oxford `--white_background`）+ `Occlusion01` 正式作废

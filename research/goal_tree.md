@@ -17,6 +17,8 @@ Resource-constrained (RTX 3060 Laptop 6 GB, 320×240, ROS 1× ~20 Hz) online, ca
 - **Three restructured core innovations (B → pending validation)**: **Module D** (multimodal spatiotemporal class-agnostic dynamic credibility), **Module B** (credibility- & forgetting-aware fixed-budget keyframe scheduling, Priority #1), **Module G** (static-credibility-constrained adaptive 2DGS densification);
 - **Benchmark & evidence (C → pending freeze)**: Track A/B/C Resource-Constrained Dynamic LIVO-GS Online Mapping Benchmark, $\ge 3$-seed $2^3$ factorial ablation, fair external online comparison (or approved substitute), reproducible artifacts & closed independent reviews under strict A/B/C separation (`research/claims/claim_ledger.md`). Sources: `plan.md`, `research/objective.md`, `dissertation/thesis_innovation_and_targets_20261122.md`.
 
+2026-11-30 UTC · G5/G10/G12/G14–G16 补充：`SLAM-QUAL-R1` 已核对单种子运行与 TLS 补算。参数偏离、几何退化及显存硬门限制本轮结论。见[运行档案](experiments/active/SLAM-QUAL-R1/meta.md)。
+
 ## Level 1 — Goals (each is independently experimentable)
 
 | Goal | Question | Independent experiment (ID) | Pass criterion (source) | Depends on | Status / result |

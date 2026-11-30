@@ -1,6 +1,8 @@
 # 当前研究状态（Current State）
 
-**更新时间**：2026-11-29 UTC（`SLAM-POSE-R1` 结案与 `Occlusion01` 正式作废，[DEC-058](decisions.md#dec-058-slam-pose-r1-结案与-occlusion01-正式作废)）
+**更新时间**：2026-11-30 UTC（`SLAM-QUAL-R1` 交接复核）
+
+四个最终臂已有输出。Oxford 两臂 TLS 已用原深度补算，Chamfer 均较 Phase A 退化；完整臂触发显存门。参数偏离预注册，整轮通过条件未满足。[复核档案](experiments/active/SLAM-QUAL-R1/meta.md)
 
 ## 项目阶段与核心裁定
 

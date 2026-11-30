@@ -1,6 +1,8 @@
 # Handoff Note
 
-**更新时间**：2026-11-29 UTC（`SLAM-POSE-R1` 结案与 `Occlusion01` 正式作废，[DEC-058](decisions.md#dec-058-slam-pose-r1-结案与-occlusion01-正式作废)）
+**更新时间**：2026-11-30 UTC（`SLAM-QUAL-R1` 交接复核）
+
+七套 CPU 脚本通过。下一项是独立审查已有七次运行的参数、Oxford 显存硬停止和 TLS 补算；原始运行与补算的路径均在档案中。[复核档案](experiments/active/SLAM-QUAL-R1/meta.md)
 
 ## 本轮接手要点
 

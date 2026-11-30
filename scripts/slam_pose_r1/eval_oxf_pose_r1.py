@@ -391,17 +391,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     loc_sum = eval_oxford_localization(run_dir, GT_TUM)
 
     tls_sum = None
-    if args.run_tls and (nvs_dir / "depths").is_dir():
+    if args.run_tls:
         tls_dir = out_dir / "tls_360s"
         _run([
             py, str(EVAL_GEO_PY),
-            "--depth-dir", str(nvs_dir / "depths"), "--admitted-manifest", str(fit_roster),
+            "--depth-dir", str(nvs_dir / "admitted_depth"), "--admitted-manifest", str(fit_roster),
             "--references", str(ref_360), "--tls", str(TLS_CLOUD),
             "--roi-ref", str(ROI_360), "--out", str(tls_dir),
             "--allow-over-128", "--expected-admitted-schema", "oxford-b1-gradient-roster-v1",
             "--expected-roi-kind", "360s_full_window",
         ])
-        tls_sum = _jload(tls_dir / "geometry_metrics.json")
+        tls_sum = json.loads((tls_dir / "geometry_metrics.json").read_text(encoding="utf-8"))
 
     gpu_sum = _jload(run_dir / "gpu_telemetry_summary.json") or {}
     cred_sum = _jload(run_dir / "model" / "cred_d2_summary.json")

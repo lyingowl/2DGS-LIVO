@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import ast
 import csv
+import json
 import py_compile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import torch
 
@@ -17,6 +19,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.slam_pose_r1.build_oxf_pose_workcopy import assemble_oxf_pose_workcopy
+from scripts.slam_pose_r1 import eval_oxf_pose_r1 as oxford_eval
 from scripts.slam_pose_r1.eval_oxf_pose_r1 import _parse_fps
 from scripts.slam_qual_r1.run_slam_qual_r1 import build_qual_arm_commands
 from utils.loss_utils import ssim
@@ -111,6 +114,34 @@ class SlamQualR1Tests(unittest.TestCase):
                 any(kw.arg == "intrinsics" for c in cam_calls for kw in c.keywords),
                 f"{name} Camera() must pass intrinsics",
             )
+
+    def test_requested_tls_uses_rendered_admitted_depth(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            out = run / "eval"
+            depth = out / "nvs_and_depth" / "admitted_depth"
+            depth.mkdir(parents=True)
+            (run / "terminal_checkpoint").mkdir()
+            (run / "terminal_checkpoint" / "terminal_1.pth").touch()
+            (run / "governance").mkdir()
+            (run / "governance" / "leak_watchdog_status.json").write_text(
+                '{"status":"clean","leaks_detected":0}'
+            )
+
+            def stand_in_for_subprocess(cmd):
+                if cmd[1] == str(oxford_eval.EVAL_GEO_PY):
+                    self.assertEqual(Path(cmd[cmd.index("--depth-dir") + 1]), depth)
+                    tls_dir = Path(cmd[cmd.index("--out") + 1])
+                    tls_dir.mkdir()
+                    (tls_dir / "geometry_metrics.json").write_text('{"status":"measured"}')
+
+            args = ["--run-dir", tmp, "--out-dir", str(out), "--arm", "oxf_qual_b0",
+                    "--workcopy", tmp, "--run-tls"]
+            with patch.object(oxford_eval, "_resolve_oxford_roster", return_value=(out / "roster.json", None)), \
+                 patch.object(oxford_eval, "_run", side_effect=stand_in_for_subprocess):
+                self.assertEqual(oxford_eval.main(args), 0)
+            summary = json.loads((out / "oxf_pose_r1_summary.json").read_text())
+            self.assertEqual(summary["tls_360s"], {"status": "measured"})
 
     def test_workcopy_build_and_runner_commands(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

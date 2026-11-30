@@ -252,17 +252,19 @@ def test_code_health_ast_and_flag_tags() -> None:
     ts_src = (ROOT / "train_slam.py").read_text(encoding="utf-8")
     assert ts_src.count("[SLAM-POSE-R1, experimental]") == 15, "expected 15 tagged [SLAM-POSE-R1, experimental] flags"
 
-    proc = subprocess.run([sys.executable, str(ROOT / "research/tools/code_metrics.py")],
+    proc = subprocess.run([sys.executable, str(ROOT / "research/tools/code_metrics.py"), "--json"],
                           capture_output=True, text=True, check=True, cwd=str(ROOT))
-    out = proc.stdout
-    assert "flags= 271" in out, out
-    assert "ros_bridge.py" in out and "1325" in out, out
-    assert "replay_bridge.py" in out and "967" in out, out
-    # Confirm training() <= 3072
-    import re
-    m = re.search(r"\((\d+), 'training'\)", out)
-    assert m and int(m.group(1)) <= 3072, out
-    print(f"[PASS] test_code_health_ast_and_flag_tags (training={m.group(1)}<=3072, flags=271, max_fn={max_fn}<=150)")
+    core = json.loads(proc.stdout)["core"]
+    train = core["train_slam.py"]
+    # SLAM-QUAL-R1 adds three tagged options to the 271-option pose baseline.
+    assert ts_src.count("[SLAM-QUAL-R1, experimental]") == 3
+    assert train["add_argument"] == 271 + 3, train
+    assert core["ros_bridge.py"]["lines"] == 1325, core["ros_bridge.py"]
+    assert core["replay_bridge.py"]["lines"] == 967, core["replay_bridge.py"]
+    training_lines = next(lines for lines, name in train["longest_funcs"] if name == "training")
+    assert training_lines <= 3072, train
+    print(f"[PASS] test_code_health_ast_and_flag_tags (training={training_lines}<=3072, "
+          f"flags={train['add_argument']}, max_fn={max_fn}<=150)")
 
 
 def main() -> int:
