@@ -34,7 +34,7 @@ def save_event(event, **fields):
     print(row, flush=True)
 
 
-def check_training(arm, folder, *, emit=save_event):
+def check_training(arm, folder, *, emit=save_event, enforce_cred_p95=True):
     gpu = json.loads((folder / "gpu_telemetry_summary.json").read_text())
     reserved = float(gpu["torch_cuda_peaks_mib"]["max_reserved_mib"])
     cred = json.loads((folder / "model/cred_d2_summary.json").read_text())["latency"]
@@ -49,7 +49,8 @@ def check_training(arm, folder, *, emit=save_event):
          clock_max_mhz=gpu["max_graphics_clock_mhz"], audit=audit["status"],
          leaks=audit["leaks_detected"])
     if not (math.isfinite(reserved) and 0 < reserved <= MAX_RESERVED_MIB and cred["n"] > 0
-            and math.isfinite(p95) and 0 < p95 <= 20 and audit["status"] == "clean"
+            and math.isfinite(p95) and 0 < p95 and (not enforce_cred_p95 or p95 <= 20)
+            and audit["status"] == "clean"
             and audit["leaks_detected"] == 0 and gpu["active_throttle_mode"] == "external_hw_lock"
             and gpu["max_graphics_clock_mhz"] == 1455):
         raise RuntimeError(f"{arm} training gate failed")
