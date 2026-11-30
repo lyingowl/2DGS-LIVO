@@ -43,6 +43,8 @@ Resource-constrained (RTX 3060 Laptop 6 GB, 320×240, ROS 1× ~20 Hz) online, ca
 
 ## Level 2 — Step cards (granularity of a single round)
 
+G10 · EDGE-MAP-R1：框外平均 PSNR 是否提高且全图不下降？[预注册](../docs/graduation/edge_map_r1_prereg.md)
+
 G10 · SLAM-POSE-R5 已有限结案，D02 关闭精修平均 16.70 dB，高于两种精修地图。G10 整体开放。[报告](../docs/graduation/slam_pose_r5_report.md)
 
 G10 · SLAM-POSE-R4 已有限结案，76 帧配对，同协议含深度比仅图像低 1.32 cm；两者均高于前端，G10 开放。[结案档案](experiments/closed/SLAM-POSE-R4/meta.md)

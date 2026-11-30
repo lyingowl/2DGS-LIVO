@@ -9,7 +9,8 @@ Verifies:
   4. All 6 `SLAM-POSE-R1` arms dry-run cleanly (`d02_fix_{b0,pose_b0,bdg,bdg_pose}`, `oxf_fix_{b0,bdg_pose}`),
      Oxford workcopy assembles cleanly, every CLI flag exists in root `train_slam.py` & assembled Oxford `train_slam.py`,
      0 legacy YOLO/mask flags, 0 `/media/` refs.
-  5. `code_metrics.py` passes (`training() <= 3072`, `flags == 271`, all 15 new flags tagged `[SLAM-POSE-R1, experimental]`,
+  5. `code_metrics.py` passes (`training() <= 3072`, 271 pose-baseline flags plus declared later options,
+     all 15 pose flags tagged `[SLAM-POSE-R1, experimental]`,
      `ros_bridge=1325`, `replay_bridge=967`), AST `max_fn_len <= 150` across all new modules/scripts.
 """
 from __future__ import annotations
@@ -258,7 +259,14 @@ def test_code_health_ast_and_flag_tags() -> None:
     train = core["train_slam.py"]
     # SLAM-QUAL-R1 adds three tagged options to the 271-option pose baseline.
     assert ts_src.count("[SLAM-QUAL-R1, experimental]") == 3
-    assert train["add_argument"] == 271 + 3, train
+    edge_flags = [
+        node for node in ast.walk(ast.parse(ts_src)) if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument"
+        and any(kw.arg == "help" and isinstance(kw.value, ast.Constant)
+                and "[EDGE-MAP-R1, experimental]" in kw.value.value for kw in node.keywords)
+    ]
+    assert len(edge_flags) == 1 and edge_flags[0].args[0].value == "--credible_edge_l1"
+    assert train["add_argument"] == 271 + 3 + 1, train
     assert core["ros_bridge.py"]["lines"] == 1325, core["ros_bridge.py"]
     assert core["replay_bridge.py"]["lines"] == 967, core["replay_bridge.py"]
     training_lines = next(lines for lines, name in train["longest_funcs"] if name == "training")

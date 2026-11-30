@@ -747,7 +747,7 @@ def _build_dens_g2_adapter(slam_args):
 
 def _compute_weighted_rgb_loss(image, gt_image, residual_map, dynamic_mask,
                                slam_args, iteration, opt, l1_loss_fn, ssim_fn,
-                               cred_adapter=None, viewpoint_cam=None):
+                               cred_adapter=None, viewpoint_cam=None, model_path=None):
     """Extracted RGB loss block supporting legacy masks and CRED-D2 soft q_hat weights."""
     static_pixel_mask = torch.ones_like(residual_map, dtype=torch.bool)
     if bool(getattr(slam_args, 'exclude_dynamic_from_rgb_loss', False)) and dynamic_mask is not None:
@@ -796,7 +796,11 @@ def _compute_weighted_rgb_loss(image, gt_image, residual_map, dynamic_mask,
     elif cred_w is not None:
         _active_w = cred_w
         robust_mask_ratio = cred_w.mean()
-        Ll1 = (torch.abs(image - gt_image) * cred_w).sum() / cred_w.sum().clamp_min(1.0) / image.shape[0]
+        l1_weights = cred_w
+        if getattr(slam_args, 'credible_edge_l1', False):
+            from utils.credible_edge_loss import apply_credible_edge_weights
+            l1_weights = apply_credible_edge_weights(cred_w, q_hat, gt_image, viewpoint_cam, iteration, model_path)
+        Ll1 = (torch.abs(image - gt_image) * l1_weights).sum() / l1_weights.sum().clamp_min(1.0) / image.shape[0]
     else:
         Ll1, rgb_loss_prod = _compute_rgb_loss(image, gt_image, l1_loss_fn, ssim_fn, opt.lambda_dssim)
     if (rgb_loss_prod is None and cred_w is not None and _active_w is not None
@@ -5561,14 +5565,12 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 _sub.add('voxupdate', _ts_bd)
                 _ts_bd = time.time()
 
-            robust_mask_ratio = torch.tensor(1.0, device=image.device)
-            _rgb_loss_from_production = None
             if _sub is not None:
                 _sub.add('mask', _ts)
             _ts = time.time()
             static_pixel_mask, robust_mask_ratio, Ll1, _rgb_loss_from_production = _compute_weighted_rgb_loss(
-                image, gt_image, residual_map, dynamic_mask, slam_args, iteration,
-                opt, l1_loss, ssim, cred_adapter=_cred_adapter, viewpoint_cam=viewpoint_cam)
+                image, gt_image, residual_map, dynamic_mask, slam_args, iteration, opt, l1_loss, ssim,
+                cred_adapter=_cred_adapter, viewpoint_cam=viewpoint_cam, model_path=dataset.model_path)
             if _sub is not None:
                 _sub.add('rgbloss', _ts)
             _ts = time.time()
@@ -7412,6 +7414,8 @@ if __name__ == "__main__":
                         help='[CRED-D2, experimental] Suppress <=25 ms FAST-LIVO2 dual-branch odom sawtooth pairs.')
     parser.add_argument('--cred_d2_loss_weight', action='store_true', default=False,
                         help='[CRED-D2, experimental] Weight photometric L1 loss by floored soft posterior q_hat.')
+    parser.add_argument('--credible_edge_l1', action='store_true', default=False,
+                        help='[EDGE-MAP-R1, experimental] Boost credible training-view Sobel edges in CRED-weighted L1.')
     parser.add_argument('--cred_d2_soft_floor', type=float, default=0.05,
                         help='[CRED-D2, experimental] Minimum soft L1 loss weight floor in [0,1].')
     parser.add_argument('--cred_d2_feed_sched_b', action='store_true', default=False,
