@@ -128,3 +128,4 @@ Add new events at the **bottom**.
 | 2026-11-30 | SLAM-QUAL-R1 交接复核 | 七套 CPU 脚本通过；利用既有深度补算两臂 Oxford TLS，各核验 248/248 个相机。记录参数偏离与显存硬停止，待独审。 | [档案](experiments/closed/SLAM-QUAL-R1/meta.md) |
 | 2026-11-30 | SLAM-QUAL-R1 结案 | 独审接受七次运行记录，画质、几何及显存条件未全部通过；状态为 closed_limited。工程检查安排后续 G12 等价重构。 | [独立审查](../docs/graduation/slam_qual_r1_review.md) · [工程检查](../docs/arch/slam_qual_r1_checkpoint.md) |
 | 2026-11-30 | SLAM-POSE-R2 | 3 次训练启动，D02 两臂完成并配对评测。D02 重复调整未改善定位；Oxford 10 步对照保存检查点后超时，5 步与配对评测待测。整批 14 分 11 秒。 | [报告](../docs/graduation/slam_pose_r2_report.md) |
+| 2026-11-30 | SLAM-POSE-R2 D02 CPU 补查 | 复核原始、离窗、最终三处位姿；定位到稀疏激光深度的非有限损失，真实拒绝次数未知。 | [证据](../docs/graduation/slam_pose_r2_d02_pose_audit.md) |

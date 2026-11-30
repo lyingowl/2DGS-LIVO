@@ -11,3 +11,5 @@
 D02 两臂完成。共同的 68 帧上，重复调整未降低位置误差。Oxford 10 步对照已处理 359.996 s 源数据并保存检查点，收尾超时，退出 124；留存的进程内显存峰值 4666 MiB 高于 4608 MiB。5 步臂与两臂评测均未启动。06:46:30–07:00:41 UTC 共 14 分 11 秒，未重试。完整运行账本见报告。
 
 本轮结果独审为独立 Codex 6.2 Sol（`/root/results_review`）。[报告及账本](../../../../docs/graduation/slam_pose_r2_report.md) · [结果独审](../../../../docs/graduation/slam_pose_r2_review.md) · [工程检查](../../../../docs/arch/slam_pose_r2_checkpoint.md) · [轮前计划](../../../archive/plan_history/plan_history_slam_pose_r2_before_20261130.md)
+
+2026-11-30 CPU 补查：UID 80 至少接受 7 次调整，方向和位置修正均有留存；稀疏深度损失缺陷已复现。[补查报告](../../../../docs/graduation/slam_pose_r2_d02_pose_audit.md)
