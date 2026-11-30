@@ -43,7 +43,7 @@ Resource-constrained (RTX 3060 Laptop 6 GB, 320×240, ROS 1× ~20 Hz) online, ca
 
 ## Level 2 — Step cards (granularity of a single round)
 
-G10 · SLAM-POSE-R5：关闭后端精修的终端地图在同口径 fixed40 上是否更清晰？[验证卡](../docs/graduation/slam_pose_r5_prereg.md)
+G10 · SLAM-POSE-R5 已有限结案，D02 关闭精修平均 16.70 dB，高于两种精修地图。G10 整体开放。[报告](../docs/graduation/slam_pose_r5_report.md)
 
 G10 · SLAM-POSE-R4 已有限结案，76 帧配对，同协议含深度比仅图像低 1.32 cm；两者均高于前端，G10 开放。[结案档案](experiments/closed/SLAM-POSE-R4/meta.md)
 

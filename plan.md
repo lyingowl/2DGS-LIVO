@@ -1,6 +1,6 @@
 # 2DGS—FAST-LIVO2 毕业计划
 
-> [SLAM-POSE-R5] 已批准 D02 固定 40 帧地图质量对照，最多 180 秒，只评测。[验证卡](docs/graduation/slam_pose_r5_prereg.md)
+> [SLAM-POSE-R5] D02 已存地图评测完成。关闭精修平均 16.70 dB，优于两种开启配置。[报告](docs/graduation/slam_pose_r5_report.md)
 
 > [SLAM-POSE-R4] D02 单臂补测已结案。深度项使重复精修误差降低 1.32 cm，前端仍最佳。[结案档案](research/experiments/closed/SLAM-POSE-R4/meta.md)
 

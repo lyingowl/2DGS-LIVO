@@ -4,6 +4,10 @@
 
 ## 最近一轮
 
+R5 重评关闭精修的地图，复用两组已存结果。同一 40 帧上，关闭精修画质最好。[报告](../docs/graduation/slam_pose_r5_report.md)
+
+## 前轮 R4
+
 `SLAM-POSE-R4` 成功完成并通过独审，显卡无运行中任务。D02 前端原始位姿优于含深度及仅图像的重复精修。下一轮建议评估地图质量。[R4 结果](../docs/graduation/slam_pose_r4_report.md)
 
 ## R3 深度修复
