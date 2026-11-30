@@ -43,6 +43,8 @@ Resource-constrained (RTX 3060 Laptop 6 GB, 320×240, ROS 1× ~20 Hz) online, ca
 
 ## Level 2 — Step cards (granularity of a single round)
 
+G10 · SLAM-POSE-R3：仅改变无效深度的处理，判断共同时间点的位置误差是否改善。两项通过条件在[预注册](../docs/graduation/slam_pose_r3_prereg.md)中冻结。
+
 G10/G5/G12 · SLAM-POSE-R2 已有限结案。D02 在 68 个共同时间点上未降低位置误差；Oxford 10 步对照收尾超时，5 步配对待测。G10 保持开放。[结案记录](experiments/closed/SLAM-POSE-R2/meta.md)
 
 A round is a node under a goal and must be answerable by yes/no/not_measured. Template fields (also in

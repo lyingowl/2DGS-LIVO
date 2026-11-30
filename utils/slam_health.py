@@ -17,7 +17,7 @@ import json
 import math
 import os
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, TextIO, Tuple
 
 import numpy as np
 
@@ -114,6 +114,7 @@ class SlamPoseRuntime:
     refine_accepted: int = 0
     refine_rejected: int = 0
     refine_errors: int = 0
+    pose_refine_trace: Optional[TextIO] = None
 
 
 def _cam_uid(cam: Any) -> int:
@@ -131,6 +132,31 @@ def _cam_header_ts(cam: Any) -> Optional[float]:
             except (TypeError, ValueError):
                 pass
     return None
+
+
+def _trace_pose_attempt(
+    runtime: SlamPoseRuntime,
+    cam: Any,
+    uid: int,
+    iteration: int,
+    accepted: bool,
+    reject_reason: Optional[str],
+    exception: Optional[Exception] = None,
+) -> None:
+    trace = runtime.pose_refine_trace
+    if trace is None:
+        return
+    row = {
+        "uid": uid,
+        "source_ts": _cam_header_ts(cam),
+        "iteration": iteration,
+        "accepted": accepted,
+        "reject_reason": reject_reason,
+    }
+    if exception is not None:
+        row["exception_type"] = type(exception).__name__
+        row["exception_message"] = str(exception)
+    trace.write(json.dumps(row, separators=(",", ":")) + "\n")
 
 
 def _cam_world_body_pose(
@@ -197,6 +223,9 @@ def init_pose_and_traj_bridge(
         from utils.traj_bridge import TrajectoryBridge
 
         rt.traj_bridge = TrajectoryBridge(enable_ros_pub=ros_pub)
+    trace_path = os.environ.get("SLAM_POSE_R3_TRACE")
+    if mode != "off" and trace_path:
+        rt.pose_refine_trace = open(trace_path, "w", buffering=1, encoding="utf-8")
     return rt
 
 
@@ -252,7 +281,8 @@ def maybe_refine_camera_and_record(
         record_raw_cameras(runtime, all_cameras if all_cameras is not None else (cam,))
 
     uid = _cam_uid(cam)
-    if not _should_refine_cam(runtime, uid, int(iteration)):
+    iteration = int(iteration)
+    if not _should_refine_cam(runtime, uid, iteration):
         if runtime.traj_bridge is not None and uid not in runtime.refined_last_iter:
             ts = _cam_header_ts(cam)
             pose = _cam_world_body_pose(runtime, cam)
@@ -278,18 +308,26 @@ def maybe_refine_camera_and_record(
             cred_map=cred_map,
             lidar_depth=lidar_depth,
         )
-    except Exception:
+    except Exception as exc:
         runtime.refine_errors += 1
-        runtime.refined_last_iter[uid] = int(iteration)
+        runtime.refined_last_iter[uid] = iteration
+        _trace_pose_attempt(runtime, cam, uid, iteration, False, "refiner_error", exc)
         return None
 
     accepted = bool(isinstance(stats, dict) and stats.get("accepted"))
     if accepted:
-        cam.update_pose(R_new, T_new)
+        try:
+            cam.update_pose(R_new, T_new)
+        except Exception as exc:
+            _trace_pose_attempt(runtime, cam, uid, iteration, False, "pose_update_error", exc)
+            raise
         runtime.refine_accepted += 1
     else:
         runtime.refine_rejected += 1
-    runtime.refined_last_iter[uid] = int(iteration)
+    runtime.refined_last_iter[uid] = iteration
+    reason = stats.get("reject_reason") if isinstance(stats, dict) else None
+    _trace_pose_attempt(runtime, cam, uid, iteration, accepted,
+                        None if accepted else (reason or "unknown_rejection"))
 
     if runtime.traj_bridge is not None:
         ts = _cam_header_ts(cam)
@@ -322,6 +360,9 @@ def finalize_traj_bridge(
     """Export raw/refined TUM trajectories and write `slam_health_summary.json`."""
     if runtime is None:
         return None
+    if runtime.pose_refine_trace is not None:
+        runtime.pose_refine_trace.close()
+        runtime.pose_refine_trace = None
     if all_cameras is not None and runtime.traj_bridge is not None:
         record_raw_cameras(runtime, all_cameras)
         for cam in all_cameras:

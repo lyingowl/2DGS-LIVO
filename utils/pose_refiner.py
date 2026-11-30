@@ -329,9 +329,14 @@ class PoseRefiner:
                 & (surf_depth > 0.05)
             )
             if int(d_valid.sum().item()) >= 8:
-                d_w = w_pix * d_valid.to(gt_image.dtype)
+                # Missing LiDAR pixels can contain infinity. Select valid pairs
+                # before evaluating SmoothL1 so they never enter its backward pass.
+                d_w = w_pix.expand_as(d_valid)[d_valid]
                 d_err = F.smooth_l1_loss(
-                    surf_depth, depth_t, beta=self.cfg.huber_delta_m, reduction="none"
+                    surf_depth.expand_as(d_valid)[d_valid],
+                    depth_t.expand_as(d_valid)[d_valid],
+                    beta=self.cfg.huber_delta_m,
+                    reduction="none",
                 )
                 depth_loss = (d_w * d_err).sum() / d_w.sum().clamp_min(1e-6)
                 total_loss = total_loss + float(depth_weight) * depth_loss
@@ -426,7 +431,8 @@ class PoseRefiner:
             )
             if total_loss is None or not torch.isfinite(total_loss):
                 if step == 0:
-                    return R_orig, T_orig, self._reject_stats(t0, "insufficient_valid_alpha")
+                    reason = "insufficient_valid_alpha" if total_loss is None else "nonfinite_loss"
+                    return R_orig, T_orig, self._reject_stats(t0, reason)
                 break
 
             l_val = float(total_loss.item())
