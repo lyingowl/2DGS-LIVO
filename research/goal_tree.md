@@ -43,7 +43,7 @@ Resource-constrained (RTX 3060 Laptop 6 GB, 320×240, ROS 1× ~20 Hz) online, ca
 
 ## Level 2 — Step cards (granularity of a single round)
 
-G10/G14 · SLAM-TIMING-R1：D02 在线单步耗时，判据见预注册。
+G10/G14 · SLAM-TIMING-R1：D02 在线更新计时通过：3,368 / 3,300 次有效更新，计时组差 −2.02%，共享地图锁请求到取得平均 14.15 ms。 [记录](../docs/graduation/slam_timing_r1_report.md)
 
 G14/G10 · VIEW-AUDIT-R1：已有限结案，未见最近训练相机距离与画质的负相关，单步纯光栅耗时仍待测。[诊断](../docs/graduation/view_audit_r1_report.md)
 

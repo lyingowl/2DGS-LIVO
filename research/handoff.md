@@ -1,10 +1,14 @@
 # Handoff Note
 
-**更新时间**：2026-11-30 UTC（VIEW-AUDIT-R1 结案）
+**更新时间**：2026-11-30 UTC（SLAM-TIMING-R1 结案）
 
 ## 最近一轮
 
-VIEW-AUDIT-R1 完成 CPU 诊断和独立复核。下一项建议为 D02 在线计时对照，最多 12 分钟 GPU，待批准。当前无运行中实验。[报告](../docs/graduation/view_audit_r1_report.md)
+SLAM-TIMING-R1 D02 在线更新计时通过：3,368 / 3,300 次有效更新，计时组差 −2.02%，共享地图锁请求到取得平均 14.15 ms。 无运行中实验。下一轮建议比较 500/1000 点累积门槛，待批准。[报告](../docs/graduation/slam_timing_r1_report.md)
+
+## 前轮 VIEW-AUDIT-R1
+
+VIEW-AUDIT-R1 完成 CPU 诊断和独立复核。下一项建议为 D02 在线计时对照，已完成。当前无运行中实验。[报告](../docs/graduation/view_audit_r1_report.md)
 
 ## 前轮 EDGE-MAP-R1
 
