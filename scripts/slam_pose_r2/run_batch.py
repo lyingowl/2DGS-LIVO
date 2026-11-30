@@ -53,9 +53,10 @@ def check_training(arm, folder, *, emit=save_event):
             and audit["leaks_detected"] == 0 and gpu["active_throttle_mode"] == "external_hw_lock"
             and gpu["max_graphics_clock_mhz"] == 1455):
         raise RuntimeError(f"{arm} training gate failed")
+    return audit
 
 
-def check_clock(path, offset):
+def check_clock(path, offset, *, max_vram_mib=None):
     try:
         f = path.open("rb")
     except FileNotFoundError:
@@ -68,6 +69,8 @@ def check_clock(path, offset):
             sample = json.loads(line)
             if sample["graphics_clock_mhz"] > 1455 or abs(sample["power_limit_w"] - 100) > 1:
                 raise TelemetryGateError("hardware limit mismatch", path, sample)
+            if max_vram_mib is not None and sample["vram_used_mib"] > max_vram_mib:
+                raise TelemetryGateError("whole-card VRAM cap exceeded", path, sample)
             offset += len(line)
     return offset
 

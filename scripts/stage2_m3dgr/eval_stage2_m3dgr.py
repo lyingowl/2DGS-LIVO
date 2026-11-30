@@ -349,6 +349,8 @@ def _eval_fixed40_and_forgetting(
     run_dir: Path,
     out_dir: Path,
     ckpt_path: Path,
+    *,
+    include_forgetting: bool = True,
 ) -> Tuple[Dict[str, Any], Dict[str, Any], int, int]:
     import torch
     from PIL import Image
@@ -365,7 +367,6 @@ def _eval_fixed40_and_forgetting(
     if seq["eval_boxes"] is not None and Path(seq["eval_boxes"]).is_file():
         bp = json.loads(Path(seq["eval_boxes"]).read_text(encoding="utf-8"))
         boxes_by_ord = {int(r["fixed_ordinal"]): list(r.get("boxes", [])) for r in bp.get("rows", [])}
-
     lpips_fn = None
     try:
         import lpips
@@ -394,7 +395,6 @@ def _eval_fixed40_and_forgetting(
     sse_total = 0.0
     nel_total = 0
     reps = set(np.floor(np.linspace(0, len(cameras) - 1, 8) + 0.5).astype(int).tolist())
-
     with torch.no_grad():
         for idx, entry in enumerate(cameras):
             ordinal = int(entry["fixed_ordinal"])
@@ -487,10 +487,12 @@ def _eval_fixed40_and_forgetting(
         fixed40["inside_box_psnr"] = _stats_1d(in_p)
         fixed40["strict_bg_ssim"] = _stats_1d(bg_s)
 
-    forgetting = _eval_forgetting_from_bag(
-        run_dir, out_dir, seq["bag"], gaussians, pipe, bg, int(iteration),
-        calib_yaml=seq.get("calib_yaml"),
-    )
+    forgetting = {"status": "not_requested"}
+    if include_forgetting:
+        forgetting = _eval_forgetting_from_bag(
+            run_dir, out_dir, seq["bag"], gaussians, pipe, bg, int(iteration),
+            calib_yaml=seq.get("calib_yaml"),
+        )
     return fixed40, forgetting, int(iteration), n_gaussians
 
 

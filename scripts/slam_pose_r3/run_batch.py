@@ -130,26 +130,32 @@ def check_deadline(deadline):
         raise TimeoutError("batch deadline reached")
 
 
-def run_stage(argv, log_path, deadline, *, work_dir=None, archive=None):
+def run_stage(argv, log_path, deadline, *, work_dir=None, archive=None,
+              gpu_telemetry=None, max_vram_mib=None, env=None):
     def poll_training(folder):
         nonlocal event_id, clock_offset, train_log_offset, trace_offset
         event_id = check_reserved_memory(folder / "r4/events.sqlite3", event_id)
-        clock_offset = check_clock(folder / "gpu_telemetry.jsonl", clock_offset)
+        clock_offset = check_clock(folder / "gpu_telemetry.jsonl", clock_offset,
+                                   max_vram_mib=max_vram_mib)
         train_log_offset = check_oom(folder / "train.log", train_log_offset)
         trace_offset = check_oom(folder / "pose_attempts.jsonl", trace_offset)
 
     check_deadline(deadline)
-    event_id = clock_offset = train_log_offset = trace_offset = log_offset = 0
+    event_id = clock_offset = train_log_offset = trace_offset = log_offset = eval_clock_offset = 0
     with log_path.open("x", encoding="utf-8") as log:
-        proc = subprocess.Popen(argv, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(argv, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
         while proc.poll() is None:
             if work_dir is not None:
                 poll_training(work_dir)
+            if gpu_telemetry is not None:
+                eval_clock_offset = check_clock(gpu_telemetry, eval_clock_offset, max_vram_mib=max_vram_mib)
             log_offset = check_oom(log_path, log_offset)
             check_deadline(deadline)
             time.sleep(0.5)
     if work_dir is not None:
         poll_training(work_dir if work_dir.is_dir() else archive)
+    if gpu_telemetry is not None:
+        check_clock(gpu_telemetry, eval_clock_offset, max_vram_mib=max_vram_mib)
     check_oom(log_path, log_offset)
     check_deadline(deadline)
     return proc.returncode
