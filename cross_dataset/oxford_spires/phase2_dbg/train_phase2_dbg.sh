@@ -62,15 +62,21 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-if [ "$ARM" != "g1" ] && [ "$ARM" != "bg" ] && [ "$ARM" != "bd" ] && [ "$ARM" != "bdg" ]; then
-  echo "required: --arm g1|bg|bd|bdg" >&2
-  exit 2
-fi
+case "$ARM" in
+  g1|bg|bd|bdg|g1_r2|bg_r2|bd_r2|bdg_r2) ;;
+  *)
+    echo "required: --arm g1|bg|bd|bdg|g1_r2|bg_r2|bd_r2|bdg_r2" >&2
+    exit 2
+    ;;
+esac
 
 if [ -n "$RUN_ID_ARG" ]; then
   RUN_ID="$RUN_ID_ARG"
 else
-  RUN_ID="20261126T_phase2_dbg_${ARM}"
+  case "$ARM" in
+    *_r2) RUN_ID="20261127T_phase2_dbg_${ARM}" ;;
+    *) RUN_ID="20261126T_phase2_dbg_${ARM}" ;;
+  esac
 fi
 RUN=${RUN_DIR:-$ROOT/output/graduation/phase2_dbg/$ARM}
 WORKCOPY=$RUN/workcopy
@@ -132,6 +138,21 @@ CRED_FLAGS=(
   --cred_d2_log_csv "$RUN/cred_d2_log.csv"
 )
 
+CRED_D3_FLAGS=(
+  --cred_d2_mode fast_dis
+  --cred_d2_odom_desawtooth
+  --cred_d2_loss_weight
+  --cred_d2_soft_floor 0.25
+  --cred_d2_feed_sched_b
+  --cred_d2_log_csv "$RUN/cred_d2_log.csv"
+)
+
+DENS_G3_TUPLE=(
+  --dens_g2_e_tol_m 0.035
+  --dens_g2_r_max_m 0.50
+  --dens_g2_split_grad_ratio 0.5
+)
+
 PIN_SINGLE_THREAD=0
 ARM_FLAGS=()
 if [ "$ARM" = "g1" ]; then
@@ -158,7 +179,7 @@ elif [ "$ARM" = "bd" ]; then
     "${B3A_FLAGS[@]}"
     "${CRED_FLAGS[@]}"
   )
-else
+elif [ "$ARM" = "bdg" ]; then
   # bdg: B3a + CRED-D2 + DENS-G2 (module_d credibility)
   PIN_SINGLE_THREAD=1
   MAX_G="${MAX_GAUSSIANS_ARG:-$DEFAULT_N_B3A}"
@@ -169,6 +190,47 @@ else
     --dens_g2_credibility_source module_d
     --dens_g2_e_tol_m 0.02
     --dens_g2_tau_static_densify 0.65
+    --dens_g2_max_gaussians "$MAX_G"
+    --dens_g2_quarantine_hits 2
+  )
+elif [ "$ARM" = "g1_r2" ]; then
+  # g1_r2 (dens_g3_prereg g3_g): B0 + DENS-G3 uniform
+  MAX_G="${MAX_GAUSSIANS_ARG:-$DEFAULT_N_B0}"
+  ARM_FLAGS=(
+    "${B0_FLAGS[@]}"
+    --dens_g2_mode full
+    --dens_g2_credibility_source uniform
+    "${DENS_G3_TUPLE[@]}"
+    --dens_g2_max_gaussians "$MAX_G"
+  )
+elif [ "$ARM" = "bg_r2" ]; then
+  # bg_r2 (dens_g3_prereg g3_bg): B3a + DENS-G3 uniform
+  MAX_G="${MAX_GAUSSIANS_ARG:-$DEFAULT_N_B3A}"
+  ARM_FLAGS=(
+    "${B3A_FLAGS[@]}"
+    --dens_g2_mode full
+    --dens_g2_credibility_source uniform
+    "${DENS_G3_TUPLE[@]}"
+    --dens_g2_max_gaussians "$MAX_G"
+  )
+elif [ "$ARM" = "bd_r2" ]; then
+  # bd_r2 (cred_d3_prereg bd_d3): B3a + CRED-D3 (fast_dis, soft_floor=0.25)
+  PIN_SINGLE_THREAD=1
+  ARM_FLAGS=(
+    "${B3A_FLAGS[@]}"
+    "${CRED_D3_FLAGS[@]}"
+  )
+else
+  # bdg_r2 (Phase A Freeze Gate F1): B3a + CRED-D3 + DENS-G3 (module_d, tau=0.55)
+  PIN_SINGLE_THREAD=1
+  MAX_G="${MAX_GAUSSIANS_ARG:-$DEFAULT_N_B3A}"
+  ARM_FLAGS=(
+    "${B3A_FLAGS[@]}"
+    "${CRED_D3_FLAGS[@]}"
+    --dens_g2_mode full
+    --dens_g2_credibility_source module_d
+    "${DENS_G3_TUPLE[@]}"
+    --dens_g2_tau_static_densify 0.55
     --dens_g2_max_gaussians "$MAX_G"
     --dens_g2_quarantine_hits 2
   )

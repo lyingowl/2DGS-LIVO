@@ -41,6 +41,10 @@ ARM_DEFAULTS = {
     "bg": "20261126T_phase2_dbg_bg",
     "bd": "20261126T_phase2_dbg_bd",
     "bdg": "20261126T_phase2_dbg_bdg",
+    "g1_r2": "20261127T_phase2_dbg_g1_r2",
+    "bg_r2": "20261127T_phase2_dbg_bg_r2",
+    "bd_r2": "20261127T_phase2_dbg_bd_r2",
+    "bdg_r2": "20261127T_phase2_dbg_bdg_r2",
 }
 
 
@@ -156,7 +160,11 @@ def prepare_arm(arm: str, run_id: str, run_dir: Path, py: str) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arm", choices=["g1", "bg", "bd", "bdg", "all"], default="all")
+    ap.add_argument(
+        "--arm",
+        choices=["g1", "bg", "bd", "bdg", "g1_r2", "bg_r2", "bd_r2", "bdg_r2", "all", "r2"],
+        default="all",
+    )
     ap.add_argument("--base-dir", default=str(OUT_BASE))
     ap.add_argument("--run-id", default="")
     ap.add_argument("--run-dir", default="")
@@ -165,7 +173,12 @@ def main(argv=None) -> int:
 
     py = args.python or _resolve_python()
     base = Path(args.base_dir).resolve()
-    arms = ["g1", "bg", "bd", "bdg"] if args.arm == "all" else [args.arm]
+    if args.arm == "all":
+        arms = ["g1", "bg", "bd", "bdg"]
+    elif args.arm == "r2":
+        arms = ["bd_r2", "bg_r2", "bdg_r2"]
+    else:
+        arms = [args.arm]
     out = {}
     for arm in arms:
         run_id = args.run_id if (args.run_id and len(arms) == 1) else ARM_DEFAULTS[arm]

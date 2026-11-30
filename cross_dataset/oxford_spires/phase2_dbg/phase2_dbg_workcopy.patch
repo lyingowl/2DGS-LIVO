@@ -1111,7 +1111,7 @@
      gaussians.merge_densify_since_call += 1
      merge_every = int(getattr(slam_args, 'merge_every', 0))
      if merge_every <= 0 or gaussians.merge_densify_since_call < merge_every:
-@@ -704,6 +724,161 @@
+@@ -704,6 +724,128 @@
              writer.writeheader()
          writer.writerow({key: row.get(key, '') for key in _MERGE_LOG_FIELDS})
      return row
@@ -1127,24 +1127,12 @@
 +
 +
 +def _build_dens_g2_adapter(slam_args):
-+    """Instantiate DENS-G2 adaptive densification adapter; None when --dens_g2_mode off."""
++    """Instantiate DENS-G2/G3 adaptive densification adapter; None when --dens_g2_mode off."""
 +    mode = str(getattr(slam_args, 'dens_g2_mode', 'off') or 'off')
 +    if mode == 'off':
 +        return None
-+    from utils.dens_adaptive import DensificationConfig
 +    from utils.dens_slam_adapter import DensSlamConfig, DensificationSlamAdapter
-+    dcfg = DensificationConfig(
-+        e_tol_m=float(getattr(slam_args, 'dens_g2_e_tol_m', 0.02)),
-+        tau_static_densify=float(getattr(slam_args, 'dens_g2_tau_static_densify', 0.65)),
-+        quarantine_confirm_hits=int(getattr(slam_args, 'dens_g2_quarantine_hits', 2)),
-+    )
-+    scfg = DensSlamConfig(
-+        mode=mode,
-+        credibility_source=str(getattr(slam_args, 'dens_g2_credibility_source', 'auto') or 'auto'),
-+        max_gaussians=int(getattr(slam_args, 'dens_g2_max_gaussians', 0) or 0),
-+        dens_cfg=dcfg,
-+    )
-+    return DensificationSlamAdapter(scfg)
++    return DensificationSlamAdapter(DensSlamConfig.from_args(slam_args))
 +
 +
 +def _compute_weighted_rgb_loss(image, gt_image, residual_map, static_pixel_mask,
@@ -1236,7 +1224,7 @@
 +
 +
 +def _flush_cred_d2_outputs(cred_adapter, slam_args, model_path):
-+    """Write CRED-D2 summary JSON and optional CSV telemetry on shutdown."""
++    """Write CRED-D2/D3 summary JSON and per-keyframe CSV telemetry on shutdown."""
 +    if cred_adapter is None or not cred_adapter.enabled:
 +        return
 +    st = cred_adapter.stats()
@@ -1248,32 +1236,11 @@
 +    if csv_path:
 +        if not os.path.isabs(csv_path):
 +            csv_path = os.path.join(model_path, csv_path)
-+        os.makedirs(os.path.dirname(os.path.abspath(csv_path)), exist_ok=True)
-+        lat = st.get('latency') or {}
-+        cnt = st.get('counters') or {}
-+        row = {
-+            'mode': st.get('mode'),
-+            'frames_processed': cnt.get('frames_processed', 0),
-+            'bootstrap_frames': cnt.get('bootstrap_frames', 0),
-+            'empty_depth_fallbacks': cnt.get('empty_depth_fallbacks', 0),
-+            'odom_accepted': cnt.get('odom_accepted', 0),
-+            'odom_rejected': cnt.get('odom_rejected', 0),
-+            'lat_n': lat.get('n', 0),
-+            'lat_mean_ms': lat.get('mean_ms'),
-+            'lat_p50_ms': lat.get('p50_ms'),
-+            'lat_p95_ms': lat.get('p95_ms'),
-+            'lat_max_ms': lat.get('max_ms'),
-+        }
-+        new_file = not os.path.exists(csv_path)
-+        with open(csv_path, 'a', newline='') as fh:
-+            w = csv.DictWriter(fh, fieldnames=list(row.keys()))
-+            if new_file:
-+                w.writeheader()
-+            w.writerow(row)
++        cred_adapter.write_log_csv(csv_path)
  
  
  def _write_loss_plot(rows, path: str):
-@@ -4038,18 +4213,11 @@
+@@ -4038,18 +4180,11 @@
      # GS-B5: construct the bounded representative pool once, before either
      # provider starts.  OFF allocates nothing.  The pool is fed only by real
      # accepted-train evictions inside CameraProvider.
@@ -1297,7 +1264,7 @@
  
      if offline_replay_dir and not causal_replay_dir:
          bridge = None
-@@ -4232,7 +4400,7 @@
+@@ -4232,7 +4367,7 @@
                  rospy.loginfo('[train_slam] Oxford replay recorder: %s (cap=%d bytes)',
                                _replay_dir, _max_bytes)
          if causal_replay_dir:
@@ -1306,7 +1273,7 @@
              from queue import Queue as _Queue
              from scene.gs_a5_pipeline import LatestCloudQueue
              _causal_pc = _a5_latest_queue or LatestCloudQueue(
-@@ -4245,10 +4413,10 @@
+@@ -4245,10 +4380,10 @@
                  pointcloud_queue=_causal_pc,
                  bootstrap_pause=True,
                  ready_path=(_causal_ready_path or None),
@@ -1321,7 +1288,7 @@
                  flow=r4_flow)
              causal_bridge = bridge
              bridge.start()
-@@ -4268,7 +4436,8 @@
+@@ -4268,7 +4403,8 @@
                                      dst_intrinsics=_dst_intrinsics,
                                      oxford_profile=_oxford_profile,
                                      oxford_split_index=_oxford_split,
@@ -1331,7 +1298,7 @@
          camera_provider = CameraProvider(
              keyframe_queue=bridge.keyframe_queue,
              model_path=dataset.model_path,
-@@ -4295,11 +4464,13 @@
+@@ -4295,11 +4431,13 @@
              flow=r4_flow,
              identity_split_manifest=(str(getattr(slam_args, 'tmr_identity_split', '') or '') or None),
              oxford_split_manifest=(_oxford_split_path or None),
@@ -1345,7 +1312,7 @@
          )
          camera_provider._bridge = bridge
          if r3_probe is not None:
-@@ -4977,6 +5148,9 @@
+@@ -4977,6 +5115,9 @@
                        rgb_invalid=0, effective_update=0)
      # [T-M4, plan 12.8.23.4] iteration-budget candidates, both off by default.
      budget_allocator = BudgetAllocator(slam_args, replay_pool=_replay_pool)
@@ -1355,7 +1322,7 @@
      # N5 counts only real R4 optimizer_completed events.  Refuse to start a
      # quota run without that common ledger instead of silently never crediting
      # a completion.
-@@ -5865,32 +6039,10 @@
+@@ -5865,32 +6006,10 @@
                      _loss_exclusion = _a3_loss_mask
                  else:
                      _a3_loss_mask = None
@@ -1392,7 +1359,7 @@
              if _sub is not None:
                  _sub.add('rgbloss', _ts)
              _ts = time.time()
-@@ -6054,7 +6206,7 @@
+@@ -6054,7 +6173,7 @@
                  _b7_t_bwd = time.monotonic() if _b7_rec else None
                  if _b7_be is not None:
                      _b7_be[0].record()
@@ -1401,7 +1368,7 @@
                  if _b7_be is not None:
                      _b7_be[1].record()
                      _b7_prof.seg('backward_host', _b7_t_bwd)
-@@ -6105,23 +6257,13 @@
+@@ -6105,23 +6224,13 @@
                                      1.0,
                                      '[map] skipped densify_and_prune: rejected at/before submission deadline')
                              else:
@@ -1432,7 +1399,7 @@
  
                      if (iteration % opt.opacity_reset_interval == 0
                              or (dataset.white_background
-@@ -6232,6 +6374,8 @@
+@@ -6232,6 +6341,8 @@
                              and _r4_completion_event.get('stage') == 'optimizer_completed'):
                          budget_allocator.note_effective_completion(viewpoint_cam)
                  gaussians.optimizer.zero_grad(set_to_none=True)
@@ -1441,7 +1408,7 @@
                  if _a5_latest_enabled and not _a5_first_opt_done[0]:
                      # Exact first optimizer-completion watermark: written once,
                      # after a real optimizer.step() returned, before any later
-@@ -6959,6 +7103,7 @@
+@@ -6959,6 +7070,7 @@
              json.dump(_replay_payload, _b5_out, indent=2, sort_keys=True)
              _b5_out.write('\n')
          budget_allocator.close_history_replay_log()
@@ -1449,7 +1416,7 @@
  
      if submit_ledger.enabled:
          submit_ledger.drain(at_ns=time.monotonic_ns())
-@@ -7621,6 +7766,9 @@
+@@ -7621,6 +7733,9 @@
                               'Default OFF keeps the legacy M3DGR path unchanged.')
      parser.add_argument('--oxford_split_manifest', type=str, default='',
                          help='Official Oxford cam0 in/out split JSON; unknown UIDs fail closed.')
@@ -1459,7 +1426,7 @@
      parser.add_argument('--oxford_source_meta_topic', type=str,
                          default='/slam_2dgs/source_meta',
                          help='Bounded frontend source-metadata sidecar topic.')
-@@ -7838,6 +7986,42 @@
+@@ -7838,6 +7953,46 @@
                               'when --history_replay_enabled is set).')
      parser.add_argument('--history_replay_log', default='',
                          help='GS-B5 optional per-selection CSV audit path.')
@@ -1475,7 +1442,7 @@
 +                        help='[SCHED-B2, experimental] Record leave-window PSNR_leave every N evictions (0 disables).')
 +    parser.add_argument('--sched_b2_anchor_slots', type=int, default=0,
 +                        help='[SCHED-B2-R2, experimental] Protected spatial anchor slots inside replay capacity (0=off).')
-+    parser.add_argument('--cred_d2_mode', choices=['off', 'fast_preset', 'full', 'adaptive_cov_only'], default='off',
++    parser.add_argument('--cred_d2_mode', choices=['off', 'fast_preset', 'fast_dis', 'full', 'adaptive_cov_only'], default='off',
 +                        help='[CRED-D2, experimental] Class-agnostic dynamic credibility mode (default off).')
 +    parser.add_argument('--cred_d2_odom_desawtooth', action='store_true', default=False,
 +                        help='[CRED-D2, experimental] Suppress <=25 ms FAST-LIVO2 dual-branch odom sawtooth pairs.')
@@ -1499,6 +1466,10 @@
 +                        help='[DENS-G2, experimental] Hard Gaussian count cap for equal-N densification (0=uncapped).')
 +    parser.add_argument('--dens_g2_quarantine_hits', type=int, default=2,
 +                        help='[DENS-G2, experimental] Delayed-fusion quarantine confirmation hits before spawn.')
++    parser.add_argument('--dens_g2_r_max_m', type=float, default=0.20,
++                        help='[DENS-G3, experimental] Upper surfel radius clamp in meters for curvature-adaptive init (default 0.20).')
++    parser.add_argument('--dens_g2_split_grad_ratio', type=float, default=0.0,
++                        help='[DENS-G3, experimental] Min eff_grad/grad_base ratio for curvature/anisotropy splits (0.0 disables).')
      parser.add_argument('--window_evict_by_updates', action='store_true', default=False,
                          help='Evict the window frame with the most optimizer updates instead '
                               'of the oldest one, so under-trained frames stay in the window '
@@ -1615,7 +1586,7 @@
                      source_span_sec=self.source_span_sec,
 --- a/utils/cred_dynamic.py
 +++ b/utils/cred_dynamic.py
-@@ -0,0 +1,616 @@
+@@ -0,0 +1,658 @@
 +"""Class-agnostic spatiotemporal dynamic credibility module (`CRED-D1`, Goal G15).
 +
 +Pure CPU Python + NumPy + OpenCV module (zero torch / CUDA / ROS imports)
@@ -1674,6 +1645,8 @@
 +    use_adaptive_cov: bool = True
 +    use_photo_fusion: bool = True
 +    use_temporal_filter: bool = True
++    flow_backend: str = "farneback"
++    flow_scale: float = 1.0
 +
 +
 +def _se3_inv(w2c: np.ndarray) -> np.ndarray:
@@ -2073,10 +2046,52 @@
 +
 +    def __init__(self, cfg: Optional[CredibilityConfig] = None) -> None:
 +        self.cfg = cfg if cfg is not None else CredibilityConfig()
++        if self.cfg.flow_backend not in ("farneback", "dis_ultrafast", "dis_fast"):
++            raise ValueError(f"Unsupported flow_backend: {self.cfg.flow_backend!r}")
++        if not (0.0 < float(self.cfg.flow_scale) <= 1.0):
++            raise ValueError(f"flow_scale must lie in (0, 1], got {self.cfg.flow_scale!r}")
 +        self.odom_filter = OdomDeSawtoothFilter(self.cfg.desawtooth_dt_ms)
 +        self.temporal = TemporalCredibilityMap(self.cfg)
 +        self._lock = threading.RLock()
++        self._tls = threading.local()
 +        self._cache: Optional[Tuple[Tuple[int, int, Tuple[float, ...]], Dict[str, Any]]] = None
++
++    def _get_dis_flow(self) -> Any:
++        dis = getattr(self._tls, "dis_flow", None)
++        if dis is None:
++            preset = (
++                cv2.DISOPTICAL_FLOW_PRESET_ULTRAFAST
++                if self.cfg.flow_backend == "dis_ultrafast"
++                else cv2.DISOPTICAL_FLOW_PRESET_FAST
++            )
++            dis = cv2.DISOpticalFlow_create(preset)
++            self._tls.dis_flow = dis
++        return dis
++
++    def _compute_optical_flow(self, gc: np.ndarray, gp: np.ndarray) -> np.ndarray:
++        scale = float(self.cfg.flow_scale)
++        h, w = gc.shape[:2]
++        if scale < 1.0:
++            sw = max(8, int(round(w * scale)))
++            sh = max(8, int(round(h * scale)))
++            gc_in = cv2.resize(gc, (sw, sh), interpolation=cv2.INTER_AREA)
++            gp_in = cv2.resize(gp, (sw, sh), interpolation=cv2.INTER_AREA)
++        else:
++            gc_in, gp_in = gc, gp
++            sw, sh = w, h
++
++        if self.cfg.flow_backend == "farneback":
++            flow = cv2.calcOpticalFlowFarneback(
++                gc_in, gp_in, None, 0.5, self.cfg.levels, self.cfg.winsize, self.cfg.iterations, 5, 1.2, 0
++            )
++        else:
++            flow = self._get_dis_flow().calc(gc_in, gp_in, None)
++
++        if scale < 1.0:
++            flow = cv2.resize(flow, (w, h), interpolation=cv2.INTER_LINEAR)
++            flow[..., 0] *= np.float32(float(w) / float(sw))
++            flow[..., 1] *= np.float32(float(h) / float(sh))
++        return flow
 +
 +    def reset(self) -> None:
 +        with self._lock:
@@ -2113,9 +2128,7 @@
 +        gy = cv2.Sobel(gc, cv2.CV_32F, 0, 1, ksize=3, scale=1.0 / (8.0 * 255.0))
 +        t1 = time.perf_counter()
 +
-+        flow = cv2.calcOpticalFlowFarneback(
-+            gc, gp, None, 0.5, self.cfg.levels, self.cfg.winsize, self.cfg.iterations, 5, 1.2, 0
-+        )
++        flow = self._compute_optical_flow(gc, gp)
 +        t2 = time.perf_counter()
 +
 +        d_dense, dist_px, valid_sp = densify_depth_voronoi(
@@ -2234,7 +2247,7 @@
 +    }
 --- a/utils/cred_slam_adapter.py
 +++ b/utils/cred_slam_adapter.py
-@@ -0,0 +1,544 @@
+@@ -0,0 +1,629 @@
 +#!/usr/bin/env python3
 +"""CRED-D2 (G15 / Module D): Pure-CPU SLAM adapter wrapping `utils/cred_dynamic.py`.
 +
@@ -2251,6 +2264,7 @@
 +"""
 +from __future__ import annotations
 +
++import csv
 +import os
 +import threading
 +import time
@@ -2271,7 +2285,19 @@
 +    apply_optional_semantic_prior,
 +)
 +
-+CRED_D2_MODES: Tuple[str, ...] = ("off", "fast_preset", "full", "adaptive_cov_only")
++CRED_D2_MODES: Tuple[str, ...] = ("off", "fast_preset", "fast_dis", "full", "adaptive_cov_only")
++CRED_LOG_CSV_FIELDS: Tuple[str, ...] = (
++    "frame_uid",
++    "dt_prev_ms",
++    "dtheta_rad",
++    "trans_m",
++    "frame_cred_c",
++    "dyn_ratio",
++    "unc_ratio",
++    "q_mean",
++    "total_ms",
++    "flow_ms",
++)
 +
 +
 +@dataclass(frozen=True)
@@ -2345,6 +2371,15 @@
 +        min_depth_m=float(cfg.min_depth_m),
 +        max_depth_m=float(cfg.max_depth_m),
 +    )
++    if cfg.mode == "fast_dis":
++        return CredibilityConfig(
++            flow_backend="dis_ultrafast",
++            flow_scale=0.5,
++            use_adaptive_cov=True,
++            use_photo_fusion=True,
++            use_temporal_filter=True,
++            **common,
++        )
 +    if cfg.mode == "fast_preset":
 +        return CredibilityConfig(
 +            winsize=11,
@@ -2488,6 +2523,7 @@
 +        self._frame_cred_by_uid: OrderedDict[int, float] = OrderedDict()
 +        self._q_hat_by_uid: OrderedDict[int, np.ndarray] = OrderedDict()
 +        self._timings_total_ms: List[float] = []
++        self._frame_logs: List[Dict[str, Any]] = []
 +        self._stats: Dict[str, int] = {
 +            "frames_processed": 0,
 +            "bootstrap_frames": 0,
@@ -2521,6 +2557,7 @@
 +            self._frame_cred_by_uid.clear()
 +            self._q_hat_by_uid.clear()
 +            self._timings_total_ms.clear()
++            self._frame_logs.clear()
 +            for key in self._stats:
 +                self._stats[key] = 0
 +
@@ -2535,6 +2572,33 @@
 +            else:
 +                self._stats["odom_rejected"] += 1
 +        return accepted
++
++    def _record_frame_log(
++        self,
++        frame_uid: int,
++        dt_prev_ms: float,
++        dtheta_rad: float,
++        trans_m: float,
++        frame_cred_c: float,
++        states: np.ndarray,
++        q_hat: np.ndarray,
++        total_ms: float,
++        flow_ms: float,
++    ) -> None:
++        self._frame_logs.append(
++            {
++                "frame_uid": int(frame_uid),
++                "dt_prev_ms": float(dt_prev_ms),
++                "dtheta_rad": float(dtheta_rad),
++                "trans_m": float(trans_m),
++                "frame_cred_c": float(frame_cred_c),
++                "dyn_ratio": float(np.mean(states == STATE_DYNAMIC)),
++                "unc_ratio": float(np.mean(states == STATE_UNCERTAIN)),
++                "q_mean": float(np.mean(q_hat)),
++                "total_ms": float(total_ms),
++                "flow_ms": float(flow_ms),
++            }
++        )
 +
 +    def _emit_neutral(
 +        self,
@@ -2576,6 +2640,7 @@
 +            self._stats["empty_depth_fallbacks"] += 1
 +        _put_bounded(self._frame_cred_by_uid, int(frame_uid), 1.0, self.cfg.max_cred_cache)
 +        _put_bounded(self._q_hat_by_uid, int(frame_uid), q_hat, self.cfg.max_qhat_cache)
++        self._record_frame_log(int(frame_uid), float(dt_prev_ms), 0.0, 0.0, 1.0, states, q_hat, 0.0, 0.0)
 +        return res
 +
 +    def process_keyframe(
@@ -2674,6 +2739,17 @@
 +            if self.cfg.record_timing:
 +                timing["adapter_total"] = adapter_total_ms
 +                self._timings_total_ms.append(adapter_total_ms)
++            self._record_frame_log(
++                int(frame_uid),
++                dt_ms,
++                float(out["dtheta_rad"]),
++                float(out["trans_m"]),
++                frame_c,
++                states,
++                q_hat,
++                adapter_total_ms,
++                float(timing.get("flow", 0.0)),
++            )
 +
 +            return CredibilityResult(
 +                frame_uid=int(frame_uid),
@@ -2720,6 +2796,27 @@
 +            return None
 +        floor = np.float32(self.cfg.soft_weight_floor)
 +        return np.clip(np.asarray(q_hat, dtype=np.float32), floor, np.float32(1.0))
++
++    def get_frame_logs(self) -> List[Dict[str, Any]]:
++        """Return a thread-safe snapshot of recorded per-keyframe telemetry rows."""
++        with self._lock:
++            return [dict(row) for row in self._frame_logs]
++
++    def write_log_csv(self, csv_path: str) -> int:
++        """Write per-keyframe credibility telemetry rows to CSV; returns row count written."""
++        if not self.enabled or not csv_path:
++            return 0
++        with self._lock:
++            rows = [dict(row) for row in self._frame_logs]
++        parent = os.path.dirname(os.path.abspath(csv_path))
++        if parent:
++            os.makedirs(parent, exist_ok=True)
++        with open(csv_path, "w", newline="", encoding="utf-8") as fh:
++            writer = csv.DictWriter(fh, fieldnames=list(CRED_LOG_CSV_FIELDS))
++            writer.writeheader()
++            for row in rows:
++                writer.writerow(row)
++        return len(rows)
 +
 +    def stats(self) -> Dict[str, Any]:
 +        """Return thread-safe runtime telemetry summary including latency quantiles."""
@@ -2768,6 +2865,7 @@
 +
 +__all__ = [
 +    "CRED_D2_MODES",
++    "CRED_LOG_CSV_FIELDS",
 +    "STATE_DYNAMIC",
 +    "STATE_STATIC",
 +    "STATE_UNCERTAIN",
@@ -2781,7 +2879,7 @@
 +]
 --- a/utils/dens_adaptive.py
 +++ b/utils/dens_adaptive.py
-@@ -0,0 +1,517 @@
+@@ -0,0 +1,520 @@
 +"""Static-credibility & curvature-adaptive 2DGS densification (`DENS-G1`, Goal G16).
 +
 +Pure CPU Python + NumPy + SciPy (`cKDTree`) module (zero torch / CUDA / ROS imports)
@@ -2828,6 +2926,7 @@
 +    flat_merge_scale_mult: float = 2.0
 +    base_merge_scale_m: float = 0.05
 +    normal_cos_min: float = 0.92
++    split_require_grad_ratio: float = 0.0
 +
 +
 +def estimate_local_geometry_knn(
@@ -2995,6 +3094,8 @@
 +    split_trigger = (
 +        (eff_grad >= float(c.grad_base)) | (e_geom > float(c.e_tol_m)) | (aniso > float(c.aniso_max))
 +    )
++    if float(c.split_require_grad_ratio) > 0.0:
++        split_trigger = split_trigger & (eff_grad >= float(c.split_require_grad_ratio) * float(c.grad_base))
 +    split_mask = gate_mask & split_trigger & (r_max > scale_cut)
 +    return {
 +        "clone_mask": clone_mask,
@@ -3301,7 +3402,7 @@
 +        }
 --- a/utils/dens_slam_adapter.py
 +++ b/utils/dens_slam_adapter.py
-@@ -0,0 +1,833 @@
+@@ -0,0 +1,860 @@
 +"""Online SLAM adapter for Module G adaptive 2DGS densification (`DENS-G2`, Goal G16).
 +
 +Pure CPU Python + NumPy adapter (zero torch / CUDA / ROS hard dependencies)
@@ -3367,6 +3468,33 @@
 +            )
 +        if int(self.max_gaussians) < 0:
 +            raise ValueError(f"max_gaussians must be >= 0, got {self.max_gaussians}")
++        if float(self.dens_cfg.r_max_m) <= 0.0 or float(self.dens_cfg.r_max_m) < float(self.dens_cfg.r_min_m):
++            raise ValueError(
++                f"dens_cfg.r_max_m ({self.dens_cfg.r_max_m}) must be > 0 and >= r_min_m ({self.dens_cfg.r_min_m})"
++            )
++        if float(self.dens_cfg.split_require_grad_ratio) < 0.0:
++            raise ValueError(
++                f"dens_cfg.split_require_grad_ratio must be >= 0, got {self.dens_cfg.split_require_grad_ratio}"
++            )
++
++    @classmethod
++    def from_args(cls, args: Any) -> "DensSlamConfig":
++        """Build `DensSlamConfig` from SLAM CLI namespace, preserving exact OFF/DENS-G2 defaults."""
++        if args is None:
++            return cls(mode="off")
++        dcfg = DensificationConfig(
++            e_tol_m=float(getattr(args, "dens_g2_e_tol_m", 0.02)),
++            r_max_m=float(getattr(args, "dens_g2_r_max_m", 0.20)),
++            tau_static_densify=float(getattr(args, "dens_g2_tau_static_densify", 0.65)),
++            quarantine_confirm_hits=int(getattr(args, "dens_g2_quarantine_hits", 2)),
++            split_require_grad_ratio=float(getattr(args, "dens_g2_split_grad_ratio", 0.0)),
++        )
++        return cls(
++            mode=str(getattr(args, "dens_g2_mode", "off") or "off"),
++            credibility_source=str(getattr(args, "dens_g2_credibility_source", "auto") or "auto"),
++            max_gaussians=int(getattr(args, "dens_g2_max_gaussians", 0) or 0),
++            dens_cfg=dcfg,
++        )
 +
 +
 +def to_numpy_cpu(value: Any, dtype: Any = np.float64) -> np.ndarray:

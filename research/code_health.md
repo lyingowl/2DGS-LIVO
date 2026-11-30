@@ -28,7 +28,7 @@ or `rejected` (scheduled for removal at next refactor window). Record in the fla
 
 ## Architect triggers (mandatory)
 
-1. **Pre-round** — any round that edits `train_slam.py`, `scene/__init__.py`, `ros_bridge.py`, `replay_bridge.py` or adds a data path:
+1. **Pre-round** — any round that edits `train_slam.py`, `scene/__init__.py`, `scene/gaussian_model.py`, `ros_bridge.py`, `replay_bridge.py` or adds a data path:
    Architect states the *landing place* (module/function), the tests that pin existing behaviour, and the flag lifecycle. Output: ≤1 page in `docs/arch/<id>_landing.md`.
 2. **Round close** — Architect checkpoint appended to the report: metrics diff vs. table above, new flags and their status, dead code found, verdict `ok / waiver / refactor-needed`.
 3. **Refactor window** — when verdict is `refactor-needed` twice in a row, or `training()` grows, the Planner schedules a G12 round.

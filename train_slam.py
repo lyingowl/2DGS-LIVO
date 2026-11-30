@@ -67,6 +67,7 @@ from contextlib import nullcontext
 from random import Random, randint, random, seed as random_seed
 from argparse import ArgumentParser, Namespace
 from utils import sched_slam_adapter as _sched_b2
+from utils import slam_health as _slam_health_mod
 import matplotlib
 matplotlib.use('Agg')
 
@@ -736,24 +737,12 @@ def _build_cred_d2_adapter(slam_args):
 
 
 def _build_dens_g2_adapter(slam_args):
-    """Instantiate DENS-G2 adaptive densification adapter; None when --dens_g2_mode off."""
+    """Instantiate DENS-G2/G3 adaptive densification adapter; None when --dens_g2_mode off."""
     mode = str(getattr(slam_args, 'dens_g2_mode', 'off') or 'off')
     if mode == 'off':
         return None
-    from utils.dens_adaptive import DensificationConfig
     from utils.dens_slam_adapter import DensSlamConfig, DensificationSlamAdapter
-    dcfg = DensificationConfig(
-        e_tol_m=float(getattr(slam_args, 'dens_g2_e_tol_m', 0.02)),
-        tau_static_densify=float(getattr(slam_args, 'dens_g2_tau_static_densify', 0.65)),
-        quarantine_confirm_hits=int(getattr(slam_args, 'dens_g2_quarantine_hits', 2)),
-    )
-    scfg = DensSlamConfig(
-        mode=mode,
-        credibility_source=str(getattr(slam_args, 'dens_g2_credibility_source', 'auto') or 'auto'),
-        max_gaussians=int(getattr(slam_args, 'dens_g2_max_gaussians', 0) or 0),
-        dens_cfg=dcfg,
-    )
-    return DensificationSlamAdapter(scfg)
+    return DensificationSlamAdapter(DensSlamConfig.from_args(slam_args))
 
 
 def _compute_weighted_rgb_loss(image, gt_image, residual_map, dynamic_mask,
@@ -775,6 +764,7 @@ def _compute_weighted_rgb_loss(image, gt_image, residual_map, dynamic_mask,
         w_np = cred_adapter.compute_soft_l1_weight_map(q_hat)
         if w_np is not None and w_np.shape == tuple(residual_map.shape):
             cred_w = torch.from_numpy(w_np).to(device=image.device, dtype=image.dtype).unsqueeze(0)
+    _active_w = None
     if (bool(getattr(slam_args, 'robust_rgb_loss', False)) and
             iteration >= int(getattr(slam_args, 'robust_rgb_loss_from_iter', 0))):
         robust_mode = str(getattr(slam_args, 'robust_rgb_loss_mode', 'quantile')).lower()
@@ -793,19 +783,27 @@ def _compute_weighted_rgb_loss(image, gt_image, residual_map, dynamic_mask,
             robust_mask = ((residual_map <= threshold) & static_pixel_mask).float().unsqueeze(0)
         if cred_w is not None:
             robust_mask = robust_mask * cred_w
+        _active_w = robust_mask
         robust_mask_ratio = robust_mask.mean()
         Ll1 = (torch.abs(image - gt_image) * robust_mask).sum() / robust_mask.sum().clamp_min(1.0) / image.shape[0]
     elif bool(getattr(slam_args, 'exclude_dynamic_from_rgb_loss', False)) and dynamic_mask is not None:
         static_mask = static_pixel_mask.float().unsqueeze(0)
         if cred_w is not None:
             static_mask = static_mask * cred_w
+        _active_w = static_mask
         robust_mask_ratio = static_mask.mean()
         Ll1 = (torch.abs(image - gt_image) * static_mask).sum() / static_mask.sum().clamp_min(1.0) / image.shape[0]
     elif cred_w is not None:
+        _active_w = cred_w
         robust_mask_ratio = cred_w.mean()
         Ll1 = (torch.abs(image - gt_image) * cred_w).sum() / cred_w.sum().clamp_min(1.0) / image.shape[0]
     else:
         Ll1, rgb_loss_prod = _compute_rgb_loss(image, gt_image, l1_loss_fn, ssim_fn, opt.lambda_dssim)
+    if (rgb_loss_prod is None and cred_w is not None and _active_w is not None
+            and bool(getattr(slam_args, 'cred_d2_ssim_weight', False))):
+        from utils.slam_health import weighted_ssim_loss
+        _dssim_w = weighted_ssim_loss(image, gt_image, _active_w)
+        rgb_loss_prod = (1.0 - opt.lambda_dssim) * Ll1 + opt.lambda_dssim * _dssim_w
     return static_pixel_mask, robust_mask_ratio, Ll1, rgb_loss_prod
 
 
@@ -848,7 +846,7 @@ def _run_densify_and_merge_step(gaussians, opt, slam_args, camera_provider,
 
 
 def _flush_cred_d2_outputs(cred_adapter, slam_args, model_path):
-    """Write CRED-D2 summary JSON and optional CSV telemetry on shutdown."""
+    """Write CRED-D2/D3 summary JSON and per-keyframe CSV telemetry on shutdown."""
     if cred_adapter is None or not cred_adapter.enabled:
         return
     st = cred_adapter.stats()
@@ -860,28 +858,30 @@ def _flush_cred_d2_outputs(cred_adapter, slam_args, model_path):
     if csv_path:
         if not os.path.isabs(csv_path):
             csv_path = os.path.join(model_path, csv_path)
-        os.makedirs(os.path.dirname(os.path.abspath(csv_path)), exist_ok=True)
-        lat = st.get('latency') or {}
-        cnt = st.get('counters') or {}
-        row = {
-            'mode': st.get('mode'),
-            'frames_processed': cnt.get('frames_processed', 0),
-            'bootstrap_frames': cnt.get('bootstrap_frames', 0),
-            'empty_depth_fallbacks': cnt.get('empty_depth_fallbacks', 0),
-            'odom_accepted': cnt.get('odom_accepted', 0),
-            'odom_rejected': cnt.get('odom_rejected', 0),
-            'lat_n': lat.get('n', 0),
-            'lat_mean_ms': lat.get('mean_ms'),
-            'lat_p50_ms': lat.get('p50_ms'),
-            'lat_p95_ms': lat.get('p95_ms'),
-            'lat_max_ms': lat.get('max_ms'),
-        }
-        new_file = not os.path.exists(csv_path)
-        with open(csv_path, 'a', newline='') as fh:
-            w = csv.DictWriter(fh, fieldnames=list(row.keys()))
-            if new_file:
-                w.writeheader()
-            w.writerow(row)
+        cred_adapter.write_log_csv(csv_path)
+
+
+def _run_terminal_fixed40_eval(slam_args, r3_probe, model_path):
+    """Run optional post-deadline KF-E fixed-40 terminal evaluation on frozen snapshot."""
+    manifest = str(getattr(slam_args, 'tmr_terminal_eval_manifest', '') or '')
+    if not manifest:
+        return
+    if r3_probe is None or not r3_probe.terminal_enabled:
+        raise SystemExit('[KF-E] terminal eval requires the R3 terminal snapshot')
+    if getattr(r3_probe, '_terminal', None) is None:
+        raise SystemExit('[KF-E] terminal snapshot missing; refusing fixed-40 eval')
+    eval_dir = str(getattr(slam_args, 'tmr_terminal_eval_dir', '') or '') or os.path.join(model_path, 'terminal_fixed40')
+    from utils.terminal_eval import run_terminal_fixed40, TerminalEvalError
+    try:
+        res = run_terminal_fixed40(
+            r3_probe, manifest, eval_dir,
+            deadline_ns=r3_probe.common_deadline_ns,
+            alternatives_manifest=(str(getattr(slam_args, 'tmr_terminal_eval_alternatives', '') or '') or None))
+    except TerminalEvalError as exc:
+        rospy.logerr('[KF-E] fixed-40 terminal evaluation failed: %s', exc)
+        raise
+    rospy.loginfo('[KF-E] fixed-40 terminal eval: n=%d digest=%s epoch=%s elapsed=%.3fs (post-deadline, excluded from budget)',
+                  res['n'], res['snapshot_digest'], res['map_epoch'], res['eval_elapsed_sec'])
 
 
 def _write_loss_plot(rows, path: str):
@@ -1113,9 +1113,9 @@ def _dynamic_voxel_lock_for(r3_enabled, r4_enabled, gaussians_lock):
     return gaussians_lock if (r3_enabled or r4_enabled) else threading.Lock()
 
 
-def _sh_degree_step(stop_gate, gaussians_lock, gaussians, iteration, log=None):
+def _sh_degree_step(stop_gate, gaussians_lock, gaussians, iteration, log=None, interval=1000):
     """Production SH call site; keep admission and the real writer under one lock."""
-    if int(iteration) % 1000:
+    if int(iteration) % max(1, int(interval)):
         return True
     if stop_gate.enabled:
         with gaussians_lock:
@@ -4046,6 +4046,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     _dens_adapter = _build_dens_g2_adapter(slam_args)
     if _dens_adapter is not None and hasattr(gaussians, 'set_dens_g2_adapter'):
         gaussians.set_dens_g2_adapter(_dens_adapter)
+    _slam_health = _slam_health_mod.init_pose_and_traj_bridge(
+        slam_args, T_lidar_camera, pose_chain=_pose_chain, T_imu_lidar=_T_imu_lidar, gaussians=gaussians)
 
     if offline_replay_dir:
         bridge = None
@@ -4260,6 +4262,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             pair_live=pair_live,
             dynamic_order_binding=bool(getattr(slam_args, 'dynamic_order_live', False)),
             cred_adapter=_cred_adapter,
+            cred_raw_cadence=bool(getattr(slam_args, 'cred_d2_raw_cadence', False)),
         )
         camera_provider._bridge = bridge
         if r3_probe is not None:
@@ -4290,6 +4293,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             recorder=recorder,
             lock_profile=_lock_profile,
             lockfree_dedup=bool(getattr(slam_args, 'lockfree_dedup', False)),
+            latest_cloud_max=int(getattr(slam_args, 'slam_latest_cloud_max', 0) or 0),
         )
 
     if bool(getattr(slam_args, 'dynamic_cleanup_external', False)):
@@ -5071,7 +5075,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
         gaussians.update_learning_rate(iteration)
 
         _sh_degree_step(stop_gate, gaussians_lock, gaussians, iteration,
-                        log=rospy.loginfo_throttle)
+                        log=rospy.loginfo_throttle,
+                        interval=int(getattr(slam_args, 'sh_upgrade_interval', 1000)))
 
         # ── 视角采样：GS-B5 representative replay first, then the unchanged chain ──
         # OFF (default) never draws p/u and calls the exact B1 chain below.
@@ -5183,6 +5188,9 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                 _ts_bd = time.time()
             if _lock_profile is not None:
                 _ts_train_hold0 = time.time()   # E-S6-R2 O2a: train critical section
+            _slam_health_mod.maybe_refine_camera_and_record(
+                _slam_health, viewpoint_cam, gaussians, pipe, background, render, iteration,
+                cred_adapter=_cred_adapter, all_cameras=None)
 
             # ── [T-S6-R3-Q1] prequential evaluation under the SAME lock hold ──
             # B-1: evaluation and the training forward share one map snapshot;
@@ -5844,6 +5852,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
                     _optimizer_gate_failed(stop_gate, _opt_gate_token,
                                            'cuda_optimizer_exception', _opt_exc)
                     raise
+                _slam_health_mod.post_optimizer_health_step(_slam_health, gaussians)
                 if _b7_rec:
                     _b7_t_r4 = time.monotonic()
                     _b7_prof.seg('optimizer', _b7_t_opt, _b7_t_r4)
@@ -6538,6 +6547,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             _b5_out.write('\n')
         budget_allocator.close_history_replay_log()
     _flush_cred_d2_outputs(_cred_adapter, slam_args, dataset.model_path)
+    _slam_health_mod.finalize_traj_bridge(
+        _slam_health, dataset.model_path, all_cameras=camera_provider.get_train_cameras())
 
     if submit_ledger.enabled:
         submit_ledger.drain(at_ns=time.monotonic_ns())
@@ -6579,29 +6590,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
     # never registered with the training Provider.  This only runs when a
     # prepared manifest is supplied; timing is reported separately and the
     # optimization deadline is never extended.
-    _terminal_eval_manifest = str(getattr(slam_args, 'tmr_terminal_eval_manifest', '') or '')
-    if _terminal_eval_manifest:
-        if r3_probe is None or not r3_probe.terminal_enabled:
-            raise SystemExit('[KF-E] terminal eval requires the R3 terminal snapshot')
-        if getattr(r3_probe, '_terminal', None) is None:
-            raise SystemExit('[KF-E] terminal snapshot missing; refusing fixed-40 eval')
-        _terminal_eval_dir = str(getattr(slam_args, 'tmr_terminal_eval_dir', '') or '')
-        if not _terminal_eval_dir:
-            _terminal_eval_dir = os.path.join(dataset.model_path, 'terminal_fixed40')
-        from utils.terminal_eval import run_terminal_fixed40, TerminalEvalError
-        try:
-            _eval_result = run_terminal_fixed40(
-                r3_probe, _terminal_eval_manifest, _terminal_eval_dir,
-                deadline_ns=r3_probe.common_deadline_ns,
-                alternatives_manifest=(str(getattr(
-                    slam_args, 'tmr_terminal_eval_alternatives', '') or '') or None))
-        except TerminalEvalError as _eval_error:
-            rospy.logerr('[KF-E] fixed-40 terminal evaluation failed: %s', _eval_error)
-            raise
-        rospy.loginfo('[KF-E] fixed-40 terminal eval: n=%d digest=%s epoch=%s '
-                      'elapsed=%.3fs (post-deadline, excluded from budget)',
-                      _eval_result['n'], _eval_result['snapshot_digest'],
-                      _eval_result['map_epoch'], _eval_result['eval_elapsed_sec'])
+    _run_terminal_fixed40_eval(slam_args, r3_probe, dataset.model_path)
 
     # ── [T-M1, plan 12.8.23.1 item 5] final re-evaluation of the same images ──
     # Every frame the map ever trained on is scored again at the end of the run,
@@ -7417,7 +7406,7 @@ if __name__ == "__main__":
 
     parser.add_argument('--min_visible_gaussians_for_merge', type=int, default=128,
                         help='Skip merge if visible Gaussian count is below this threshold.')
-    parser.add_argument('--cred_d2_mode', choices=['off', 'fast_preset', 'full', 'adaptive_cov_only'], default='off',
+    parser.add_argument('--cred_d2_mode', choices=['off', 'fast_preset', 'fast_dis', 'full', 'adaptive_cov_only'], default='off',
                         help='[CRED-D2, experimental] Class-agnostic dynamic credibility mode (default off).')
     parser.add_argument('--cred_d2_odom_desawtooth', action='store_true', default=False,
                         help='[CRED-D2, experimental] Suppress <=25 ms FAST-LIVO2 dual-branch odom sawtooth pairs.')
@@ -7441,6 +7430,46 @@ if __name__ == "__main__":
                         help='[DENS-G2, experimental] Hard Gaussian count cap for equal-N densification (0=uncapped).')
     parser.add_argument('--dens_g2_quarantine_hits', type=int, default=2,
                         help='[DENS-G2, experimental] Delayed-fusion quarantine confirmation hits before spawn.')
+    parser.add_argument('--dens_g2_r_max_m', type=float, default=0.20,
+                        help='[DENS-G3, experimental] Upper surfel radius clamp in meters for curvature-adaptive init (default 0.20).')
+    parser.add_argument('--dens_g2_split_grad_ratio', type=float, default=0.0,
+                        help='[DENS-G3, experimental] Min eff_grad/grad_base ratio for curvature/anisotropy splits (0.0 disables).')
+    parser.add_argument('--slam_scale_clamp', action='store_true', default=False,
+                        help='[SLAM-POSE-R1, experimental] Enable birth and post-step surfel scale clamping (default off).')
+    parser.add_argument('--slam_scale_clamp_max_m', type=float, default=0.25,
+                        help='[SLAM-POSE-R1, experimental] Maximum surfel scale in meters when --slam_scale_clamp is active.')
+    parser.add_argument('--slam_latest_cloud_max', type=int, default=0,
+                        help='[SLAM-POSE-R1, experimental] Bounded latest-cloud queue drain cap in PointCloudProvider (0=FIFO).')
+    parser.add_argument('--cred_d2_raw_cadence', action='store_true', default=False,
+                        help='[SLAM-POSE-R1, experimental] Cache pre-decimation raw RGB+pose frame for ~20 Hz Module D flow.')
+    parser.add_argument('--pose_refine_mode', choices=['off', 'keyframe', 'window'], default='off',
+                        help='[SLAM-POSE-R1, experimental] Differentiable SE(3) 2DGS camera pose refinement mode (default off).')
+    parser.add_argument('--pose_refine_steps', type=int, default=10,
+                        help='[SLAM-POSE-R1, experimental] Max Adam steps per pose refinement call.')
+    parser.add_argument('--pose_refine_lr_rot', type=float, default=1e-3,
+                        help='[SLAM-POSE-R1, experimental] Rotation so(3) learning rate for PoseRefiner.')
+    parser.add_argument('--pose_refine_lr_trans', type=float, default=3e-3,
+                        help='[SLAM-POSE-R1, experimental] Translation learning rate for PoseRefiner.')
+    parser.add_argument('--pose_refine_prior_weight', type=float, default=0.05,
+                        help='[SLAM-POSE-R1, experimental] L2 odometry-prior weight on pose delta.')
+    parser.add_argument('--pose_refine_depth_weight', type=float, default=0.1,
+                        help='[SLAM-POSE-R1, experimental] Optional Huber depth weight against valid lidar_depth.')
+    parser.add_argument('--pose_refine_max_trans_m', type=float, default=0.15,
+                        help='[SLAM-POSE-R1, experimental] Trust-region translation clamp in meters.')
+    parser.add_argument('--pose_refine_max_rot_deg', type=float, default=5.0,
+                        help='[SLAM-POSE-R1, experimental] Trust-region rotation clamp in degrees.')
+    parser.add_argument('--pose_refine_from_iter', type=int, default=200,
+                        help='[SLAM-POSE-R1, experimental] First training iteration at which pose refinement may run.')
+    parser.add_argument('--traj_bridge_enabled', action='store_true', default=False,
+                        help='[SLAM-POSE-R1, experimental] Record raw/refined poses via TrajectoryBridge and export TUM.')
+    parser.add_argument('--traj_bridge_ros_pub', action='store_true', default=False,
+                        help='[SLAM-POSE-R1, experimental] Publish /slam_2dgs/odom and /slam_2dgs/path when ROS is active.')
+    parser.add_argument('--sh_upgrade_interval', type=int, default=1000,
+                        help='[SLAM-QUAL-R1, experimental] Iterations between SH degree increments (default 1000).')
+    parser.add_argument('--cred_d2_ssim_weight', action='store_true', default=False,
+                        help='[SLAM-QUAL-R1, experimental] Weight SSIM structural loss with active credibility mask (default off).')
+    parser.add_argument('--slam_extend_init_opacity', type=float, default=0.1,
+                        help='[SLAM-QUAL-R1, experimental] Initial linear opacity for points added via extend_xyz (default 0.1).')
 
     args = parser.parse_args(sys.argv[1:])
     if args.use_vectorized_dedup:

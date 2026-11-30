@@ -707,12 +707,91 @@ def test_gaussian_model_hook_wiring_and_off_passthrough() -> None:
     print("[PASS] test_gaussian_model_hook_wiring_and_off_passthrough")
 
 
+def test_dens_g3_grad_gated_split_and_from_args() -> None:
+    # 1. DensSlamConfig.from_args defaults match legacy OFF / DENS-G2 exactly
+    cfg_none = DensSlamConfig.from_args(None)
+    assert cfg_none.mode == "off"
+    assert cfg_none.dens_cfg.r_max_m == 0.20
+    assert cfg_none.dens_cfg.split_require_grad_ratio == 0.0
+
+    # Custom DENS-G3 CLI args via from_args
+    ns = types.SimpleNamespace(
+        dens_g2_mode="full",
+        dens_g2_credibility_source="uniform",
+        dens_g2_e_tol_m=0.035,
+        dens_g2_r_max_m=0.50,
+        dens_g2_tau_static_densify=0.65,
+        dens_g2_max_gaussians=593098,
+        dens_g2_quarantine_hits=2,
+        dens_g2_split_grad_ratio=0.5,
+    )
+    cfg_g3 = DensSlamConfig.from_args(ns)
+    assert cfg_g3.mode == "full" and cfg_g3.credibility_source == "uniform"
+    assert cfg_g3.max_gaussians == 593098
+    assert cfg_g3.dens_cfg.e_tol_m == 0.035
+    assert cfg_g3.dens_cfg.r_max_m == 0.50
+    assert cfg_g3.dens_cfg.split_require_grad_ratio == 0.5
+
+    # Verify custom r_max_m=0.50 allows flat background surfels to exceed old 0.20m ceiling
+    xs, ys = np.meshgrid(np.linspace(-10.0, 10.0, 20), np.linspace(-10.0, 10.0, 20))
+    flat_pts = np.stack([xs.ravel(), ys.ravel(), np.zeros(xs.size)], axis=1)
+    big_knn = np.full(flat_pts.shape[0], 0.45, dtype=np.float64)
+    ad_g2 = DensificationSlamAdapter(DensSlamConfig(mode="full", dens_cfg=DensificationConfig(e_tol_m=0.02, r_max_m=0.20)))
+    ad_g3 = DensificationSlamAdapter(cfg_g3)
+    out_g2_s = ad_g2.adapt_extend_init_scales(flat_pts, knn_scales=big_knn)
+    out_g3_s = ad_g3.adapt_extend_init_scales(flat_pts, knn_scales=big_knn)
+    assert float(np.median(out_g2_s["r_init"])) <= 0.20 + 1e-9
+    assert float(np.median(out_g3_s["r_init"])) >= 0.44
+
+    # 2. split_require_grad_ratio=0.0 (legacy) vs 0.5 (DENS-G3) suppresses zero/low-grad split storms
+    # Surfel 0: zero grad, high e_geom (curved) -> splits at ratio=0.0, SUPPRESSED at ratio=0.5
+    # Surfel 1: zero grad, high aniso (aniso=8) -> splits at ratio=0.0, SUPPRESSED at ratio=0.5
+    # Surfel 2: low grad (0.4*grad_base=8e-5), flat aniso=8 (no curv boost) -> SUPPRESSED at ratio=0.5
+    # Surfel 3: active grad (0.6*grad_base=1.2e-4), aniso=8 -> SPLITS at ratio=0.5
+    # Surfel 4: active grad (0.45*grad_base=9e-5) with curv_boost (eff_grad > 0.5*grad_base) -> SPLITS at ratio=0.5
+    # Surfel 5: high grad (3e-4), large flat -> SPLITS at both
+    grads = np.array([0.0, 0.0, 8e-5, 1.2e-4, 9e-5, 3e-4], dtype=np.float64)
+    scales = np.array(
+        [[0.08, 0.08], [0.08, 0.01], [0.08, 0.01], [0.08, 0.01], [0.08, 0.08], [0.08, 0.08]],
+        dtype=np.float64,
+    )
+    kappa = np.array([15.0, 0.1, 0.1, 0.1, 15.0, 0.1], dtype=np.float64)
+    vis = np.ones(6, dtype=np.int64)
+    cred = np.ones(6, dtype=np.float64)
+
+    res_legacy = ad_g2.adapt_densify_masks(
+        grads, scales, kappa_geom=kappa, static_cred=cred, visible_views=vis, scene_extent=4.0, percent_dense=0.01
+    )
+    assert res_legacy["split_mask"].tolist() == [True, True, True, True, True, True]
+
+    res_g3 = ad_g3.adapt_densify_masks(
+        grads, scales, kappa_geom=kappa, static_cred=cred, visible_views=vis, scene_extent=4.0, percent_dense=0.01
+    )
+    assert res_g3["split_mask"].tolist() == [False, False, False, True, True, True]
+
+    # Mode='off' with from_args(split_grad_ratio=0.5) stays exact passthrough
+    ns_off = types.SimpleNamespace(dens_g2_mode="off", dens_g2_r_max_m=0.50, dens_g2_split_grad_ratio=0.5)
+    ad_off = DensificationSlamAdapter(DensSlamConfig.from_args(ns_off))
+    off_s = ad_off.adapt_extend_init_scales(flat_pts[:4], knn_scales=big_knn[:4])
+    assert off_s["passthrough"] is True and np.array_equal(off_s["r_init"], big_knn[:4])
+
+    # Validation rejects negative split_require_grad_ratio
+    raised = False
+    try:
+        DensSlamConfig.from_args(types.SimpleNamespace(dens_g2_mode="full", dens_g2_split_grad_ratio=-0.1))
+    except ValueError:
+        raised = True
+    assert raised, "Negative dens_g2_split_grad_ratio must raise ValueError"
+    print("[PASS] test_dens_g3_grad_gated_split_and_from_args")
+
+
 def main() -> None:
     test_ast_and_hook_presence()
     test_mode_off_exact_passthrough()
     test_quaternion_oriented_normals_and_merge_gating()
     test_credibility_fov_visibility_and_module_d_interface()
     test_budget_conservation_and_id_tracking()
+    test_dens_g3_grad_gated_split_and_from_args()
     test_gaussian_model_hook_wiring_and_off_passthrough()
     test_cpu_latency_budget()
     print("ALL DENS-G2 CPU ADAPTER TESTS PASSED")

@@ -736,24 +736,12 @@ def _build_cred_d2_adapter(slam_args):
 
 
 def _build_dens_g2_adapter(slam_args):
-    """Instantiate DENS-G2 adaptive densification adapter; None when --dens_g2_mode off."""
+    """Instantiate DENS-G2/G3 adaptive densification adapter; None when --dens_g2_mode off."""
     mode = str(getattr(slam_args, 'dens_g2_mode', 'off') or 'off')
     if mode == 'off':
         return None
-    from utils.dens_adaptive import DensificationConfig
     from utils.dens_slam_adapter import DensSlamConfig, DensificationSlamAdapter
-    dcfg = DensificationConfig(
-        e_tol_m=float(getattr(slam_args, 'dens_g2_e_tol_m', 0.02)),
-        tau_static_densify=float(getattr(slam_args, 'dens_g2_tau_static_densify', 0.65)),
-        quarantine_confirm_hits=int(getattr(slam_args, 'dens_g2_quarantine_hits', 2)),
-    )
-    scfg = DensSlamConfig(
-        mode=mode,
-        credibility_source=str(getattr(slam_args, 'dens_g2_credibility_source', 'auto') or 'auto'),
-        max_gaussians=int(getattr(slam_args, 'dens_g2_max_gaussians', 0) or 0),
-        dens_cfg=dcfg,
-    )
-    return DensificationSlamAdapter(scfg)
+    return DensificationSlamAdapter(DensSlamConfig.from_args(slam_args))
 
 
 def _compute_weighted_rgb_loss(image, gt_image, residual_map, static_pixel_mask,
@@ -845,7 +833,7 @@ def _run_densify_and_merge_step(gaussians, opt, slam_args, camera_provider,
 
 
 def _flush_cred_d2_outputs(cred_adapter, slam_args, model_path):
-    """Write CRED-D2 summary JSON and optional CSV telemetry on shutdown."""
+    """Write CRED-D2/D3 summary JSON and per-keyframe CSV telemetry on shutdown."""
     if cred_adapter is None or not cred_adapter.enabled:
         return
     st = cred_adapter.stats()
@@ -857,28 +845,7 @@ def _flush_cred_d2_outputs(cred_adapter, slam_args, model_path):
     if csv_path:
         if not os.path.isabs(csv_path):
             csv_path = os.path.join(model_path, csv_path)
-        os.makedirs(os.path.dirname(os.path.abspath(csv_path)), exist_ok=True)
-        lat = st.get('latency') or {}
-        cnt = st.get('counters') or {}
-        row = {
-            'mode': st.get('mode'),
-            'frames_processed': cnt.get('frames_processed', 0),
-            'bootstrap_frames': cnt.get('bootstrap_frames', 0),
-            'empty_depth_fallbacks': cnt.get('empty_depth_fallbacks', 0),
-            'odom_accepted': cnt.get('odom_accepted', 0),
-            'odom_rejected': cnt.get('odom_rejected', 0),
-            'lat_n': lat.get('n', 0),
-            'lat_mean_ms': lat.get('mean_ms'),
-            'lat_p50_ms': lat.get('p50_ms'),
-            'lat_p95_ms': lat.get('p95_ms'),
-            'lat_max_ms': lat.get('max_ms'),
-        }
-        new_file = not os.path.exists(csv_path)
-        with open(csv_path, 'a', newline='') as fh:
-            w = csv.DictWriter(fh, fieldnames=list(row.keys()))
-            if new_file:
-                w.writeheader()
-            w.writerow(row)
+        cred_adapter.write_log_csv(csv_path)
 
 
 def _write_loss_plot(rows, path: str):
@@ -7998,7 +7965,7 @@ if __name__ == "__main__":
                         help='[SCHED-B2, experimental] Record leave-window PSNR_leave every N evictions (0 disables).')
     parser.add_argument('--sched_b2_anchor_slots', type=int, default=0,
                         help='[SCHED-B2-R2, experimental] Protected spatial anchor slots inside replay capacity (0=off).')
-    parser.add_argument('--cred_d2_mode', choices=['off', 'fast_preset', 'full', 'adaptive_cov_only'], default='off',
+    parser.add_argument('--cred_d2_mode', choices=['off', 'fast_preset', 'fast_dis', 'full', 'adaptive_cov_only'], default='off',
                         help='[CRED-D2, experimental] Class-agnostic dynamic credibility mode (default off).')
     parser.add_argument('--cred_d2_odom_desawtooth', action='store_true', default=False,
                         help='[CRED-D2, experimental] Suppress <=25 ms FAST-LIVO2 dual-branch odom sawtooth pairs.')
@@ -8022,6 +7989,10 @@ if __name__ == "__main__":
                         help='[DENS-G2, experimental] Hard Gaussian count cap for equal-N densification (0=uncapped).')
     parser.add_argument('--dens_g2_quarantine_hits', type=int, default=2,
                         help='[DENS-G2, experimental] Delayed-fusion quarantine confirmation hits before spawn.')
+    parser.add_argument('--dens_g2_r_max_m', type=float, default=0.20,
+                        help='[DENS-G3, experimental] Upper surfel radius clamp in meters for curvature-adaptive init (default 0.20).')
+    parser.add_argument('--dens_g2_split_grad_ratio', type=float, default=0.0,
+                        help='[DENS-G3, experimental] Min eff_grad/grad_base ratio for curvature/anisotropy splits (0.0 disables).')
     parser.add_argument('--window_evict_by_updates', action='store_true', default=False,
                         help='Evict the window frame with the most optimizer updates instead '
                              'of the oldest one, so under-trained frames stay in the window '

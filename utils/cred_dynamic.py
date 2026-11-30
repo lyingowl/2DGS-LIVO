@@ -56,6 +56,8 @@ class CredibilityConfig:
     use_adaptive_cov: bool = True
     use_photo_fusion: bool = True
     use_temporal_filter: bool = True
+    flow_backend: str = "farneback"
+    flow_scale: float = 1.0
 
 
 def _se3_inv(w2c: np.ndarray) -> np.ndarray:
@@ -455,10 +457,52 @@ class DynamicCredibilityEstimator:
 
     def __init__(self, cfg: Optional[CredibilityConfig] = None) -> None:
         self.cfg = cfg if cfg is not None else CredibilityConfig()
+        if self.cfg.flow_backend not in ("farneback", "dis_ultrafast", "dis_fast"):
+            raise ValueError(f"Unsupported flow_backend: {self.cfg.flow_backend!r}")
+        if not (0.0 < float(self.cfg.flow_scale) <= 1.0):
+            raise ValueError(f"flow_scale must lie in (0, 1], got {self.cfg.flow_scale!r}")
         self.odom_filter = OdomDeSawtoothFilter(self.cfg.desawtooth_dt_ms)
         self.temporal = TemporalCredibilityMap(self.cfg)
         self._lock = threading.RLock()
+        self._tls = threading.local()
         self._cache: Optional[Tuple[Tuple[int, int, Tuple[float, ...]], Dict[str, Any]]] = None
+
+    def _get_dis_flow(self) -> Any:
+        dis = getattr(self._tls, "dis_flow", None)
+        if dis is None:
+            preset = (
+                cv2.DISOPTICAL_FLOW_PRESET_ULTRAFAST
+                if self.cfg.flow_backend == "dis_ultrafast"
+                else cv2.DISOPTICAL_FLOW_PRESET_FAST
+            )
+            dis = cv2.DISOpticalFlow_create(preset)
+            self._tls.dis_flow = dis
+        return dis
+
+    def _compute_optical_flow(self, gc: np.ndarray, gp: np.ndarray) -> np.ndarray:
+        scale = float(self.cfg.flow_scale)
+        h, w = gc.shape[:2]
+        if scale < 1.0:
+            sw = max(8, int(round(w * scale)))
+            sh = max(8, int(round(h * scale)))
+            gc_in = cv2.resize(gc, (sw, sh), interpolation=cv2.INTER_AREA)
+            gp_in = cv2.resize(gp, (sw, sh), interpolation=cv2.INTER_AREA)
+        else:
+            gc_in, gp_in = gc, gp
+            sw, sh = w, h
+
+        if self.cfg.flow_backend == "farneback":
+            flow = cv2.calcOpticalFlowFarneback(
+                gc_in, gp_in, None, 0.5, self.cfg.levels, self.cfg.winsize, self.cfg.iterations, 5, 1.2, 0
+            )
+        else:
+            flow = self._get_dis_flow().calc(gc_in, gp_in, None)
+
+        if scale < 1.0:
+            flow = cv2.resize(flow, (w, h), interpolation=cv2.INTER_LINEAR)
+            flow[..., 0] *= np.float32(float(w) / float(sw))
+            flow[..., 1] *= np.float32(float(h) / float(sh))
+        return flow
 
     def reset(self) -> None:
         with self._lock:
@@ -495,9 +539,7 @@ class DynamicCredibilityEstimator:
         gy = cv2.Sobel(gc, cv2.CV_32F, 0, 1, ksize=3, scale=1.0 / (8.0 * 255.0))
         t1 = time.perf_counter()
 
-        flow = cv2.calcOpticalFlowFarneback(
-            gc, gp, None, 0.5, self.cfg.levels, self.cfg.winsize, self.cfg.iterations, 5, 1.2, 0
-        )
+        flow = self._compute_optical_flow(gc, gp)
         t2 = time.perf_counter()
 
         d_dense, dist_px, valid_sp = densify_depth_voronoi(

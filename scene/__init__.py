@@ -315,10 +315,12 @@ class CameraProvider:
         oxford_split_manifest=None,
         pair_live=None,
         dynamic_order_live=None,
-        dynamic_order_binding=None, cred_adapter=None,
+        dynamic_order_binding=None, cred_adapter=None, cred_raw_cadence: bool = False,
     ):
         self._flow = flow
         self._cred_adapter = cred_adapter
+        self._cred_raw_cadence = bool(cred_raw_cadence)
+        self._last_raw_frame = None
         # SVC-D2: default None = OFF.  The production controller is attached
         # after the real train acceptance path; it never owns a Camera until a
         # lease lookup succeeds, and pending entries never retain one.
@@ -994,6 +996,9 @@ class CameraProvider:
                             self._train_accept_min_interval_sec,
                         )
                         if not _rate_decision['accepted']:
+                            if self._cred_raw_cadence and _cred_on:
+                                _r_ns = int(round(float(cam.header_ts) * 1e9)) if np.isfinite(cam.header_ts) else None
+                                self._last_raw_frame = (kf['image'], kf['pose'], _r_ns)
                             _rate_extra = {
                                 'rate_limit_cause': _rate_decision['cause'],
                                 'source_ts': _rate_decision['source_ts'],
@@ -1073,10 +1078,15 @@ class CameraProvider:
                 try:
                     _k_cred = np.array([[cam.fx, 0.0, cam.cx], [0.0, cam.fy, cam.cy], [0.0, 0.0, 1.0]], dtype=np.float64)
                     _c_ns = int(round(float(cam.header_ts) * 1e9)) if np.isfinite(cam.header_ts) else None
+                    _raw_kw = ({'rgb_prev': self._last_raw_frame[0], 'w2c_prev': self._last_raw_frame[1],
+                                'prev_ns': self._last_raw_frame[2]}
+                               if (self._cred_raw_cadence and self._last_raw_frame is not None) else {})
                     _cred_res = self._cred_adapter.process_keyframe(
                         int(getattr(cam, 'frame_uid', cam.uid)), kf['image'], kf['pose'], _k_cred,
-                        lidar_points_world=_cred_pts_cpu, curr_ns=_c_ns)
+                        lidar_points_world=_cred_pts_cpu, curr_ns=_c_ns, **_raw_kw)
                     self._cred_adapter.attach_to_camera(cam, _cred_res)
+                    if self._cred_raw_cadence:
+                        self._last_raw_frame = (kf['image'], kf['pose'], _c_ns)
                 except Exception as _cred_exc:
                     rospy.logwarn_throttle(5.0, '[CameraProvider] CRED-D2 failed open: %s', _cred_exc)
 
@@ -1226,7 +1236,9 @@ class PointCloudProvider:
         lock_profile=None,
         lockfree_dedup: bool = False,
         model_initialized: bool = False,
+        latest_cloud_max: int = 0,
     ):
+        self._latest_cloud_max = int(latest_cloud_max or 0)
         self._r3_probe = getattr(gaussians, '_r3_probe', getattr(slam_args, '_r3_probe', None))
         self._pc_queue          = pointcloud_queue
         self.gaussians          = gaussians
@@ -1378,6 +1390,13 @@ class PointCloudProvider:
                     pc_data = self._pc_queue.get(timeout=0.1)
                 except Exception:
                     continue
+                if self._latest_cloud_max > 0 and self._recorder is None:
+                    from utils.slam_health import drain_latest_clouds
+                    _kept_pcs, _dropped_pcs = drain_latest_clouds(
+                        self._pc_queue, max_take=self._latest_cloud_max, first_item=pc_data)
+                    if _dropped_pcs > 0:
+                        self._stats['latest_dropped'] = self._stats.get('latest_dropped', 0) + _dropped_pcs
+                    pc_data = _kept_pcs[-1]
 
             if not pending_retry:
                 # [T0] 录制必须发生在任何训练侧过滤之前。run_002 中 min_new_points

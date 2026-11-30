@@ -16,8 +16,10 @@ Checks:
 from __future__ import annotations
 
 import ast
+import csv
 import os
 import sys
+import tempfile
 import threading
 import time
 import types
@@ -28,12 +30,14 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
+from scipy.stats import rankdata  # noqa: E402
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
 from utils.cred_slam_adapter import (  # noqa: E402
+    CRED_LOG_CSV_FIELDS,
     STATE_DYNAMIC,
     STATE_STATIC,
     STATE_UNCERTAIN,
@@ -428,6 +432,106 @@ def test_real_d02_pinned_1thread_cpu_latency() -> None:
     )
 
 
+def _exact_auroc(pos_scores: np.ndarray, neg_scores: np.ndarray) -> float:
+    n_pos = int(pos_scores.size)
+    n_neg = int(neg_scores.size)
+    all_s = np.concatenate([pos_scores, neg_scores]).astype(np.float64, copy=False)
+    ranks = rankdata(all_s, method="average")
+    return float((float(ranks[:n_pos].sum()) - n_pos * (n_pos + 1) * 0.5) / (float(n_pos) * float(n_neg)))
+
+
+def test_fast_dis_d02_latency_auroc_and_per_frame_csv() -> None:
+    fixture = os.path.join(REPO_ROOT, "output", "graduation", "diag_d", "d02_eval_pairs.npz")
+    assert os.path.exists(fixture), f"Missing frozen D02 fixture: {fixture}"
+    data = np.load(fixture, allow_pickle=False)
+    imgs_curr = data["imgs_curr"]
+    imgs_prev = data["imgs_prev"]
+    depths = data["depth_300ms"]
+    w2c_curr = data["w2c_curr"]
+    w2c_prev = data["w2c_prev"]
+    curr_ns = data["curr_ns"]
+    prev_ns = data["prev_ns"]
+    uids = data["frame_uids"]
+    box_counts = data["box_counts"]
+    box_masks = data["box_masks"]
+    K = data["K"]
+
+    adapter = SlamCredibilityAdapter(
+        CredibilityAdapterConfig(mode="fast_dis", pin_cv2_single_thread=True, record_timing=True)
+    )
+    assert int(cv2.getNumThreads()) == 1
+
+    # Warmup 2 frames then reset
+    for idx in range(2):
+        adapter.process_keyframe(
+            int(uids[idx]), imgs_curr[idx], w2c_curr[idx], K, depth_sparse=depths[idx],
+            curr_ns=int(curr_ns[idx]), rgb_prev=imgs_prev[idx], w2c_prev=w2c_prev[idx], prev_ns=int(prev_ns[idx]),
+        )
+    adapter.reset()
+
+    n_frames = len(imgs_curr)
+    anom = np.zeros((n_frames, 240, 320), dtype=np.float32)
+    valid_sp = np.zeros((n_frames, 240, 320), dtype=bool)
+    for idx in range(n_frames):
+        res = adapter.process_keyframe(
+            int(uids[idx]), imgs_curr[idx], w2c_curr[idx], K, depth_sparse=depths[idx],
+            curr_ns=int(curr_ns[idx]), rgb_prev=imgs_prev[idx], w2c_prev=w2c_prev[idx], prev_ns=int(prev_ns[idx]),
+        )
+        assert res is not None and not res.is_bootstrap
+        anom[idx] = np.float32(1.0) - res.q_hat
+        valid_sp[idx] = res.valid_sparse
+
+    st = adapter.stats()
+    lat = st["latency"]
+    assert lat["n"] == n_frames
+    assert lat["p95_ms"] is not None and lat["p95_ms"] <= 10.0, (
+        f"fast_dis pinned 1-thread P95 {lat['p95_ms']:.2f} ms exceeded 10.0 ms CRED-D3 target"
+    )
+
+    is_stat = box_counts == 0
+    is_dyn = box_counts > 0
+    m_stat = valid_sp & is_stat[:, None, None]
+    m_dyn_out = valid_sp & is_dyn[:, None, None] & (~box_masks)
+    m_dyn_in = valid_sp & is_dyn[:, None, None] & box_masks
+    s_stat = anom[m_stat]
+    s_bg = anom[m_stat | m_dyn_out]
+    s_pos = anom[m_dyn_in]
+    auroc_g = _exact_auroc(s_pos, s_bg)
+    th_fpr05 = float(np.quantile(s_stat, 0.95))
+    rec_fpr05 = float((s_pos >= th_fpr05).mean())
+    assert auroc_g >= 0.71, f"fast_dis D02 sparse AUROC {auroc_g:.4f} < 0.71"
+    assert rec_fpr05 >= 0.25, f"fast_dis D02 sparse Rec@FPR5 {rec_fpr05:.4f} < 0.25"
+
+    # Per-keyframe CSV export & mode='off' zero-file passthrough
+    with tempfile.TemporaryDirectory() as tmpdir:
+        csv_path = os.path.join(tmpdir, "cred_d3_frames.csv")
+        n_written = adapter.write_log_csv(csv_path)
+        assert n_written == n_frames
+        with open(csv_path, encoding="utf-8", newline="") as fh:
+            reader = csv.DictReader(fh)
+            assert tuple(reader.fieldnames or ()) == CRED_LOG_CSV_FIELDS
+            rows = list(reader)
+        assert len(rows) == n_frames
+        for row in rows:
+            assert 0.0 <= float(row["frame_cred_c"]) <= 1.0
+            assert 0.0 <= float(row["dyn_ratio"]) <= 1.0
+            assert 0.0 <= float(row["unc_ratio"]) <= 1.0
+            assert 0.0 <= float(row["q_mean"]) <= 1.0
+            assert float(row["total_ms"]) >= 0.0 and float(row["flow_ms"]) >= 0.0
+
+        off_csv = os.path.join(tmpdir, "should_not_exist.csv")
+        off_adapter = build_credibility_adapter(types.SimpleNamespace(cred_d2_mode="off"))
+        assert off_adapter.write_log_csv(off_csv) == 0
+        assert not os.path.exists(off_csv)
+
+    print(
+        f"[PASS] test_fast_dis_d02_latency_auroc_and_per_frame_csv "
+        f"(n={n_frames}, mean={lat['mean_ms']:.2f}ms, P50={lat['p50_ms']:.2f}ms, "
+        f"P95={lat['p95_ms']:.2f}ms <= 10.0ms, max={lat['max_ms']:.2f}ms, "
+        f"AUROC_g={auroc_g:.4f} >= 0.71, Rec@FPR5={rec_fpr05:.4f} >= 0.25, csv_rows={n_frames})"
+    )
+
+
 def main() -> None:
     test_ast_zero_deps_and_core_hook_presence()
     test_mode_off_exact_passthrough()
@@ -435,7 +539,8 @@ def main() -> None:
     test_synthetic_sequence_contracts_and_module_b_handoff()
     test_thread_safety_concurrent_calls()
     test_real_d02_pinned_1thread_cpu_latency()
-    print("ALL CRED-D2 CPU ADAPTER TESTS PASSED")
+    test_fast_dis_d02_latency_auroc_and_per_frame_csv()
+    print("ALL CRED-D2 / CRED-D3 CPU ADAPTER TESTS PASSED")
 
 
 if __name__ == "__main__":

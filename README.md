@@ -7,6 +7,19 @@
 This repo contains the official implementation for the paper "2D Gaussian Splatting for Geometrically Accurate Radiance Fields". Our work represents a scene with a set of 2D oriented disks (surface elements) and rasterizes the surfels with [perspective correct differentiable raseterization](https://colab.research.google.com/drive/1qoclD7HJ3-o0O1R8cvV3PxLhoDCMsH8W?usp=sharing). Our work also develops regularizations that enhance the reconstruction quality. We also devise meshing approaches for Gaussian splatting.
 
 
+## Research fork navigation
+
+This checkout also contains the FAST-LIVO2 + 2DGS online-mapping research branch.
+For current research status and evidence, use these entry points rather than the
+upstream feature list below:
+
+- Research map: [`research/README.md`](research/README.md)
+- Current state and next action: [`research/current_state.md`](research/current_state.md)
+- Live research contract: [`plan.md`](plan.md)
+- Experiment registry: [`research/experiments/INDEX.md`](research/experiments/INDEX.md)
+- Reports, reviews, and interfaces: [`docs/README.md`](docs/README.md)
+- Agent guidance: [`AGENTS.md`](AGENTS.md)
+
 ## ⭐ New Features 
 - 2025/12/19: Our work is featured in an in-depth blog post on [LearnOpenCV](https://learnopencv.com/)! Thanks to [Shubham Anand](https://www.linkedin.com/in/shubham-anand-91a10b211/).
 - 2024/07/20: Web-based viewer [GaussianSplats3D](https://github.com/mkkellogg/GaussianSplats3D) also supports 2DGS. Thanks to [Mark Kellogg](https://github.com/mkkellogg).

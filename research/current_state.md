@@ -1,38 +1,38 @@
 # 当前研究状态（Current State）
 
-**更新时间**：2026-11-26 UTC（Phase 2 DBG 多模块试点 `CRED-D2 / DENS-G2 / BDG` 与 `Ch.2` 文献清理结案，[DEC-055](decisions.md#dec-055-phase-2-dbg-多模块-gpu-试点cred-d2--dens-g2--bdg与-ch2-文献清理结案)）
+**更新时间**：2026-11-29 UTC（`SLAM-POSE-R1` 结案与 `Occlusion01` 正式作废，[DEC-058](decisions.md#dec-058-slam-pose-r1-结案与-occlusion01-正式作废)）
 
-## 项目阶段与目标状态
+## 项目阶段与核心裁定
 
-- **Phase 2 DBG 多模块试点（`G14 / G15 / G16 / G17` 均维持 `open`）**：在 `100.00 W / 1455.0 MHz` + `6144 MiB` 仿真下完成 Oxford-Spires `360 s @ 1.0x`（`seed=1`，严禁回放后离线训练）四臂串行 GPU 运行（`g1`, `bg`, `bd`, `bdg`）与纯 CPU 360 s TLS 表面几何评测（`b3a`, `g1`, `bg`, `bd`, `bdg`；`b0_r2` 无深度 NPZ 记 `not_measured`），经 `@verifier` 独立审核 `REV-DENS-G2` 与 `REV-CRED-D2` 均裁定 **`closed_limited / ACCEPT WITH ERRATA`**：
-  - **几何与抗遗忘收益显著**：等预算三模块组合 **`bdg`（`571.1k <= 593k`）** 相对 `B3a` 实现 360 s TLS **`acc -29.3%`（`0.4166 -> 0.2944 m`，P95 `-42.9%`）、`chamfer -10.44%`（`0.6459 -> 0.5784 m`）、`F1@0.10 +0.0276`（`0.4720`）** 与全组最低 $\Delta_{\mathrm{forget}}$ P90（`+1.699 dB`）；`g1` 达全 5 组最低 `chamfer 0.5745 m` 与最高 `F1@0.10 0.5480`；`bd` 达 `17.30 iter/s (+10.2%)` 且 `ledger_closed=True`。
-  - **诚实短板与未测项**：`CRED-D2` 实时 SLAM 并发 CPU 耗时为 `bd P95=29.42 ms`（硬停）/ `bdg P95=32.87 ms`（`#58` 豁免）`> 20.0 ms`（闲置 D02 为 `18.66 ms <= 20 ms`）；`in23` 原始 RGB PSNR 出现 `-0.212..-0.708 dB` 折中；**Track B 未见动态类别 macro-F1、Stage 2 M3DGR D01/D02 动态去鬼影与 `b0_r2` 直配 TLS 仍为 `not_measured`**。
-- **代码健康度基线（[`code_metrics.py`](tools/code_metrics.py)）**：`train_slam.py=7503`、**`training()=3072`（较 `3109` 净缩 `-37`）**、`flags=254`（新增 `6` `[CRED-D2, experimental]` + `6` `[DENS-G2, experimental]` 默认关闭）、`ros_bridge.py=1325 (+6)`、`scene/__init__.py=2210 (+9)`、`scene/gaussian_model.py=1515 (_merge=158)`；冻结 `A6` / `integration` / `sched_b2/` `0` 改动。
-- **Ch.2 / `references.bib` 清理（`lit-audit`）**：经 `@verifier` 独立审核 `[audit PASS]`（`52` 条实证 BibTeX、`0` 伪造占位符，`04/05_*.md` 同步更新，详见 [`bib_cleanup_20261126.md`](evidence/literature/bib_cleanup_20261126.md)）。
+- **正式场景治理（`Occlusion01` 作废 & `Varying-illu01` 排除）**：直接视觉面板审计确认 `STAGE2-M3DGR` 中 `M3DGR Occlusion01` (`occ_b0`, `occ_bd3`, `occ_bdg3`) 的真值图像为**近均匀纯青色镜头遮挡屏**（`mean_RGB=[52.8, 147.0, 173.9]`），**已于 `DEC-058` 正式作废（INVALIDATED）**，严禁作为有效 3D NVS 指标引用；同时排除剧烈光照变化的 `Varying-illu01`。有效评测严格限定于正常光照动态（`M3DGR Dynamic02`）与静态（`Oxford Spires keble_04`）。
+- **`SLAM-POSE-R1`（`closed / REV-SLAM-POSE-R1 PASS`，`PR1-E1..PR1-E5`）**：在 `100.0 W / 1455.0 MHz` + `6144 MiB` 硬上限、零 YOLO/旧动态掩膜、零离线精修、零 `/media/` 依赖下完成 `6` 臂配对实机/因果回放验证（`seed=1`，`7` 次尝试原样留档，`6/6` 臂 `0` 泄漏、`0` OOM、`hard_stops=[]`）：
+  - **动态 `D02`（4 臂，`140 s @ 1.0x`）**：`--cred_d2_raw_cadence` **闭环 `S2-E3`**（`q_mean` 4.11× `0.1259->0.5170`, `dyn_ratio 86.3%->38.3%`, 实时 `CRED-D3 P95=12.81–13.66 ms <= 20 ms`）；`d02_fix_b0` 修复灰雾崩塌（`LPIPS 0.5599`, `outside_box 16.8920 dB`, `22.0 iter/s`, `954 MiB`）；**`d02_fix_bdg_pose`**（`24.2 iter/s`, `842 MiB`, `Δ_forget 1.8756 dB [-23.3%]`, `N=177,902<=183,206`）在零语义先验下**肉眼可见地消除前景行走人影鬼影**（`rep_11_fixed_11.png`）；`TrajectoryBridge` + ROS `/slam_2dgs/{odom,path}` 测得 `ATE 0.1288–0.1300 m`（`D02_GT.tum`），单次出生期 `PoseRefiner` 安全拒收稀疏视角（`0/84`, `1/78`）。
+  - **静态 `Oxford keble_04`（2 臂，`360 s @ 1.0x`, `--white_background`）**：消除阴天天空黑洞（`near_black 0.002%–0.005%`），官方 NVS-128 **`all128 +4.490 dB`**（`17.4053 dB`）/**`out105 +5.003 dB`**（`17.5216 dB`），同域 `raw_virtual_rgb`（`bgr->rgb`）达 **`20.3887 dB`**（`oxf_fix_b0`）与 **`20.4729 (in) / 19.7430 (all) dB`**（`oxf_fix_bdg_pose`）；`oxf_fix_bdg_pose` **彻底消除离窗遗忘（`+2.5080 -> -0.2026 dB`）**并达 **`PoseRefiner 247/248 (99.60%)`**（`loss -17.2%`, `CRED P95=14.63 ms`, `4,380 MiB`, `ATE 0.0366->0.0381 m` [`mean -2.2%`, `med -6.1%`], `RPE trans 2.3762->2.3700 m`）；本轮 `tls_360s: not_run`（Phase A TLS 冻结于 `DEC-056`）。
+- **Phase D 原始传感器盘点（`/home/zcyf/dataset_search`，均 `not_measured`）**：`M2DGR`（`door_01.bag 5.7 GiB`, `street_01.bag 5.9 GiB`, `walk_01.bag.partial 6.9 GiB` 未完成 + GT/calib）与 `UrbanNav`（`Medium-Urban-1.bag 30 GiB` + `Deep`/`Harsh` + GT），待 FAST-LIVO2 前端回放。
+- **目标与代码健康状态**：单 seed 试点不关闭多 seed / Track B / 定位目标，**`G4` / `G8` / `G10` / `G14` / `G15` / `G16` / `G17` 如实维持 `open`**。[`code_metrics.py`](tools/code_metrics.py) 实证 **`train_slam.py=7516 / training()=3060 <= 3072 (-12 净缩)`**、`flags=271 (+15 default-OFF)`、`ros_bridge=1325`/`replay_bridge=967`/`gaussian_renderer=286`/冻结 `A6` `0` 改动、`scene/__init__=2229`、`scene/gaussian_model=1523 [_merge=158]`、`utils=51`、`scripts=391`。
 
 ## In flight（运行中任务）
 
-- **无运行中 GPU / ROS / 后台实验任务**：`/dev/shm/phase2_dbg_run` 已清理，GPU 占用 `0` 进程，`0` 残留 `roscore` / `train_slam.py`。
-- **宿主机硬件状态提示**：Desktop RTX 3060 当前仍维持实验锁频 `100.00 W / 1455 MHz`；若暂停后续 GPU 实验，请执行 `sudo nvidia-smi -i 0 -rgc && sudo nvidia-smi -i 0 -pl 170` 恢复出厂设置。
+- **none**（无运行中 GPU / ROS / 后台实验任务；GPU 0 空闲 `0` 进程，`0` 残留 `roscore` / `train_slam.py`）。
+- **宿主机 GPU 锁状态提示**：台式机 RTX 3060 若仍保持 `100.00 W / 1455 MHz` 仿真锁，用户可在交接后按需恢复默认：`sudo nvidia-smi -i 0 -rgc && sudo nvidia-smi -i 0 -pl 170`（如已恢复默认则无需操作）。
 
-## 最新 6 臂 NVS + 360 s TLS 汇总（Oxford `360 s @ 1.0x`, `seed=1`, RTX 3060 6 GB 仿真）
+## `SLAM-POSE-R1` 6 臂实机汇总（`seed=1`, `100.0 W / 1455.0 MHz` + `6144 MiB`）
 
-| Arm | `in23` PSNR (med) | `out105` / `all128` | $\Delta_{\mathrm{forget}}$ mean / P90 (dB) | 360 s TLS `acc` / `chamfer` (m) | TLS `F1@0.10` | `iter/s` med / `N_term` | `nvsmi` Peak | 裁定 |
-|---|---:|---:|---:|---:|---:|---:|---:|---|
-| `B0` (`b0_r2`) | `14.724` (`16.375`) | `12.519 / 12.915` | `-1.546 / +2.841` | `not_measured` | `not_measured` | `16.30 / 613,056` | `4689 MiB` | `DEC-052` |
-| `B3a` (`b3a`) | `14.566` (`16.261`) | `12.566 / 12.925` | `-1.397 / +2.920` | `0.4166 / 0.6459` | `0.4444` | `15.70 / 593,098` | `4263 MiB` | `DEC-054` |
-| **`g1`** (`B0+G`) | `14.463` (`15.545`) | `11.697 / 12.194` | `-0.991 / +2.697` | `0.3282 / 0.5745` | **`0.5480`** | `14.80 / 595,835` | `4233 MiB` | `DEC-055` |
-| **`bg`** (`B3a+G`) | `14.174` (`15.579`) | `11.670 / 12.120` | `-0.974 / +1.997` | `0.3588 / 0.6287` | `0.4485` | `15.00 / 591,777` | `4405 MiB` | `DEC-055` |
-| **`bd`** (`B3a+D`) | `14.354` (`16.271`) | `12.167 / 12.560` | `-1.261 / +1.984` | `0.3635 / 0.6268` | `0.4699` | **`17.30`** `/ 619,784` | `4560 MiB` | `DEC-055` (P95 `29.42ms`) |
-| **`bdg`** (`B3a+D+G`) | `13.858` (`14.507`) | `11.334 / 11.787` | `-1.152 /` **`+1.699`** | **`0.2944 / 0.5784`** | `0.4720` | `16.20 / 571,080` | **`4199 MiB`** | `DEC-055` (P95 `32.87ms`) |
+| Arm | Scene (`dur`) | Main NVS PSNR (dB) | Secondary / LPIPS | $\Delta_{\mathrm{forget}}$ mean (dB) | `ATE trans` raw→ref `rmse / mean` (m) | `RPE trans` (m) / `Pose acc` | `CRED` P95 (ms) / `q_mean` | `torch_res` / `nvsmi` (MiB) | Leaks |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `d02_fix_b0` | `D02` (`140s`) | `15.9435` (`fixed40`) | `out 16.8920` / `0.5599` | `2.4445` | `0.1288 / 0.1173` | `1.2193` / `off` | `off` | `954 / 2,082` | `0` |
+| `d02_fix_pose_b0` | `D02` (`140s`) | `15.6571` (`fixed40`) | `out 16.6149` / `0.5753` | `2.8868` | `0.1288 / 0.1175` | `1.2063` / `0/84` | `off` | `994 / 2,118` | `0` |
+| `d02_fix_bdg` | `D02` (`140s`) | `15.7446` (`fixed40`) | `out 16.7147` / `0.5631` | `1.9460` | `0.1298 / 0.1180` | `1.4569` / `off` | `13.66` / `0.5170` | `1,002 / 2,178` | `0` |
+| **`d02_fix_bdg_pose`** | `D02` (`140s`) | `15.4698` (`fixed40`) | `out 16.4617` / `0.5724` | **`1.8756`** | `0.1298→0.1300` (`0.1181`) | `1.4569` / `1/78` | **`12.81`** / `0.5170` | **`842 / 2,026`** | `0` |
+| **`oxf_fix_b0`** | `Oxf` (`360s`) | **`20.3887`** (`raw_rgb`) | `off128 17.4053` (`+4.49`) | `+2.5080` | `0.0366 / 0.0350` | `2.3762` / `off` | `off` | `4,592 / 5,752` | `0` |
+| **`oxf_fix_bdg_pose`** | `Oxf` (`360s`) | `19.7430` (**`in 20.4729`**) | `off128 16.5579` (`+4.15`) | **`-0.2026`** | `0.0366→0.0381` (**`0.0343`**) | **`2.3700`** / **`99.6%`** | `14.63` / `0.8801` | **`4,380 / 5,124`** | `0` |
 
-- **证据链**：[DENS-G2 报告](../docs/graduation/dens_g2_report.md) · [REV-DENS-G2](../docs/graduation/dens_g2_review.md) · [CRED-D2 报告](../docs/graduation/cred_d2_report.md) · [REV-CRED-D2](../docs/graduation/cred_d2_review.md) · [closed DENS-G2](experiments/closed/DENS-G2/meta.md) · [closed CRED-D2](experiments/closed/CRED-D2/meta.md)
+- **证据链**：[SLAM-POSE-R1 报告](../docs/graduation/slam_pose_fix_report.md) · [REV-SLAM-POSE-R1](../docs/graduation/slam_pose_fix_review.md) · [Architect checkpoint](../docs/arch/slam_pose_fix_checkpoint.md) · [closed dossier](experiments/closed/SLAM-POSE-R1/meta.md) · [Track B SOP](../docs/graduation/track_b_capture_protocol.md)
 
 ## 下一步建议
 
-1. **挂载 `/media/zcyf/新加卷`（D01/D02 派生包）并采集 Track B 未知动态类别序列**，解锁 `CRED-D2` 动态泛化与 `DENS-G2` 遮挡后鬼影验证；
-2. **定向优化两项 Stage 1 瓶颈**：(a) `CRED-D2-R2` 降低实时并发 CPU 延迟至 `P95 <= 20 ms`（如半分辨率 DIS 光流或进程解耦）；(b) `DENS-G2-R2` 放宽曲率尺度/门控以在保留 TLS `-10.44%` Chamfer 收益的同时恢复 `in23` PSNR（并可选补导 `b0_r2` 深度 NPZ 闭合 `g1 vs b0_r2` 直配 TLS）；
-3. **进入 Phase 3**：3-seed `G8`、冻结 $2^3$ 消融 `G17` 与 `G9` 外部基线（`GS-LIVM` 30 s smoke）。
+1. **候选 A（连续定位优化 `G10` + Oxford 补齐）**：修复 `eval_oxf_pose_r1.py` `_parse_fps` 列名 bug 并开启 `--run-tls`；室外测 `pose_refine_steps=4–5` 回收算力预算，室内动态测 `--pose_refine_mode window` 连续滑动窗口 BA（闭环 `PR1-E3`/`PR1-E4`）；
+2. **候选 B（Track B 采集 `G13`/`G15` + Phase D 扩展 + Stage 3 多 seed）**：按 [track_b_capture_protocol.md](../docs/graduation/track_b_capture_protocol.md) 采集 `TB-S1..S6`、推进 `/home/zcyf/dataset_search`（`M2DGR` / `UrbanNav`）前端回放及 Stage 3 $2^3 \times 3$ 种子（`G4`/`G8`/`G14`–`G17`）。
 
 ## 历史引用依赖
 

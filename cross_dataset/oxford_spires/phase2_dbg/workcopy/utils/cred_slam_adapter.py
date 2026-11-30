@@ -14,6 +14,7 @@ Provides:
 """
 from __future__ import annotations
 
+import csv
 import os
 import threading
 import time
@@ -34,7 +35,19 @@ from utils.cred_dynamic import (
     apply_optional_semantic_prior,
 )
 
-CRED_D2_MODES: Tuple[str, ...] = ("off", "fast_preset", "full", "adaptive_cov_only")
+CRED_D2_MODES: Tuple[str, ...] = ("off", "fast_preset", "fast_dis", "full", "adaptive_cov_only")
+CRED_LOG_CSV_FIELDS: Tuple[str, ...] = (
+    "frame_uid",
+    "dt_prev_ms",
+    "dtheta_rad",
+    "trans_m",
+    "frame_cred_c",
+    "dyn_ratio",
+    "unc_ratio",
+    "q_mean",
+    "total_ms",
+    "flow_ms",
+)
 
 
 @dataclass(frozen=True)
@@ -108,6 +121,15 @@ def make_credibility_config(cfg: CredibilityAdapterConfig) -> CredibilityConfig:
         min_depth_m=float(cfg.min_depth_m),
         max_depth_m=float(cfg.max_depth_m),
     )
+    if cfg.mode == "fast_dis":
+        return CredibilityConfig(
+            flow_backend="dis_ultrafast",
+            flow_scale=0.5,
+            use_adaptive_cov=True,
+            use_photo_fusion=True,
+            use_temporal_filter=True,
+            **common,
+        )
     if cfg.mode == "fast_preset":
         return CredibilityConfig(
             winsize=11,
@@ -251,6 +273,7 @@ class SlamCredibilityAdapter:
         self._frame_cred_by_uid: OrderedDict[int, float] = OrderedDict()
         self._q_hat_by_uid: OrderedDict[int, np.ndarray] = OrderedDict()
         self._timings_total_ms: List[float] = []
+        self._frame_logs: List[Dict[str, Any]] = []
         self._stats: Dict[str, int] = {
             "frames_processed": 0,
             "bootstrap_frames": 0,
@@ -284,6 +307,7 @@ class SlamCredibilityAdapter:
             self._frame_cred_by_uid.clear()
             self._q_hat_by_uid.clear()
             self._timings_total_ms.clear()
+            self._frame_logs.clear()
             for key in self._stats:
                 self._stats[key] = 0
 
@@ -298,6 +322,33 @@ class SlamCredibilityAdapter:
             else:
                 self._stats["odom_rejected"] += 1
         return accepted
+
+    def _record_frame_log(
+        self,
+        frame_uid: int,
+        dt_prev_ms: float,
+        dtheta_rad: float,
+        trans_m: float,
+        frame_cred_c: float,
+        states: np.ndarray,
+        q_hat: np.ndarray,
+        total_ms: float,
+        flow_ms: float,
+    ) -> None:
+        self._frame_logs.append(
+            {
+                "frame_uid": int(frame_uid),
+                "dt_prev_ms": float(dt_prev_ms),
+                "dtheta_rad": float(dtheta_rad),
+                "trans_m": float(trans_m),
+                "frame_cred_c": float(frame_cred_c),
+                "dyn_ratio": float(np.mean(states == STATE_DYNAMIC)),
+                "unc_ratio": float(np.mean(states == STATE_UNCERTAIN)),
+                "q_mean": float(np.mean(q_hat)),
+                "total_ms": float(total_ms),
+                "flow_ms": float(flow_ms),
+            }
+        )
 
     def _emit_neutral(
         self,
@@ -339,6 +390,7 @@ class SlamCredibilityAdapter:
             self._stats["empty_depth_fallbacks"] += 1
         _put_bounded(self._frame_cred_by_uid, int(frame_uid), 1.0, self.cfg.max_cred_cache)
         _put_bounded(self._q_hat_by_uid, int(frame_uid), q_hat, self.cfg.max_qhat_cache)
+        self._record_frame_log(int(frame_uid), float(dt_prev_ms), 0.0, 0.0, 1.0, states, q_hat, 0.0, 0.0)
         return res
 
     def process_keyframe(
@@ -437,6 +489,17 @@ class SlamCredibilityAdapter:
             if self.cfg.record_timing:
                 timing["adapter_total"] = adapter_total_ms
                 self._timings_total_ms.append(adapter_total_ms)
+            self._record_frame_log(
+                int(frame_uid),
+                dt_ms,
+                float(out["dtheta_rad"]),
+                float(out["trans_m"]),
+                frame_c,
+                states,
+                q_hat,
+                adapter_total_ms,
+                float(timing.get("flow", 0.0)),
+            )
 
             return CredibilityResult(
                 frame_uid=int(frame_uid),
@@ -483,6 +546,27 @@ class SlamCredibilityAdapter:
             return None
         floor = np.float32(self.cfg.soft_weight_floor)
         return np.clip(np.asarray(q_hat, dtype=np.float32), floor, np.float32(1.0))
+
+    def get_frame_logs(self) -> List[Dict[str, Any]]:
+        """Return a thread-safe snapshot of recorded per-keyframe telemetry rows."""
+        with self._lock:
+            return [dict(row) for row in self._frame_logs]
+
+    def write_log_csv(self, csv_path: str) -> int:
+        """Write per-keyframe credibility telemetry rows to CSV; returns row count written."""
+        if not self.enabled or not csv_path:
+            return 0
+        with self._lock:
+            rows = [dict(row) for row in self._frame_logs]
+        parent = os.path.dirname(os.path.abspath(csv_path))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(csv_path, "w", newline="", encoding="utf-8") as fh:
+            writer = csv.DictWriter(fh, fieldnames=list(CRED_LOG_CSV_FIELDS))
+            writer.writeheader()
+            for row in rows:
+                writer.writerow(row)
+        return len(rows)
 
     def stats(self) -> Dict[str, Any]:
         """Return thread-safe runtime telemetry summary including latency quantiles."""
@@ -531,6 +615,7 @@ def build_credibility_adapter(slam_args: Any = None) -> SlamCredibilityAdapter:
 
 __all__ = [
     "CRED_D2_MODES",
+    "CRED_LOG_CSV_FIELDS",
     "STATE_DYNAMIC",
     "STATE_STATIC",
     "STATE_UNCERTAIN",

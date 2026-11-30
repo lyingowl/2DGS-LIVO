@@ -752,24 +752,12 @@ TS_HELPERS_NEW = """def _build_cred_d2_adapter(slam_args):
 
 
 def _build_dens_g2_adapter(slam_args):
-    \"\"\"Instantiate DENS-G2 adaptive densification adapter; None when --dens_g2_mode off.\"\"\"
+    \"\"\"Instantiate DENS-G2/G3 adaptive densification adapter; None when --dens_g2_mode off.\"\"\"
     mode = str(getattr(slam_args, 'dens_g2_mode', 'off') or 'off')
     if mode == 'off':
         return None
-    from utils.dens_adaptive import DensificationConfig
     from utils.dens_slam_adapter import DensSlamConfig, DensificationSlamAdapter
-    dcfg = DensificationConfig(
-        e_tol_m=float(getattr(slam_args, 'dens_g2_e_tol_m', 0.02)),
-        tau_static_densify=float(getattr(slam_args, 'dens_g2_tau_static_densify', 0.65)),
-        quarantine_confirm_hits=int(getattr(slam_args, 'dens_g2_quarantine_hits', 2)),
-    )
-    scfg = DensSlamConfig(
-        mode=mode,
-        credibility_source=str(getattr(slam_args, 'dens_g2_credibility_source', 'auto') or 'auto'),
-        max_gaussians=int(getattr(slam_args, 'dens_g2_max_gaussians', 0) or 0),
-        dens_cfg=dcfg,
-    )
-    return DensificationSlamAdapter(scfg)
+    return DensificationSlamAdapter(DensSlamConfig.from_args(slam_args))
 
 
 def _compute_weighted_rgb_loss(image, gt_image, residual_map, static_pixel_mask,
@@ -861,7 +849,7 @@ def _run_densify_and_merge_step(gaussians, opt, slam_args, camera_provider,
 
 
 def _flush_cred_d2_outputs(cred_adapter, slam_args, model_path):
-    \"\"\"Write CRED-D2 summary JSON and optional CSV telemetry on shutdown.\"\"\"
+    \"\"\"Write CRED-D2/D3 summary JSON and per-keyframe CSV telemetry on shutdown.\"\"\"
     if cred_adapter is None or not cred_adapter.enabled:
         return
     st = cred_adapter.stats()
@@ -873,28 +861,7 @@ def _flush_cred_d2_outputs(cred_adapter, slam_args, model_path):
     if csv_path:
         if not os.path.isabs(csv_path):
             csv_path = os.path.join(model_path, csv_path)
-        os.makedirs(os.path.dirname(os.path.abspath(csv_path)), exist_ok=True)
-        lat = st.get('latency') or {}
-        cnt = st.get('counters') or {}
-        row = {
-            'mode': st.get('mode'),
-            'frames_processed': cnt.get('frames_processed', 0),
-            'bootstrap_frames': cnt.get('bootstrap_frames', 0),
-            'empty_depth_fallbacks': cnt.get('empty_depth_fallbacks', 0),
-            'odom_accepted': cnt.get('odom_accepted', 0),
-            'odom_rejected': cnt.get('odom_rejected', 0),
-            'lat_n': lat.get('n', 0),
-            'lat_mean_ms': lat.get('mean_ms'),
-            'lat_p50_ms': lat.get('p50_ms'),
-            'lat_p95_ms': lat.get('p95_ms'),
-            'lat_max_ms': lat.get('max_ms'),
-        }
-        new_file = not os.path.exists(csv_path)
-        with open(csv_path, 'a', newline='') as fh:
-            w = csv.DictWriter(fh, fieldnames=list(row.keys()))
-            if new_file:
-                w.writeheader()
-            w.writerow(row)
+        cred_adapter.write_log_csv(csv_path)
 
 
 def _write_loss_plot(rows, path: str):"""
@@ -993,11 +960,11 @@ TS_FLUSH_NEW = """        budget_allocator.close_history_replay_log()
 TS_CLI_OLD = """    parser.add_argument('--sched_b2_anchor_slots', type=int, default=0,
                         help='[SCHED-B2-R2, experimental] Protected spatial anchor slots inside replay capacity (0=off).')"""
 def _root_cli_block() -> str:
-    """Return the exact 12-flag CRED-D2 / DENS-G2 parser block from root train_slam.py (verbatim parity)."""
+    """Return the exact 14-flag CRED-D2/D3 + DENS-G2/G3 parser block from root train_slam.py (verbatim parity)."""
     with open(os.path.join(ROOT, "train_slam.py"), encoding="utf-8") as fh:
         lines = fh.read().splitlines(True)
     start = next(i for i, ln in enumerate(lines) if ln.startswith("    parser.add_argument('--cred_d2_mode'"))
-    last = next(i for i, ln in enumerate(lines) if ln.startswith("    parser.add_argument('--dens_g2_quarantine_hits'"))
+    last = next(i for i, ln in enumerate(lines) if ln.startswith("    parser.add_argument('--dens_g2_split_grad_ratio'"))
     end = last + 1
     while end < len(lines) and not lines[end].lstrip().startswith(("parser.", "#")) and lines[end].strip():
         end += 1
@@ -1005,7 +972,7 @@ def _root_cli_block() -> str:
     for flag in ("--cred_d2_mode", "--cred_d2_odom_desawtooth", "--cred_d2_loss_weight", "--cred_d2_soft_floor",
                  "--cred_d2_feed_sched_b", "--cred_d2_log_csv", "--dens_g2_mode", "--dens_g2_credibility_source",
                  "--dens_g2_e_tol_m", "--dens_g2_tau_static_densify", "--dens_g2_max_gaussians",
-                 "--dens_g2_quarantine_hits"):
+                 "--dens_g2_quarantine_hits", "--dens_g2_r_max_m", "--dens_g2_split_grad_ratio"):
         if block.count(f"'{flag}'") != 1:
             raise SystemExit(f"root CLI block parity: flag {flag} not found exactly once")
     return block.rstrip("\n")

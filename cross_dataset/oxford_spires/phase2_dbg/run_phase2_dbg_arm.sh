@@ -4,12 +4,15 @@
 #   -> eval_sched_b2.py (NVS-128 + online Delta_forget) -> hard-stop summary -> archive -> /dev/shm cleanup.
 # Usage: bash run_phase2_dbg_arm.sh <g1|bg|bd|bdg>
 set -euo pipefail
-ARM="${1:?arm required: g1|bg|bd|bdg}"
+ARM="${1:?arm required: g1|bg|bd|bdg|g1_r2|bg_r2|bd_r2|bdg_r2}"
 ROOT=/home/zcyf/Project/2d-gaussian-splatting
 HERE=$ROOT/cross_dataset/oxford_spires/phase2_dbg
 PY=/home/zcyf/anaconda3/envs/surfel_splatting/bin/python
 REPLAY=$ROOT/output/cross_dataset/oxford_spires/runs/20261119T_oxf_ram_fix/replay
-RUN_ID=20261126T_phase2_dbg_${ARM}
+case "$ARM" in
+  *_r2) RUN_ID=20261127T_phase2_dbg_${ARM} ;;
+  *) RUN_ID=20261126T_phase2_dbg_${ARM} ;;
+esac
 SHM=/dev/shm/phase2_dbg_run/$ARM
 DEST=$ROOT/output/graduation/phase2_dbg/$ARM
 LEDGER=$ROOT/output/graduation/phase2_dbg/launch_ledger.jsonl

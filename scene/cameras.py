@@ -85,6 +85,19 @@ class Camera(nn.Module):
         self.full_proj_transform = (self.world_view_transform.unsqueeze(0).bmm(self.projection_matrix.unsqueeze(0))).squeeze(0)
         self.camera_center = self.world_view_transform.inverse()[3, :3]
 
+    def update_pose(self, R, T):
+        """Update camera extrinsics (R, T) in-place and recompute view/proj transforms."""
+        self.R = np.asarray(R, dtype=np.float64)
+        self.T = np.asarray(T, dtype=np.float64).reshape(3)
+        dev = self.world_view_transform.device
+        self.world_view_transform = torch.tensor(
+            getWorld2View2(self.R, self.T, self.trans, self.scale), device=dev
+        ).transpose(0, 1)
+        self.full_proj_transform = (
+            self.world_view_transform.unsqueeze(0).bmm(self.projection_matrix.unsqueeze(0))
+        ).squeeze(0)
+        self.camera_center = self.world_view_transform.inverse()[3, :3]
+
 class MiniCam:
     def __init__(self, width, height, fovy, fovx, znear, zfar, world_view_transform, full_proj_transform):
         self.image_width = width

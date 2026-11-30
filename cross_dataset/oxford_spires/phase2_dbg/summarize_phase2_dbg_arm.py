@@ -15,9 +15,19 @@ import json
 import sys
 from pathlib import Path
 
-BASELINE_ITER_S = {"g1": 16.30, "bg": 15.70, "bd": 15.70, "bdg": 15.70}
-BASELINE_NAME = {"g1": "B0", "bg": "B3a", "bd": "B3a", "bdg": "B3a"}
-MAX_G = {"g1": 613056, "bg": 593098, "bd": None, "bdg": 593098}
+BASELINE_ITER_S = {
+    "g1": 16.30, "bg": 15.70, "bd": 15.70, "bdg": 15.70,
+    "g1_r2": 16.30, "bg_r2": 15.70, "bd_r2": 15.70, "bdg_r2": 15.70,
+}
+BASELINE_NAME = {
+    "g1": "B0", "bg": "B3a", "bd": "B3a", "bdg": "B3a",
+    "g1_r2": "B0", "bg_r2": "B3a", "bd_r2": "B3a", "bdg_r2": "B3a",
+}
+MAX_G = {
+    "g1": 613056, "bg": 593098, "bd": None, "bdg": 593098,
+    "g1_r2": 613056, "bg_r2": 593098, "bd_r2": None, "bdg_r2": 593098,
+}
+CRED_ARMS = {"bd", "bdg", "bd_r2", "bdg_r2"}
 RESERVED_CAP_MIB = 4608.0
 CRED_P95_CAP_MS = 20.0
 
@@ -85,8 +95,13 @@ def main(argv=None) -> int:
         stops.append(f"torch_reserved={reserved}MiB>4608")
     if drop is not None and drop > 0.15:
         stops.append(f"iter_s_drop={drop:.3f}>0.15 vs {BASELINE_NAME[args.arm]}")
-    if args.arm in ("bd", "bdg") and (cred_p95 is None or float(cred_p95) > CRED_P95_CAP_MS):
+    if args.arm in CRED_ARMS and (cred_p95 is None or float(cred_p95) > CRED_P95_CAP_MS):
         stops.append(f"cred_p95_ms={cred_p95}")
+    cred_csv = run / "cred_d2_log.csv"
+    cred_csv_rows = 0
+    if cred_csv.is_file():
+        with cred_csv.open(encoding="utf-8") as fh:
+            cred_csv_rows = max(0, sum(1 for _ in fh) - 1)
     if cap is not None and n_term is not None and n_term > cap:
         stops.append(f"terminal_N={n_term}>{cap}")
 
@@ -107,6 +122,7 @@ def main(argv=None) -> int:
         "gpu_active_throttle_mode": gpu.get("active_throttle_mode"),
         "gpu_power_limit_w": gpu.get("power_limit_w"),
         "cred_d2": cred,
+        "cred_d2_csv_rows": cred_csv_rows,
         "gradient_roster": ev.get("gradient_roster"),
         "sched_b2_adapter": ev.get("sched_b2_adapter"),
     }

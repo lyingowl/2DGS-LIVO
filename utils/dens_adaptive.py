@@ -44,6 +44,7 @@ class DensificationConfig:
     flat_merge_scale_mult: float = 2.0
     base_merge_scale_m: float = 0.05
     normal_cos_min: float = 0.92
+    split_require_grad_ratio: float = 0.0
 
 
 def estimate_local_geometry_knn(
@@ -211,6 +212,8 @@ def select_gated_clone_split_masks(
     split_trigger = (
         (eff_grad >= float(c.grad_base)) | (e_geom > float(c.e_tol_m)) | (aniso > float(c.aniso_max))
     )
+    if float(c.split_require_grad_ratio) > 0.0:
+        split_trigger = split_trigger & (eff_grad >= float(c.split_require_grad_ratio) * float(c.grad_base))
     split_mask = gate_mask & split_trigger & (r_max > scale_cut)
     return {
         "clone_mask": clone_mask,

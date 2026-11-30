@@ -615,7 +615,7 @@ class GaussianModel:
         return keep_group, reject_normal
 
     @_map_writer
-    def create_from_pcd(self, pcd : BasicPointCloud, spatial_lr_scale : float, scale_multiplier : float = 1.0):
+    def create_from_pcd(self, pcd : BasicPointCloud, spatial_lr_scale : float, scale_multiplier : float = 1.0, max_birth_scale = None):
         self.spatial_lr_scale = spatial_lr_scale
         fused_point_cloud = torch.tensor(np.asarray(pcd.points)).float().cuda()
         fused_color = RGB2SH(torch.tensor(np.asarray(pcd.colors)).float().cuda())
@@ -628,6 +628,9 @@ class GaussianModel:
         dist2 = torch.clamp_min(distCUDA2(torch.from_numpy(np.asarray(pcd.points)).float().cuda()), 0.0000001)
         scales = torch.log(torch.sqrt(dist2) * scale_multiplier)[...,None].repeat(1, 2)
         scales, _g2_kappa = self._dens_g2_init_scales(pcd.points, scales)
+        _birth_cap = max_birth_scale if max_birth_scale is not None else getattr(self, '_slam_max_birth_scale', None)
+        if _birth_cap is not None and float(_birth_cap) > 0.0:
+            scales = scales.clamp(max=float(np.log(float(_birth_cap))))
 
         pcd_normals = getattr(pcd, "normals", None)
         if pcd_normals is not None and np.linalg.norm(np.asarray(pcd_normals), axis=1).sum() > 0:
@@ -695,6 +698,11 @@ class GaussianModel:
             dist2 = torch.clamp_min(distCUDA2(torch.from_numpy(pts_np).float().cuda()), 0.0000001)
             new_scales = torch.log(torch.sqrt(dist2))[..., None].repeat(1, 2)
         new_scales, _g2_kappa = self._dens_g2_init_scales(pts_np, new_scales)
+        _birth_cap = (getattr(training_args, 'slam_scale_clamp_max_m', None)
+                      if bool(getattr(training_args, 'slam_scale_clamp', False))
+                      else getattr(self, '_slam_max_birth_scale', None))
+        if _birth_cap is not None and float(_birth_cap) > 0.0:
+            new_scales = new_scales.clamp(max=float(np.log(float(_birth_cap))))
 
         if pcd_normals is not None and np.linalg.norm(np.asarray(pcd_normals), axis=1).sum() > 0:
             normals_t = torch.from_numpy(np.asarray(pcd_normals)).float().cuda()
@@ -703,7 +711,8 @@ class GaussianModel:
             new_rots = torch.zeros((new_xyz.shape[0], 4), device="cuda")
             new_rots[:, 0] = 1
 
-        new_opacities = self.inverse_opacity_activation(0.1 * torch.ones((new_xyz.shape[0], 1), dtype=torch.float, device="cuda"))
+        _init_op = min(max(float(getattr(training_args, 'slam_extend_init_opacity', 0.1) or 0.1), 1e-3), 0.99)
+        new_opacities = self.inverse_opacity_activation(_init_op * torch.ones((new_xyz.shape[0], 1), dtype=torch.float, device="cuda"))
 
         new_features_dc = features[:, :, 0:1].transpose(1, 2).contiguous()
         new_features_rest = features[:, :, 1:].transpose(1, 2).contiguous()

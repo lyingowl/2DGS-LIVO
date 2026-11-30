@@ -63,6 +63,33 @@ class DensSlamConfig:
             )
         if int(self.max_gaussians) < 0:
             raise ValueError(f"max_gaussians must be >= 0, got {self.max_gaussians}")
+        if float(self.dens_cfg.r_max_m) <= 0.0 or float(self.dens_cfg.r_max_m) < float(self.dens_cfg.r_min_m):
+            raise ValueError(
+                f"dens_cfg.r_max_m ({self.dens_cfg.r_max_m}) must be > 0 and >= r_min_m ({self.dens_cfg.r_min_m})"
+            )
+        if float(self.dens_cfg.split_require_grad_ratio) < 0.0:
+            raise ValueError(
+                f"dens_cfg.split_require_grad_ratio must be >= 0, got {self.dens_cfg.split_require_grad_ratio}"
+            )
+
+    @classmethod
+    def from_args(cls, args: Any) -> "DensSlamConfig":
+        """Build `DensSlamConfig` from SLAM CLI namespace, preserving exact OFF/DENS-G2 defaults."""
+        if args is None:
+            return cls(mode="off")
+        dcfg = DensificationConfig(
+            e_tol_m=float(getattr(args, "dens_g2_e_tol_m", 0.02)),
+            r_max_m=float(getattr(args, "dens_g2_r_max_m", 0.20)),
+            tau_static_densify=float(getattr(args, "dens_g2_tau_static_densify", 0.65)),
+            quarantine_confirm_hits=int(getattr(args, "dens_g2_quarantine_hits", 2)),
+            split_require_grad_ratio=float(getattr(args, "dens_g2_split_grad_ratio", 0.0)),
+        )
+        return cls(
+            mode=str(getattr(args, "dens_g2_mode", "off") or "off"),
+            credibility_source=str(getattr(args, "dens_g2_credibility_source", "auto") or "auto"),
+            max_gaussians=int(getattr(args, "dens_g2_max_gaussians", 0) or 0),
+            dens_cfg=dcfg,
+        )
 
 
 def to_numpy_cpu(value: Any, dtype: Any = np.float64) -> np.ndarray:

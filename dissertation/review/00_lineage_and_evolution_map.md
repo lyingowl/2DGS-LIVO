@@ -1,6 +1,6 @@
 # 领域技术演进总谱系与继承关系图谱 (Lineage & Evolution Map)
 
-> 本文档梳理了从经典几何感知、神经辐射场到高斯泼溅 SLAM 的全局演化轨迹，提炼出技术发展的内在动力、继承脉络与关键突破点，为硕士毕业论文第一章“引论”和第二章“国内外研究现状”提供宏观理论框架与叙事骨架。
+> 本文档梳理了从经典几何感知、神经辐射场到多模态高斯泼溅 SLAM 的全局演化轨迹，为硕士毕业论文第 1 章“绪论”和第 2 章“国内外研究现状”提供宏观理论框架与叙事骨架。所有文献年份与出处已按 [references.bib](references.bib) 与 [bib_cleanup_20261126.md](../../research/evidence/literature/bib_cleanup_20261126.md) 核验，本文方案状态严格对齐 [claim_ledger.md](../../research/claims/claim_ledger.md) 与 [DEC-056](../../research/decisions.md#dec-056-phase-a-a0--cred-d3--dens-g3--freeze-gate-f1结案与-stage-2-放行)（严禁将 `not_measured` 项写成已证实结论）。
 
 ---
 
@@ -9,23 +9,23 @@
 从三维场景感知与空间建图的宏观演变历史来看，该领域主要经历了**四次技术范式转移（Paradigm Shifts）**：
 
 1. **范式一：经典几何重构与特征跟踪时代（2010–2020）**  
-   - 依赖手工设计的几何特征（点、线、面、点云体素），基于非线性最小二乘（BA）或扩展卡尔曼滤波（EKF）估计位姿。  
-   - 代表体系：ORB-SLAM、LOAM、FAST-LIO2。  
+   - 依赖手工设计的几何特征或直接点云配准，基于非线性最小二乘（BA）或迭代误差状态卡尔曼滤波（ESIKF）估计位姿。  
+   - 代表体系：ORB-SLAM3、LOAM、FAST-LIO2。  
    - 特点：几何精度高、鲁棒性强，但输出地图为稀疏/离散结构，无法实现高保真连续表面重构与新视角合成。
 
 2. **范式二：连续隐式神经场与神经 SLAM 时代（2020–2023）**  
-   - 引入多层感知机（MLP）或可微三线性特征网格表征场景连续密度场和颜色场，利用体渲染（Volume Rendering）端到端优化。  
-   - 代表体系：NeRF、iMAP、NICE-SLAM、Point-SLAM。  
-   - 痛点：光线采样（Ray Marching）计算昂贵，训练与渲染速度慢（仅数帧每秒），面临灾难性遗忘与显存过度消耗。
+   - 引入多层感知机（MLP）或可微多分辨率特征网格表征场景连续密度场与颜色场，利用体渲染（Volume Rendering）端到端优化。  
+   - 代表体系：NeRF、iMAP、NICE-SLAM、ESLAM、Point-SLAM。  
+   - 痛点：光线步进采样计算昂贵，整系统吞吐低，面临灾难性遗忘与显存过度消耗。
 
 3. **范式三：显式可微高斯泼溅时代（2023–2024）**  
-   - 采用各向异性三维高斯椭球作为显式辐射场图元，基于瓦片化软件光栅化实现极速渲染（>100 FPS）。  
-   - 代表体系：3DGS、SplaTAM、MonoGS、GS-SLAM。  
-   - 痛点：纯视觉单目尺度漂移，体积高斯在视线交叉处产生大量伪影“浮漂物（Floaters）”，法向失真且难以提取高质量连续表面网格。
+   - 采用各向异性三维高斯椭球作为显式辐射场图元，基于瓦片化可微光栅化实现高速渲染。  
+   - 代表体系：3DGS（TOG 2023）、SplaTAM / MonoGS / GS-SLAM / Gaussian-SLAM / Photo-SLAM（CVPR 2024）。  
+   - 痛点：纯视觉单目尺度漂移、弱纹理失锁；三维椭球在视线交叉处产生漂浮物与法向失真，难以直接提取高精度实体表面。
 
-4. **范式四：多模态异构先验融合、面元几何正则与抗动态纯化时代（2024–至今，本文所在前沿）**  
-   - 结合 LIO/LIVO 的绝对公制尺度与高频鲁棒位姿先验，采用二维高斯面元（2DGS）提供严谨的几何与表面法线约束，针对动态物体引入跨模态协同感知与防退化地图保护。  
-   - 代表探索：R3LIVE/FAST-LIVO2、2DGS、WildGS-SLAM、GS-LIVM、本文系统。
+4. **范式四：多模态先验融合、面元几何正则、受限预算调度与类无关抗动态时代（2024–至今，本文所在前沿）**  
+   - 结合 LIO/LIVO（FAST-LIVO2）的绝对公制尺度与高频位姿先验，采用二维高斯面元（2DGS）强化表面法向约束，并面向独立 6 GB 显存严格因果约束推进**观测可信度（模块 D）→ 遗忘感知预算调度（模块 B）→ 静态可信度约束曲率增密（模块 G）**协同优化。  
+   - 代表探索：2DGS（TOG 2024）、LIV-GaussMap（RA-L 2024）、GS-LIVM（ICCV 2025）、GS-LIVO（arXiv:2501.08672）、Gaussian-LIC（ICRA 2025）/ LIC2（arXiv:2507.04004）、WildGS-SLAM（CVPR 2025）、SLAM-X（ACM MM 2025）与本文系统。
 
 ```mermaid
 flowchart TD
@@ -40,35 +40,36 @@ flowchart TD
         A1["离散体素/点云/TSDF<br>(KinectFusion, VDB)"]:::classic --> A2["隐式连续神经辐射场<br>(NeRF, Instant-NGP)"]:::nerf
         A2 --> A3["显式三维高斯泼溅<br>(3DGS, Kerbl 2023)"]:::gs
         A3 --> A4["显式二维高斯面元<br>(2DGS, Huang 2024)"]:::gs
-        A3 --> A5["表面对齐高斯<br>(SuGaR, GOF 2024)"]:::gs
+        A3 --> A5["表面对齐高斯<br>(SuGaR CVPR 2024, GOF TOG 2024)"]:::gs
     end
 
     %% Line 2: Visual SLAM
     subgraph S2["视觉与神经SLAM演进 (Visual/Neural SLAM)"]
-        B1["经典几何特征SLAM<br>(ORB-SLAM2/3, DSO)"]:::classic --> B2["隐式神经SLAM<br>(iMAP, NICE-SLAM)"]:::nerf
+        B1["经典几何特征SLAM<br>(ORB-SLAM2/3, DSO)"]:::classic --> B2["隐式神经SLAM<br>(iMAP, NICE-SLAM, ESLAM 2023)"]:::nerf
         B2 --> B3["点云神经SLAM<br>(Point-SLAM 2023)"]:::nerf
-        B3 --> B4["第一代高斯SLAM<br>(SplaTAM, MonoGS 2024)"]:::gs
-        B4 --> B5["实时高斯视觉SLAM<br>(GS-SLAM, Photo-SLAM 2024)"]:::gs
+        B3 --> B4["显式高斯视觉SLAM<br>(SplaTAM, MonoGS, GS-SLAM 2024)"]:::gs
+        B4 --> B5["解耦/高效视觉高斯SLAM<br>(Photo-SLAM 2024, FGS-SLAM/MonoGS++ 2025)"]:::gs
     end
 
     %% Line 3: LiDAR & LIVO
     subgraph S3["激光雷达与多模态紧耦合里程计 (LIO/LIVO)"]
         C1["经典激光里程计<br>(LOAM, LeGO-LOAM)"]:::classic --> C2["直接法紧耦合LIO<br>(FAST-LIO, FAST-LIO2)"]:::livo
         C2 --> C3["紧耦合点云LIO<br>(Point-LIO 2023)"]:::livo
-        C2 --> C4["激光-惯导-视觉紧耦合<br>(R3LIVE, FAST-LIVO2)"]:::livo
+        C2 --> C4["激光-惯导-视觉紧耦合<br>(R3LIVE 2022, FAST-LIVO2 T-RO 2025)"]:::livo
+        C4 --> C5["多模态激光-高斯建图<br>(LIV-GaussMap 2024, GS-LIVM 2025,<br>GS-LIVO 2025, Gaussian-LIC 2025)"]:::gs
     end
 
     %% Line 4: Dynamic SLAM
     subgraph S4["动态环境感知与地图保护 (Dynamic SLAM)"]
-        D1["传统几何/语义剔除<br>(DynaSLAM, DS-SLAM)"]:::classic --> D2["动态隐式神经SLAM<br>(RoDyn-SLAM 2023)"]:::nerf
-        D2 --> D3["动态高斯建图与4D场<br>(Flow4DGS, 4D-GS 2024)"]:::gs
-        D3 --> D4["高斯动态掩膜屏蔽<br>(WildGS, RGD, SLAM-X)"]:::gs
+        D1["传统几何/语义剔除<br>(DynaSLAM, DS-SLAM 2018)"]:::classic --> D2["动态隐式神经SLAM<br>(RoDyn-SLAM, DynaMoN 2024)"]:::nerf
+        D2 --> D3["4D动态高斯与离线野外重建<br>(4D-GS 2024, WildGaussians NeurIPS 2024)"]:::gs
+        D3 --> D4["动态静态纯化高斯SLAM<br>(WildGS-SLAM CVPR 2025,<br>SLAM-X ACM MM 2025, DL-SLAM 2026)"]:::gs
     end
 
     %% Convergence into Master Thesis
-    A4 --> OURS["本文工作：<br>基于LIVO先验和异构解耦的<br>实时抗动态2DGS-SLAM系统"]:::ours
-    B4 --> OURS
-    C4 --> OURS
+    A4 --> OURS["本文工作：<br>面向 6 GB 受限在线因果的<br>可信观测(D)+抗遗忘调度(B)+曲率增密(G) 2DGS 系统"]:::ours
+    B5 --> OURS
+    C5 --> OURS
     D4 --> OURS
 ```
 
@@ -76,16 +77,15 @@ flowchart TD
 
 ## 2. 关键流派横向继承与技术断层矩阵
 
-| 技术流派 | 代表性工作 | 核心优势 | 存在的致命瓶颈 / 科学挑战 | 对本论文的继承与启发 |
+| 技术流派 | 已核验代表性工作 | 核心优势 | 存在的瓶颈 / 查新边界 | 对本论文的继承与差异化落脚点 |
 |---|---|---|---|---|
-| **传统密集SLAM** | KinectFusion, ElasticFusion, ORB-SLAM3 | 跟踪极快，几何结构严格，显式表面网格清晰 | 依赖RGB-D硬件深度，易受纹理缺失与传感器噪声影响，无光度渲染能力 | 借鉴其关键帧管理与回环滤波思想 |
-| **隐式神经SLAM** | iMAP (2021), NICE-SLAM (2022), Point-SLAM (2023) | 连续场景隐式拟合，自动补全缺失区域，渲染真实感强 | 体积渲染计算开销巨大（<5 FPS），滑窗优化遗忘严重，内存不可控 | 放弃MLP体素渲染，转向显式图元与局部化参数更新 |
-| **显式高斯视觉SLAM** | SplaTAM (2024), MonoGS (2024), GS-SLAM (2024) | 渲染速度跃升（>100 FPS），梯度显式更新，无灾难性遗忘 | 单目缺乏绝对尺度易漂移；3D高斯产生浮漂物；显存消耗大且建图延迟高 | 继承高斯光栅化的高效性，但必须引入外部绝对几何先验 |
-| **二维高斯面元辐射场** | 2DGS (SIGGRAPH 2024), SuGaR (2024) | 严格的表面法线一致性，无视线交叉穿透伪影，高质量网格重构 | 面元对位姿噪声极为敏感；在线流式重置时极易发生地图崩塌（保留率骤降） | 选定2DGS作为几何表达内核，针对在线流式场景重新设计拓扑重置与剪枝逻辑 |
-| **激光-惯导里程计 (LIO)** | FAST-LIO2 (2022), Point-LIO (2023) | 高频（>50 Hz）、厘米级定位、不依赖光照、鲁棒性极高 | 仅输出稀疏无序点云，无任何外观纹理与连续表面几何 | 采用其输出的位姿与配准点云作为绝对公制尺度与几何初始化的坚实底座 |
-| **激光-惯导-视觉紧耦合 (LIVO)** | R3LIVE (2022), FAST-LIVO2 (2024) | 融合RGB光度残差与激光几何残差，位姿鲁棒且能为点云赋色 | 点云着色仍是离散顶点颜色，无法实现视角相关高光与稠密新视角漫游 | 直接采用 FAST-LIVO2 作为系统的高精度前端输入 |
-| **激光与高斯结合建图** | GS-LIVM, Liv-Gauss, MM-Gaussian (2024) | 结合激光尺度与高斯渲染优势，扩展了大范围建图能力 | 普遍忽略多传感器速率严重失配；未处理动态鬼影；显存与算力要求苛刻 | 提出“多速率异构解耦”架构与“动量保持增量扩图”机制 |
-| **动态高斯SLAM** | WildGS-SLAM, RGD-SLAM, SLAM-X (2024–2025) | 引入掩膜屏蔽或4D变形，抑制动态拖影 | 纯残差误检率高；大模型分割延迟不可承受；直接3D硬删导致地图退化扩散 | 提出“轻量语义框约束 + 框内光度残差筛选 + 损失梯度屏蔽”的轻量低延迟闭环 |
+| **传统几何 SLAM** | ORB-SLAM3 (T-RO 2021), KinectFusion | 跟踪快、几何结构明确 | 无视角相关光度辐射场渲染能力 | 借鉴关键帧与多视几何一致性约束 |
+| **隐式神经 SLAM** | iMAP (2021), NICE-SLAM (2022), ESLAM (CVPR 2023), Point-SLAM (2023) | 连续隐式表达、自动补全 | 体渲染慢、滑窗遗忘明显、显存开销高 | 放弃体渲染 MLP，转向显式 2D 面元与显式回放池 |
+| **显式高斯视觉 SLAM** | SplaTAM / MonoGS / GS-SLAM / Gaussian-SLAM / Photo-SLAM (CVPR 2024); FGS-SLAM / MonoGS++ (2025) | 可微光栅化高效渲染、显式梯度更新 | 单目尺度漂移、弱纹理退化、3D 椭球法向失真；不可用渲染 FPS 冒充整系统实时性 | 继承显式光栅化与异步解耦思想，引入绝对公制 LIVO 先验 |
+| **二维高斯面元表征** | 2DGS (TOG 2024), SuGaR (CVPR 2024), GOF (TOG 2024) | 严格表面法向一致性与高质量表面提取 | 2DGS 对初始化旋转与在线小迭代重置极为敏感，且默认等尺度增密偏离最优曲率分布 | 选用 2DGS 内核，重构重置恢复裕度（A）并提出曲率-静态门控增密（模块 G，Freeze Gate F1 有条件冻结） |
+| **激光-惯导-视觉紧耦合 (LIVO)** | FAST-LIO2 (2022), R3LIVE (2022), FAST-LIVO2 (T-RO 2025) | 高频鲁棒、绝对公制尺度、抗弱纹理与光照 | 输出离散点云无连续表面，长时运行时原始视觉地图存在内存线性增长 | 采用 FAST-LIVO2 为前端并落地 `OXF-RAM-FIX` 内存有界修复（峰值 `Pss -88.6%`，A-11） |
+| **多模态激光-高斯建图** | LIV-GaussMap (RA-L 2024), MM-Gaussian (2024), Gaussian-LIC (ICRA 2025) & LIC2 (2025), GS-LIVM (ICCV 2025), GS-LIVO (2025) | 结合公制点云与高斯渲染；GS-LIVO 已演示 Orin NX 16 GB 统一内存滑窗；Gaussian-LIC 含随机历史回放 | 普遍基于 3DGS 与静态世界假设；随机回放未防独立 6 GB 显存下离窗饿死；缺乏类无关动态鲁棒性 | 差异化聚焦 **2DGS + 独立 6 GB 遗忘感知三层调度（模块 B）+ 曲率/静态门控增密（模块 G）** |
+| **动态高斯 SLAM 与纯化** | RoDyn-SLAM / DynaMoN (RA-L 2024), WildGaussians (NeurIPS 2024), WildGS-SLAM (CVPR 2025), SLAM-X (ACM MM 2025), DL-SLAM (2026) | WildGS-SLAM/SLAM-X 实现无闭集语义动态过滤 | 依赖 DINOv2 / 零样本基础大模型与末段全局精修（~0.5–2 FPS，6 GB 风险极高）；直接 3D 硬删致退化扩散 | 提出**零大模型 LIVO 自运动补偿光流 $\chi^2$ + 稀疏 LiDAR 三态静态可信度（模块 D，`CRED-D3` 实时并发 `P95<=17.41 ms` PASS，未知类 Track B 与动态 GPU 仍 `not_measured`）** + 非破坏性软后验损失加权 |
 
 ---
 
@@ -95,89 +95,63 @@ flowchart TD
 
 ```mermaid
 graph TD
-    N["NeRF (ECCV 2020)<br>隐式连续体渲染<br>优点: 真实感强<br>缺点: 极慢, 采样密集"] --> GS["3DGS (SIGGRAPH 2023)<br>显式3D高斯椭球 + 瓦片光栅化<br>优点: 实时训练与渲染<br>缺点: 体积重叠, 浮漂物, 法向崩溃"]
-    GS --> SUGAR["SuGaR (CVPR 2024)<br>正则化约束高斯贴合表面<br>优点: 提取网格<br>缺点: 依然是3D高斯, 优化脆弱"]
-    GS --> GOF["GOF (3DV 2024)<br>高斯不透明度场连续交点<br>优点: 紧致几何<br>缺点: 计算开销增大"]
-    GS --> TWODGS["2DGS (SIGGRAPH 2024)<br>显式2D平面高斯面元 (Surfel)<br>射线-面元唯一点求交 + 法向一致性<br>优点: 几何严格, 贴合物体表面<br>缺点: 对姿态与流式初始化极其敏感"]
-    TWODGS --> THESIS_REP["本文选型: 2DGS 面元表征<br>结合激光法线先验初始化 + 在线稳健拓扑维护"]
+    N["NeRF (ECCV 2020)<br>隐式连续体渲染<br>优点: 真实感强<br>缺点: 光线采样慢"] --> GS["3DGS (TOG 2023)<br>显式3D高斯椭球 + 瓦片光栅化<br>优点: 高速训练与渲染<br>缺点: 体积重叠, 浮漂物, 法向失真"]
+    GS --> SUGAR["SuGaR (CVPR 2024)<br>正则化约束3D高斯贴合表面"]
+    GS --> GOF["GOF (ACM TOG 2024)<br>高斯不透明度场连续表面提取"]
+    GS --> TWODGS["2DGS (ACM TOG 2024)<br>显式2D平面高斯面元 (Surfel)<br>射线-面元唯一交点 + 法向一致性"]
+    TWODGS --> THESIS_REP["本文选型: 2DGS 面元表征<br>法向冷启动(A) + 重置恢复(A) + 曲率/静态门控自适应增密(模块 G)"]
 ```
 
-**脉络核心要点**：
-- 3DGS 使用三维协方差矩阵 $\Sigma = R S S^T R^T$，三维椭球体在投射到屏幕时使用 local affine approximation，视线穿过椭球体时在整个厚度范围内进行权重累加。这导致不同视角观察时，高斯可以“扁平”或“拉长”，视线之间相互交叉，使得表面法线无法严格定义，重建网格充满气泡和凸起。
-- 2DGS 将高斯约束在二维切平面上，拥有明确定义的法向量 $n$ 和两个切向主轴 $(s_1, s_2)$。射线与平面直接计算几何相交点，消除了视线穿透模糊性，并通过深度畸变损失（Depth Distortion）和法向一致性损失（Normal Consistency）约束表面光滑。
-- **本论文的继承与演进**：2DGS 原生针对离线 COLMAP 多视角设计，其初始点来自稠密 SFM，重置不透明度策略在离线全量迭代下能自然恢复。而在**在线 SLAM 的流式滑动窗口**中，单帧迭代次数极少（仅约 7 次），原生 2DGS 的不透明度重置会导致 73% 的面元被瞬间剪枝，引发地图大面积撕裂崩溃。本课题继承了 2DGS 的几何严谨性，但在算法机理上重构了在线增量拓扑维护机制。
+- 3DGS 在多视角交叉时存在体积穿透模糊性，难以定义唯一表面法向；2DGS 将图元压缩至二维切平面，具备严谨的解析法向与射线交点。
+- **本文继承与演进**：在在线流式短滑窗（每帧仅约 7 次有效更新）下，原生 2DGS 的透明度重置会误删大量正常面元。本文先在系统底座层重构了重置-剪枝恢复裕度（保留率 `0.26–0.28 → 0.89`，`A-05`），进而针对 `DIAG-G` 揭示的曲率-密度分配缺口（Oxford 实测对数斜率 `0.304` 远低于变分最优 $2/3$）设计模块 G（`DENS-G3` 已于 `DEC-056` 有条件冻结进入 Stage 2，静态 360 s TLS `chamfer -8.25%` vs `B3a`，动态遮挡后鬼影仍 `not_measured`）。
 
 ---
 
-### 3.2 里程计与状态估计脉络：LOAM $\to$ FAST-LIO2 $\to$ FAST-LIVO2
+### 3.2 里程计与多模态建图脉络：LOAM $\to$ FAST-LIVO2 $\to$ LIVO-GS
 
 ```mermaid
 graph LR
-    L1["LOAM (RSS 2014)<br>手工几何特征提取<br>边缘点/平面点"] --> L2["LIO-SAM (IROS 2020)<br>因子图优化<br>多传感器紧耦合松建图"]
-    L1 --> FL1["FAST-LIO (RAL 2021)<br>迭代误差状态卡尔曼 (ESIKF)<br>直接利用稠密点云"]
-    FL1 --> FL2["FAST-LIO2 (TRO 2022)<br>增量式kd树 (ikd-Tree)<br>无需特征提取, 50+ Hz"]
-    FL2 --> R3["R3LIVE (TRO 2022)<br>LIO + VIO 双状态估计器<br>RGB点云着色网格"]
-    FL2 --> FLV2["FAST-LIVO2 (TRO 2024)<br>直接法LIVO紧耦合<br>图像面元光度误差 + 激光残差<br>高频高精度公制位姿"]
-    FLV2 --> THESIS_ODOM["本文前端基石:<br>FAST-LIVO2 激光-惯导-视觉里程计<br>提供 20Hz 位姿 + 40Hz 配准点云"]
+    L1["LOAM (RSS 2014)"] --> L2["LIO-SAM (IROS 2020)"]
+    L1 --> FL1["FAST-LIO (RA-L 2021)"] --> FL2["FAST-LIO2 (T-RO 2022)<br>ikd-Tree + ESIKF"]
+    FL2 --> R3["R3LIVE (T-RO 2022)"]
+    FL2 --> FLV2["FAST-LIVO2 (T-RO 2025)<br>直接法紧耦合 LIVO"]
+    FLV2 --> LIVOGS["多模态 3DGS 建图 (2024–2025)<br>LIV-GaussMap / GS-LIVM / GS-LIVO / Gaussian-LIC"]
+    FLV2 --> THESIS_ODOM["本文底座与模块 B:<br>内存有界 FAST-LIVO2 (OXF-RAM-FIX)<br>+ 遗忘感知三层固定预算调度 (B3a)"]
 ```
 
-**脉络核心要点**：
-- 传统视觉 SLAM（如 ORB-SLAM3）受限于弱纹理、剧烈光照变化与运动模糊；纯激光 SLAM（如 LOAM）在几何退化环境（长廊、隧道）中无法提供横向约束。
-- 香港大学 MARS 实验室提出的 FAST-LIO2 突破了激光特征提取瓶颈，发明了支持动态增删查改的 `ikd-Tree`，将直接法 ESIKF 运行帧率推高至 50–100 Hz。其后继作品 FAST-LIVO2 实现了激光、惯导与单目/立体视觉在直接法层面的超强紧耦合，彻底解决了室内外复杂大范围场景中的漂移与退化问题。
-- **本论文的继承与演进**：FAST-LIVO2 展现了极强的状态估计精度，但其输出的地图本质上仍由无序的离散激光点云构成，即便附带点颜色也无法形成逼真的物理表面和视角相关的新视角漫游。本课题**直接继承 FAST-LIVO2 作为高可靠度前端**，将其精确位姿与高质量配准点云转化为后端二维高斯辐射场优化的强约束先验，形成“前端稳健解算定位，后端高保真稠密建图”的共生体系。
+- FAST-LIVO2（Zheng et al., IEEE T-RO 2025）实现了激光、惯导与视觉的直接法紧耦合状态估计，为后端提供公制位姿与配准点云；但长时大场景下视觉地图存在内存增长风险，本文通过 `OXF-RAM-FIX`（`DEC-025`）将 `fast_livo` 峰值 `Pss` 压降 `-88.6%`（`11,210 → 1,280 MiB`，轨迹 SE3 RMSE `7.42 mm`）。
+- 面对 6 GB 独立显存与短滑窗离窗遗忘（`DIAG-B` 实测 `51.9%` 离窗零回放），模块 B（`SCHED-B2` / `B3a`, `DEC-052..054`）在严格零回放后离线训练下将离窗零回放降至 `2.31%`、窗尾 `min_updates` 提至 `6`、`all128` 中位 PSNR `+0.573 dB`，为多模块协同（`BD` / `BG` / `BDG`）提供了稳定的固定预算调度基础。
 
 ---
 
-### 3.3 动态环境感知与地图纯化脉络：DynaSLAM $\to$ 4DGS $\to$ Loss Masking
+### 3.3 动态环境感知与地图纯化脉络：DynaSLAM $\to$ WildGS-SLAM / SLAM-X $\to$ 模块 D
 
 ```mermaid
 graph TD
-    D1["DynaSLAM / DS-SLAM (2018)<br>Mask R-CNN / SegNet 语义分割<br>多视几何极线检查<br>缺点: 延迟高(>200ms), 静态误删"] --> D2["神经隐式动态SLAM (2022-2023)<br>RoDyn-SLAM: 时序残差+光流<br>缺点: 渲染计算量过大"]
-    D2 --> D3A["4D动态显式高斯重建 (2024)<br>4DGS / Flow4DGS<br>将时间 t 纳入高斯形变<br>目标: 动态场景漫游<br>代价: 参数量倍增, 无法消除鬼影"]
-    D2 --> D3B["抗鬼影动态高斯SLAM (2024-2025)<br>WildGS / RGD-SLAM / SLAM-X<br>目标: 消除运动物体, 保护纯净静态地图<br>手段: 掩膜损失屏蔽 (Loss Masking)"]
-    D3B --> THESIS_DYN["本文抗动态方案:<br>跨模态'轻量语义先验 + 框内光度残差验证'<br>损失梯度屏蔽 + 拓扑防退化扩散 + 前端时序回溯清理"]
+    D1["DynaSLAM / DS-SLAM (2018)<br>闭集语义分割 + 极线/光流<br>缺点: 延迟高, 漏检未知类"] --> D2["动态隐式神经SLAM (2024)<br>RoDyn-SLAM / DynaMoN (RA-L 2024)<br>缺点: 体渲染计算昂贵"]
+    D2 --> D3A["4D 动态高斯与离线野外重建 (2024)<br>4D-GS (CVPR 2024) / WildGaussians (NeurIPS 2024)<br>非在线因果静态导航建图目标"]
+    D2 --> D3B["静态纯化动态高斯SLAM (2025–2026)<br>WildGS-SLAM (CVPR 2025, DINOv2+MLP+Global BA)<br>SLAM-X (ACM MM 2025, 零样本分割) / DL-SLAM (2026)<br>局限: 基础模型显存/吞吐难以满足 6 GB 实时因果"]
+    D3B --> THESIS_DYN["本文模块 D (G15):<br>零大模型 LIVO 自运动补偿光流 χ² + 稀疏 LiDAR 三态可信度<br>软静态后验损失加权 (防硬删退化扩散)<br>Phase A 冻结 (fast_dis 实时并发 P95<=17.41 ms); 未知类 Track B 待测"]
 ```
 
-**脉络核心要点**：
-- 在存在移动人员、车辆的实际应用场景中，经典 SLAM 与高斯辐射场均面临严重挑战：动态物体在不同时刻的曝光会导致光栅化优化将其硬生生“刻入”三维空间，形成半透明的“人体鬼影（Ghosting）”与悬浮浮漂物。
-- 动态处理大致分流为两大流派：
-  1. **动态内容建模派（4D重建）**：如 Deformable-3DGS、4DGS、Flow4DGS。通过增加时间维度或形变场，连同运动物体一起重构。但这会导致模型参数量膨胀数倍，对显存和实时性极其不利，且对于机器人导航、空间测绘等任务，动态物体残留是不可接受的几何污染。
-  2. **静态地图纯化派（抗鬼影与剔除）**：如 WildGS-SLAM、SLAM-X、本课题。目标是输出干干净净的静态背景地图。
-- 纯光度残差在视角快速转动、光照剧烈变化时误报率高达 80% 以上，导致静态墙壁、地面被严重误伤；大模型零样本语义分割延迟动辄数百毫秒，无法在线部署；直接硬删除 3D 高斯会导致空洞与邻近面元退化扩散。
-- **本论文的继承与演进**：提出“语义先验粗定位行人区域 + 区域内光度残差精细过滤”的低延迟两级漏斗机制；采用**损失屏蔽（Loss Masking）**在反向传播中切断动态梯度的反向扩散，既不增加 4D 复杂度，又彻底杜绝了硬删引发的几何塌陷；进一步打通了时序轻量检测对前端历史激光地图的反馈清理。
+- 严格区分 **WildGaussians（NeurIPS 2024，离线外观嵌入）** 与 **WildGS-SLAM（CVPR 2025，单目 RGB、冻结 DINOv2 + 浅层 MLP 不确定性 + Global BA & Final Global Refinement，~0.5–2 FPS）**。
+- 本文从中期“轻量语义行人框 ∩ 框内残差 + 非破坏性损失屏蔽”（A-01/A-04：避免硬删除 `-6.03 dB` 退化扩散，但存在未知类别漏检与 `~46%` 静止行人误报）升级至 **模块 D（`CRED-D3`）**：利用 LIVO 公制位姿与稀疏深度构造解析自运动补偿光流 $\chi^2$ + 三态因果可信度；已在 `DEC-056` 通过 Freeze Gate F1（闲置 D02 `P95 = 7.64–9.57 ms`、实时 SLAM 并发 `P95 = 16.15–17.41 ms <= 20.0 ms`、Oxford 静态 `bd_r2` 全划分超越 `B3a`），而**未知非行人类别 Track B（[track_b_capture_protocol.md](../../docs/graduation/track_b_capture_protocol.md)）与 Stage 2 M3DGR 动态防鬼影 GPU 实测仍为 `not_measured`**，主流程亦未接入前端定位反馈（扩展 E2 `not_measured`）。
 
 ---
 
-## 4. 本论文的立论逻辑：四位一体的交叉突破
-
-通过上述谱系分析，硕士毕业论文的核心逻辑链条水到渠成：
+## 4. 本论文的立论逻辑：观测可信度与双预算协同优化
 
 ```text
-[现实应用瓶颈]
-医院/园区/室内外巡检机器人 -> 算力受限(6GB消费级显卡) + 频繁行人动态干扰 + 需输出可量测的实体表面
+[应用边界]
+6 GB 独立显存消费级移动平台 + 320×240 / ~20 Hz ROS 1× 严格在线因果（禁回放后离线精修）+ 未知动态干扰
 
-    │
-    ▼ (为什么不能单用纯视觉高斯SLAM？)
-[技术矛盾 1] 纯视觉高斯SLAM无绝对尺度、弱纹理易漂移、建图延迟高(SplaTAM/MonoGS)
-    └── 解决方案：引入 FAST-LIVO2 紧耦合激光-惯导-视觉前端作为绝对公制位姿与几何先验
-
-    │
-    ▼ (为什么不能单用传统LIVO？)
-[技术矛盾 2] LIVO输出的仅有点云与位姿，无连续可微表面，无法实现高保真纹理与新视角生成
-    └── 解决方案：后端采用可微高斯泼溅辐射场，实现照片级渲染与稠密表面连续表征
-
-    │
-    ▼ (为什么放弃3DGS而采用2DGS？)
-[技术矛盾 3] 3D高斯缺乏表面法线约束，存在视线交叉伪影与网格表面多孔退化
-    └── 解决方案：选用2D高斯面元(Surfel)；利用激光局部法向量初始化面元旋转，保障实体几何
-
-    │
-    ▼ (前后端直接拼接为什么会失败？)
-[技术矛盾 4] 40Hz激光、20Hz相机与异步高斯优化速率失配；流式小迭代导致2DGS原生重置剪枝崩溃
-    └── 解决方案：设计三线程多速率异构解耦；提出动量保持增量扩图与防崩塌拓扑重置裕度
-
-    │
-    ▼ (真实动态场景为什么会崩溃？)
-[技术矛盾 5] 动态行人造成严重鬼影；非重复雷达单帧稀疏导致深度判据失效；硬删导致退化扩散
-    └── 解决方案：设计“语义框先验+框内光度残差”轻量漏斗；损失梯度反向屏蔽；时序点云双向清理
+  ├─ 问题 1：观测是否可靠？(模块 D / G15)
+  │   └─ LIVO 自运动补偿光流 χ² + 稀疏 LiDAR/光度三态可信度 → 逐像素软静态后验 q_hat 与帧可信度 C_i
+  │      [A: CRED-D3 Freeze Gate F1 PASS (并发 P95<=17.41 ms); C: Track B 未知类与动态 GPU 待测]
+  ├─ 问题 2：有限训练时间用在哪里？(模块 B / G14)
+  │   └─ 静态可信度与遗忘感知三层固定预算调度 + 空间锚点保留 + 裁剪 IS 修正
+  │      [A: B3a 离窗零回放 51.85%->2.31%, all128 中位 +0.573 dB; C: 3-seed 与动态协同待测]
+  └─ 问题 3：有限 2D 高斯面元用在哪里？(模块 G / G16)
+      └─ 曲率最优密度分配 n*∝[Wκ²]^(1/3) + 静态可信度/FoV 门控增密与梯度门控分裂
+         [A: DENS-G3 有条件冻结, bg_r2 TLS chamfer -8.25% vs B3a; C: Stage 2 遮挡后鬼影待测]
 ```
