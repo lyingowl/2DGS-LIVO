@@ -130,3 +130,4 @@ Add new events at the **bottom**.
 | 2026-11-30 | SLAM-POSE-R2 | 3 次训练启动，D02 两臂完成并配对评测。D02 重复调整未改善定位；Oxford 10 步对照保存检查点后超时，5 步与配对评测待测。整批 14 分 11 秒。 | [报告](../docs/graduation/slam_pose_r2_report.md) |
 | 2026-11-30 | SLAM-POSE-R2 D02 CPU 补查 | 复核原始、离窗、最终三处位姿；定位到稀疏激光深度的非有限损失，真实拒绝次数未知。 | [证据](../docs/graduation/slam_pose_r2_d02_pose_audit.md) |
 | 2026-11-30 | SLAM-POSE-R3 | 140 s 双臂实测，配对 77 帧。首次非有限损失拒绝 1461→0，修正位置误差 13.08→15.67 cm。接受单种子负结果。 | [报告](../docs/graduation/slam_pose_r3_report.md) |
+| 2026-11-30 | SLAM-POSE-R4 | D02 新增仅图像精修，与 R3 含深度臂配对。76 帧误差 17.03 vs 15.71 cm，前端原始 13.04 cm。新增实机 180.925 s。 | [报告](../docs/graduation/slam_pose_r4_report.md) |

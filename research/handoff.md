@@ -1,8 +1,12 @@
 # Handoff Note
 
-**更新时间**：2026-11-30 UTC（`SLAM-POSE-R3` 结案）
+**更新时间**：2026-11-30 UTC（`SLAM-POSE-R4` 结案）
 
 ## 最近一轮
+
+`SLAM-POSE-R4` 成功完成并通过独审，显卡无运行中任务。D02 前端原始位姿优于含深度及仅图像的重复精修。下一轮建议评估地图质量。[R4 结果](../docs/graduation/slam_pose_r4_report.md)
+
+## R3 深度修复
 
 `SLAM-POSE-R3` 已完成并通过结果独审，运行结束。代码修复消除了非有限损失，但在同一在线预算下定位更差、建图吞吐下降，继续保持后端重复精修默认关闭。[结果与结论](../docs/graduation/slam_pose_r3_report.md)
 
