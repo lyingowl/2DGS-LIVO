@@ -115,6 +115,7 @@ class SlamPoseRuntime:
     refine_rejected: int = 0
     refine_errors: int = 0
     pose_refine_trace: Optional[TextIO] = None
+    sidecar_loc: Any = None
 
 
 def _cam_uid(cam: Any) -> int:
@@ -223,6 +224,15 @@ def init_pose_and_traj_bridge(
         from utils.traj_bridge import TrajectoryBridge
 
         rt.traj_bridge = TrajectoryBridge(enable_ros_pub=ros_pub)
+    if bool(getattr(slam_args, "map_loc_sidecar", False)) and rt.T_lidar_camera is not None:
+        from utils.map_sidecar_loc import MapSidecarLocalizer, SidecarLocConfig
+
+        rt.sidecar_loc = MapSidecarLocalizer(
+            SidecarLocConfig(seed=int(getattr(slam_args, "seed", 1))),
+            T_lidar_camera=rt.T_lidar_camera,
+            pose_chain=rt.pose_chain,
+            T_imu_lidar=rt.T_imu_lidar,
+        )
     trace_path = os.environ.get("SLAM_POSE_R3_TRACE")
     if mode != "off" and trace_path:
         rt.pose_refine_trace = open(trace_path, "w", buffering=1, encoding="utf-8")
@@ -376,11 +386,15 @@ def finalize_traj_bridge(
     export_info = None
     if runtime.traj_bridge is not None:
         export_info = runtime.traj_bridge.export(model_path)
+    sidecar_info = None
+    if runtime.sidecar_loc is not None:
+        sidecar_info = runtime.sidecar_loc.export_outputs(model_path)
 
     active = (
         runtime.scale_clamp_enabled
         or runtime.pose_refine_mode != "off"
         or runtime.traj_bridge is not None
+        or sidecar_info is not None
     )
     if not active:
         return export_info
@@ -399,6 +413,7 @@ def finalize_traj_bridge(
         "refine_errors": runtime.refine_errors,
         "recorded_raw_cameras": len(runtime.recorded_raw_uids),
         "traj_export": export_info,
+        "sidecar_loc": sidecar_info,
     }
     os.makedirs(model_path, exist_ok=True)
     out_path = os.path.join(model_path, "slam_health_summary.json")

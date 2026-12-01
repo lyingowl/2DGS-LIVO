@@ -4266,7 +4266,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations,
             pair_live=pair_live,
             dynamic_order_binding=bool(getattr(slam_args, 'dynamic_order_live', False)),
             cred_adapter=_cred_adapter,
-            cred_raw_cadence=bool(getattr(slam_args, 'cred_d2_raw_cadence', False)),
+            cred_raw_cadence=bool(getattr(slam_args, 'cred_d2_raw_cadence', False)), sidecar_loc=_slam_health.sidecar_loc,
         )
         camera_provider._bridge = bridge
         if r3_probe is not None:
@@ -7472,6 +7472,8 @@ if __name__ == "__main__":
                         help='[SLAM-POSE-R1, experimental] Record raw/refined poses via TrajectoryBridge and export TUM.')
     parser.add_argument('--traj_bridge_ros_pub', action='store_true', default=False,
                         help='[SLAM-POSE-R1, experimental] Publish /slam_2dgs/odom and /slam_2dgs/path when ROS is active.')
+    parser.add_argument('--map_loc_sidecar', action='store_true', default=False,
+                        help='[SLAM-POSE-R6, experimental] Enable causal multi-view static landmark PnP sidecar localization without map or frontend writeback.')
     parser.add_argument('--sh_upgrade_interval', type=int, default=1000,
                         help='[SLAM-QUAL-R1, experimental] Iterations between SH degree increments (default 1000).')
     parser.add_argument('--cred_d2_ssim_weight', action='store_true', default=False,

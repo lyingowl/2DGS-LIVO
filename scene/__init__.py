@@ -316,10 +316,12 @@ class CameraProvider:
         pair_live=None,
         dynamic_order_live=None,
         dynamic_order_binding=None, cred_adapter=None, cred_raw_cadence: bool = False,
+        sidecar_loc=None,
     ):
         self._flow = flow
         self._cred_adapter = cred_adapter
         self._cred_raw_cadence = bool(cred_raw_cadence)
+        self._sidecar_loc = sidecar_loc
         self._last_raw_frame = None
         # SVC-D2: default None = OFF.  The production controller is attached
         # after the real train acceptance path; it never owns a Camera until a
@@ -798,6 +800,8 @@ class CameraProvider:
 
             # 绑定当前时刻最近的点云深度图，供训练时直接用
             _cred_pts_cpu, _cred_on = None, bool(self._cred_adapter is not None and self._cred_adapter.enabled)
+            _sidecar_on = bool(self._sidecar_loc is not None and self._sidecar_loc.enabled)
+            _need_cpu_pts = _cred_on or _sidecar_on
             if self._bridge is not None:
                 svc_runtime.bump('lidar_bind_attempt')
                 try:
@@ -827,10 +831,10 @@ class CameraProvider:
                             H=cam.image_height_input, W=cam.image_width_input,
                             max_dt=self._lidar_depth_max_dt,
                             return_evidence=True, return_binding=True,
-                            **({'return_cpu_points': True} if _cred_on else {}),
+                            **({'return_cpu_points': True} if _need_cpu_pts else {}),
                         )
                         lidar_depth, lidar_dt, cloud_ts, lidar_evidence, lidar_binding = _ret[:5]
-                        _cred_pts_cpu = _ret[5] if _cred_on else None
+                        _cred_pts_cpu = _ret[5] if _need_cpu_pts else None
                         d4_timing['binding_return_mono_ns'] = time.monotonic_ns()
                         if isinstance(lidar_binding, dict):
                             for _key in ('lookup_start_mono_ns', 'lookup_end_mono_ns',
@@ -846,10 +850,10 @@ class CameraProvider:
                             query_ts=lidar_query_ts, pose=kf['pose'], K=K_np,
                             H=cam.image_height_input, W=cam.image_width_input,
                             max_dt=self._lidar_depth_max_dt, return_evidence=True,
-                            **({'return_cpu_points': True} if _cred_on else {}),
+                            **({'return_cpu_points': True} if _need_cpu_pts else {}),
                         )
                         lidar_depth, lidar_dt, cloud_ts, lidar_evidence = _ret[:4]
-                        _cred_pts_cpu = _ret[4] if _cred_on else None
+                        _cred_pts_cpu = _ret[4] if _need_cpu_pts else None
                     cam.lidar_depth = lidar_depth
                     cam.lidar_depth_dt = float(lidar_dt) if lidar_dt is not None else 0.0
                     # T-S6 fix (review §AW/§AX): expose the matched LiDAR cloud
@@ -999,6 +1003,11 @@ class CameraProvider:
                             if self._cred_raw_cadence and _cred_on:
                                 _r_ns = int(round(float(cam.header_ts) * 1e9)) if np.isfinite(cam.header_ts) else None
                                 self._last_raw_frame = (kf['image'], kf['pose'], _r_ns)
+                            if _sidecar_on and np.isfinite(cam.header_ts):
+                                self._sidecar_loc.submit_track_frame(
+                                    int(getattr(cam, 'frame_uid', getattr(cam, 'uid', -1))),
+                                    float(cam.header_ts), kf['image'], kf['pose'],
+                                )
                             _rate_extra = {
                                 'rate_limit_cause': _rate_decision['cause'],
                                 'source_ts': _rate_decision['source_ts'],
@@ -1074,6 +1083,7 @@ class CameraProvider:
                                            split=dynamic_order_split,
                                            is_test_frame=is_test_frame,
                                            iteration=self._lf_iteration())
+            _cred_res = None
             if _cred_on and not is_test_frame:
                 try:
                     _k_cred = np.array([[cam.fx, 0.0, cam.cx], [0.0, cam.fy, cam.cy], [0.0, 0.0, 1.0]], dtype=np.float64)
@@ -1089,6 +1099,20 @@ class CameraProvider:
                         self._last_raw_frame = (kf['image'], kf['pose'], _c_ns)
                 except Exception as _cred_exc:
                     rospy.logwarn_throttle(5.0, '[CameraProvider] CRED-D2 failed open: %s', _cred_exc)
+            if _sidecar_on and not is_test_frame and np.isfinite(cam.header_ts):
+                try:
+                    _k_sc = np.array([[cam.fx, 0.0, cam.cx], [0.0, cam.fy, cam.cy], [0.0, 0.0, 1.0]], dtype=np.float64)
+                    _sc_cloud_ts = float(getattr(cam, 'lidar_cloud_ts', float('nan')))
+                    _has_sc_cloud = (getattr(cam, 'lidar_depth', None) is not None and np.isfinite(_sc_cloud_ts))
+                    self._sidecar_loc.submit_keyframe(
+                        int(getattr(cam, 'frame_uid', getattr(cam, 'uid', -1))),
+                        float(cam.header_ts), kf['image'], kf['pose'], _k_sc,
+                        _cred_pts_cpu if _has_sc_cloud else None,
+                        _sc_cloud_ts if _has_sc_cloud else None,
+                        getattr(_cred_res, 'q_hat', None),
+                    )
+                except Exception as _sc_exc:
+                    rospy.logwarn_throttle(5.0, '[CameraProvider] sidecar_loc submit failed: %s', _sc_exc)
 
             if self._recorder is not None:
                 try:
@@ -1121,6 +1145,8 @@ class CameraProvider:
         if self._ingest_thread.is_alive():
             raise ShutdownIncomplete(
                 'camera_ingestion_did_not_stop_within_%.3fs' % float(timeout))
+        if self._sidecar_loc is not None:
+            self._sidecar_loc.stop_and_drain(timeout=float(timeout))
 
     def shutdown(self):
         self.stop_ingest(timeout=5.0)
