@@ -1,6 +1,21 @@
 # Handoff Note
 
-**更新时间**：2026-11-30 UTC（CLOUD-BATCH-R1 结案）
+**交接核对日期** 2026-12-01。最近实验结案提交为 `980a914`。
+
+## 从哪个分支接手
+
+工作目录为 `/home/zcyf/Project/2d-gaussian-splatting`，研究分支为 `code-advice-priority-implementation`。开头交接的 `4f26521` 是 `980a914` 的祖先，两者之间新增 24 个提交。核对时，本地和远端 main 都在 `335ad61`，是研究分支的祖先。GitHub origin 的默认分支已经指向研究分支，但远端研究分支当时只到 `f4dea30`。每次换机器重新核对远端和本地 HEAD；在项目拥有者授权推送后，用同名研究分支交接即可。实验原始记录及模型保存在 Git 忽略的 `output/`，换机器复算还需同步相应数据。simple-knn 子模块下的 build/ 和 simple_knn.egg-info/ 是本地构建产物。
+
+## 当前选择与待批计划
+
+- 定位沿用 FAST-LIVO2。D02 同一批 76 个时间点上，原始位置误差 13.04 cm，图像加深度精修 15.71 cm，仅图像精修 17.03 cm。[定位对照](../docs/graduation/slam_pose_r4_report.md)
+- 边缘加权保持关闭；最近相机距离对留出画质的解释有限，D02 的 47 个离窗帧都有回放，仍有 27 个最终画质下降。[边缘实验](../docs/graduation/edge_map_r1_report.md) · [视角与遗忘](../docs/graduation/view_audit_r1_report.md)
+- 保留 2DGS 与 500 点写入门槛。D02 更新时等待地图锁平均 14.15 ms。批量翻倍仅提速 2.98%，未达到 10% 晋级线。[计时](../docs/graduation/slam_timing_r1_report.md) · [批量对照](../docs/graduation/cloud_batch_r1_report.md)
+- 下一轮待批准，GPU 共 ≤18 分钟。D02 上用过去多视角静态特征和三维点估计旁路位姿，匹配不足时回退 FAST-LIVO2。原版与旁路在相同源时间点评估，纳入全部回退帧，建议门槛为 ATE RMSE 降低 ≥5%、RPE 不增加、训练更新率下降 ≤10%、固定 40 帧平均 PSNR 下降 ≤0.10 dB。修正不写回前端或地图。[完整提案](../docs/graduation/cloud_batch_r1_report.md)
+
+## 可复制给新对话
+
+> 请在 /home/zcyf/Project/2d-gaussian-splatting 的 code-advice-priority-implementation 分支接手。先核对当前路径、分支、HEAD、工作区状态，并确认 HEAD 包含实验结案提交 980a914。阅读 AGENTS.md、research/handoff.md、research/current_state.md、plan.md 和最近的批量对照报告。保留 500 点，默认关闭位姿精修和边缘加权。下一轮是 D02 地图辅助旁路定位，两组含评测共 18 分钟 GPU，当前待批准。批准后在同轮完成定位、速度、画质、资源和因果隔离检查，独立复核并提交 Git。用简单中文汇报。
 
 ## 最近一轮
 
