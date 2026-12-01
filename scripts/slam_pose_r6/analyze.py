@@ -164,10 +164,22 @@ def main() -> int:
         and len(sidecar_frames) == len(raw_side)
     )
     fallback_mismatch = 0
+    max_fb_pos_diff = 0.0
+    max_fb_quat_diff = 0.0
     for r in sidecar_frames:
         if not r.get("accepted"):
             ts_dec = Decimal(f"{float(r['source_ts']):.9f}")
-            if ts_dec not in side_tum or ts_dec not in raw_side or side_tum[ts_dec].split()[1:] != raw_side[ts_dec].split()[1:]:
+            if ts_dec not in side_tum or ts_dec not in raw_side:
+                fallback_mismatch += 1
+                continue
+            vals_s = np.array([float(x) for x in side_tum[ts_dec].split()[1:]], dtype=np.float64)
+            vals_r = np.array([float(x) for x in raw_side[ts_dec].split()[1:]], dtype=np.float64)
+            pos_diff = float(np.linalg.norm(vals_s[:3] - vals_r[:3]))
+            quat_diff = float(np.linalg.norm(vals_s[3:] - vals_r[3:]))
+            max_fb_pos_diff = max(max_fb_pos_diff, pos_diff)
+            max_fb_quat_diff = max(max_fb_quat_diff, quat_diff)
+            # raw_odom exports float32 Camera.R/T while sidecar uses float64 kf['pose'].
+            if pos_diff > 1e-5 or quat_diff > 1e-6:
                 fallback_mismatch += 1
 
     with tempfile.TemporaryDirectory(prefix="slam_pose_r6_eval_") as td_str:
@@ -245,6 +257,8 @@ def main() -> int:
             "causal_violations": causal_violations,
             "tum_frame_parity_ok": tum_parity_ok,
             "fallback_mismatch_rows": fallback_mismatch,
+            "max_fallback_pos_diff_m": max_fb_pos_diff,
+            "max_fallback_quat_diff": max_fb_quat_diff,
         },
         "throughput": {
             "baseline_updates_per_sec": base["updates_per_sec"],

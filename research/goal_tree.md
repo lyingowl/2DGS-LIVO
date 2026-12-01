@@ -43,7 +43,7 @@ Resource-constrained (RTX 3060 Laptop 6 GB, 320×240, ROS 1× ~20 Hz) online, ca
 
 ## Level 2 — Step cards (granularity of a single round)
 
-G10 · SLAM-POSE-R6：planned（用户批准，GPU ≤18 分钟）。D02 保留 500 点与冻结 BDG，对比默认与 `--map_loc_sidecar` 旁路定位（静态多视角 PnP，含全部回退帧，RPE 2.0 s 主口径、ATE RMSE -5%、更新率、fixed40 PSNR 及因果/零回写隔离）。[预注册](../docs/graduation/slam_pose_r6_prereg.md)
+G10 · SLAM-POSE-R6：closed_limited（ACCEPT NEGATIVE RESULT；GPU 441.436 s <= 1080 s）。D02 `--map_loc_sidecar` 78/78 帧安全回退（0/78 接受，最高 3 条对应 < 16），68 共同帧 ATE RMSE 12.670 cm（+0.0000115%，未达 −5%），RPE 2.0 s（62 对）1.3600 m / 7.4901 deg，更新率 +7.60%，fixed40 PSNR 16.642 vs 16.875 dB（−0.233 dB），0 泄漏/0 因果违例/0 回写。不晋级 `--map_loc_sidecar`（标记 `rejected`），G10 维持 open。[报告](../docs/graduation/slam_pose_r6_report.md) · [复核](../docs/graduation/slam_pose_r6_review.md)
 
 G10/G14 · CLOUD-BATCH-R1：D02 1,000 点组少写入 20.8%，有效更新率仅 +2.98%，全图 +0.096 dB，未达到晋级条件。默认保留 500 点。[记录](../docs/graduation/cloud_batch_r1_report.md)
 

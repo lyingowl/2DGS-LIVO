@@ -7473,7 +7473,7 @@ if __name__ == "__main__":
     parser.add_argument('--traj_bridge_ros_pub', action='store_true', default=False,
                         help='[SLAM-POSE-R1, experimental] Publish /slam_2dgs/odom and /slam_2dgs/path when ROS is active.')
     parser.add_argument('--map_loc_sidecar', action='store_true', default=False,
-                        help='[SLAM-POSE-R6, experimental] Enable causal multi-view static landmark PnP sidecar localization without map or frontend writeback.')
+                        help='[SLAM-POSE-R6, rejected] Enable causal multi-view static landmark PnP sidecar localization without map or frontend writeback.')
     parser.add_argument('--sh_upgrade_interval', type=int, default=1000,
                         help='[SLAM-QUAL-R1, experimental] Iterations between SH degree increments (default 1000).')
     parser.add_argument('--cred_d2_ssim_weight', action='store_true', default=False,

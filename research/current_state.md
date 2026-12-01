@@ -1,12 +1,14 @@
 # 当前研究状态（Current State）
 
+SLAM-POSE-R6 D02 地图辅助旁路定位已有限结案（ACCEPT NEGATIVE RESULT）：旁路组 78/78 帧均因路标不足（单帧最高 3 条对应 < 16）安全回退，68 共同源时间戳 ATE RMSE 均 12.670 cm，RPE 2.0 s（62 对）均 1.3600 m / 7.4901 deg，有效更新率 +7.60%（20.78→22.36 次/s），fixed40 平均 PSNR 16.642 vs 16.875 dB（−0.233 dB），0 泄漏/0 因果违例/0 回写。不晋级 `--map_loc_sidecar`（标记 `rejected`），保留 2DGS、500 点默认写入门槛与 FAST-LIVO2 原始定位。[报告](../docs/graduation/slam_pose_r6_report.md) · [复核](../docs/graduation/slam_pose_r6_review.md)
+
 CLOUD-BATCH-R1 D02 1,000 点组少写入 20.8%，有效更新率仅 +2.98%，全图 +0.096 dB，未达到晋级条件。默认保留 500 点。[报告](../docs/graduation/cloud_batch_r1_report.md)
 
 SLAM-TIMING-R1 D02 在线更新计时通过：3,368 / 3,300 次有效更新，计时组差 −2.02%，共享地图锁请求到取得平均 14.15 ms。 批量对照已实测。[报告](../docs/graduation/slam_timing_r1_report.md)
 
 VIEW-AUDIT-R1 已有限结案。两场景在终点多数留出视角有近邻，D02 的 47 个离窗训练帧中有 27 帧画质下降。后续 SLAM-TIMING-R1 已完成计时对照。[本轮结果](../docs/graduation/view_audit_r1_report.md)
 
-**更新时间**：2026-11-30 UTC。EDGE-MAP-R1 单种子小幅通过。框外平均 PSNR 提高 0.118 dB，全图提高 0.058 dB，LPIPS 略差。正式配置关闭边缘加权，多种子复验搁置。[报告](../docs/graduation/edge_map_r1_report.md)
+**更新时间**：2026-12-01 UTC。EDGE-MAP-R1 单种子小幅通过。框外平均 PSNR 提高 0.118 dB，全图提高 0.058 dB，LPIPS 略差。正式配置关闭边缘加权，多种子复验搁置。[报告](../docs/graduation/edge_map_r1_report.md)
 
 ## 项目阶段与核心裁定
 
@@ -19,7 +21,7 @@ VIEW-AUDIT-R1 已有限结案。两场景在终点多数留出视角有近邻，
 
 ## In flight（运行中任务）
 
-- none。CLOUD-BATCH-R1 四个阶段完成，13:00:44 UTC 结束。
+- none。SLAM-POSE-R6 两组训练与 fixed40 评测完成（441.436 s，13:00:30 UTC 结束），`/dev/shm/slam_pose_r6` 已清理，GPU 0 无计算任务。
 - **宿主机 GPU 锁状态提示**：台式机 RTX 3060 若仍保持 `100.00 W / 1455 MHz` 仿真锁，用户可在交接后按需恢复默认：`sudo nvidia-smi -i 0 -rgc && sudo nvidia-smi -i 0 -pl 170`（如已恢复默认则无需操作）。
 
 ## `SLAM-POSE-R1` 6 臂实机汇总（`seed=1`, `100.0 W / 1455.0 MHz` + `6144 MiB`）

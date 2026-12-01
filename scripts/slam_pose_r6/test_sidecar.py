@@ -92,7 +92,7 @@ def test_extrinsic_roundtrip_and_pnp_recovery() -> None:
         H, W = 240, 320
         pts_w, colors = _build_scene_points(rng)
 
-        cfg = SidecarLocConfig(seed=7, confirm_min_baseline_m=0.05, confirm_min_dt_sec=0.8)
+        cfg = SidecarLocConfig(seed=7, confirm_min_baseline_m=0.05, confirm_min_dt_sec=0.8, frame_budget_ms=250.0)
         loc = MapSidecarLocalizer(cfg, T_lidar_camera=T_lc, pose_chain=pose_chain, T_imu_lidar=T_il)
 
         py_state = random.getstate()

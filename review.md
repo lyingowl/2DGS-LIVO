@@ -1,3 +1,3 @@
 # 独立审查索引
 
-CLOUD-BATCH-R1 综合结果及中断记录已复核。[结果](docs/graduation/cloud_batch_r1_review.md) · [前轮](research/archive/legacy/review_before_cloud_batch_r1_close_20261130.md)
+SLAM-POSE-R6 负结果及 Architect 工程检查已由 Codex 独立只读复核并接受。[结果](docs/graduation/slam_pose_r6_review.md) · [前轮](research/archive/legacy/review_before_slam_pose_r6_close_20261201.md)

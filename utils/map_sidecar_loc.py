@@ -55,7 +55,6 @@ class SidecarLocConfig:
     depth_patch_spread_max_m: float = 0.15
     q_hat_obs_min: float = 0.50
     q_hat_spawn_min: float = 0.60
-    confirm_views_min: int = 2
     confirm_pos_tol_m: float = 0.12
     retire_pos_tol_m: float = 0.25
     confirm_min_baseline_m: float = 0.05
@@ -273,7 +272,6 @@ class MapSidecarLocalizer:
         self._pending: Deque[Dict[str, Any]] = deque()
         self._lock = threading.Lock()
         self._closed = False
-        self._worker_done = False
         self._last_frame_ts = -float("inf")
         self._last_kf_ts = -float("inf")
         self._records_tum: Dict[int, Tuple[float, np.ndarray, np.ndarray, int]] = {}
@@ -481,7 +479,6 @@ class MapSidecarLocalizer:
                 while not self._pending and not self._closed:
                     self._cond.wait()
                 if not self._pending and self._closed:
-                    self._worker_done = True
                     break
                 item = self._pending.popleft()
             try:
