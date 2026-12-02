@@ -1,24 +1,29 @@
 # Handoff Note
 
-**交接核对日期** 2026-12-01。最近实验结案为 `SLAM-POSE-R6`（最新闭环提交在 `c1d2f07` 之后）。
+**交接核对日期** 2026-12-02。最近实验结案为 `SEED-D02-R1`（最新闭环提交在 `a3625df` 之后；前一轮 `SLAM-POSE-R6` 结案提交为 `6695285`）。
 
 ## 从哪个分支接手
 
-工作目录为 `/home/zcyf/Project/2d-gaussian-splatting`，研究分支为 `code-advice-priority-implementation`。开头交接的 `4f26521` 是 `980a914` 和 `SLAM-POSE-R6` 的祖先。核对时，本地和远端 main 都在 `335ad61`，是研究分支的祖先。每次换机器重新核对远端和本地 HEAD；在项目拥有者授权推送后，用同名研究分支交接即可。实验原始记录及模型保存在 Git 忽略的 `output/`，换机器复算还需同步相应数据。simple-knn 子模块下的 build/ 和 simple_knn.egg-info/ 是本地构建产物。
+工作目录为 `/home/zcyf/Project/2d-gaussian-splatting`，研究分支为 `code-advice-priority-implementation`。开头交接的 `4f26521` 是 `980a914`、`SLAM-POSE-R6`（`6695285`）和 `SEED-D02-R1`（`a3625df` 之后）的祖先。核对时，本地和远端 main 都在 `335ad61`，是研究分支的祖先。每次换机器重新核对远端和本地 HEAD；在项目拥有者授权推送后，用同名研究分支交接即可。实验原始记录及模型保存在 Git 忽略的 `output/`，换机器复算还需同步相应数据。`submodules/simple-knn` 下的 `build/` 和 `simple_knn.egg-info/` 是本地构建产物，切勿暂存提交。
 
 ## 当前选择与待批计划
 
 - 定位沿用 FAST-LIVO2 原始里程计。D02 旁路地图辅助定位 `SLAM-POSE-R6`（`--map_loc_sidecar`，已标为 `rejected`）全部 78/78 帧因已确认路标不足安全回退（0/78 接受），68 共同源时间戳 ATE RMSE 均为 12.670 cm，不晋级且不做闭环回写。[旁路定位报告](../docs/graduation/slam_pose_r6_report.md) · [复核](../docs/graduation/slam_pose_r6_review.md)
 - 此前后端精修在 D02 同一批 76 个时间点上，原始位置误差 13.04 cm，图像加深度精修 15.71 cm，仅图像精修 17.03 cm。[定位对照](../docs/graduation/slam_pose_r4_report.md)
 - 边缘加权保持关闭；最近相机距离对留出画质的解释有限，D02 的 47 个离窗帧都有回放，仍有 27 个最终画质下降。[边缘实验](../docs/graduation/edge_map_r1_report.md) · [视角与遗忘](../docs/graduation/view_audit_r1_report.md)
-- 保留 2DGS 与 500 点写入门槛。D02 更新时等待地图锁平均 14.15 ms。批量翻倍仅提速 2.98%，未达到 10% 晋级线。[计时](../docs/graduation/slam_timing_r1_report.md) · [批量对照](../docs/graduation/cloud_batch_r1_report.md)
-- 下一轮待批准：不再继续在 D02 调试稀疏特征 PnP 路标阈值，建议转向主线待测缺口（按研究计划推进 `D02` 或 `Oxford` 多种子 B/D/G 基准实验，或先做纯 CPU 目标诊断），具体方案与预算待用户审批。
+- 保留 2DGS 与 500 点写入门槛；`PointCloudProvider._sample_pointcloud` 随机种子已修复绑定 `slam_args.seed`。D02 更新时等待地图锁平均 14.15 ms，批量翻倍仅提速 2.98%。[计时](../docs/graduation/slam_timing_r1_report.md) · [批量对照](../docs/graduation/cloud_batch_r1_report.md)
+- D02 三种子基准 `SEED-D02-R1` 已实测：`BDG`（等高斯上限）较 `B0` 将遗忘率 `Δ_forget` 从 `1.332 ± 0.334 dB` 压低至 `0.058 ± 0.083 dB`（`−1.275 ± 0.360 dB`）、零重放率 `8.38% → 0.72%`、更新率 `+6.71% ± 4.45%`（`22.91 → 24.44 iter/s`），但 `fixed40 PSNR` `16.573 vs 16.853 dB`（`−0.281 ± 0.155 dB`）。[三种子报告](../docs/graduation/seed_d02_r1_report.md) · [复核](../docs/graduation/seed_d02_r1_review.md)
+- 下一轮待批准：`SEED-OXF-R1`（在 Oxford-Spires 上按同等 1× 在线协议完成 `seed=1,2,3` `B0` 对 `BDG` 三种子基准，核实 `G8` 跨数据集稳定性与 `G14–G16` 效果），待用户批准后立项。
 
 ## 可复制给新对话
 
-> 请在 /home/zcyf/Project/2d-gaussian-splatting 的 code-advice-priority-implementation 分支接手。先核对当前路径、分支、HEAD 和工作区状态，确认包含 SLAM-POSE-R6 结案提交。阅读 AGENTS.md、research/handoff.md、research/current_state.md、plan.md 和 docs/graduation/slam_pose_r6_report.md。当前保留 2DGS、500 点写入门槛和 FAST-LIVO2 原始定位，默认关闭位姿精修、边缘加权和旁路定位。请向用户提出下一轮主线实验方案并等待批准后再动手。用简单中文汇报。
+> 请在 /home/zcyf/Project/2d-gaussian-splatting 的 code-advice-priority-implementation 分支接手。先核对当前路径、分支、HEAD 和工作区状态，确认包含 SEED-D02-R1 结案提交。阅读 AGENTS.md、research/handoff.md、research/current_state.md、plan.md 和 docs/graduation/seed_d02_r1_report.md。当前保留 2DGS、500 点写入门槛和 FAST-LIVO2 原始定位，默认关闭位姿精修、边缘加权和旁路定位。请向用户确认是否批准推进下一轮 SEED-OXF-R1（Oxford 三种子 B0 对 BDG 基准）后再动手。用简单中文汇报。
 
 ## 最近一轮
+
+SEED-D02-R1 D02 三种子（`seed=1,2,3`）`B0` 对 `BDG`（等高斯上限、500 点、原始 FAST-LIVO2 定位）已有限结案（PASS WITH ERRATA，GPU `1,155.793 s <= 1,560 s`）。BDG 遗忘率 `Δ_forget` `0.058 ± 0.083 vs 1.332 ± 0.334 dB`（配对 `−1.275 ± 0.360 dB`）、零重放率 `0.72% vs 8.38%`、更新率 `+6.71% ± 4.45%`（`24.44 vs 22.91 iter/s`），`fixed40 PSNR` `16.573 vs 16.853 dB`（配对 `−0.281 ± 0.155 dB`，距 `DEC-014` 22 dB 门限差 `−5.427 / −5.147 dB`），0 泄漏。无运行中实验。[报告](../docs/graduation/seed_d02_r1_report.md) · [复核](../docs/graduation/seed_d02_r1_review.md)
+
+## 前轮 SLAM-POSE-R6
 
 SLAM-POSE-R6 D02 地图辅助旁路定位已有限结案（ACCEPT NEGATIVE RESULT，GPU 441.436 s <= 1,080 s）。全部 78/78 帧安全回退（0/78 接受），68 共同帧 ATE RMSE 均 12.670 cm（未达 −5%），RPE 2.0 s（62 对）1.3600 m / 7.4901 deg，更新率 +7.60%，fixed40 平均 PSNR 16.642 vs 16.875 dB（−0.233 dB），0 泄漏/0 因果违例/0 回写。不晋级 `--map_loc_sidecar`，保留 FAST-LIVO2 原始定位与 500 点默认配置。无运行中实验。[报告](../docs/graduation/slam_pose_r6_report.md) · [复核](../docs/graduation/slam_pose_r6_review.md)
 

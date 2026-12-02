@@ -1,5 +1,7 @@
 # 当前研究状态（Current State）
 
+SEED-D02-R1 D02 三种子（`seed=1,2,3`）`B0` 对 `BDG`（等高斯上限、500 点、FAST-LIVO2 原始定位）已有限结案（PASS WITH ERRATA，GPU `1,155.793 s`）：`PointCloudProvider._sample_pointcloud` 随机种子已修复绑定 `slam_args.seed`；`BDG` 较 `B0` 将遗忘率 `Δ_forget` 从 `1.332 ± 0.334 dB` 降至 `0.058 ± 0.083 dB`（配对差 `−1.275 ± 0.360 dB`），零重放率从 `8.38% ± 3.92%` 降至 `0.72% ± 1.26%`（配对 `−7.66 ± 5.14 pp`），有效更新率 `+6.71% ± 4.45%`（`22.91 → 24.44 iter/s`），`CRED P95 = 12.48 ± 1.00 ms ≤ 20 ms`，峰值训练显存 `1,847 vs 1,964 MiB`，0 泄漏；但静态 `fixed40 PSNR` 为 `16.573 ± 0.176 vs 16.853 ± 0.114 dB`（配对 `−0.281 ± 0.155 dB`），两臂距 `DEC-014` 22 dB 门限差 `−5.427` 与 `−5.147 dB`。4 项复核口径勘误已写入报告，Architect 脚本检查 `refactor-needed` 已将 `analyze.py` 拆分至单函数 `≤ 93` 行。[报告](../docs/graduation/seed_d02_r1_report.md) · [复核](../docs/graduation/seed_d02_r1_review.md)
+
 SLAM-POSE-R6 D02 地图辅助旁路定位已有限结案（ACCEPT NEGATIVE RESULT）：旁路组 78/78 帧均因路标不足（单帧最高 3 条对应 < 16）安全回退，68 共同源时间戳 ATE RMSE 均 12.670 cm，RPE 2.0 s（62 对）均 1.3600 m / 7.4901 deg，有效更新率 +7.60%（20.78→22.36 次/s），fixed40 平均 PSNR 16.642 vs 16.875 dB（−0.233 dB），0 泄漏/0 因果违例/0 回写。不晋级 `--map_loc_sidecar`（标记 `rejected`），保留 2DGS、500 点默认写入门槛与 FAST-LIVO2 原始定位。[报告](../docs/graduation/slam_pose_r6_report.md) · [复核](../docs/graduation/slam_pose_r6_review.md)
 
 CLOUD-BATCH-R1 D02 1,000 点组少写入 20.8%，有效更新率仅 +2.98%，全图 +0.096 dB，未达到晋级条件。默认保留 500 点。[报告](../docs/graduation/cloud_batch_r1_report.md)
@@ -8,7 +10,7 @@ SLAM-TIMING-R1 D02 在线更新计时通过：3,368 / 3,300 次有效更新，�
 
 VIEW-AUDIT-R1 已有限结案。两场景在终点多数留出视角有近邻，D02 的 47 个离窗训练帧中有 27 帧画质下降。后续 SLAM-TIMING-R1 已完成计时对照。[本轮结果](../docs/graduation/view_audit_r1_report.md)
 
-**更新时间**：2026-12-01 UTC。EDGE-MAP-R1 单种子小幅通过。框外平均 PSNR 提高 0.118 dB，全图提高 0.058 dB，LPIPS 略差。正式配置关闭边缘加权，多种子复验搁置。[报告](../docs/graduation/edge_map_r1_report.md)
+**更新时间**：2026-12-02 UTC。EDGE-MAP-R1 单种子小幅通过。框外平均 PSNR 提高 0.118 dB，全图提高 0.058 dB，LPIPS 略差。正式配置关闭边缘加权，多种子复验搁置。[报告](../docs/graduation/edge_map_r1_report.md)
 
 ## 项目阶段与核心裁定
 
@@ -21,7 +23,7 @@ VIEW-AUDIT-R1 已有限结案。两场景在终点多数留出视角有近邻，
 
 ## In flight（运行中任务）
 
-- none。SLAM-POSE-R6 两组训练与 fixed40 评测完成（441.436 s，13:00:30 UTC 结束），`/dev/shm/slam_pose_r6` 已清理，GPU 0 无计算任务。
+- none。SEED-D02-R1 六组训练与 fixed40 评测完成（`1,155.793 s`，`06:36:12Z` 结束），`/dev/shm/seed_d02_r1` 已清理，GPU 0 无计算任务。
 - **宿主机 GPU 锁状态提示**：台式机 RTX 3060 若仍保持 `100.00 W / 1455 MHz` 仿真锁，用户可在交接后按需恢复默认：`sudo nvidia-smi -i 0 -rgc && sudo nvidia-smi -i 0 -pl 170`（如已恢复默认则无需操作）。
 
 ## `SLAM-POSE-R1` 6 臂实机汇总（`seed=1`, `100.0 W / 1455.0 MHz` + `6144 MiB`）

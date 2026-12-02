@@ -1,3 +1,3 @@
 # 独立审查索引
 
-SLAM-POSE-R6 负结果及 Architect 工程检查已由 Codex 独立只读复核并接受。[结果](docs/graduation/slam_pose_r6_review.md) · [前轮](research/archive/legacy/review_before_slam_pose_r6_close_20261201.md)
+SEED-D02-R1（PASS WITH ERRATA，四项口径勘误已回写报告）及 Architect 检查（`refactor-needed`，已拆分 `analyze.py` 长函数）已由 Codex 独立只读复核。[结果](docs/graduation/seed_d02_r1_review.md) · [前轮](research/archive/legacy/review_before_seed_d02_r1_close_20261202.md)

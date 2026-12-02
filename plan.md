@@ -1,6 +1,6 @@
 # 2DGS—FAST-LIVO2 毕业计划
 
-> SEED-D02-R1 · planned（用户已批准，GPU ≤26 分钟）。修复 `PointCloudProvider` 点云抽样随机种子，在 D02 开展 `seed=1,2,3` `B0` 对 `BDG`（等高斯上限、500 点、FAST-LIVO2 原始定位）成对训练与评测。[预注册](docs/graduation/seed_d02_r1_prereg.md) · [落点](docs/arch/seed_d02_r1_landing.md)
+> SEED-D02-R1 · D02 三种子（`seed=1,2,3`）B0 对 BDG（等高斯上限、500 点、FAST-LIVO2 原始定位）已有限结案（PASS WITH ERRATA，GPU `1,155.793 s`）。点云抽样种子已由 `slam_args.seed` 绑定；BDG 将 `Δ_forget` 从 `1.332 ± 0.334 dB` 压至 `0.058 ± 0.083 dB`（配对 `−1.275 ± 0.360 dB`）、零重放率从 `8.38%` 降至 `0.72%`、有效更新率 `+6.71% ± 4.45%`，`fixed40 PSNR` `16.573 vs 16.853 dB`（配对 `−0.281 ± 0.155 dB`，距 `DEC-014` 22 dB 线差 `−5.427 / −5.147 dB`）。待批下一轮：`SEED-OXF-R1`。[预注册](docs/graduation/seed_d02_r1_prereg.md) · [报告](docs/graduation/seed_d02_r1_report.md) · [复核](docs/graduation/seed_d02_r1_review.md)
 
 > SLAM-POSE-R6 · D02 地图辅助旁路定位全部 78/78 帧安全回退（0/78 接受），68 共同帧 ATE RMSE 均 12.670 cm（未达 −5%），fixed40 平均 PSNR 16.642 vs 16.875 dB（−0.233 dB）。不晋级 `--map_loc_sidecar`（标为 `rejected`），保留 FAST-LIVO2 原始定位与 500 点默认配置。[报告](docs/graduation/slam_pose_r6_report.md) · [复核](docs/graduation/slam_pose_r6_review.md)
 

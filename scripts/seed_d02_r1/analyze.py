@@ -53,17 +53,18 @@ def _zero_replay_stats(forgetting_csv: Path) -> dict:
     }
 
 
-def _analyze_arm(folder: Path, kind: str, seed: int) -> dict:
-    gaps = []
-    result = timing.read_json(folder / "run_result.json")
-    gate = timing.read_json(folder / "model/stop_gate/stop_gate.json")
-    terminal = timing.read_json(folder / "model/tmr_r3/terminal/manifest.json")
-    gpu = timing.read_json(folder / "gpu_telemetry_summary.json")
-    eval_gpu = timing.read_json(folder / "eval_gpu_telemetry_summary.json")
-    integrity = timing.read_json(folder / "r4/integrity_service.json")
-    events = timing.read_jsonl(folder / "r4/events.jsonl")
-    plan = timing.published_input(folder, gaps)
-
+def _verify_arm_gates(
+    folder: Path,
+    result: dict,
+    gate: dict,
+    terminal: dict,
+    gpu: dict,
+    eval_gpu: dict,
+    integrity: dict,
+    events: list,
+    summary: dict,
+    gaps: list,
+) -> tuple[int, dict, dict, dict, bool]:
     timing.check(
         result["status"] == "ok" and result["train_rc"] == result["publisher_rc"] == 0
         and not result.get("wall_timeout"),
@@ -96,16 +97,6 @@ def _analyze_arm(folder: Path, kind: str, seed: int) -> dict:
         "stop gate or terminal drain incomplete", gaps,
     )
 
-    updates = timing.verified_updates(events, gaps)
-    completion_count = sum(ready <= ts < end for ts in updates.values())
-    updates_per_sec = float(completion_count) / float(timing.EXPOSURE_SEC)
-    online_iters = {i for i, ts in updates.items() if ready <= ts < end}
-    waits = [
-        r["lock_request_to_acquire_ns"] / 1e6
-        for r in events
-        if r["stage"] == "optimizer_sync_completed" and r["iteration"] in online_iters
-    ]
-
     reserved = float(gpu["torch_cuda_peaks_mib"]["max_reserved_mib"])
     sampled_peak = float(gpu["peak_vram_mib"])
     eval_peak = float(eval_gpu["peak_vram_mib"])
@@ -114,7 +105,6 @@ def _analyze_arm(folder: Path, kind: str, seed: int) -> dict:
     timing.check(gpu["active_throttle_mode"] == "external_hw_lock" and gpu["max_graphics_clock_mhz"] == 1455,
                  "hardware lock mismatch", gaps)
 
-    summary = timing.read_json(folder / "eval_stage2_m3dgr/stage2_m3dgr_arm_summary.json")
     leak = summary["leak_audit"]
     timing.check(leak["status"] == "clean" and leak["leaks_detected"] == 0, "holdout leak detected", gaps)
     non_diag_stops = [
@@ -122,7 +112,6 @@ def _analyze_arm(folder: Path, kind: str, seed: int) -> dict:
         if not (s.startswith("cred_p95_ms=") or s.startswith("iter_s_drop="))
     ]
     timing.check(not non_diag_stops, f"blocking evaluator stops: {non_diag_stops}", gaps)
-
     with (folder / "eval_stage2_m3dgr/per_image.csv").open(newline="", encoding="utf-8") as fh:
         per_img = list(csv.DictReader(fh))
     timing.check(
@@ -141,24 +130,54 @@ def _analyze_arm(folder: Path, kind: str, seed: int) -> dict:
         and forg.get("missing_bag_frames") == 0,
         "forgetting evaluation incomplete", gaps,
     )
-
-    raw_rows = read_rows(folder / "model/trajectory_raw_odom.tum")
-    ref_rows = read_rows(folder / "model/trajectory_refined.tum")
-    zero_writeback = (raw_rows == ref_rows)
+    raw_tum = folder / "model/trajectory_raw_odom.tum"
+    ref_tum = folder / "model/trajectory_refined.tum"
+    zero_writeback = (
+        raw_tum.exists()
+        and ref_tum.exists()
+        and raw_tum.read_bytes() == ref_tum.read_bytes()
+        and read_rows(raw_tum) == read_rows(ref_tum)
+    )
     timing.check(zero_writeback, "trajectory_refined differs from trajectory_raw_odom", gaps)
+    vram = {"reserved": reserved, "sampled_peak": sampled_peak, "eval_peak": eval_peak}
+    return ready, vram, forg, zrep, zero_writeback
+
+
+def _analyze_arm(folder: Path, kind: str, seed: int) -> dict:
+    gaps = []
+    result = timing.read_json(folder / "run_result.json")
+    gate = timing.read_json(folder / "model/stop_gate/stop_gate.json")
+    terminal = timing.read_json(folder / "model/tmr_r3/terminal/manifest.json")
+    gpu = timing.read_json(folder / "gpu_telemetry_summary.json")
+    eval_gpu = timing.read_json(folder / "eval_gpu_telemetry_summary.json")
+    integrity = timing.read_json(folder / "r4/integrity_service.json")
+    events = timing.read_jsonl(folder / "r4/events.jsonl")
+    summary = timing.read_json(folder / "eval_stage2_m3dgr/stage2_m3dgr_arm_summary.json")
+    plan = timing.published_input(folder, gaps)
+
+    ready, vram, forg, zrep, zero_writeback = _verify_arm_gates(
+        folder, result, gate, terminal, gpu, eval_gpu, integrity, events, summary, gaps
+    )
+    end = ready + timing.EXPOSURE_SEC * timing.NS
+    updates = timing.verified_updates(events, gaps)
+    completion_count = sum(ready <= ts < end for ts in updates.values())
+    updates_per_sec = float(completion_count) / float(timing.EXPOSURE_SEC)
+    online_iters = {i for i, ts in updates.items() if ready <= ts < end}
+    waits = [
+        r["lock_request_to_acquire_ns"] / 1e6
+        for r in events
+        if r["stage"] == "optimizer_sync_completed" and r["iteration"] in online_iters
+    ]
     loc_rpe2 = evaluate_trajectory(str(folder / "model/trajectory_raw_odom.tum"), str(D02_GT_TUM), max_dt=0.02, rpe_delta_sec=2.0)
 
-    cred_p95 = None
-    cred_q_mean = None
-    cred_dyn_ratio = None
-    cred_p95_passed = None
+    cred_p95 = cred_q_mean = cred_dyn_ratio = cred_p95_passed = None
     if kind == "bdg":
         cred_sum = timing.read_json(folder / "model/cred_d2_summary.json")
         cred_p95 = float(cred_sum["latency"]["p95_ms"])
         cred_p95_passed = (0 < cred_p95 <= 20.0)
         cred_csv = summary.get("cred_d2_csv") or {}
-        cred_q_mean = cred_csv.get("q_mean_nonboot_mean")
-        cred_dyn_ratio = cred_csv.get("dyn_ratio_nonboot_mean")
+        cred_q_mean = (cred_csv.get("q_mean") or {}).get("mean")
+        cred_dyn_ratio = (cred_csv.get("dyn_ratio") or {}).get("mean")
 
     fixed40 = summary["fixed40"]
     loc_raw = (summary.get("localization") or {}).get("raw_odom") or {}
@@ -179,17 +198,17 @@ def _analyze_arm(folder: Path, kind: str, seed: int) -> dict:
         "p10_iter_s": (summary.get("throughput") or {}).get("p10_iter_s"),
         "training_lock_wait_mean_ms": mean(waits) if waits else None,
         "training_lock_wait_median_ms": median(waits) if waits else None,
-        "vram_peak_sampled_mib": sampled_peak,
-        "vram_peak_reserved_mib": reserved,
-        "eval_peak_vram_mib": eval_peak,
+        "vram_peak_sampled_mib": vram["sampled_peak"],
+        "vram_peak_reserved_mib": vram["reserved"],
+        "eval_peak_vram_mib": vram["eval_peak"],
         "fixed40": {
             "psnr_mean": fixed40["psnr_mean"],
             "psnr_median": fixed40["psnr_median"],
             "ssim_mean": fixed40["ssim_mean"],
             "lpips_mean": fixed40["lpips_mean"],
-            "outside_box_psnr_mean": fixed40["outside_box_psnr_mean"],
-            "strict_bg_ssim_mean": fixed40["strict_bg_ssim_mean"],
-            "inside_box_psnr_mean": fixed40["inside_box_psnr_mean"],
+            "outside_box_psnr_mean": fixed40["outside_box_psnr"]["mean"],
+            "strict_bg_ssim_mean": fixed40["strict_bg_ssim"]["mean"],
+            "inside_box_psnr_mean": fixed40["inside_box_psnr"]["mean"],
         },
         "forgetting": {
             "n_snapshots": forg["n_snapshots_evaluated"],

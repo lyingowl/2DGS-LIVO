@@ -142,3 +142,4 @@ Add new events at the **bottom**.
 2026-11-30 UTC | CLOUD-BATCH-R1 | D02 1,000 点组少写入 20.8%，有效更新率仅 +2.98%，全图 +0.096 dB，未达到晋级条件。默认保留 500 点。 [报告](../docs/graduation/cloud_batch_r1_report.md)
 
 2026-12-01 UTC | SLAM-POSE-R6 | D02 地图辅助旁路定位全部 78/78 帧安全回退（0/78 接受），68 共同帧 ATE RMSE 12.670 cm（未达 −5%），fixed40 PSNR −0.233 dB，0 泄漏/0 因果违例/0 回写。不晋级 `--map_loc_sidecar`（`rejected`），保留 FAST-LIVO2 原始定位。 [报告](../docs/graduation/slam_pose_r6_report.md)
+2026-12-02 UTC | SEED-D02-R1 | 修复 `PointCloudProvider` 点云抽样种子，完成 D02 `seed=1,2,3` `B0` 对 `BDG` 等高斯上限成对实测（GPU `1,155.793 s`，`PASS WITH ERRATA`）：`Δ_forget` `1.332 → 0.058 dB`（`−1.275 ± 0.360 dB`）、零重放 `8.38% → 0.72%`、更新率 `+6.71%`，`fixed40 PSNR` `16.573 vs 16.853 dB`（`−0.281 ± 0.155 dB`，距 22 dB 差 `−5.427 / −5.147 dB`）。 [报告](../docs/graduation/seed_d02_r1_report.md)
