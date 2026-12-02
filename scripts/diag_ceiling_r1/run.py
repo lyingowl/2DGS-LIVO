@@ -155,11 +155,11 @@ def main() -> int:
         print(json.dumps(plan, indent=2, sort_keys=True, allow_nan=False))
         return 0
     service = check_service(UNIT, runtime=RUNTIME)
-    if WORK.exists() or DEST.exists():
-        raise FileExistsError("work or dest dir already exists")
+    if WORK.exists() or (DEST / ARM).exists() or (DEST / "d02_plateau_s1").exists():
+        raise FileExistsError("work or arm dest dir already exists")
     if plan["git"]["status"]:
         raise ValueError("batch requires committed git state")
-    DEST.mkdir(parents=True)
+    DEST.mkdir(parents=True, exist_ok=True)
     (DEST / "d02_plateau_s1").mkdir(parents=True, exist_ok=True)
     write_json(DEST / "preflight.json", {**plan, "invocation_id": service["InvocationID"]})
     start = time.monotonic()
