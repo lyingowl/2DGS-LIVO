@@ -142,4 +142,4 @@ closed。16/16 帧、32/32 点已判读，12 个点不确定。[预注册](../do
 
 ## FRONT-MASK-R2 · G10
 
-planned。D01 近距截断召回及静态保护联合判据见[预注册](../docs/graduation/front_mask_r2_prereg.md)。
+closed_limited。D01 两项通过、一项分母不足、一项未通过。联合判据见[预注册](../docs/graduation/front_mask_r2_prereg.md)。

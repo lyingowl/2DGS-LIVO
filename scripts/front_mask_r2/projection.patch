@@ -1,0 +1,28 @@
+--- a/src/LIVMapper.cpp
++++ b/src/LIVMapper.cpp
+@@ -1686 +1686,10 @@
+-  if (!front_laser || regions.empty()) return;
++  static const auto targets = [&]() {
++    std::vector<uint64_t> stamps, result;
++    for (const auto &entry : front_regions) stamps.push_back(entry.first);
++    for (int i=0; i<32; ++i) result.push_back(stamps.at((2*i+1)*stamps.size()/64));
++    return result;
++  }();
++  const bool audit = std::any_of(targets.begin(), targets.end(), [&](uint64_t t) {
++    return std::abs(static_cast<int64_t>(front_stamp)-static_cast<int64_t>(t)) <= 150000000;
++  });
++  if (!front_laser || (regions.empty() && !audit)) return;
+@@ -1694,3 +1703,10 @@
+-    for (const auto &r : regions)
+-      if (r.depth > 0 && std::abs(c.z()-r.depth) <= 0.45 && r.rect.contains(pixel)) return true;
+-    return false;
++    bool rejected = std::any_of(regions.begin(), regions.end(), [&](const Region &r) {
++      return r.depth > 0 && std::abs(c.z()-r.depth) <= 0.45 && r.rect.contains(pixel);
++    });
++    if (audit && cv::Rect(0,0,320,240).contains(pixel)) {
++      static std::ofstream output(std::string(ROOT_DIR)+"Log/projected.txt");
++      if (!output) throw std::runtime_error("cannot write projected points");
++      output << front_stamp << ' ' << std::setprecision(12) << px.x() << ' ' << px.y()
++             << ' ' << c.z() << ' ' << rejected << '\n';
++    }
++    return rejected;

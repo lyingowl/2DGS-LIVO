@@ -1,0 +1,33 @@
+id,boxes,other_people,notes
+F01,,0,
+F02,136 0 260 240,0,walking away
+F03,,0,
+F04,,0,
+F05,0 0 148 240,0,crossing at left
+F06,,2,black coat beside table and far observer; no clear locomotion
+F07,97 0 274 240,1,foreground walking and far observer
+F08,,0,
+F09,,0,walker in right context only
+F10,0 0 67 212,0,partial left
+F11,154 0 228 198,0,crossing boxes
+F12,,0,
+F13,,0,
+F14,,1,stationary black coat by table
+F15,64 0 126 192,1,foreground walker and black coat
+F16,,1,observer
+F17,,0,
+F18,0 44 18 164,0,walker enters at left border
+F19,128 0 191 182,0,walker turns with feet repositioned
+F20,,0,
+F21,,0,walker in following frame
+F22,185 0 287 223,1,walker plus black coat
+F23,154 0 247 225,1,walker plus black coat
+F24,32 0 121 225,1,walker plus observer
+F25,,0,
+F26,,0,
+F27,,0,
+F28,,0,
+F29,74 0 197 230,0,crossing camera
+F30,0 0 26 218,0,partial left border
+F31,0 0 58 212,1,walker at left; black coat turns head
+F32,,1,observer in central frame

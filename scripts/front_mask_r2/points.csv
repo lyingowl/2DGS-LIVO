@@ -1,0 +1,49 @@
+id,label,reason
+P01,unknown,coat and table boundary with depth discrepancy
+P02,moving,interior of crossing walker's shirt
+P03,static,blue floor beside rolled mat
+P04,moving,upper trouser leg of crossing walker
+P05,moving,turning walker's back
+P06,static,empty chair base
+P07,static,stationary bench hardware by observer
+P08,static,chair back behind net
+P09,unknown,bent observer partly occluded by moving walker
+P10,unknown,shoe very close to floor boundary
+P11,static,empty chair back and frame
+P12,unknown,competing table and body depths
+P13,static,chair base by mat
+P14,unknown,table upright and leg overlap at inconsistent depths
+P15,static,empty chair seat
+P16,static,green mat
+P17,static,chair seat edge with stationary objects behind
+P18,unknown,near bench and observer leg boundary
+P19,static,standing observer torso stays fixed relative to table
+P20,moving,green walker's shirt
+P21,unknown,outer silhouette of passing leg
+P22,static,open floor in front of chair
+P23,moving,knee of crossing walker
+P24,moving,interior of walker's thigh
+P25,static,tarp far from walker
+P26,static,tarp next to calibration board
+P27,moving,walker moves away from camera
+P28,moving,foreground green fabric
+P29,static,empty chair and wall
+P30,moving,interior of moving leg
+P31,moving,lower portion of green shirt
+P32,static,folding chair back
+P33,unknown,observer outline against equipment
+P34,static,empty chair base
+P35,static,box behind empty chair leg
+P36,moving,walker's trouser cuff
+P37,static,tarp
+P38,static,folding chair in front of stationary observer
+P39,static,empty chair seat with stationary background
+P40,unknown,inner leg border against gap
+P41,unknown,blue floor directly at moving leg border
+P42,static,tarp
+P43,unknown,observer near worktop with local depth discrepancy
+P44,moving,interior of lifted shoe sole
+P45,static,open floor below chair
+P46,unknown,crossed shoes and depth mismatch
+P47,unknown,thin observer contour and different surfaces
+P48,static,stationary far observer by doorway
