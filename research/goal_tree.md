@@ -139,3 +139,7 @@ closed_limited。D02 实测改善 1.86%，未达门槛；静态未测。双门�
 ## FRONT-MASK-R1 · G10
 
 closed。16/16 帧、32/32 点已判读，12 个点不确定。[预注册](../docs/graduation/front_mask_r1_prereg.md)
+
+## FRONT-MASK-R2 · G10
+
+planned。D01 近距截断召回及静态保护联合判据见[预注册](../docs/graduation/front_mask_r2_prereg.md)。

@@ -1,5 +1,7 @@
 # 2DGS—FAST-LIVO2 毕业计划
 
+[FRONT-MASK-R2] 已批准独立验收，见[预注册](docs/graduation/front_mask_r2_prereg.md)。
+
 FRONT-MASK-R1 D02 抽查完成。16 帧中运动行人漏 4/6；32 个剔除点中 12 静态、8 运动、12 不确定。 [报告](docs/graduation/front_mask_r1_report.md)
 
 > FRONT-DYN-R1 已结案。D02 1,497 个共同时间点，A / B / C150 / D 双剔除 ATE 为 14.1473 / 13.7367 / 13.8820 / 13.8841 cm。D 相对 A 改善 1.86%，低于 10%；静态未测，停止扩展。 [报告](docs/graduation/front_dyn_r1_report.md)
