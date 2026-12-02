@@ -115,12 +115,50 @@ def _verify_live_train(folder: Path, planned: dict, expected_head: str) -> None:
         raise ValueError("arm config mismatch")
 
 
+def _prewarm_dg_process() -> None:
+    import numpy as np
+    import torch
+    from diff_surfel_rasterization import GaussianRasterizationSettings, GaussianRasterizer
+    from utils.cred_slam_adapter import CredibilityAdapterConfig, SlamCredibilityAdapter
+    from utils.dens_adaptive import compute_curvature_adaptive_init_scales
+
+    pts = np.random.default_rng(0).standard_normal((64, 3)).astype(np.float32)
+    _ = compute_curvature_adaptive_init_scales(pts)
+    cred = SlamCredibilityAdapter(CredibilityAdapterConfig(mode="fast_dis"))
+    img = np.zeros((48, 64, 3), dtype=np.uint8)
+    K = np.array([[60.0, 0.0, 32.0], [0.0, 60.0, 24.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    dep = np.ones((48, 64), dtype=np.float32)
+    cred.process_keyframe(0, img, np.eye(4), K, depth_sparse=dep, curr_ns=1_000_000)
+    cred.process_keyframe(1, img, np.eye(4), K, depth_sparse=dep, curr_ns=51_000_000)
+    if torch.cuda.is_available():
+        _ = torch.linalg.eigh(torch.eye(3, device="cuda"))
+        view = torch.eye(4, device="cuda", dtype=torch.float32)
+        sett = GaussianRasterizationSettings(
+            image_height=32, image_width=32, tanfovx=0.5, tanfovy=0.5,
+            bg=torch.zeros(3, device="cuda"), scale_modifier=1.0,
+            viewmatrix=view, projmatrix=view, sh_degree=0,
+            campos=torch.zeros(3, device="cuda"), prefiltered=False, debug=False,
+        )
+        m3 = torch.tensor([[0.0, 0.0, 2.0]], device="cuda")
+        sc = torch.ones((1, 2), device="cuda") * 0.1
+        rot = torch.tensor([[1.0, 0.0, 0.0, 0.0]], device="cuda")
+        _ = GaussianRasterizer(raster_settings=sett)(
+            means3D=m3, means2D=torch.zeros_like(m3), shs=None,
+            colors_precomp=torch.ones_like(m3), opacities=torch.ones((1, 1), device="cuda"),
+            scales=sc, rotations=rot, cov3D_precomp=None,
+        )
+        torch.cuda.synchronize()
+        torch.cuda.empty_cache()
+        torch.cuda.reset_peak_memory_stats()
+
+
 def _run_internal(argv: list[str]) -> int:
     if argv[0] == "--_exec-script":
         script, rest = argv[1], argv[2:]
         if "-m" in rest:
             work = Path(rest[rest.index("-m") + 1]).parent
             write_json(work / "executed_training.json", {"argv": [script, *rest]})
+        _prewarm_dg_process()
         return r1._prewarm_and_exec_script(script, rest)
     if argv[0] == "--_run-arm":
         cmd = commands_for()

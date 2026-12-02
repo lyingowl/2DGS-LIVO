@@ -26,3 +26,4 @@
 
 | # | UTC | Command snapshot | Touched CUDA | Outcome |
 |---|---|---|---|---|
+| 1 | 2026-12-02 08:35 | `systemd-run --user --wait --unit=diag-ceiling-r1 ... run.py` (`43d1cc5`) | yes (`d02_dg_ssim_s1`, 0 optimizer steps) | `exit 1`, `34.259 s` (`33.443 s` arm wall); `RuntimeError: recv clock preflight failed: frame 0 recv_age_sec=4.157123804092407 outside [0, 4.000]` (4.087 s cold D/G bootstrap before frame-0 check). Preserved as `d02_dg_ssim_s1_attempt1_cold_cuda_4p16s`. |
