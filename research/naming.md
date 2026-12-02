@@ -30,6 +30,7 @@ Families in use: `GS` (stage-6/A line code & backend work: `GS-A1…A8`, `GS-B1�
 `SCHED` (Innovation II / Module B: credibility- & forgetting-aware fixed-budget keyframe scheduling),
 `DENS` (Innovation III / Module G: static-credibility-constrained adaptive 2DGS densification),
 `ABL` (2³ factorial and module-internal ablations, e.g. `ABL-DBG`),
+`SEED` (multi-seed reproducibility & paired baseline-vs-BDG verification, e.g. `SEED-D02-R1`),
 `BENCH` (Phase 3 frozen Resource-Constrained Dynamic LIVO-GS Online Mapping Benchmark). New families need one line in this file.
 Lower-case/snake aliases (`gs_budget_b6`) remain valid *file/dir names* and are mapped in
 [`experiments/INDEX.md`](experiments/INDEX.md).

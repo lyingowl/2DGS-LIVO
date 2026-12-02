@@ -1266,8 +1266,11 @@ class PointCloudProvider:
         lockfree_dedup: bool = False,
         model_initialized: bool = False,
         latest_cloud_max: int = 0,
+        seed: Optional[int] = None,
     ):
         self._latest_cloud_max = int(latest_cloud_max or 0)
+        _pc_seed = seed if seed is not None else getattr(slam_args, 'seed', None)
+        self._sample_rng = np.random.default_rng(None if _pc_seed is None else int(_pc_seed))
         self._r3_probe = getattr(gaussians, '_r3_probe', getattr(slam_args, '_r3_probe', None))
         self._pc_queue          = pointcloud_queue
         self.gaussians          = gaussians
@@ -2280,8 +2283,7 @@ class PointCloudProvider:
         if np.all(keep_prob <= 0.0):
             keep_prob[np.argmax(dist)] = 1.0
 
-        rng = np.random.default_rng()
-        keep_mask = rng.random(len(xyz)) < keep_prob
+        keep_mask = self._sample_rng.random(len(xyz)) < keep_prob
         if not np.any(keep_mask):
             keep_mask[np.argmax(keep_prob)] = True
 
