@@ -43,6 +43,8 @@ Resource-constrained (RTX 3060 Laptop 6 GB, 320×240, ROS 1× ~20 Hz) online, ca
 
 ## Level 2 — Step cards (granularity of a single round)
 
+G10/G14–G16 · DIAG-CEILING-R1：planned（用户批准选项 A 并升级为根因与架构上限验证，GPU ≤16 分钟，0 核心 SLAM 源码改动）。纯 CPU 拆解 `SEED-D02-R1` 框内外 SSE / `pre_exit_updates` / 前端接口；GPU 实测 `d02_dg_ssim_s1`（关 B、开 `D+G` + `--cred_d2_ssim_weight`）与 `d02_plateau_s1`（10k/15k 收敛平台，仅训练集），验证下游 `320×240` 管线画质天花板并支撑是否转向紧耦合新架构的决策。[预注册](../docs/graduation/diag_ceiling_r1_prereg.md)
+
 G8/G14–G16 · SEED-D02-R1：closed_limited（PASS WITH ERRATA，GPU `1,155.793 s <= 1,560 s`）。修复 `PointCloudProvider._sample_pointcloud` 随机种子绑定 `slam_args.seed`，完成 D02 `seed=1,2,3` `B0` 对 `BDG` 成对基准（等高斯上限、500 点、原始 FAST-LIVO2 定位）：`Δ_forget` `1.332 → 0.058 dB`（`−1.275 ± 0.360 dB`）、零重放 `8.38% → 0.72%`、更新率 `+6.71% ± 4.45%`，`fixed40 PSNR` `16.573 vs 16.853 dB`（`−0.281 ± 0.155 dB`）。下一候选 `SEED-OXF-R1` 待用户批准。[报告](../docs/graduation/seed_d02_r1_report.md) · [复核](../docs/graduation/seed_d02_r1_review.md)
 
 G10 · SLAM-POSE-R6：closed_limited（ACCEPT NEGATIVE RESULT；GPU 441.436 s <= 1080 s）。D02 `--map_loc_sidecar` 78/78 帧安全回退（0/78 接受，最高 3 条对应 < 16），68 共同帧 ATE RMSE 12.670 cm（+0.0000115%，未达 −5%），RPE 2.0 s（62 对）1.3600 m / 7.4901 deg，更新率 +7.60%，fixed40 PSNR 16.642 vs 16.875 dB（−0.233 dB），0 泄漏/0 因果违例/0 回写。不晋级 `--map_loc_sidecar`（标记 `rejected`），G10 维持 open。[报告](../docs/graduation/slam_pose_r6_report.md) · [复核](../docs/graduation/slam_pose_r6_review.md)

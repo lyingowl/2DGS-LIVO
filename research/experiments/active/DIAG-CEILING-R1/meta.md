@@ -1,0 +1,28 @@
+# Experiment dossier: DIAG-CEILING-R1
+
+- Goal (`research/goal_tree.md` row): `G10 / G14 / G15 / G16`   Step card: D02 根因透彻分解与当前 `320×240` 下游管线天花板实证（0 核源码改动：`SEED-D02-R1` 纯 CPU 归因 + `d02_dg_ssim_s1` 关 B 开 SSIM 掩膜 + `d02_plateau_s1` 10k/15k 离线收敛平台测试）
+- Architect: 0 core SLAM edits (`train_slam.py`, `scene/__init__.py`, `scene/gaussian_model.py`, `ros_bridge.py`, `replay_bridge.py` untouched)
+- Status: planned
+- Opened / closed (UTC): 2026-12-02 / pending
+- Plan section: `plan.md` top block (`DIAG-CEILING-R1`)   Snapshot before: `research/archive/plan_history/plan_history_diag_ceiling_r1_before_20261202.md`
+- Resource class: CPU + GPU   Budget / stop rule: 单个 `systemd --user` 服务总预算 ≤ 16 min（960 s），`100 W / 1455 MHz`，`6144 MiB` cap，0 泄漏，`plateau.py` 0 步渲染一致性误差 ≤ 0.05 dB。
+
+## Roles and actual tools
+
+| Role | Tool / model / session id |
+|---|---|
+| Planner | Antigravity (planning turn) |
+| Coder | Antigravity (execution turn) |
+| Reviewer / Architect checkpoint | Codex (`codex_ask`, read-only, pending) |
+
+## Links
+
+- Prereg: [diag_ceiling_r1_prereg.md](../../../../docs/graduation/diag_ceiling_r1_prereg.md)
+- Report: pending
+- Review (+evidence): pending
+- Raw output (`output/…`): `output/graduation/diag_ceiling_r1/` (pending)
+
+## Launch ledger (every launch incl. failed / partial)
+
+| # | UTC | Command snapshot | Touched CUDA | Outcome |
+|---|---|---|---|---|
