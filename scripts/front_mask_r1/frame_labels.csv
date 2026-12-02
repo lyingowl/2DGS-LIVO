@@ -1,0 +1,17 @@
+id,moving_xyxy_320,other_visible_people,observation
+F01,,0,no clear pedestrian
+F02,209 0 319 207,0,crossing right with alternating steps
+F03,0 0 57 219,0,enters from left and crosses
+F04,,0,walker visible only after central frame
+F05,,1,observer behind net stays at chair
+F06,,0,no visible pedestrian
+F07,182 0 259 196,0,walker turns at tarp
+F08,,0,no clear pedestrian
+F09,,0,no visible pedestrian
+F10,29 0 147 227,1,near walker steps away and far observer remains stationary
+F11,,0,no visible pedestrian
+F12,72 0 154 189,0,walker steps away near hoop
+F13,,0,no clear pedestrian
+F14,90 0 184 231,0,crossing foreground
+F15,,1,observer standing behind mesh near chair
+F16,,0,no visible pedestrian

@@ -138,4 +138,4 @@ closed_limited。D02 实测改善 1.86%，未达门槛；静态未测。双门�
 
 ## FRONT-MASK-R1 · G10
 
-planned。抽查 16 张 RGB、32 个剔除点，分母及不确定项齐备。[预注册](../docs/graduation/front_mask_r1_prereg.md)
+closed。16/16 帧、32/32 点已判读，12 个点不确定。[预注册](../docs/graduation/front_mask_r1_prereg.md)

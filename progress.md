@@ -1,5 +1,7 @@
 # 当前进展
 
+FRONT-MASK-R1 D02 抽查完成。16 帧中运动行人漏 4/6；32 个剔除点中 12 静态、8 运动、12 不确定。 [报告](docs/graduation/front_mask_r1_report.md) · [独审](docs/graduation/front_mask_r1_review.md)
+
 FRONT-DYN-R1 已结案。D02 1,497 个共同时间点，A / B / C150 / D 双剔除 ATE 为 14.1473 / 13.7367 / 13.8820 / 13.8841 cm。D 相对 A 改善 1.86%，低于 10%；静态未测，停止扩展。 [报告](docs/graduation/front_dyn_r1_report.md) · [独审](docs/graduation/front_dyn_r1_review.md)
 
 DIAG-CEILING-R1（`0` 核心 SLAM 源码改动）已完成并结案（`PASS WITH ERRATA — PIVOT RULE MET`）：纯 CPU 根因拆解定位 `SEED-D02-R1` 框内行人占 `12.98%` 像素却贡献 `34.97%–36.82%` RGB 误差，且 `BDG` 离窗画质低 `B0` `1.17 dB`、`FAST-LIVO2` `handleVIO` 未发布 `VIO` 位姿且 `outlier_threshold=1000`、`scale=0.5`；离线 15k 续训验证 `10k→15k` 框外仅 `+0.0791 dB`、总提升 `+0.5986 dB`（`17.5336 vs 16.9351 dB`），`ATE` 零改善（`12.83–12.98 cm`）。Pivot 判据触发，下一步待批：在原生 `640×480` 原始包上先做约 5 分钟前端 `FAST-LIVO2` 同步动态门控定位诊断。[结果](docs/graduation/diag_ceiling_r1_report.md) · [前轮](research/archive/legacy/progress_before_diag_ceiling_r1_close_20261202.md)

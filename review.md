@@ -1,5 +1,7 @@
 # 独立审查索引
 
+FRONT-MASK-R1 D02 抽查完成。16 帧中运动行人漏 4/6；32 个剔除点中 12 静态、8 运动、12 不确定。 [报告](docs/graduation/front_mask_r1_report.md) · [独审](docs/graduation/front_mask_r1_review.md)
+
 FRONT-DYN-R1 已结案。D02 1,497 个共同时间点，A / B / C150 / D 双剔除 ATE 为 14.1473 / 13.7367 / 13.8820 / 13.8841 cm。D 相对 A 改善 1.86%，低于 10%；静态未测，停止扩展。 [报告](docs/graduation/front_dyn_r1_report.md) · [独审](docs/graduation/front_dyn_r1_review.md)
 
 DIAG-CEILING-R1（`PASS WITH ERRATA`：补正 `plateau.py` 元数据解包顺序与校验逻辑，保留原产物勘误，分离在线/离线口径并限定结论范围）及 Architect 检查（`0` 核心 SLAM 改动，批准转向 5 分钟前端定位诊断）已由 Codex 独立只读复核。[结果](docs/graduation/diag_ceiling_r1_review.md) · [前轮](research/archive/legacy/review_before_diag_ceiling_r1_close_20261202.md)

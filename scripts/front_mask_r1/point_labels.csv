@@ -1,0 +1,33 @@
+id,label,reason
+P01,moving,trousers on walker
+P02,moving,trousers on walker
+P03,unknown,near body silhouette and depth disagrees
+P04,moving,interior of trouser leg
+P05,unknown,leg boundary and depth disagrees
+P06,static,stationary orange tarp at right of walker
+P07,static,door frame well away from walker
+P08,static,open floor left of walker
+P09,moving,green shirt on walker
+P10,unknown,near moving shoe and floor boundary
+P11,static,open blue floor below walker
+P12,unknown,inner trouser boundary between legs
+P13,static,floor at rolled green mat with no walker
+P14,static,back of stationary chair
+P15,static,stationary chair base and floor with no walker
+P16,static,stationary chair and mat with no walker
+P17,unknown,beside moving leg with depth discrepancy
+P18,moving,interior of trouser leg
+P19,static,open blue floor below walker
+P20,unknown,on trousers but local aligned depth disagrees
+P21,moving,upper back of walker
+P22,moving,interior of trailing trouser cuff
+P23,unknown,immediately beside moving shoe
+P24,static,open floor left of moving shoe
+P25,moving,upper back of walker
+P26,unknown,leg and carton boundary with conflicting depth
+P27,unknown,trouser silhouette against boxes
+P28,unknown,inside edge of trailing trouser leg
+P29,static,stationary chair with no walker
+P30,static,open floor to right of walker
+P31,unknown,shoe sole and floor boundary with depth discrepancy
+P32,unknown,floor close to moving foot

@@ -1,0 +1,10 @@
+--- a/src/LIVMapper.cpp
++++ b/src/LIVMapper.cpp
+@@ -1695 +1695,6 @@
+-      if (r.depth > 0 && std::abs(c.z()-r.depth) <= 0.45 && r.rect.contains(pixel)) return true;
++      if (r.depth > 0 && std::abs(c.z()-r.depth) <= 0.45 && r.rect.contains(pixel)) {
++        static std::ofstream audit(std::string(ROOT_DIR) + "Log/rejected.txt");
++        if (!audit) throw std::runtime_error("cannot log rejected point");
++        audit << front_stamp << ' ' << px.x() << ' ' << px.y() << ' ' << c.z() << '\n';
++        return true;
++      }

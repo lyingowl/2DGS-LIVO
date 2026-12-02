@@ -1,5 +1,7 @@
 # 当前研究状态（Current State）
 
+FRONT-MASK-R1 D02 抽查完成。16 帧中运动行人漏 4/6；32 个剔除点中 12 静态、8 运动、12 不确定。 [报告](../docs/graduation/front_mask_r1_report.md) · [独审](../docs/graduation/front_mask_r1_review.md)
+
 FRONT-DYN-R1 已结案。D02 1,497 个共同时间点，A / B / C150 / D 双剔除 ATE 为 14.1473 / 13.7367 / 13.8820 / 13.8841 cm。D 相对 A 改善 1.86%，低于 10%；静态未测，停止扩展。 [报告](../docs/graduation/front_dyn_r1_report.md) · [独审](../docs/graduation/front_dyn_r1_review.md)
 
 DIAG-CEILING-R1 D02 根因透彻拆解与当前下游管线收敛天花板实证已结案（`PASS WITH ERRATA — PIVOT RULE MET`，`0` 核心 SLAM 改动）：CPU 审计定位行人前景 `12.98%` 像素占 `34.97%–36.82%` RGB 误差、`BDG` 离窗弱于 `B0` `1.17 dB`、前端 `LIVMapper.cpp` `handleVIO` 未发布位姿且 `outlier_threshold=1000`/`scale=0.5`；Track A `d02_dg_ssim_s1`（含首步 `34 s` 停顿，入窗 `51` 帧）得 `fixed40 16.315 dB / 12.92 cm`；Track B 离线续训 `d02_plateau_s1`（`d02_b0_s1` `82` 帧 `0` 泄漏、0 步一致性 `4.77e-5 dB`）`10k → 15k` 框外仅增 `+0.0791 dB`、总增 `+0.5986 dB`（`17.5336 vs 16.9351 dB`），`pivot_rule_met = true`。待批新方向：在原生 `640×480` 原始包启动约 5 分钟 `FAST-LIVO2` 同步动态门控定位诊断，随后接入静态 2DGS/3DGS 地图先验。[报告](../docs/graduation/diag_ceiling_r1_report.md) · [复核](../docs/graduation/diag_ceiling_r1_review.md)
@@ -27,7 +29,7 @@ VIEW-AUDIT-R1 已有限结案。两场景在终点多数留出视角有近邻，
 
 ## In flight（运行中任务）
 
-- none。FRONT-DYN-R1 已关闭，宿主机清点残留进程为 0。
+- none。FRONT-MASK-R1 已关闭，FRONT-DYN-R1 已关闭，宿主机清点残留进程为 0。
 
 - 上一轮 `DIAG-CEILING-R1` 已于 2026-12-02 UTC 完成结案（Attempt #3 `diag-ceiling-plateau` 耗时 `5m 1.788 s`），`/dev/shm/diag_ceiling_r1` 已清理，GPU 0 与 ROS 均无计算或驻留任务。
 - **宿主机 GPU 锁状态提示**：台式机 RTX 3060 若仍保持 `100.00 W / 1455 MHz` 仿真锁，用户可在交接后按需恢复默认：`sudo nvidia-smi -i 0 -rgc && sudo nvidia-smi -i 0 -pl 170`（如已恢复默认则无需操作）。
