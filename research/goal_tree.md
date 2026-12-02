@@ -43,7 +43,7 @@ Resource-constrained (RTX 3060 Laptop 6 GB, 320×240, ROS 1× ~20 Hz) online, ca
 
 ## Level 2 — Step cards (granularity of a single round)
 
-G10/G14–G16 · DIAG-CEILING-R1：planned（用户批准选项 A 并升级为根因与架构上限验证，GPU ≤16 分钟，0 核心 SLAM 源码改动）。纯 CPU 拆解 `SEED-D02-R1` 框内外 SSE / `pre_exit_updates` / 前端接口；GPU 实测 `d02_dg_ssim_s1`（关 B、开 `D+G` + `--cred_d2_ssim_weight`）与 `d02_plateau_s1`（10k/15k 收敛平台，仅训练集），验证下游 `320×240` 管线画质天花板并支撑是否转向紧耦合新架构的决策。[预注册](../docs/graduation/diag_ceiling_r1_prereg.md)
+G10/G14–G16 · DIAG-CEILING-R1：closed（PASS WITH ERRATA — PIVOT RULE MET；0 核心 SLAM 源码改动，Attempt #1/#2 失败保留，Attempt #3 `193.568 s` 离线续训）。CPU 拆解确认框内行人（`12.98%` 像素）占 `34.97%–36.82%` RGB SSE、`BDG` 离窗弱于 `B0` `1.17 dB`、`FAST-LIVO2` `handleVIO` 未发布 `VIO` 位姿且 `outlier_threshold=1000`/`scale=0.5`；`d02_dg_ssim_s1`（`51` 帧、首步 `34 s` 停顿混淆）得 `16.315 dB / 12.92 cm`；`d02_b0_s1` 离线续训至 `10k/15k`（`224,706` 固定 surfels，`82` 训练帧 `0` 泄漏，0 步误差 `4.77e-5 dB`）仅得 `+0.0791 dB`（`10k→15k` 框外）及 `+0.5986 dB`（`15k` 全图 vs `B0`），触发 Pivot 规则。下一步待用户批准：在原生 `640×480` 原始包开展约 5 分钟 `FAST-LIVO2` 同步动态门控前端定位诊断。[报告](../docs/graduation/diag_ceiling_r1_report.md) · [复核](../docs/graduation/diag_ceiling_r1_review.md) · [结案档案](experiments/closed/DIAG-CEILING-R1/meta.md)
 
 G8/G14–G16 · SEED-D02-R1：closed_limited（PASS WITH ERRATA，GPU `1,155.793 s <= 1,560 s`）。修复 `PointCloudProvider._sample_pointcloud` 随机种子绑定 `slam_args.seed`，完成 D02 `seed=1,2,3` `B0` 对 `BDG` 成对基准（等高斯上限、500 点、原始 FAST-LIVO2 定位）：`Δ_forget` `1.332 → 0.058 dB`（`−1.275 ± 0.360 dB`）、零重放 `8.38% → 0.72%`、更新率 `+6.71% ± 4.45%`，`fixed40 PSNR` `16.573 vs 16.853 dB`（`−0.281 ± 0.155 dB`）。下一候选 `SEED-OXF-R1` 待用户批准。[报告](../docs/graduation/seed_d02_r1_report.md) · [复核](../docs/graduation/seed_d02_r1_review.md)
 

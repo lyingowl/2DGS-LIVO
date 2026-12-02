@@ -1,5 +1,7 @@
 # 当前研究状态（Current State）
 
+DIAG-CEILING-R1 D02 根因透彻拆解与当前下游管线收敛天花板实证已结案（`PASS WITH ERRATA — PIVOT RULE MET`，`0` 核心 SLAM 改动）：CPU 审计定位行人前景 `12.98%` 像素占 `34.97%–36.82%` RGB 误差、`BDG` 离窗弱于 `B0` `1.17 dB`、前端 `LIVMapper.cpp` `handleVIO` 未发布位姿且 `outlier_threshold=1000`/`scale=0.5`；Track A `d02_dg_ssim_s1`（含首步 `34 s` 停顿，入窗 `51` 帧）得 `fixed40 16.315 dB / 12.92 cm`；Track B 离线续训 `d02_plateau_s1`（`d02_b0_s1` `82` 帧 `0` 泄漏、0 步一致性 `4.77e-5 dB`）`10k → 15k` 框外仅增 `+0.0791 dB`、总增 `+0.5986 dB`（`17.5336 vs 16.9351 dB`），`pivot_rule_met = true`。待批新方向：在原生 `640×480` 原始包启动约 5 分钟 `FAST-LIVO2` 同步动态门控定位诊断，随后接入静态 2DGS/3DGS 地图先验。[报告](../docs/graduation/diag_ceiling_r1_report.md) · [复核](../docs/graduation/diag_ceiling_r1_review.md)
+
 SEED-D02-R1 D02 三种子（`seed=1,2,3`）`B0` 对 `BDG`（等高斯上限、500 点、FAST-LIVO2 原始定位）已有限结案（PASS WITH ERRATA，GPU `1,155.793 s`）：`PointCloudProvider._sample_pointcloud` 随机种子已修复绑定 `slam_args.seed`；`BDG` 较 `B0` 将遗忘率 `Δ_forget` 从 `1.332 ± 0.334 dB` 降至 `0.058 ± 0.083 dB`（配对差 `−1.275 ± 0.360 dB`），零重放率从 `8.38% ± 3.92%` 降至 `0.72% ± 1.26%`（配对 `−7.66 ± 5.14 pp`），有效更新率 `+6.71% ± 4.45%`（`22.91 → 24.44 iter/s`），`CRED P95 = 12.48 ± 1.00 ms ≤ 20 ms`，峰值训练显存 `1,847 vs 1,964 MiB`，0 泄漏；但静态 `fixed40 PSNR` 为 `16.573 ± 0.176 vs 16.853 ± 0.114 dB`（配对 `−0.281 ± 0.155 dB`），两臂距 `DEC-014` 22 dB 门限差 `−5.427` 与 `−5.147 dB`。4 项复核口径勘误已写入报告，Architect 脚本检查 `refactor-needed` 已将 `analyze.py` 拆分至单函数 `≤ 93` 行。[报告](../docs/graduation/seed_d02_r1_report.md) · [复核](../docs/graduation/seed_d02_r1_review.md)
 
 SLAM-POSE-R6 D02 地图辅助旁路定位已有限结案（ACCEPT NEGATIVE RESULT）：旁路组 78/78 帧均因路标不足（单帧最高 3 条对应 < 16）安全回退，68 共同源时间戳 ATE RMSE 均 12.670 cm，RPE 2.0 s（62 对）均 1.3600 m / 7.4901 deg，有效更新率 +7.60%（20.78→22.36 次/s），fixed40 平均 PSNR 16.642 vs 16.875 dB（−0.233 dB），0 泄漏/0 因果违例/0 回写。不晋级 `--map_loc_sidecar`（标记 `rejected`），保留 2DGS、500 点默认写入门槛与 FAST-LIVO2 原始定位。[报告](../docs/graduation/slam_pose_r6_report.md) · [复核](../docs/graduation/slam_pose_r6_review.md)
@@ -23,7 +25,7 @@ VIEW-AUDIT-R1 已有限结案。两场景在终点多数留出视角有近邻，
 
 ## In flight（运行中任务）
 
-- none。SEED-D02-R1 六组训练与 fixed40 评测完成（`1,155.793 s`，`06:36:12Z` 结束），`/dev/shm/seed_d02_r1` 已清理，GPU 0 无计算任务。
+- none。`DIAG-CEILING-R1` 已于 2026-12-02 UTC 完成结案（Attempt #3 `diag-ceiling-plateau` 耗时 `5m 1.788 s`），`/dev/shm/diag_ceiling_r1` 已清理，GPU 0 与 ROS 均无计算或驻留任务。
 - **宿主机 GPU 锁状态提示**：台式机 RTX 3060 若仍保持 `100.00 W / 1455 MHz` 仿真锁，用户可在交接后按需恢复默认：`sudo nvidia-smi -i 0 -rgc && sudo nvidia-smi -i 0 -pl 170`（如已恢复默认则无需操作）。
 
 ## `SLAM-POSE-R1` 6 臂实机汇总（`seed=1`, `100.0 W / 1455.0 MHz` + `6144 MiB`）

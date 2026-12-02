@@ -36,7 +36,7 @@ def _arm_row(summary: Dict[str, Any], cpu_sched: Dict[str, Any]) -> Dict[str, An
     return {
         "terminal_N": summary["terminal_N"],
         "terminal_iteration": summary["terminal_iteration"],
-        "updates_per_sec": summary["terminal_iteration"] / 140.0,
+        "updates_per_140s_stream": summary["terminal_iteration"] / 140.0,
         "median_fps_log_iter_s": th.get("median_iter_s"),
         "train_kfs": cpu_sched.get("train_kfs"),
         "fixed40_psnr": float(fx["psnr_mean"]),
@@ -60,9 +60,13 @@ def _extract_plateau(p_sum: Dict[str, Any]) -> Dict[str, Any]:
     out = {}
     for k, st in (p_sum.get("stages") or {}).items():
         fx = st["fixed40"]
+        it, n_g = int(st["iteration"]), int(st["n_gaussians"])
+        if it > 100000 and n_g <= 30000:
+            # Erratum on Attempt 3 plateau_summary.json: _eval_ckpt_fixed40 unpacked (n_g, it) backwards.
+            it, n_g = n_g, it
         out[k] = {
-            "iteration": st["iteration"],
-            "n_gaussians": st["n_gaussians"],
+            "iteration": it,
+            "n_gaussians": n_g,
             "psnr_mean": float(fx["psnr_mean"]),
             "outside_box_psnr": _metric_mean(fx.get("outside_box_psnr")),
             "inside_box_psnr": _metric_mean(fx.get("inside_box_psnr")),
@@ -118,7 +122,11 @@ def main() -> int:
         "plateau_10k_to_15k_out_gain_db": it15_out - it10_out,
         "plateau_15k_minus_b0_full_db": it15_full - b0_full,
         "plateau_15k_minus_b0_out_db": it15_out - b0_out,
-        "pivot_rule_met": bool((it15_out - it10_out) < 0.30 and (it15_full - b0_full) <= 2.50),
+        "pivot_rule_met": bool(
+            (it15_out - it10_out) < 0.30
+            and (it15_full - b0_full) <= 2.50
+            and (it15_out - b0_out) <= 2.50
+        ),
     }
     report = {
         "schema": "diag-ceiling-r1-analysis-v1",

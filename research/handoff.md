@@ -1,25 +1,27 @@
 # Handoff Note
 
-**交接核对日期** 2026-12-02。最近实验结案为 `SEED-D02-R1`（最新闭环提交在 `a3625df` 之后；前一轮 `SLAM-POSE-R6` 结案提交为 `6695285`）。
+**交接核对日期** 2026-12-02。最近实验结案为 `DIAG-CEILING-R1`（`0` 核心 SLAM 改动，`PASS WITH ERRATA — PIVOT RULE MET`）；前一轮 `SEED-D02-R1` 结案提交为 `5c89791`、`SLAM-POSE-R6` 为 `6695285`。
 
 ## 从哪个分支接手
 
-工作目录为 `/home/zcyf/Project/2d-gaussian-splatting`，研究分支为 `code-advice-priority-implementation`。开头交接的 `4f26521` 是 `980a914`、`SLAM-POSE-R6`（`6695285`）和 `SEED-D02-R1`（`a3625df` 之后）的祖先。核对时，本地和远端 main 都在 `335ad61`，是研究分支的祖先。每次换机器重新核对远端和本地 HEAD；在项目拥有者授权推送后，用同名研究分支交接即可。实验原始记录及模型保存在 Git 忽略的 `output/`，换机器复算还需同步相应数据。`submodules/simple-knn` 下的 `build/` 和 `simple_knn.egg-info/` 是本地构建产物，切勿暂存提交。
+工作目录为 `/home/zcyf/Project/2d-gaussian-splatting`，研究分支为 `code-advice-priority-implementation`。开头交接的 `4f26521` 是 `6695285`、`5c89791` 和 `DIAG-CEILING-R1` 结案提交的祖先。核对时，本地和远端 main 都在 `335ad61`，是研究分支的祖先。每次换机器重新核对远端和本地 HEAD；在项目拥有者授权推送后，用同名研究分支交接即可。实验原始记录及模型保存在 Git 忽略的 `output/`，换机器复算还需同步相应数据。`submodules/simple-knn` 下的 `build/` 和 `simple_knn.egg-info/` 是本地构建产物，切勿暂存提交。
 
 ## 当前选择与待批计划
 
-- 定位沿用 FAST-LIVO2 原始里程计。D02 旁路地图辅助定位 `SLAM-POSE-R6`（`--map_loc_sidecar`，已标为 `rejected`）全部 78/78 帧因已确认路标不足安全回退（0/78 接受），68 共同源时间戳 ATE RMSE 均为 12.670 cm，不晋级且不做闭环回写。[旁路定位报告](../docs/graduation/slam_pose_r6_report.md) · [复核](../docs/graduation/slam_pose_r6_review.md)
-- 此前后端精修在 D02 同一批 76 个时间点上，原始位置误差 13.04 cm，图像加深度精修 15.71 cm，仅图像精修 17.03 cm。[定位对照](../docs/graduation/slam_pose_r4_report.md)
-- 边缘加权保持关闭；最近相机距离对留出画质的解释有限，D02 的 47 个离窗帧都有回放，仍有 27 个最终画质下降。[边缘实验](../docs/graduation/edge_map_r1_report.md) · [视角与遗忘](../docs/graduation/view_audit_r1_report.md)
-- 保留 2DGS 与 500 点写入门槛；`PointCloudProvider._sample_pointcloud` 随机种子已修复绑定 `slam_args.seed`。D02 更新时等待地图锁平均 14.15 ms，批量翻倍仅提速 2.98%。[计时](../docs/graduation/slam_timing_r1_report.md) · [批量对照](../docs/graduation/cloud_batch_r1_report.md)
-- D02 三种子基准 `SEED-D02-R1` 已实测：`BDG`（等高斯上限）较 `B0` 将遗忘率 `Δ_forget` 从 `1.332 ± 0.334 dB` 压低至 `0.058 ± 0.083 dB`（`−1.275 ± 0.360 dB`）、零重放率 `8.38% → 0.72%`、更新率 `+6.71% ± 4.45%`（`22.91 → 24.44 iter/s`），但 `fixed40 PSNR` `16.573 vs 16.853 dB`（`−0.281 ± 0.155 dB`）。[三种子报告](../docs/graduation/seed_d02_r1_report.md) · [复核](../docs/graduation/seed_d02_r1_review.md)
-- 下一轮待批准：`SEED-OXF-R1`（在 Oxford-Spires 上按同等 1× 在线协议完成 `seed=1,2,3` `B0` 对 `BDG` 三种子基准，核实 `G8` 跨数据集稳定性与 `G14–G16` 效果），待用户批准后立项。
+- **`DIAG-CEILING-R1` 已证实当前 `320×240` 下游管线天花板并触发转向（Pivot）**：
+  - 纯 CPU 拆解：动态行人框仅占 `12.98%` 像素却贡献 `34.97%–36.82%` RGB 误差；`BDG` 靠压低遗忘但离窗时已比 `B0` 低 `1.17 dB`（`anchor_slots=24/32` 尾帧更新偏少 + IS 降权 + 未开 SSIM 掩膜）；轨迹 `dt=0.00 s` 已是 `12.83 cm` 最小误差；`FAST-LIVO2` 前端 `/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/src/LIVMapper.cpp`（`:358` vs `:439`）中 `handleVIO` **根本未向 `/aft_mapped_to_init` 发布融合相机后的位姿**，且 `config/m3dgr_mid360.yaml:46` `vio/outlier_threshold=1000`、`config/camera_pinhole_m3dgr.yaml:4` `scale=0.5`。[报告](../docs/graduation/diag_ceiling_r1_report.md) · [复核](../docs/graduation/diag_ceiling_r1_review.md)
+  - 离线续训天花板（基于 `d02_b0_s1` `82` 准入训练帧 `0` 泄漏，固定 `224,706` surfels）：`3,898 → 10,000 → 15,000` 步 `fixed40 PSNR` 为 `16.9351 → 17.4309 → 17.5336 dB`（`outside_box 18.2265 → 18.6809 → 18.7600 dB`），`10k→15k` 框外仅增 `+0.0791 dB`、总增 `+0.5986 dB`（定位 `0.00 cm` 改善）。
+- **待用户批准的新方向（Phase 2 Pivot）**：停止在 `320×240` 下游管线微调，转向在原生 `640×480` 原始 M3DGR 包（`Dynamic01/02/03.bag`）上建设 **Pre-ESIKF 同步动态门控 `FAST-LIVO2` + 静态 2DGS/3DGS 地图先验**。第一步待批动作：先跑一个 **约 5 分钟的 `FAST-LIVO2` 前端同步动态门控定位诊断**（对比 `LIO-only` / 原始 `LIVO` / `handleVIO` 发布+动态门控后 `LIVO`，独立核验 ATE/RPE、观测接收率与耗时），确认真正优于单 `FAST-LIVO2` 后再增量接入静态 2DGS/3DGS 先验。
 
 ## 可复制给新对话
 
-> 请在 /home/zcyf/Project/2d-gaussian-splatting 的 code-advice-priority-implementation 分支接手。先核对当前路径、分支、HEAD 和工作区状态，确认包含 SEED-D02-R1 结案提交。阅读 AGENTS.md、research/handoff.md、research/current_state.md、plan.md 和 docs/graduation/seed_d02_r1_report.md。当前保留 2DGS、500 点写入门槛和 FAST-LIVO2 原始定位，默认关闭位姿精修、边缘加权和旁路定位。请向用户确认是否批准推进下一轮 SEED-OXF-R1（Oxford 三种子 B0 对 BDG 基准）后再动手。用简单中文汇报。
+> 请在 /home/zcyf/Project/2d-gaussian-splatting 的 code-advice-priority-implementation 分支接手。先核对当前路径、分支、HEAD 和工作区状态，确认包含 DIAG-CEILING-R1 结案提交。阅读 AGENTS.md、research/handoff.md、research/current_state.md、plan.md 和 docs/graduation/diag_ceiling_r1_report.md。当前已证实下游 320×240 2DGS 管线收敛上限并批准停微调，请向用户确认是否批准启动原生 640×480 上的 5 分钟 FAST-LIVO2 前端同步动态门控定位诊断后再动手。用简单中文汇报。
 
 ## 最近一轮
+
+DIAG-CEILING-R1（`0` 核心 SLAM 改动，`PASS WITH ERRATA — PIVOT RULE MET`）已结案：Attempt #1（冷启动 4.16 s 超 preflight 窗口）与 Attempt #2（Stage 1 `d02_dg_ssim_s1` 完成 `16.315 dB / 12.92 cm`，Stage 2 在 `pc2.read_points` 超时）均已原样留档；Attempt #3 独立 RGB 续训（`193.568 s`，`0` 泄漏，0 步一致性 `4.77e-5 dB`）实证 `10k→15k` 框外仅 `+0.0791 dB`、总增 `+0.5986 dB`，`pivot_rule_met = true`。无运行中实验。[报告](../docs/graduation/diag_ceiling_r1_report.md) · [复核](../docs/graduation/diag_ceiling_r1_review.md)
+
+## 前轮 SEED-D02-R1
 
 SEED-D02-R1 D02 三种子（`seed=1,2,3`）`B0` 对 `BDG`（等高斯上限、500 点、原始 FAST-LIVO2 定位）已有限结案（PASS WITH ERRATA，GPU `1,155.793 s <= 1,560 s`）。BDG 遗忘率 `Δ_forget` `0.058 ± 0.083 vs 1.332 ± 0.334 dB`（配对 `−1.275 ± 0.360 dB`）、零重放率 `0.72% vs 8.38%`、更新率 `+6.71% ± 4.45%`（`24.44 vs 22.91 iter/s`），`fixed40 PSNR` `16.573 vs 16.853 dB`（配对 `−0.281 ± 0.155 dB`，距 `DEC-014` 22 dB 门限差 `−5.427 / −5.147 dB`），0 泄漏。无运行中实验。[报告](../docs/graduation/seed_d02_r1_report.md) · [复核](../docs/graduation/seed_d02_r1_review.md)
 

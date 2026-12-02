@@ -73,9 +73,12 @@ def _load_bag_rgb_only(want_md5s: Set[str], max_ts: float) -> Dict[str, np.ndarr
 
 def _assert_no_test_leak(lc_all: List[Dict[str, str]]) -> Tuple[List[Dict[str, str]], Dict[str, int]]:
     split_obj = json.loads((D02_INPUT / "identity_split.json").read_text(encoding="utf-8"))
+    records = split_obj.get("records") or []
+    if not records:
+        raise RuntimeError("identity_split.json missing non-empty records")
     test_ts_us = {
         int(round(float(r["derived_header_sec"]) * 1e6))
-        for r in split_obj.get("records", [])
+        for r in records
         if r.get("split") == "test" and r.get("derived_header_sec") is not None
     }
     gt_files = sorted(D02_GT_DIR.glob("fixed_*.npy"))
@@ -140,11 +143,13 @@ def _verify_zero_step_parity(gaussians: GaussianModel, cams: List[Camera], arm_d
             pred = render(cam, gaussians, pipe, bg)["render"].detach().float().clamp(0.0, 1.0)
             mse = float(torch.mean((pred - cam.original_image.cuda()) ** 2).item())
             psnr = 10.0 * math.log10(1.0 / max(mse, 1e-12))
+            if not math.isfinite(psnr):
+                raise RuntimeError(f"0-step parity non-finite psnr at uid={cam.uid}")
             diffs.append(abs(psnr - fg[int(cam.uid)]))
-    if not diffs:
-        raise RuntimeError("0-step parity gate failed: zero matched forgetting frames")
+    if len(diffs) < 10:
+        raise RuntimeError(f"0-step parity gate failed: too few matched frames ({len(diffs)})")
     mean_d, med_d, max_d = float(statistics.mean(diffs)), float(statistics.median(diffs)), float(max(diffs))
-    if mean_d > 0.05 or med_d > 0.05:
+    if not (math.isfinite(mean_d) and math.isfinite(med_d)) or mean_d > 0.05 or med_d > 0.05:
         raise RuntimeError(f"0-step parity gate failed: mean={mean_d:.4f} med={med_d:.4f}")
     return {"checked": len(diffs), "mean_abs_diff_db": mean_d, "median_abs_diff_db": med_d, "max_abs_diff_db": max_d}
 
@@ -152,7 +157,7 @@ def _verify_zero_step_parity(gaussians: GaussianModel, cams: List[Camera], arm_d
 def _eval_ckpt_fixed40(arm_dir: Path, out_dir: Path, ckpt_path: Path) -> Dict[str, Any]:
     out_dir.mkdir(parents=True, exist_ok=True)
     eval_stage2_m3dgr.ALL_EVAL_ARM_SPECS["d02_plateau_s1"] = D02_SPEC
-    fixed40, _, n_g, it = eval_stage2_m3dgr._eval_fixed40_and_forgetting(
+    fixed40, _, it, n_g = eval_stage2_m3dgr._eval_fixed40_and_forgetting(
         "d02_plateau_s1", arm_dir, out_dir, ckpt_path, include_forgetting=False,
     )
     return {"iteration": int(it), "n_gaussians": int(n_g), "fixed40": fixed40}
