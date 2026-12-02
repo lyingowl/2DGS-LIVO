@@ -148,3 +148,4 @@ Add new events at the **bottom**.
 | 2026-12-02 | FRONT-MASK-R1 | D02 抽查完成，定位晋级条件保持原判。 | [报告](../docs/graduation/front_mask_r1_report.md) |
 | 2026-12-02 | FRONT-MASK-R2 | D01 独立验收未过联合门槛，停止定位晋级。 | [报告](../docs/graduation/front_mask_r2_report.md) |
 | 2026-12-02 | FRONT-MOTION-R1 | 自运动补偿救回静态，D03 运动点持续剔除不足。 | [报告](../docs/graduation/front_motion_r1_report.md) |
+| 2026-12-02 | FRONT-MOTION-R2 | 配对深度增益未在 D02 新区间复现。 | [报告](../docs/graduation/front_motion_r2_report.md) |

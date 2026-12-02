@@ -1,0 +1,49 @@
+id,label,reason
+P01,moving,shoe of crossing walker
+P02,moving,trouser surface beside net
+P03,moving,waist of walker
+P04,moving,front shin while stepping
+P05,moving,front knee interior
+P06,unknown,trouser edge beside bench
+P07,moving,leg as walker shifts weight
+P08,unknown,inner leg edge against small equipment
+P09,moving,inside advancing trouser leg
+P10,moving,thigh on foreground walker
+P11,moving,knee on foreground walker
+P12,moving,lower green shirt
+P13,static,observer stationary behind net
+P14,unknown,wall and inner leg edge
+P15,unknown,gap at upper inner legs
+P16,moving,green shirt on crossing walker
+P17,moving,upper back of walker
+P18,moving,green torso near top border
+P19,unknown,observer hands holding controller behind net
+P20,unknown,shoe sole and floor boundary
+P21,moving,lower shin on foreground walker
+P22,moving,knee on foreground walker
+P23,moving,upper leg on foreground walker
+P24,moving,lower part of green shirt
+P25,static,standing observer holding controller at fixed position
+P26,moving,cuff interior above shoe
+P27,moving,foreground walker's thigh
+P28,moving,foreground trouser surface
+P29,static,stationary observer in same stance
+P30,static,observer torso behind net
+P31,moving,waist of person walking away
+P32,moving,green fabric above waistband
+P33,moving,ankle above lifted shoe
+P34,moving,shin of crossing walker
+P35,moving,upper thigh of crossing walker
+P36,moving,inner thigh of crossing walker
+P37,moving,hip beneath swinging hand
+P38,moving,shirt next to wrist of walker
+P39,moving,forearm of walker
+P40,moving,upper arm of walker
+P41,moving,torso near right contour
+P42,moving,upper torso interior
+P43,moving,trousers on walker moving around equipment
+P44,unknown,shoe clipped at left image border
+P45,moving,foreground knee
+P46,moving,upper leg interior
+P47,moving,hand and shirt of foreground walker
+P48,static,stationary rear observer by doorway

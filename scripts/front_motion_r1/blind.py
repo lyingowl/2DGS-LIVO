@@ -19,7 +19,8 @@ for t,s in by_stamp.items():
 pool=[]
 matches={t:0 for t in by_stamp}
 projected={t:0 for t in by_stamp}
-for line in (root/'ws/src/fast_livo/Log/projected.txt').open():
+projection=Path(sys.argv[3]) if len(sys.argv)>3 else root/'ws/src/fast_livo/Log/projected.txt'
+for line in projection.open():
     t,x,y,z,old=line.split()
     t=int(t)
     if t not in by_stamp:continue
@@ -35,9 +36,18 @@ for line in (root/'ws/src/fast_livo/Log/projected.txt').open():
     if not valid.size:continue
     d=float(np.median(valid))*.001
     if abs(z-d)<=.30:pool.append(dict(stamp=t,x=x,y=y,z=z,depth=d))
-trace=next(root.glob('Dynamic03.*/Dboth/state.txt'))
+sequence=sys.argv[2] if len(sys.argv)>2 else 'Dynamic03'
+trace=next(root.glob(f'{sequence}.*/Dboth/state.txt'))
 counts={int(r[13]):int(r[10]) for line in trace.open() if (r:=line.split())[8]=='L'}
-assert all(projected[t]>0 and matches[t]==counts[t] for t in matches)
+census_path=root/'ws/src/fast_livo/Log/census.txt'
+if census_path.exists():
+    census={int(t):(int(n),int(removed)) for t,_,n,removed in
+            (line.split() for line in census_path.read_text().splitlines())}
+    assert set(census)==set(matches)
+    assert all((projected[t],matches[t])==census[t] for t in matches)
+else:
+    assert all(projected[t]>0 for t in matches)
+assert all(matches[t]==counts[t] for t in matches)
 assert all(p['stamp']<=q['stamp'] for p,q in zip(pool,pool[1:]))
 n=min(len(pool),48)
 chosen=[pool[(2*i+1)*len(pool)//(2*n)] for i in range(n)]

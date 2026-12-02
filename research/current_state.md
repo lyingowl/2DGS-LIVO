@@ -1,5 +1,7 @@
 # 当前研究状态（Current State）
 
+FRONT-MOTION-R2 结案。配对深度在 D03 补回 2 个运动点（同一区域），D02 新时段未增加运动区域，反而误剔 1 个站定者点。未晋级定位试跑。 [报告](../docs/graduation/front_motion_r2_report.md) · [独审](../docs/graduation/front_motion_r2_review.md)
+
 FRONT-MOTION-R1 已结案。D03 补偿位移救回 7/7 静态点、继续剔除 11/32 运动点，风险 1/12。联合门未过，未启动定位试跑。 [报告](../docs/graduation/front_motion_r1_report.md) · [独审](../docs/graduation/front_motion_r1_review.md)
 
 FRONT-MASK-R2 已结案。D01 截断运动行人 1/14 → 13/14，静态点救回 14/15；新增剔点中静态或未知 13/24 超标，旧池运动样本仅 1 个。不晋级定位试跑。 [报告](../docs/graduation/front_mask_r2_report.md) · [复核](../docs/graduation/front_mask_r2_review.md)
@@ -33,7 +35,7 @@ VIEW-AUDIT-R1 已有限结案。两场景在终点多数留出视角有近邻，
 
 ## In flight（运行中任务）
 
-- none。FRONT-MOTION-R1 取证及复核均已结束。
+- none。FRONT-MOTION-R2 取证及复核均已结束。
 
 - 前轮 FRONT-MASK-R2 已关闭，FRONT-MASK-R1 已关闭，FRONT-DYN-R1 已关闭，宿主机清点残留进程为 0。
 

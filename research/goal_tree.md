@@ -150,4 +150,4 @@ closed_limited。D03 静态保护与风险达标，运动点持续剔除率不�
 
 ## FRONT-MOTION-R2 · G10
 
-planned。配对深度能否增加运动区域检出并保护静态点？[判据](../docs/graduation/front_motion_r2_prereg.md)
+closed_limited。D02 未增加运动区域，联合规则未晋级。[判据](../docs/graduation/front_motion_r2_prereg.md)
