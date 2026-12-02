@@ -1,0 +1,49 @@
+id,label,reason
+P01,static,lower body of planted uniformed observer at plaza
+P02,static,planted observer's trousers
+P03,unknown,arm and lower vest of observer turning slightly
+P04,unknown,black coat observer starts to shift stance
+P05,unknown,vest changes orientation as observer turns
+P06,unknown,shoulder near turning head of observer
+P07,moving,rider and scooter translate away together
+P08,moving,right scooter rider above seat
+P09,moving,departing left scooter rider torso
+P10,moving,departing left scooter rider shoulder
+P11,moving,right scooter rider torso
+P12,moving,right scooter rider upper arm
+P13,moving,backpack of pedestrian walking away
+P14,moving,upper back of pedestrian walking away
+P15,unknown,person partly hidden amongst parked bikes with unclear motion
+P16,unknown,contact boundary between shoe and pavement
+P17,moving,leg interior on walking pedestrian
+P18,moving,waist of walking pedestrian
+P19,moving,lower coat interior with alternating footsteps
+P20,moving,walking pedestrian torso
+P21,moving,arm on walking pedestrian
+P22,moving,upper torso on walking pedestrian
+P23,moving,sleeve of walking pedestrian
+P24,moving,back of walking pedestrian
+P25,moving,upper back of walking pedestrian
+P26,moving,approaching phone user's torso
+P27,moving,leg on walking pedestrian with patterned jacket
+P28,moving,lower back of patterned walker
+P29,moving,second pedestrian walking along roadway
+P30,moving,moving scooter rider's leg
+P31,moving,side of rider on passing scooter
+P32,moving,torso and sleeve on passing scooter
+P33,unknown,small occluded area beside canopy of parked scooter
+P34,moving,walker enters at border ahead of parked pink scooter
+P35,moving,same walker stepping across parking bay
+P36,moving,knee of cyclist passing camera
+P37,moving,cyclist's coat
+P38,moving,cyclist's backpack
+P39,moving,joint backpack and coat on cyclist
+P40,moving,cyclist's extended sleeve
+P41,unknown,outer wrist edge of cyclist beside sky and trees
+P42,moving,cyclist's coat and shoulder
+P43,static,standing traffic observer leg in front of parked bikes
+P44,static,standing traffic observer coat hem
+P45,static,standing traffic observer vest and arm
+P46,static,standing traffic observer shoulder
+P47,static,standing traffic observer's head with stable stance and profile
+P48,unknown,second dark coat by bicycles with unclear stance

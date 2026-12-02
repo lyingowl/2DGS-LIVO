@@ -146,4 +146,4 @@ closed_limited。D01 两项通过、一项分母不足、一项未通过。联�
 
 ## FRONT-MOTION-R1 · G10
 
-planned。D03 检验静态点救回和运动点保留剔除率，[联合判据](../docs/graduation/front_motion_r1_prereg.md)。
+closed_limited。D03 静态保护与风险达标，运动点持续剔除率不足，[联合判据](../docs/graduation/front_motion_r1_prereg.md)。

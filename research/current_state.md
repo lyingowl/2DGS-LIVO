@@ -1,5 +1,7 @@
 # 当前研究状态（Current State）
 
+FRONT-MOTION-R1 已结案。D03 补偿位移救回 7/7 静态点、继续剔除 11/32 运动点，风险 1/12。联合门未过，未启动定位试跑。 [报告](../docs/graduation/front_motion_r1_report.md) · [独审](../docs/graduation/front_motion_r1_review.md)
+
 FRONT-MASK-R2 已结案。D01 截断运动行人 1/14 → 13/14，静态点救回 14/15；新增剔点中静态或未知 13/24 超标，旧池运动样本仅 1 个。不晋级定位试跑。 [报告](../docs/graduation/front_mask_r2_report.md) · [复核](../docs/graduation/front_mask_r2_review.md)
 
 FRONT-MASK-R1 D02 抽查完成。16 帧中运动行人漏 4/6；32 个剔除点中 12 静态、8 运动、12 不确定。 [报告](../docs/graduation/front_mask_r1_report.md) · [独审](../docs/graduation/front_mask_r1_review.md)
@@ -31,7 +33,9 @@ VIEW-AUDIT-R1 已有限结案。两场景在终点多数留出视角有近邻，
 
 ## In flight（运行中任务）
 
-- none。FRONT-MASK-R2 已关闭，FRONT-MASK-R1 已关闭，FRONT-DYN-R1 已关闭，宿主机清点残留进程为 0。
+- none。FRONT-MOTION-R1 取证及复核均已结束。
+
+- 前轮 FRONT-MASK-R2 已关闭，FRONT-MASK-R1 已关闭，FRONT-DYN-R1 已关闭，宿主机清点残留进程为 0。
 
 - 上一轮 `DIAG-CEILING-R1` 已于 2026-12-02 UTC 完成结案（Attempt #3 `diag-ceiling-plateau` 耗时 `5m 1.788 s`），`/dev/shm/diag_ceiling_r1` 已清理，GPU 0 与 ROS 均无计算或驻留任务。
 - **宿主机 GPU 锁状态提示**：台式机 RTX 3060 若仍保持 `100.00 W / 1455 MHz` 仿真锁，用户可在交接后按需恢复默认：`sudo nvidia-smi -i 0 -rgc && sudo nvidia-smi -i 0 -pl 170`（如已恢复默认则无需操作）。

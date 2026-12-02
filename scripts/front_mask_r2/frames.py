@@ -14,7 +14,7 @@ regions=[line.split() for line in (root/'regions.txt').open()]
 stamps=[int(r[0]) for r in regions]
 assert stamps==sorted(set(stamps))
 index={t:i for i,t in enumerate(stamps)}
-states=next(root.glob('Dynamic01.*/Dboth/state.txt'))
+states=next(root.glob(f'{bag.stem}.*/Dboth/state.txt'))
 lio=np.array([int(r[13]) for line in states.open() if (r:=line.split())[8]=='L'],dtype=np.int64)
 samples=[]
 for i in range(32):
