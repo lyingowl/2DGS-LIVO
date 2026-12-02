@@ -1,6 +1,6 @@
 # 2DGS—FAST-LIVO2 毕业计划
 
-> **待批下一方向（Phase 2 Pivot · Awaiting User Approval）**：停止在 `320×240` `derived_dynamic02.bag` 下游 2DGS 上继续微调，转向 **Pre-ESIKF 同步动态门控 `FAST-LIVO2` + 静态 2DGS/3DGS 地图先验（原生 `640×480` M3DGR `Dynamic01/02/03.bag`）**。第一步先用 **5 分钟纯前端定位诊断**（对比 `LIO-only` / 原始 `LIVO` / `handleVIO` 发布+动态剔除后 `LIVO`，严格记录匹配时间戳上的滤波后更新位姿、ATE/RPE、接受观测数与耗时），确认真正优于单 `FAST-LIVO2` 定位精度后再接入静态 2DGS/3DGS 地图先验。
+> [FRONT-DYN-R1] 已获用户批准，D02 先行。见[前端定位预注册](docs/graduation/front_dyn_r1_prereg.md)。
 
 > DIAG-CEILING-R1 · **closed (`PASS WITH ERRATA — PIVOT RULE MET`, `0` 核心 SLAM 改动)**。CPU 归因确认框内行人（`12.98%` 像素）贡献 `34.97%–36.82%` SSE、`BDG` 离窗弱于 `B0` `1.17 dB`、`FAST-LIVO2` `handleVIO` 未发布 `VIO` 位姿且 `outlier_threshold=1000`/`scale=0.5`、`dt=0.00 s` 为真实漂移最小点；Track A `d02_dg_ssim_s1`（`51` 帧、遇首步 `34 s` 停顿混淆）得 `16.315 dB`（`12.92 cm`）；Track B 离线续训 `d02_plateau_s1`（基于 `d02_b0_s1` 终端 `224,706` surfels，`82` 训练帧 `0` 泄漏，0 步误差 `4.77e-5 dB`）`3,898 → 10k → 15k` 仅得 `16.9351 → 17.4309 → 17.5336 dB`（框外 `10k→15k +0.0791 dB < 0.30`，总增 `+0.5986 dB <= 2.50`），触发 `pivot_rule_met = true`。[预注册](docs/graduation/diag_ceiling_r1_prereg.md) · [报告](docs/graduation/diag_ceiling_r1_report.md) · [复核](docs/graduation/diag_ceiling_r1_review.md)
 
