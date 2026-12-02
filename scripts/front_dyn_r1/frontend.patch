@@ -1,0 +1,176 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -172,0 +173,4 @@
++
++# FRONT-DYN-R1 isolated bag reader, no changes to the live executable entry point.
++add_executable(front_replay src/front_replay.cpp)
++target_link_libraries(front_replay laser_mapping imu_proc pre)
+--- a/include/LIVMapper.h
++++ b/include/LIVMapper.h
+@@ -45,0 +46,9 @@
++  // FRONT-DYN-R1 experimental. No output or selection changes by default.
++  struct Region { cv::Rect rect; double depth; };
++  std::map<uint64_t, std::vector<Region>> front_regions;
++  std::ofstream front_log;
++  bool front_publish = false, front_visual = false, front_laser = false;
++  uint64_t front_stamp = 0;
++  int front_removed = 0;
++  void frontGate();
++  void frontRecord(char mode, int count, int removed, double ms);
+--- a/include/vio.h
++++ b/include/vio.h
+@@ -86,0 +87,3 @@
++  std::vector<cv::Rect> front_boxes;
++  int front_removed = 0;
++  double front_filter_ms = 0;
+--- a/src/LIVMapper.cpp
++++ b/src/LIVMapper.cpp
+@@ -32,0 +33,26 @@
++  std::string trace, regions;
++  nh.param<std::string>("front/trace", trace, "");
++  nh.param<std::string>("front/regions", regions, "");
++  nh.param("front/publish", front_publish, false);
++  nh.param("front/visual", front_visual, false);
++  nh.param("front/laser", front_laser, false);
++  if (!trace.empty()) {
++    front_log.open(trace);
++    if (!front_log) throw std::runtime_error("cannot open front trace");
++  }
++  if (front_visual || front_laser) {
++    std::ifstream input(regions);
++    uint64_t stamp;
++    double ms;
++    size_t count;
++    while (input >> stamp >> ms >> count) {
++      auto &frame = front_regions[stamp];
++      for (size_t i = 0; i < count; ++i) {
++        Region r;
++        if (!(input >> r.rect.x >> r.rect.y >> r.rect.width >> r.rect.height >> r.depth))
++          throw std::runtime_error("invalid front region");
++        frame.push_back(r);
++      }
++    }
++    if (front_regions.empty()) throw std::runtime_error("missing front regions");
++  }
+@@ -329,0 +356,7 @@
++  frontRecord('V', vio_manager->total_points, vio_manager->front_removed, vio_manager->front_filter_ms);
++  if (front_publish) {
++    Eigen::Quaterniond q(_state.rot_end);
++    geoQuat.x = q.x(); geoQuat.y = q.y(); geoQuat.z = q.z(); geoQuat.w = q.w();
++    current_vio_img_header_ns_ = LidarMeasures.measures.back().img_header_ns;
++    publish_odometry(pubOdomAftMapped);
++  }
+@@ -383,0 +417 @@
++  if (front_visual || front_laser) frontGate();
+@@ -404,0 +439 @@
++  frontRecord('L', voxelmap_manager->effct_feat_num_, front_removed, (t2-t1)*1000);
+@@ -962 +997 @@
+-  if (oxford_source_meta_en_)
++  if (oxford_source_meta_en_ || front_publish || front_visual || front_laser)
+@@ -1071 +1106 @@
+-        if (oxford_source_meta_en_ && !img_header_ns_buffer.empty())
++        if (!img_header_ns_buffer.empty())
+@@ -1097,0 +1133 @@
++      front_stamp = img_header_ns_buffer.empty() ? 0 : img_header_ns_buffer.front();
+@@ -1170 +1206 @@
+-      if (oxford_source_meta_en_ && !img_header_ns_buffer.empty())
++      if (!img_header_ns_buffer.empty())
+@@ -1260 +1296 @@
+-  if (oxford_source_meta_en_ && current_vio_img_header_ns_ > 0ULL)
++  if ((oxford_source_meta_en_ || front_publish) && current_vio_img_header_ns_ > 0ULL)
+@@ -1572 +1608,3 @@
+-  if (oxford_source_meta_en_ && LidarMeasures.last_lio_update_time > 0.0)
++  if (front_publish && LidarMeasures.lio_vio_flg == VIO)
++    odomAftMapped.header.stamp.fromNSec(current_vio_img_header_ns_);
++  else if ((front_publish || oxford_source_meta_en_) && LidarMeasures.last_lio_update_time > 0.0)
+@@ -1627,0 +1666,35 @@
++
++void LIVMapper::frontRecord(char mode, int count, int removed, double ms)
++{
++  if (!front_log.is_open()) return;
++  Eigen::Quaterniond q(_state.rot_end);
++  front_log << std::fixed << std::setprecision(9) << LidarMeasures.last_lio_update_time
++            << ' ' << _state.pos_end.transpose() << ' ' << q.coeffs().transpose()
++            << ' ' << mode << ' ' << count << ' ' << removed << ' ' << ms
++            << ' ' << _state.inv_expo_time << ' ' << front_stamp << std::endl;
++}
++
++void LIVMapper::frontGate()
++{
++  const auto it = front_regions.find(front_stamp);
++  if (it == front_regions.end()) throw std::runtime_error("missing exact RGB stamp for front gate");
++  const auto &regions = it->second;
++  vio_manager->front_boxes.clear();
++  if (front_visual)
++    for (const auto &r : regions) vio_manager->front_boxes.push_back(r.rect);
++  front_removed = 0;
++  if (!front_laser || regions.empty()) return;
++  const auto before = feats_down_body->size();
++  auto &points = feats_down_body->points;
++  points.erase(std::remove_if(points.begin(), points.end(), [&](const PointType &p) {
++    V3D c = vio_manager->Rcl * V3D(p.x, p.y, p.z) + vio_manager->Pcl;
++    if (c.z() <= 0) return false;
++    V2D px = vio_manager->cam->world2cam(c);
++    const cv::Point pixel(std::floor(px.x()), std::floor(px.y()));
++    for (const auto &r : regions)
++      if (r.depth > 0 && std::abs(c.z()-r.depth) <= 0.45 && r.rect.contains(pixel)) return true;
++    return false;
++  }), points.end());
++  feats_down_body->width = points.size();
++  front_removed = before - points.size();
++}
+--- a/src/vio.cpp
++++ b/src/vio.cpp
+@@ -852,0 +853,6 @@
++      const cv::Point pixel(std::floor(pc.x()), std::floor(pc.y()));
++      if (std::any_of(front_boxes.begin(), front_boxes.end(),
++                      [&](const cv::Rect &r) { return r.contains(pixel); })) {
++        ++front_removed;
++        continue;
++      }
+@@ -1893,0 +1900 @@
++  front_removed = 0;
+@@ -1900,0 +1908 @@
++  front_filter_ms = (t3-t2)*1000;
+--- /dev/null
++++ b/src/front_replay.cpp
+@@ -0,0 +1,39 @@
++// FRONT-DYN-R1 deterministic, causal replay through the normal frontend callbacks.
++#include "LIVMapper.h"
++#include <rosbag/bag.h>
++#include <rosbag/view.h>
++#include <sensor_msgs/CompressedImage.h>
++
++int main(int argc, char **argv)
++{
++  ros::init(argc, argv, "laserMapping");
++  if (argc != 2) return 2;
++  ros::NodeHandle nh;
++  image_transport::ImageTransport transport(nh);
++  LIVMapper mapper(nh);
++  mapper.initializeSubscribersAndPublishers(nh, transport);
++  rosbag::Bag bag(argv[1], rosbag::bagmode::Read);
++  const std::string rgb = "/camera/color/image_raw/compressed";
++  std::vector<std::string> topics = {mapper.lid_topic, mapper.imu_topic, rgb};
++  rosbag::View view(bag, rosbag::TopicQuery(topics));
++  for (const auto &entry : view) {
++    if ((entry.getTime()-view.getBeginTime()).toSec() > 300) break;
++    if (entry.getTopic() == mapper.lid_topic) {
++      auto msg = entry.instantiate<livox_ros_driver::CustomMsg>();
++      if (!msg) throw std::runtime_error("unexpected Livox message MD5");
++      mapper.livox_pcl_cbk(msg);
++    } else if (entry.getTopic() == mapper.imu_topic) {
++      mapper.imu_cbk(entry.instantiate<sensor_msgs::Imu>());
++    } else if (mapper.img_en) {
++      auto msg = entry.instantiate<sensor_msgs::CompressedImage>();
++      cv::Mat image = cv::imdecode(msg->data, cv::IMREAD_COLOR);
++      mapper.img_cbk(cv_bridge::CvImage(msg->header, "bgr8", image).toImageMsg());
++    }
++    while (mapper.sync_packages(mapper.LidarMeasures)) {
++      mapper.handleFirstFrame();
++      mapper.processImu();
++      mapper.stateEstimationAndMapping();
++    }
++  }
++  return 0;
++}

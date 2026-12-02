@@ -1,6 +1,6 @@
 # 2DGS—FAST-LIVO2 毕业计划
 
-> [FRONT-DYN-R1] 已获用户批准，D02 先行。见[前端定位预注册](docs/graduation/front_dyn_r1_prereg.md)。
+> FRONT-DYN-R1 已结案。D02 1,497 个共同时间点，A / B / C150 / D 双剔除 ATE 为 14.1473 / 13.7367 / 13.8820 / 13.8841 cm。D 相对 A 改善 1.86%，低于 10%；静态未测，停止扩展。 [报告](docs/graduation/front_dyn_r1_report.md)
 
 > DIAG-CEILING-R1 · **closed (`PASS WITH ERRATA — PIVOT RULE MET`, `0` 核心 SLAM 改动)**。CPU 归因确认框内行人（`12.98%` 像素）贡献 `34.97%–36.82%` SSE、`BDG` 离窗弱于 `B0` `1.17 dB`、`FAST-LIVO2` `handleVIO` 未发布 `VIO` 位姿且 `outlier_threshold=1000`/`scale=0.5`、`dt=0.00 s` 为真实漂移最小点；Track A `d02_dg_ssim_s1`（`51` 帧、遇首步 `34 s` 停顿混淆）得 `16.315 dB`（`12.92 cm`）；Track B 离线续训 `d02_plateau_s1`（基于 `d02_b0_s1` 终端 `224,706` surfels，`82` 训练帧 `0` 泄漏，0 步误差 `4.77e-5 dB`）`3,898 → 10k → 15k` 仅得 `16.9351 → 17.4309 → 17.5336 dB`（框外 `10k→15k +0.0791 dB < 0.30`，总增 `+0.5986 dB <= 2.50`），触发 `pivot_rule_met = true`。[预注册](docs/graduation/diag_ceiling_r1_prereg.md) · [报告](docs/graduation/diag_ceiling_r1_report.md) · [复核](docs/graduation/diag_ceiling_r1_review.md)
 

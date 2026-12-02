@@ -134,4 +134,4 @@ OXF-GATE closed (CPU fix passed), OXF-DOMAIN closed_limited (partial/raw attribu
 
 ## FRONT-DYN-R1 · G10
 
-planned。双门控相对原始 LIVO 动态 ATE 降低 ≥10% 且静态恶化 ≤3%。[预注册](../docs/graduation/front_dyn_r1_prereg.md)
+closed_limited。D02 实测改善 1.86%，未达门槛；静态未测。双门控相对原始 LIVO 动态 ATE 降低 ≥10% 且静态恶化 ≤3%。[预注册](../docs/graduation/front_dyn_r1_prereg.md)

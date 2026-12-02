@@ -1,5 +1,9 @@
 # Handoff Note
 
+FRONT-DYN-R1 已结案。D02 1,497 个共同时间点，A / B / C150 / D 双剔除 ATE 为 14.1473 / 13.7367 / 13.8820 / 13.8841 cm。D 相对 A 改善 1.86%，低于 10%；静态未测，停止扩展。 [报告](../docs/graduation/front_dyn_r1_report.md) · [独审](../docs/graduation/front_dyn_r1_review.md)
+
+## 前轮交接记录（以下待批动作已由 FRONT-DYN-R1 执行）
+
 **交接核对日期** 2026-12-02。最近实验结案为 `DIAG-CEILING-R1`（`0` 核心 SLAM 改动，`PASS WITH ERRATA — PIVOT RULE MET`）；前一轮 `SEED-D02-R1` 结案提交为 `5c89791`、`SLAM-POSE-R6` 为 `6695285`。
 
 ## 从哪个分支接手

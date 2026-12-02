@@ -1,0 +1,7 @@
+--- a/src/LIVMapper.cpp
++++ b/src/LIVMapper.cpp
+@@ -474 +474,3 @@
+-  publish_odometry(pubOdomAftMapped);
++  // Image-driven fusion produces a second state at this epoch. Publish only
++  // that posterior, tagged with the unmodified image header, on the fused topic.
++  if (!front_publish || slam_mode_ != LIVO) publish_odometry(pubOdomAftMapped);
