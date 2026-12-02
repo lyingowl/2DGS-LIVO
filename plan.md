@@ -1,5 +1,7 @@
 # 2DGS—FAST-LIVO2 毕业计划
 
+[FRONT-MOTION-R1] [预注册](docs/graduation/front_motion_r1_prereg.md)。
+
 FRONT-MASK-R2 已结案。D01 截断运动行人 1/14 → 13/14，静态点救回 14/15；新增剔点中静态或未知 13/24 超标，旧池运动样本仅 1 个。不晋级定位试跑。 [报告](docs/graduation/front_mask_r2_report.md)
 
 FRONT-MASK-R1 D02 抽查完成。16 帧中运动行人漏 4/6；32 个剔除点中 12 静态、8 运动、12 不确定。 [报告](docs/graduation/front_mask_r1_report.md)
