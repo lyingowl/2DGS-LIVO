@@ -1,5 +1,7 @@
 # Handoff Note
 
+FRONT-MOTION-R4 结案（`closed_limited`，`0` 核心 SLAM 改动）。协同实施 `(U,A,Z,H)` 后，已知 192 点检出升至 `119/138`（`46/53` 区）并救回 `D02 P25`；盲锁独立验证中室内 `D01-val4`（运动 `30/30`、静态 `11/11`、`+7` 区）与 `D02-val4`（静态 `3/3`、运动 `44/44`）全部过门，但室外 `D03-val4` 运动 `24/41 < 2/3` 且因远距双目 `z²` 深度噪声底丢失 `F26-R3`。按预注册阻断 `FRONT-DYN-R2` 定位试跑，建议停止纯图像/双目 RGB-D 配对深度规则修补，转向直接利用三维 LiDAR 局部地图一致性残差 + 静态 2DGS/3DGS 先验的紧耦合动态降权路线（待用户审批）。残留 ROS/前端进程为 0。[报告](../docs/graduation/front_motion_r4_report.md) · [复核](../docs/graduation/front_motion_r4_review.md)
+
 FRONT-MOTION-R3 结案。背景参照显著改善（D03-diag `F14` 补回 9 运动点、D03-new 轴向 `6/41→16/41`），但 D03-new 联合门因 `F42 P46` 回退阻断少检 1 区域（`13/19` vs `14/19`）、D01-new 轴向 `0/29`（联合 `19/29 < 2/3`）、D02 `P25` 仍误剔（`|dz|=0.259 > 0.109 m`）。未晋级定位试跑，残留 ROS/前端进程为 0。[报告](../docs/graduation/front_motion_r3_report.md) · [复核](../docs/graduation/front_motion_r3_review.md)
 
 FRONT-MOTION-R2 结案。配对深度在 D03 补回 2 个运动点（同一区域），D02 新时段未增加运动区域，反而误剔 1 个站定者点。未晋级定位试跑。 [报告](../docs/graduation/front_motion_r2_report.md) · [独审](../docs/graduation/front_motion_r2_review.md)

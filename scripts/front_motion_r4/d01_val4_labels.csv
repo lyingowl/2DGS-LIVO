@@ -1,0 +1,49 @@
+id,label,reason
+P01,unknown,Sits right on the right silhouette boundary of the walking pedestrian left jean leg against the floor
+P02,moving,On right thigh jeans of walking pedestrian striding forward across t-15 to t+15
+P03,moving,On lower green hoodie hem and upper jeans inside silhouette of walking pedestrian
+P04,moving,On lower right jean cuff above white sneaker of pedestrian walking right
+P05,moving,On left knee jeans of walking pedestrian striding forward across t-15 to t+15
+P06,moving,On upper jeans and hoodie hem inside silhouette of walking pedestrian
+P07,moving,On white sneaker heel at bottom edge of walking pedestrian striding right
+P08,moving,On outer thigh seam of walking pedestrian jeans striding across frame
+P09,moving,On upper back jeans inside silhouette of walking pedestrian
+P10,static,On chest of stationary observer in black jacket holding controller behind net across t-15 to t+15
+P11,moving,On calf jeans of pedestrian walking into frame from left across t-15 to t+15
+P12,static,On static black equipment case atop plastic drawer stack
+P13,moving,On back of green hoodie of walking pedestrian stepping forward
+P14,static,On static folded green tarp leaning against right wall
+P15,moving,Inside green hoodie left sleeve of walking pedestrian stepping forward
+P16,moving,On lower left jean leg of walking pedestrian turning and walking away
+P17,moving,On upper back of green hoodie of walking pedestrian
+P18,static,On lower left jeans above boot of stationary person standing behind white chair across t-15 to t+15
+P19,moving,On left calf jeans of foreground pedestrian in green hoodie stepping and turning across t-15 to t+15
+P20,moving,On right hip jeans inside silhouette of foreground pedestrian stepping and turning
+P21,unknown,On grey wall outside black puffer jacket silhouette in background-spill gap
+P22,moving,On right sleeve of foreground pedestrian in green hoodie stepping and turning across t-15 to t+15
+P23,static,On upper back of black puffer jacket of stationary person behind white chair across t-15 to t+15
+P24,moving,On left ankle jeans of pedestrian striding left across t-15 to t+15
+P25,moving,On upper left hip jeans of pedestrian striding left across t-15 to t+15
+P26,unknown,At top frame border on silhouette boundary and padded margin above black puffer jacket
+P27,moving,On back of green hoodie of pedestrian striding left across t-15 to t+15
+P28,static,On black jacket of stationary observer holding controller behind net in t-15 and t before camera pans left
+P29,moving,On lower back of green hoodie of far pedestrian turning and stepping across t-15 to t+15
+P30,unknown,Directly on motion-blurred right silhouette boundary of walking pedestrian jeans against background
+P31,moving,On back of right knee jeans of walking pedestrian across t-15 to t+15
+P32,moving,On back thigh jeans of walking pedestrian across t-15 to t+15
+P33,unknown,Directly on left silhouette boundary between green hoodie and light grey wall
+P34,unknown,On grey wall just outside left jeans silhouette in background-spill gap
+P35,static,On white canvas backrest of static folding chair
+P36,static,On black puffer jacket back of stationary person leaning behind white chair across t-15 to t+15
+P37,moving,On heel of left white sneaker of walking pedestrian across t-15 to t+15
+P38,moving,On upper left hip jeans of walking pedestrian across t-15 to t+15
+P39,static,On static blue bag sitting atop yellow box on background cart
+P40,moving,On back left knee jeans of pedestrian walking away across t-15 to t+15
+P41,moving,On lower back of green hoodie of pedestrian walking away across t-15 to t+15
+P42,static,On left thigh jeans of stationary person behind white chair in t-15 and t before camera pans left
+P43,unknown,At top frame edge straddling top silhouette boundary and padded margin of black puffer jacket
+P44,moving,On left knee jeans of pedestrian walking left across t-15 to t+15
+P45,moving,On side torso of green hoodie of pedestrian walking left across t-15 to t+15
+P46,moving,On back shoulder of green hoodie inside silhouette of pedestrian walking left
+P47,moving,On back left thigh jeans of pedestrian walking across frame
+P48,static,On right sleeve of black puffer jacket of stationary observer behind white chair across t-15 to t+15

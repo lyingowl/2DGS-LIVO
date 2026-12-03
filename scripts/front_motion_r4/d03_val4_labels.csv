@@ -1,0 +1,49 @@
+id,label,reason
+P01,moving,cyclist riding blue bike forward past barricade across t-15..t+15
+P02,moving,walking pedestrian black pants lower leg translating left across t-15..t+15
+P03,moving,walking pedestrian black pants shin translating left across t-15..t+15
+P04,moving,walking pedestrian black pants rear leg translating left across t-15..t+15
+P05,moving,walking pedestrian black pants upper thigh translating left across t-15..t+15
+P06,unknown,point at top image edge y=0.93 on jacket collar/sky silhouette boundary
+P07,moving,walking pedestrian brown jacket torso translating left across t-15..t+15
+P08,unknown,blue-vest person occluded by passing scooters in both t-15 and t+15; cannot verify motion vs standing
+P09,moving,rider in purple jacket on cyan e-scooter driving left across t-15..t+15
+P10,unknown,blue-vest person arm occluded by passing scooters in both t-15 and t+15; cannot verify motion vs standing
+P11,moving,cyclist in black jacket/pants riding left past blue canopy across t-15..t+15
+P12,moving,pedestrian in red sweater mid-stride with back foot lifted stepping across curb
+P13,moving,e-scooter passenger in grey jacket driving right across t-15..t+15
+P14,moving,walking pedestrian in black coat/red shoes leg striding forward past crosswalk
+P15,moving,walking pedestrian in black coat lower back striding forward past crosswalk
+P16,moving,second pedestrian on right in black jacket/backpack walking forward into scene across t-15..t+15
+P17,static,red-and-white striped storage box on parked scooter stationary across t-15..t+15
+P18,static,stationary person standing upright beside parked blue bike anchored to same spot across t-15..t+15
+P19,moving,walking man in brown jacket/jeans lower leg striding away across t-15..t+15
+P20,moving,walking man in brown jacket/jeans upper leg striding away across t-15..t+15
+P21,moving,walking man in brown jacket lower back striding away across t-15..t+15
+P22,moving,walking man in brown jacket center back striding away across t-15..t+15
+P23,moving,walking man in brown jacket shoulder striding away across t-15..t+15
+P24,moving,walking man back of head striding away across t-15..t+15
+P25,moving,walking pedestrian entering on left pant leg above white shoe across t-15..t+15
+P26,moving,walking pedestrian entering on left dark coat hip across t-15..t+15
+P27,moving,walking pedestrian entering on left dark coat sleeve across t-15..t+15
+P28,moving,walking pedestrian in gold-graphic hoodie striding away across t-15..t+15
+P29,moving,walking pedestrian entering on left dark coat upper back across t-15..t+15
+P30,moving,distant walking pedestrian in maroon jacket striding away across t-15..t+15
+P31,moving,walking pedestrian in gold-graphic hoodie jeans striding away past leaves across t-15..t+15
+P32,moving,walking pedestrian in gold-graphic hoodie back striding away past leaves across t-15..t+15
+P33,moving,walking pedestrian in gold-graphic hoodie head/neck striding away past leaves across t-15..t+15
+P34,moving,walking pedestrian in cloud-pattern jacket pant leg striding away across t-15..t+15
+P35,moving,walking pedestrian in cloud-pattern jacket lower back striding away across t-15..t+15
+P36,moving,walking pedestrian in cloud-pattern jacket left sleeve striding away across t-15..t+15
+P37,moving,walking pedestrian in cloud-pattern jacket upper back striding away across t-15..t+15
+P38,moving,scooter rider on left with black backpack driving away across t-15..t+15
+P39,moving,walking pedestrian entering on left pant cuff/sneaker across t-15..t+15
+P40,moving,walking pedestrian in light-blue hoodie black backpack striding away across t-15..t+15
+P41,moving,oncoming e-scooter front basket/rider knee approaching past camera across t-15..t+15
+P42,moving,first oncoming e-scooter rider grey pant leg passing left edge across t-15..t+15
+P43,static,clear plastic rain cover draped on parked pink scooter stationary across t-15..t+15
+P44,moving,walking pedestrian in black jacket carrying brown bag striding away on left across t-15..t+15
+P45,moving,pedestrian in white-black jacket pant leg walking left past red sign across t-15..t+15
+P46,moving,pedestrian in white-black jacket sleeve/strap walking left past red sign across t-15..t+15
+P47,moving,person in dark uniform stepping beside parked bikes with trailing right leg shifting forward t-15..t+15
+P48,unknown,person in white jacket clipped at left image edge x=2.14; out of frame in both t-15 and t+15

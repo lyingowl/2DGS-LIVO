@@ -1,0 +1,49 @@
+id,label,reason
+P01,moving,white sneaker sole of pedestrian walking rightward across room
+P02,moving,lower blue jeans cuff of walking pedestrian
+P03,moving,mid jeans leg of walking pedestrian
+P04,moving,upper jeans thigh of walking pedestrian
+P05,moving,right side of jeans thigh on walking pedestrian
+P06,unknown,silhouette boundary between walking pedestrian jeans and background behind net
+P07,moving,green hoodie torso of walking pedestrian
+P08,moving,lower hem of green hoodie on walking pedestrian
+P09,moving,back of green hoodie on walking pedestrian
+P10,moving,upper back of green hoodie at top frame edge on walking pedestrian
+P11,moving,back of left jeans thigh on pedestrian walking forward-right
+P12,moving,upper blue jeans below hoodie hem on walking pedestrian
+P13,moving,left jeans thigh on walking pedestrian
+P14,moving,hoodie hem and upper jeans seam on walking pedestrian
+P15,moving,upper back of green hoodie at top frame edge on walking pedestrian
+P16,static,static safety net and lab equipment stand on right side of room
+P17,static,stationary standing observer holding controller anchored behind black chair and net
+P18,moving,upper right jeans thigh of pedestrian striding forward-right
+P19,moving,right hip of blue jeans on walking pedestrian
+P20,moving,left outer jeans thigh of walking pedestrian
+P21,moving,bare right forearm of walking pedestrian
+P22,moving,upper back of green hoodie at top frame edge on walking pedestrian
+P23,moving,right sleeve cuff of green hoodie on walking pedestrian
+P24,moving,left forearm above wristwatch on walking pedestrian
+P25,moving,lower left jeans cuff above sneaker on walking pedestrian
+P26,moving,lower left jeans shin on walking pedestrian
+P27,moving,left jeans calf on walking pedestrian
+P28,moving,lower jeans leg above sneaker on trailing right leg of walking pedestrian
+P29,moving,trailing right jeans thigh of walking pedestrian
+P30,moving,left jeans knee of walking pedestrian
+P31,moving,upper jeans back pocket area of walking pedestrian
+P32,moving,upper right jeans hip of walking pedestrian
+P33,moving,upper left jeans hip of walking pedestrian
+P34,moving,right jeans calf of pedestrian walking into room
+P35,moving,right jeans knee of pedestrian walking into room
+P36,moving,jeans calf near motion-blurred leg edge of walking pedestrian
+P37,moving,jeans thigh of walking pedestrian
+P38,moving,green hoodie at top frame edge on walking pedestrian
+P39,moving,extended left jeans shin of pedestrian stepping rightward
+P40,moving,left jeans calf of walking pedestrian
+P41,moving,left outer jeans thigh of walking pedestrian
+P42,moving,upper inner jeans thigh above between-legs gap on walking pedestrian
+P43,moving,lower jeans calf of pedestrian walking near left edge
+P44,moving,green hoodie hem and upper jeans of pedestrian striding rightward
+P45,moving,right side of green hoodie torso on walking pedestrian
+P46,moving,left side of green hoodie back on walking pedestrian
+P47,moving,upper green hoodie back at top frame edge on walking pedestrian
+P48,static,static black office chair backrest in front of stationary observer behind net
