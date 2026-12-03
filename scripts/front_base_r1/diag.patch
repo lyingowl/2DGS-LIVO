@@ -1,0 +1,184 @@
+diff -ruN a/include/LIVMapper.h b/include/LIVMapper.h
+--- a/include/LIVMapper.h
++++ b/include/LIVMapper.h
+@@ -47,6 +47,7 @@
+   struct Region { cv::Rect rect; double depth; };
+   std::map<uint64_t, std::vector<Region>> front_regions;
+   std::ofstream front_log;
++  std::ofstream front_diag_log;
+   bool front_publish = false, front_visual = false, front_laser = false;
+   uint64_t front_stamp = 0;
+   int front_removed = 0;
+diff -ruN a/include/vio.h b/include/vio.h
+--- a/include/vio.h
++++ b/include/vio.h
+@@ -87,6 +87,9 @@
+   std::vector<cv::Rect> front_boxes;
+   int front_removed = 0;
+   double front_filter_ms = 0;
++  std::vector<float> front_patch_errs;
++  int front_cand_checked = 0;
++  int front_rej_outlier = 0;
+   vk::AbstractCamera *cam;
+   vk::PinholeCamera *pinhole_cam;
+   StatesGroup *state;
+diff -ruN a/src/front_replay.cpp b/src/front_replay.cpp
+--- a/src/front_replay.cpp
++++ b/src/front_replay.cpp
+@@ -1,8 +1,9 @@
+-// FRONT-DYN-R1 deterministic, causal replay through the normal frontend callbacks.
++// FRONT-BASE-R1 deterministic causal replay supporting Livox CustomMsg, PointCloud2, CompressedImage, and Image.
+ #include "LIVMapper.h"
+ #include <rosbag/bag.h>
+ #include <rosbag/view.h>
+ #include <sensor_msgs/CompressedImage.h>
++#include <sensor_msgs/PointCloud2.h>
+ 
+ int main(int argc, char **argv)
+ {
+@@ -12,22 +13,32 @@
+   image_transport::ImageTransport transport(nh);
+   LIVMapper mapper(nh);
+   mapper.initializeSubscribersAndPublishers(nh, transport);
++  std::string rgb;
++  double max_dur = 300.0;
++  nh.param<std::string>("front/img_bag_topic", rgb, "/camera/color/image_raw/compressed");
++  nh.param<double>("front/max_duration_sec", max_dur, 300.0);
+   rosbag::Bag bag(argv[1], rosbag::bagmode::Read);
+-  const std::string rgb = "/camera/color/image_raw/compressed";
+   std::vector<std::string> topics = {mapper.lid_topic, mapper.imu_topic, rgb};
+   rosbag::View view(bag, rosbag::TopicQuery(topics));
+   for (const auto &entry : view) {
+-    if ((entry.getTime()-view.getBeginTime()).toSec() > 300) break;
++    if (max_dur > 0.0 && (entry.getTime() - view.getBeginTime()).toSec() > max_dur) break;
+     if (entry.getTopic() == mapper.lid_topic) {
+-      auto msg = entry.instantiate<livox_ros_driver::CustomMsg>();
+-      if (!msg) throw std::runtime_error("unexpected Livox message MD5");
+-      mapper.livox_pcl_cbk(msg);
++      if (auto msg = entry.instantiate<livox_ros_driver::CustomMsg>()) {
++        mapper.livox_pcl_cbk(msg);
++      } else if (auto pc2 = entry.instantiate<sensor_msgs::PointCloud2>()) {
++        mapper.standard_pcl_cbk(pc2);
++      } else {
++        throw std::runtime_error("unexpected lidar message type");
++      }
+     } else if (entry.getTopic() == mapper.imu_topic) {
+       mapper.imu_cbk(entry.instantiate<sensor_msgs::Imu>());
+     } else if (mapper.img_en) {
+-      auto msg = entry.instantiate<sensor_msgs::CompressedImage>();
+-      cv::Mat image = cv::imdecode(msg->data, cv::IMREAD_COLOR);
+-      mapper.img_cbk(cv_bridge::CvImage(msg->header, "bgr8", image).toImageMsg());
++      if (auto msg = entry.instantiate<sensor_msgs::CompressedImage>()) {
++        cv::Mat image = cv::imdecode(msg->data, cv::IMREAD_COLOR);
++        mapper.img_cbk(cv_bridge::CvImage(msg->header, "bgr8", image).toImageMsg());
++      } else if (auto raw = entry.instantiate<sensor_msgs::Image>()) {
++        mapper.img_cbk(raw);
++      }
+     }
+     while (mapper.sync_packages(mapper.LidarMeasures)) {
+       mapper.handleFirstFrame();
+diff -ruN a/src/LIVMapper.cpp b/src/LIVMapper.cpp
+--- a/src/LIVMapper.cpp
++++ b/src/LIVMapper.cpp
+@@ -40,6 +40,12 @@
+     front_log.open(trace);
+     if (!front_log) throw std::runtime_error("cannot open front trace");
+   }
++  std::string diag_path;
++  nh.param<std::string>("front/diag_log", diag_path, "");
++  if (!diag_path.empty()) {
++    front_diag_log.open(diag_path);
++    if (!front_diag_log) throw std::runtime_error("cannot open front diag log");
++  }
+   if (front_visual || front_laser) {
+     std::ifstream input(regions);
+     uint64_t stamp;
+@@ -1668,12 +1674,58 @@
+ 
+ void LIVMapper::frontRecord(char mode, int count, int removed, double ms)
+ {
+-  if (!front_log.is_open()) return;
+-  Eigen::Quaterniond q(_state.rot_end);
+-  front_log << std::fixed << std::setprecision(9) << LidarMeasures.last_lio_update_time
+-            << ' ' << _state.pos_end.transpose() << ' ' << q.coeffs().transpose()
+-            << ' ' << mode << ' ' << count << ' ' << removed << ' ' << ms
+-            << ' ' << _state.inv_expo_time << ' ' << front_stamp << std::endl;
++  if (front_log.is_open()) {
++    Eigen::Quaterniond q(_state.rot_end);
++    front_log << std::fixed << std::setprecision(9) << LidarMeasures.last_lio_update_time
++              << ' ' << _state.pos_end.transpose() << ' ' << q.coeffs().transpose()
++              << ' ' << mode << ' ' << count << ' ' << removed << ' ' << ms
++              << ' ' << _state.inv_expo_time << ' ' << front_stamp << std::endl;
++  }
++  if (!front_diag_log.is_open()) return;
++  if (mode == 'L' && voxelmap_manager) {
++    const auto &ptpls = voxelmap_manager->ptpl_list_;
++    std::vector<double> r;
++    r.reserve(ptpls.size());
++    double sum = 0.0;
++    int c5 = 0, c10 = 0, c20 = 0;
++    for (const auto &item : ptpls) {
++      double a = std::fabs(item.dis_to_plane_);
++      r.push_back(a);
++      sum += a;
++      if (a > 0.05) ++c5;
++      if (a > 0.10) ++c10;
++      if (a > 0.20) ++c20;
++    }
++    std::sort(r.begin(), r.end());
++    size_t n = r.size();
++    double mean = n ? sum / n : 0.0;
++    double p90 = n ? r[(n * 90) / 100 >= n ? n - 1 : (n * 90) / 100] : 0.0;
++    double p99 = n ? r[(n * 99) / 100 >= n ? n - 1 : (n * 99) / 100] : 0.0;
++    size_t pv_n = feats_down_body ? feats_down_body->size() : 0;
++    front_diag_log << std::fixed << std::setprecision(9) << 'L' << ' ' << LidarMeasures.last_lio_update_time
++                   << ' ' << pv_n << ' ' << n << ' ' << std::setprecision(6) << mean << ' ' << p90 << ' ' << p99
++                   << ' ' << c5 << ' ' << c10 << ' ' << c20 << '\n';
++  } else if (mode == 'V' && vio_manager) {
++    auto r = vio_manager->front_patch_errs;
++    std::sort(r.begin(), r.end());
++    size_t n = r.size();
++    double sum = 0.0;
++    int c78 = 0, c150 = 0, c300 = 0, c1000 = 0;
++    for (float e : r) {
++      sum += e;
++      if (e > 78.0f) ++c78;
++      if (e > 150.0f) ++c150;
++      if (e > 300.0f) ++c300;
++      if (e > 1000.0f) ++c1000;
++    }
++    double mean = n ? sum / n : 0.0;
++    double p90 = n ? r[(n * 90) / 100 >= n ? n - 1 : (n * 90) / 100] : 0.0;
++    double p99 = n ? r[(n * 99) / 100 >= n ? n - 1 : (n * 99) / 100] : 0.0;
++    front_diag_log << std::fixed << std::setprecision(9) << 'V' << ' ' << LidarMeasures.last_lio_update_time
++                   << ' ' << vio_manager->front_cand_checked << ' ' << count << ' ' << vio_manager->front_rej_outlier
++                   << ' ' << std::setprecision(4) << mean << ' ' << p90 << ' ' << p99
++                   << ' ' << c78 << ' ' << c150 << ' ' << c300 << ' ' << c1000 << '\n';
++  }
+ }
+ 
+ void LIVMapper::frontGate()
+diff -ruN a/src/vio.cpp b/src/vio.cpp
+--- a/src/vio.cpp
++++ b/src/vio.cpp
+@@ -444,6 +444,9 @@
+ 
+   // resetRvizDisplay();
+   visual_submap->reset();
++  front_patch_errs.clear();
++  front_cand_checked = 0;
++  front_rej_outlier = 0;
+ 
+   // Controls whether to include the visual submap from the previous frame.
+   sub_feat_map.clear();
+@@ -848,7 +851,9 @@
+         }
+       }
+ 
+-      if (error > outlier_threshold * patch_size_total) continue;
++      front_patch_errs.push_back(error / static_cast<float>(patch_size_total));
++      ++front_cand_checked;
++      if (error > outlier_threshold * patch_size_total) { ++front_rej_outlier; continue; }
+ 
+       const cv::Point pixel(std::floor(pc.x()), std::floor(pc.y()));
+       if (std::any_of(front_boxes.begin(), front_boxes.end(),

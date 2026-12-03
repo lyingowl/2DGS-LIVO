@@ -1,5 +1,7 @@
 # Handoff Note
 
+FRONT-BASE-R1 结案（`closed`，`18/18` 臂隔离回放 `exit=0`，`0` 核心 SLAM 改动）。完成 `Dynamic01/02/03` + `Oxford_keble_04`（`300 s`）全量基线与零语义残差摸底，并定位出此前 `M3DGR` 表观 `14 cm` 地板来自约 `20 cm` 未标定刚体杆臂（交叉去杆臂后 `Dynamic01/02` `B_lio` 达 `0.556/0.563 cm`，未过滤 VIO `A_raw` 拉升至 `1.534/1.334 cm`、`640×480` 达 `2.606/2.427 cm`；`Dynamic03` 原生 `640×480+th150` 降至 `17.329 cm` 且 LiDAR `>10 cm` 为室内 10×；静态 `Oxford` `3.597/3.504/3.681 cm`）。下一步待批 **Round 2 (`FRONT-ZERO-R1`)**：零语义静态 2DGS 渲染先验 + LiDAR/VIO 残差软降权反哺 ESIKF（彻底无语义）。残留 ROS/前端进程为 `0`。[报告](../docs/graduation/front_base_r1_report.md) · [复核](../docs/graduation/front_base_r1_review.md)
+
 FRONT-MOTION-R4 结案（`closed_limited`，`0` 核心 SLAM 改动）。协同实施 `(U,A,Z,H)` 后，已知 192 点检出升至 `119/138`（`46/53` 区）并救回 `D02 P25`；盲锁独立验证中室内 `D01-val4`（运动 `30/30`、静态 `11/11`、`+7` 区）与 `D02-val4`（静态 `3/3`、运动 `44/44`）全部过门，但室外 `D03-val4` 运动 `24/41 < 2/3` 且因远距双目 `z²` 深度噪声底丢失 `F26-R3`。按预注册阻断 `FRONT-DYN-R2` 定位试跑，建议停止纯图像/双目 RGB-D 配对深度规则修补，转向直接利用三维 LiDAR 局部地图一致性残差 + 静态 2DGS/3DGS 先验的紧耦合动态降权路线（待用户审批）。残留 ROS/前端进程为 0。[报告](../docs/graduation/front_motion_r4_report.md) · [复核](../docs/graduation/front_motion_r4_review.md)
 
 FRONT-MOTION-R3 结案。背景参照显著改善（D03-diag `F14` 补回 9 运动点、D03-new 轴向 `6/41→16/41`），但 D03-new 联合门因 `F42 P46` 回退阻断少检 1 区域（`13/19` vs `14/19`）、D01-new 轴向 `0/29`（联合 `19/29 < 2/3`）、D02 `P25` 仍误剔（`|dz|=0.259 > 0.109 m`）。未晋级定位试跑，残留 ROS/前端进程为 0。[报告](../docs/graduation/front_motion_r3_report.md) · [复核](../docs/graduation/front_motion_r3_review.md)

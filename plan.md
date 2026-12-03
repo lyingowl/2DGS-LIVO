@@ -1,5 +1,7 @@
 # 2DGS—FAST-LIVO2 毕业计划
 
+> FRONT-BASE-R1 · **closed**（`G10`，零语义双向闭环 Round 1：纯 CPU 隔离回放 `18/18` 臂 `exit=0`，`0` 核心 SLAM 修改）。测清全序列基线并发现 M3DGR 室内真值约 `20 cm` 刚体杆臂偏置（`Dynamic01/02` 交叉杆臂下纯 `B_lio` 为 `0.556 / 0.563 cm`，原始 VIO `A_raw` 拉升至 `1.534 / 1.334 cm`、原生 `640×480` 未门控达 `2.606 / 2.427 cm`；室外 `Dynamic03` 原生 `640×480+th150` 最优 `17.329 cm` 且 LiDAR `>10 cm` 残差为室内 10×；静态 `Oxford_keble_04` `3.597/3.504/3.681 cm`）。待批下一轮 Round 2 `FRONT-ZERO-R1`（零语义 2DGS 渲染先验 + LiDAR/VIO 残差软降权反哺 ESIKF）。[预注册](docs/graduation/front_base_r1_prereg.md) · [报告](docs/graduation/front_base_r1_report.md) · [复核](docs/graduation/front_base_r1_review.md)
+
 > FRONT-MOTION-R4 · **closed_limited**（`G10`，纯 CPU 离线前端观测门验证，0 核心 SLAM 修改，无新 ATE）。协同实施 `(U,A,Z,H)` 后：`192` 已知样本 100% 复现 `R3_new` 且运动检出 `102/138 → 119/138`（`35/53 → 46/53` 区）、救回 `D02 P25`；互斥盲标验证中 `D01-val4`（静态 `11/11`、运动 `17/30 → 30/30`、`+7` 区）与 `D02-val4`（静态 `2/3 → 3/3`、运动 `44/44`）全过，但室外 `D03-val4` 运动 `15/41 → 24/41`（`58.5% < 2/3`）且丢 `F26-R3`（远距径向位移被双目 `z²` 噪声底淹没）。阻断 `FRONT-DYN-R2`，建议转向 LiDAR 三维地图残差 / 原生分辨率紧耦合动态降权路线。[预注册](docs/graduation/front_motion_r4_prereg.md) · [报告](docs/graduation/front_motion_r4_report.md) · [复核](docs/graduation/front_motion_r4_review.md)
 
 FRONT-MOTION-R3 结案。背景参照改善（D03-diag `F14` 补回 9 运动点、D03-new 轴向 `6/41→16/41`），但 D03-new 联合门因 `F42 P46` 回退阻断少检 1 区域（`13/19` vs `14/19`）、D01-new 轴向 `0/29`（联合 `19/29 < 2/3`）、D02 `P25` 仍误剔。未晋级定位试跑。[报告](docs/graduation/front_motion_r3_report.md) · [复核](docs/graduation/front_motion_r3_review.md)

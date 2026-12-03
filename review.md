@@ -1,5 +1,7 @@
 # 独立审查索引
 
+FRONT-BASE-R1 结案。外部独立审查因 Codex CLI 及 Flash 只读子智能体配额耗尽（429）如实记录缺席；已完成 `Dynamic02` 零扰动一致性校验（最大差 `0.0080 cm <= 0.05`）、18 组指标与 `summary.json` 程序化全表交叉核验、`test_base.py` `5/5 OK` 与 `code_metrics.py` 零核心改动检查。[报告](docs/graduation/front_base_r1_report.md) · [复核记录](docs/graduation/front_base_r1_review.md)
+
 FRONT-MOTION-R4 结案。Codex 独立只读复核确认四项机制、盲标哈希锁与零核心 SLAM 改动，指出 Gate 4b 应以纯 `H1` 二维 `two_h1` 为基准并保护非正 `dt`（均已修复补测并重跑 `8/8 OK`），确认阻断 `FRONT-DYN-R2` 裁定稳固。[报告](docs/graduation/front_motion_r4_report.md) · [复核](docs/graduation/front_motion_r4_review.md)
 
 FRONT-MOTION-R3 结案。Codex 独立只读精简复核确认四份产物计数与背景采样隔离边界，支持暂缓定位试跑（前两次全量检查超时）。[报告](docs/graduation/front_motion_r3_report.md) · [复核](docs/graduation/front_motion_r3_review.md)

@@ -1,5 +1,7 @@
 # 当前进展
 
+FRONT-BASE-R1 结案（`closed`，`18/18` 臂隔离回放 `exit=0`，`0` 核心 SLAM 改动）。定位出 M3DGR 室内约 `20 cm` VRPN 杆臂根因（交叉去杆臂后 `Dynamic01/02` `B_lio` 达 `0.556 / 0.563 cm`，未过滤 VIO `A_raw` 拉升至 `1.534 / 1.334 cm`、`640×480` 达 `2.606 / 2.427 cm`）；室外 `Dynamic03` `640×480+th150` 降至 `17.329 cm` 且 LiDAR `>10 cm` 残差为室内 10×；静态 `Oxford` `3.597/3.504/3.681 cm`。待批 Round 2 零语义双向闭环。[报告](docs/graduation/front_base_r1_report.md) · [复核](docs/graduation/front_base_r1_review.md)
+
 FRONT-MOTION-R4 结案（`closed_limited`，`0` 核心 SLAM 改动）。协同引入 `(U,A,Z,H)` 后，已知集（`192` 点）运动检出升至 `119/138`（`46/53` 区）并救回 `D02 P25`；盲锁验证窗 `D01-val4` 达 `30/30` 运动、`11/11` 静态（全过），`D02-val4` 达 `44/44` 运动、`3/3` 静态（安全门通过），但室外 `D03-val4` 为 `24/41 < 2/3` 且因双目 `z²` 远距噪声底丢失 `F26-R3`。阻断 `FRONT-DYN-R2`，建议转向基于三维激光/地图残差的动态紧耦合路线。[报告](docs/graduation/front_motion_r4_report.md) · [复核](docs/graduation/front_motion_r4_review.md)
 
 FRONT-MOTION-R3 结案。背景参照在 D03-diag/D03-new 显著改善（`F14` 补回 9 点、轴向 `6/41→16/41`），但 D03-new 联合门因 `F42 P46` 被 `bg_pairs=9<15` 回退阻断而少检 1 区域（`13/19` vs `14/19`），D01-new 轴向 `0/29`（联合 `19/29 < 2/3`），D02 `P25` 仍误剔。未晋级定位试跑。[报告](docs/graduation/front_motion_r3_report.md) · [复核](docs/graduation/front_motion_r3_review.md)
