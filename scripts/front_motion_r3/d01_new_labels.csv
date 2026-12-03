@@ -1,0 +1,49 @@
+id,label,reason
+P01,moving,crossing walker jeans thigh
+P02,moving,crossing walker sweater/hip
+P03,static,stationary green tarp leaning on wall
+P04,static,stationary black-jacket observer behind chair
+P05,static,stationary black-jacket observer mid back
+P06,static,stationary black-jacket observer upper back
+P07,static,stationary observer holding controller on left
+P08,moving,foreground green-sweater walker moving away
+P09,moving,green-sweater walker stepping shoe
+P10,moving,green-sweater walker striding jeans
+P11,moving,green-sweater walker torso
+P12,moving,green-sweater walker stepping shoe
+P13,moving,green-sweater walker jeans
+P14,moving,green-sweater walker torso
+P15,moving,foreground green-sweater walker jeans
+P16,moving,foreground green-sweater walker back
+P17,static,background black-jacket observer standing still
+P18,moving,foreground green-sweater walker ankle/shoe
+P19,moving,foreground green-sweater walker jeans
+P20,moving,foreground green-sweater walker sweater hip
+P21,moving,foreground green-sweater walker sweater back
+P22,static,stationary black-jacket observer lower back
+P23,static,stationary black-jacket observer mid back
+P24,unknown,sleeve edge of stationary observer near net
+P25,unknown,green-sweater person pivoting/starting to turn
+P26,unknown,back sweater edge of pivoting person
+P27,moving,foreground green-sweater walker stepping right
+P28,moving,foreground green-sweater walker back
+P29,unknown,shoe/floor boundary of pivoting person
+P30,unknown,jeans of person shifting stance before stepping
+P31,unknown,sweater of person shifting stance before stepping
+P32,moving,foreground green-sweater walker striding right
+P33,moving,foreground green-sweater walker sweater
+P34,moving,foreground green-sweater walker walking forward
+P35,moving,foreground green-sweater walker back
+P36,moving,foreground green-sweater walker striding right
+P37,moving,foreground green-sweater walker walking away
+P38,moving,foreground green-sweater walker back
+P39,static,background black-jacket observer standing still on left
+P40,moving,foreground green-sweater walker stepping shoe
+P41,moving,foreground green-sweater walker jeans
+P42,moving,foreground green-sweater walker sweater
+P43,moving,foreground green-sweater walker upper back
+P44,static,stationary black-jacket observer lower back
+P45,static,stationary black-jacket observer mid back
+P46,static,stationary black-jacket observer shoulder
+P47,moving,foreground green-sweater walker moving forward
+P48,unknown,right shoulder edge of walker against net

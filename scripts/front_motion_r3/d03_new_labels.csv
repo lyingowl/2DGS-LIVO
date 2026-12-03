@@ -1,0 +1,49 @@
+id,label,reason
+P01,moving,trouser interior of advancing walker in brown jacket
+P02,moving,brown jacket interior of advancing walker
+P03,unknown,right border cropped jacket edge
+P04,moving,brown jacket shoulder of advancing walker
+P05,moving,cyclist riding leftward across plaza
+P06,moving,stepping boot of walking guard in blue vest
+P07,moving,trouser knee of walking guard
+P08,moving,hip trousers of walking guard
+P09,moving,blue vest lower torso of walking guard
+P10,moving,blue vest chest of walking guard
+P11,moving,collar/jaw of walking guard
+P12,moving,foreground cyclist shin above pedal
+P13,moving,foreground cyclist knee/trousers
+P14,unknown,gap between handlebar sleeve and sky
+P15,moving,trousers of olive-jacket walker moving right
+P16,moving,blue backpack of olive-jacket walker
+P17,moving,olive jacket sleeve of walker
+P18,moving,olive jacket upper back of walker
+P19,moving,cyclist thigh riding left-to-right
+P20,moving,cyclist shoulder riding left-to-right
+P21,unknown,leftmost grey-jacket person with unclear motion vs camera turn
+P22,moving,foreground walker calf/trousers
+P23,moving,foreground walker knee/trousers
+P24,moving,foreground walker thigh/trousers
+P25,moving,foreground walker patterned back
+P26,moving,background maroon-sweater walker jeans
+P27,moving,background maroon-sweater walker back
+P28,moving,tiger-print walker sleeve walking away
+P29,moving,tiger-print walker shoulder walking away
+P30,moving,black-hoodie walker sleeve walking away
+P31,moving,black-hoodie walker shoulder walking away
+P32,unknown,shoe and pavement boundary of approaching walker
+P33,moving,scooter rider riding away along lane
+P34,moving,tiger-print walker approaching camera
+P35,moving,tiger-print walker sleeve approaching camera
+P36,moving,yellow-jacket walker approaching camera
+P37,moving,pedestrian in black jacket walking away ahead of scooter
+P38,moving,cloud-print jacket lower back walking away
+P39,moving,cloud-print jacket mid back walking away
+P40,moving,cloud-print jacket upper back walking away
+P41,moving,cloud-print jacket sleeve walking away
+P42,moving,scooter rider riding away on left
+P43,moving,grey-hoodie walker with backpack walking away
+P44,moving,foreground teal scooter rider riding away
+P45,static,parked pink electric scooter by curb
+P46,moving,dark-coat pedestrian walking right across plaza
+P47,static,stationary traffic observer in neon vest at curb
+P48,static,stationary dark-coat observer standing beside parked bikes

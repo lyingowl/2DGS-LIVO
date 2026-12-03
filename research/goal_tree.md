@@ -151,3 +151,7 @@ closed_limited。D03 静态保护与风险达标，运动点持续剔除率不�
 ## FRONT-MOTION-R2 · G10
 
 closed_limited。D02 未增加运动区域，联合规则未晋级。[判据](../docs/graduation/front_motion_r2_prereg.md)
+
+## FRONT-MOTION-R3 · G10
+
+closed_limited。背景参照明显改善（D03-diag `F14` 补回 9 运动点，D03-new 轴向 `6/41→16/41`），但 D03-new 联合门因 `F42 P46` 回退阻断少检 1 区域（`13/19` vs `14/19`）、D01-new 轴向 `0/29`（联合 `19/29 < 2/3`）、D02 `P25` 仍误剔；未晋级定位试跑。[判据](../docs/graduation/front_motion_r3_prereg.md)

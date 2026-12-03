@@ -1,5 +1,7 @@
 # 当前研究状态（Current State）
 
+FRONT-MOTION-R3 结案。局部深度平滑+`20×20` 空间分散背景参照显著改善配对数与覆盖（D03-diag `F14` 补回 9 运动点、D03-new 轴向 `6/41→16/41`），但 D03-new 联合门因 `F42 P46` 在 `bg_pairs=9<15` 时触发 R2 回退阻断而少检 1 区域（`13/19` vs `14/19`），D01-new 轴向 `0/29`（联合 `19/29 < 2/3`），D02 `P25` 仍误剔（`|dz|=0.259 > 0.109 m`）。未晋级定位试跑。[报告](../docs/graduation/front_motion_r3_report.md) · [复核](../docs/graduation/front_motion_r3_review.md)
+
 FRONT-MOTION-R2 结案。配对深度在 D03 补回 2 个运动点（同一区域），D02 新时段未增加运动区域，反而误剔 1 个站定者点。未晋级定位试跑。 [报告](../docs/graduation/front_motion_r2_report.md) · [独审](../docs/graduation/front_motion_r2_review.md)
 
 FRONT-MOTION-R1 已结案。D03 补偿位移救回 7/7 静态点、继续剔除 11/32 运动点，风险 1/12。联合门未过，未启动定位试跑。 [报告](../docs/graduation/front_motion_r1_report.md) · [独审](../docs/graduation/front_motion_r1_review.md)
@@ -35,9 +37,9 @@ VIEW-AUDIT-R1 已有限结案。两场景在终点多数留出视角有近邻，
 
 ## In flight（运行中任务）
 
-- none。FRONT-MOTION-R2 取证及复核均已结束。
+- none。FRONT-MOTION-R3 取证及复核均已结束，残留 ROS/前端进程为 0。
 
-- 前轮 FRONT-MASK-R2 已关闭，FRONT-MASK-R1 已关闭，FRONT-DYN-R1 已关闭，宿主机清点残留进程为 0。
+- 前轮 FRONT-MOTION-R2、FRONT-MASK-R2、FRONT-MASK-R1、FRONT-DYN-R1 均已关闭，宿主机清点残留进程为 0。
 
 - 上一轮 `DIAG-CEILING-R1` 已于 2026-12-02 UTC 完成结案（Attempt #3 `diag-ceiling-plateau` 耗时 `5m 1.788 s`），`/dev/shm/diag_ceiling_r1` 已清理，GPU 0 与 ROS 均无计算或驻留任务。
 - **宿主机 GPU 锁状态提示**：台式机 RTX 3060 若仍保持 `100.00 W / 1455 MHz` 仿真锁，用户可在交接后按需恢复默认：`sudo nvidia-smi -i 0 -rgc && sudo nvidia-smi -i 0 -pl 170`（如已恢复默认则无需操作）。
