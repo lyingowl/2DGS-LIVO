@@ -12,8 +12,14 @@ from scripts.front_motion_r2.paired import pairs
 
 
 def local_depth_ptp(depth, uv):
-    x, y = (2 * uv).astype(int)
-    values = depth[max(0, y - 2):y + 3, max(0, x - 2):x + 3]
+    uv_arr = np.asarray(uv, dtype=np.float64)
+    if uv_arr[0] < 0 or uv_arr[1] < 0:
+        return None, None, 'missing'
+    x, y = (2 * uv_arr).astype(int)
+    h, w = depth.shape[:2]
+    if x >= w or y >= h:
+        return None, None, 'missing'
+    values = depth[max(0, y - 2):min(h, y + 3), max(0, x - 2):min(w, x + 3)]
     values = values[(values >= 300) & (values <= 12000)]
     if values.size < 5:
         return None, None, 'missing'
@@ -25,7 +31,17 @@ def local_depth_ptp(depth, uv):
 
 def spatial_stats(uvs, depths):
     if len(uvs) == 0:
-        return dict(cells_8x6=0, cells_16x12=0, u_span=0.0, v_span=0.0, std_u=0.0, std_v=0.0)
+        return dict(
+            cells_8x6=0,
+            cells_16x12=0,
+            u_span=0.0,
+            v_span=0.0,
+            std_u=0.0,
+            std_v=0.0,
+            z_p10=None,
+            z_med=None,
+            z_p90=None,
+        )
     arr = np.asarray(uvs, dtype=np.float64)
     z = np.asarray(depths, dtype=np.float64)
     return dict(
@@ -131,7 +147,14 @@ def old_bg_with_uv(p_in, q_in, z1, z0, R, tvec):
 
 def decide_region(two, z0, bg, bias, sigma, delta, reg_z, reg_reasons):
     if z0 is None or len(bg) < 15:
-        return dict(two=two, axial=False, joint=False, reason='no_past_depth' if z0 is None else 'background_depth')
+        return dict(
+            two=two,
+            axial=False,
+            joint=False,
+            reason='no_past_depth' if z0 is None else 'background_depth',
+            support=len(reg_z),
+            rejects=reg_reasons,
+        )
     if len(reg_z) < 3:
         return dict(two=two, axial=False, joint=False, reason='region_depth', support=len(reg_z), rejects=reg_reasons)
     vec = np.median(delta, axis=0)

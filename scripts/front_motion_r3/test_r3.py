@@ -1,4 +1,5 @@
 """Unit tests for FRONT-MOTION-R3 background surface sampling and scoring."""
+import csv
 import json
 import tempfile
 from pathlib import Path
@@ -6,8 +7,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 from scripts.front_motion_r1.motion import K
-from scripts.front_motion_r3.paired_compare import run_frame
-from scripts.front_motion_r3.score import score_dataset
+from scripts.front_motion_r3.paired_compare import local_depth_ptp, run_frame, spatial_stats
+from scripts.front_motion_r3.score import evaluate_promotion, score_dataset
 
 
 def _synth_scene(dz_region=0.0, corner_depth_edges=False, z0_present=True):
@@ -163,8 +164,62 @@ def test_score_empty_and_unblock_accounting():
         assert res['gates']['retain_old_moving_regions'] is True
 
 
+def test_local_depth_and_spatial_edge_cases():
+    depth = np.full((480, 640), 3000, dtype=np.uint16)
+    z, ptp, why = local_depth_ptp(depth, (10.0, 20.0))
+    assert z == 3.0 and ptp == 0.0 and why == 'valid'
+    assert local_depth_ptp(depth, (-1.0, 10.0)) == (None, None, 'missing')
+    assert local_depth_ptp(depth, (-0.25, 2.0)) == (None, None, 'missing')
+    assert local_depth_ptp(depth, (320.0, 10.0)) == (None, None, 'missing')
+    empty_sp = spatial_stats([], [])
+    assert set(empty_sp.keys()) == {'cells_8x6', 'cells_16x12', 'u_span', 'v_span', 'std_u', 'std_v', 'z_p10', 'z_med', 'z_p90'}
+    assert empty_sp['z_med'] is None
+
+
+def test_csv_support_fallback_and_cross_window_promotion():
+    with tempfile.TemporaryDirectory() as td:
+        p = Path(td)
+        (p / 'samples.json').write_text(json.dumps([{'id': 'F42', 'stamp': 200}]))
+        mask = np.zeros((240, 320), dtype=np.uint8)
+        mask[10:30, 10:30] = 255
+        cv2.imwrite(str(p / '200.png'), mask)
+        (p / 'paired_r3.json').write_text(json.dumps({
+            '200': {
+                'pose': True,
+                'old': {
+                    'bg_pairs': 22,
+                    'bias': -0.15,
+                    'sigma': 0.16,
+                    'spatial': spatial_stats([], []),
+                    'regions': [{'two': True, 'axial': False, 'joint': True, 'reason': 'measured', 'support': 5, 'tracks': 34, 'pix': 3.39}],
+                },
+                'new': {
+                    'bg_pairs': 9,
+                    'spatial': spatial_stats([], []),
+                    'regions': [{'two': True, 'axial': False, 'joint': False, 'reason': 'background_depth', 'tracks': 34, 'pix': 3.39}],
+                },
+            }
+        }))
+        pts = [{'id': 'P46', 'stamp': 200, 'x': 15, 'y': 15, 'label': 'moving'}]
+        res = score_dataset(p, p, pts, 'f42_')
+        rows = list(csv.DictReader((p / 'f42_scored_r3.csv').open()))
+        assert rows[0]['pairs'] == '5'
+        assert res['gates']['retain_old_moving_regions'] is False
+
+    base_gates = {'prereq': True, 'static': True, 'moving': True, 'risk': True, 'retain_old_moving_regions': True}
+    w1 = {'gates': {**base_gates, 'extra_over_two_regions': True}, 'new_vs_two_gain_regions': 1}
+    w2 = {'gates': {**base_gates, 'extra_over_two_regions': False}, 'new_vs_two_gain_regions': 0}
+    assert evaluate_promotion([w1])['qualifies'] is False
+    assert evaluate_promotion([w1, w2])['qualifies'] is True
+    assert evaluate_promotion([w2, w2])['qualifies'] is False
+    w3 = {'gates': {**base_gates, 'moving': False, 'extra_over_two_regions': False}, 'new_vs_two_gain_regions': 0}
+    assert evaluate_promotion([w1, w3])['qualifies'] is False
+
+
 if __name__ == '__main__':
     test_synthetic_static_and_axial()
     test_missing_past_depth_fallback()
     test_score_empty_and_unblock_accounting()
+    test_local_depth_and_spatial_edge_cases()
+    test_csv_support_fallback_and_cross_window_promotion()
     print('ALL_R3_UNIT_TESTS_PASS')

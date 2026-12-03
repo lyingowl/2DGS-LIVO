@@ -95,7 +95,7 @@ def score_dataset(source: Path, maskdir: Path, pts: list, out_prefix: str = ''):
                 new_dz=nw.get('dz'),
                 new_threshold=nw.get('threshold'),
                 tracks=nw.get('tracks', 0),
-                pairs=nw.get('support', 0),
+                pairs=nw.get('support', o.get('support', 0)),
                 pix=nw.get('pix'),
             )
         )
@@ -179,6 +179,27 @@ def score_dataset(source: Path, maskdir: Path, pts: list, out_prefix: str = ''):
     return res
 
 
+def evaluate_promotion(results: list, min_windows: int = 2):
+    """Evaluate preregistered Gate 1-4 across independent windows (at least one adds >=1 moving region over 2D)."""
+    if len(results) < min_windows:
+        return dict(qualifies=False, per_window_ok=False, extra_over_two_any=False, n_windows=len(results))
+    per_window_ok = all(
+        r['gates']['prereq']
+        and r['gates']['static']
+        and r['gates']['moving']
+        and r['gates']['risk']
+        and r['gates']['retain_old_moving_regions']
+        for r in results
+    )
+    extra_over_two_any = any(r['new_vs_two_gain_regions'] > 0 for r in results)
+    return dict(
+        n_windows=len(results),
+        per_window_ok=per_window_ok,
+        extra_over_two_any=extra_over_two_any,
+        qualifies=bool(per_window_ok and extra_over_two_any),
+    )
+
+
 def load_pts(points_json: Path, labels_csv: Path):
     pts = json.loads(points_json.read_text())['chosen']
     labels = list(csv.DictReader(labels_csv.open()))
@@ -198,6 +219,13 @@ if __name__ == '__main__':
         score_dataset(r2 / 'dev', r1m, d03_pts, 'diag_')
         d02_pts = load_pts(r2 / 'points.json', Path('scripts/front_motion_r2/labels.csv'))
         score_dataset(r2, r2 / 'masks', d02_pts, 'diag_')
+    elif mode == 'pair':
+        r3 = Path('output/graduation/front_motion_r3')
+        res = []
+        for sub, lbl in [('d03_new', 'd03_new_labels.csv'), ('d01_new', 'd01_new_labels.csv')]:
+            pts = load_pts(r3 / sub / 'points.json', Path('scripts/front_motion_r3') / lbl)
+            res.append(score_dataset(r3 / sub, r3 / sub / 'masks', pts))
+        print('pair_promotion:', evaluate_promotion(res))
     else:
         source, maskdir, points_json, labels_csv = map(Path, sys.argv[2:6])
         pts = load_pts(points_json, labels_csv)
