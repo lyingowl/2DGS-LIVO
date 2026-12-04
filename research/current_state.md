@@ -1,5 +1,7 @@
 # 当前研究状态（Current State）
 
+FRONT-ZERO-R2 结案（`closed`，`13/13` 隔离臂 `exit=0`，`0` 核心 SLAM 改动，Codex `PASS WITH ERRATA`）。修复全部 4 项 `FRONT-ZERO-R1` 勘误并经编译 C++/CUDA 单测验证；Stage 1 证实室外 LIO 长尾降权（`R2_lio_tail` / `R2_lio_tail_mprot` 虽降 `Dynamic03` 至 `17.3724 / 17.3052 cm`，但在 `Oxford` 使 Z 轴漂移拉高、退化 **`+7.42% / +6.89% > +3.0%`** 失败）与纯 `ncc=0.25`（未胜 `R1_Z1`）触发 **`no CPU winner`**，回退 `R2_z1_fix`（`ncc=0.5`）；Stage 2 `R2_gs_relaxed`（`alpha >= 0.65`, `d_min - z > 0.25 m`, `<= 25 m`, 精确查询位姿）使 `Dynamic01/02` 交叉杆臂 ATE 保持 **`0.6005 / 0.5976 cm`（`-60.86% / -55.20%` vs `A_raw`）**、`Dynamic03` `17.4387 cm (-0.55%)`、`Oxford` **`3.5573 cm (-1.10% <= +3.0%)`** 且零误剔（峰显存 `105.6–137.6 MiB`、`0` 因果违例），并由漏斗遥测（`Dynamic03 lio_c_alpha=0.66%`、`alpha_p50=p90=0.0`）确立室外稀疏 2DGS 覆盖天花板。下一步按计划转向 **Option B（`BACKEND-ZERO-R1`，多种子后端 `B/D/G` 闭环建图）**。[报告](../docs/graduation/front_zero_r2_report.md) · [复核](../docs/graduation/front_zero_r2_review.md)
+
 FRONT-ZERO-R1 结案（`closed`，`13/13` 隔离臂 `exit=0`，`0` 核心 SLAM 改动，Codex `PASS WITH ERRATA`）。零语义 VIO Cauchy/NCC (`Z1`) 与因果 2DGS 先验反哺 (`Z3_2dgs_prior`) 在跨序列去杆臂口径下将 `Dynamic01/02` 真实 ATE 降至 **`0.596–0.598 / 0.599–0.600 cm`（`-61.1% / -55.1%` vs `A_raw`）**，静态 `Oxford_keble_04` 为 **`3.5789 cm`（`-0.50% <= +3.0%`）** 且 0 误剔、`peak VRAM 103.6–137.6 MiB <= 6144 MiB`、`0` 因果违例；`Z2`（盲删成熟根体素未匹配点+紧密 Cauchy）触发 `Oxford +17.36%` 失败并完整留档；未去杆臂全序列原始 ATE（`-3.38% / -2.41% / -0.55%~-1.94%`）尚未突破 `-10%` 门限。下一步待用户审批：室外 `Dynamic03` 轻量化 LIO 长尾与放宽 NCC 消融，或推进 `B/D/G` 多种子闭环。[报告](../docs/graduation/front_zero_r1_report.md) · [复核](../docs/graduation/front_zero_r1_review.md)
 
 FRONT-BASE-R1 结案（`closed`，`18/18` 臂 `exit=0`，`0` 核心 SLAM 改动）。完成 `Dynamic01/02/03` + `Oxford_keble_04`（`300 s`）全量基线与零语义残差摸底，并定位交叉杆臂偏置根因：`Dynamic01/02` 去杆臂后纯 `B_lio` 达 `0.556 / 0.563 cm`（未过滤 VIO `A_raw` 为 `1.534 / 1.334 cm`、原生 `640×480` 为 `2.606 / 2.427 cm`），室外 `Dynamic03` 原生 `640×480+th150` 最优（`17.329 cm`，LiDAR `>10 cm` 为室内 10×），静态 `Oxford` `3.597 / 3.504 / 3.681 cm`。下一步待批 Round 2 零语义 2DGS 先验反哺 ESIKF。[报告](../docs/graduation/front_base_r1_report.md) · [复核](../docs/graduation/front_base_r1_review.md)
@@ -43,9 +45,7 @@ VIEW-AUDIT-R1 已有限结案。两场景在终点多数留出视角有近邻，
 
 ## In flight（运行中任务）
 
-- **FRONT-ZERO-R2（`planned / starting`）**：隔离工作副本 `output/graduation/front_zero_r2/ws`（端口 `17355`，`0` 核心 SLAM 编辑），正在建立补丁、单测与 13 臂零语义室外去长尾与 2DGS 先验细化验证；前置已结案基线见上。
-
-- FRONT-ZERO-R1、FRONT-BASE-R1、FRONT-MOTION-R4 取证及复核均已结束，残留 ROS/前端/2DGS 进程为 0。
+- none。FRONT-ZERO-R2、FRONT-ZERO-R1、FRONT-BASE-R1、FRONT-MOTION-R4 取证及复核均已结束，残留 ROS/前端/2DGS 进程为 0。
 
 - 前轮 FRONT-MOTION-R2、FRONT-MASK-R2、FRONT-MASK-R1、FRONT-DYN-R1 均已关闭，宿主机清点残留进程为 0。
 
