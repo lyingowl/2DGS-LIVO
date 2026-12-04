@@ -43,6 +43,8 @@ Resource-constrained (RTX 3060 Laptop 6 GB, 320×240, ROS 1× ~20 Hz) online, ca
 
 ## Level 2 — Step cards (granularity of a single round)
 
+G10/G15 · FRONT-ZERO-R1：closed（零语义双向闭环 Round 2；`13/13` 隔离臂 `exit=0`，`0` 核心 SLAM 修改，Codex `PASS WITH ERRATA`）。`Z1` 与因果 2DGS `Z3_2dgs_prior` 将 `Dynamic01/02` 交叉杆臂真实 ATE 降至 `0.596–0.598 / 0.599–0.600 cm`（`-61.1% / -55.1%`），`Oxford` `-0.50%` 达标零误剔、`0` 因果违例、`<=138 MiB` 显存；`Z2` 因盲删成熟根体素未匹配点触发 `Oxford +17.36%` 负结果留档；全序列未去杆臂原始 ATE（`-3.38% / -2.41% / -0.55%~-1.94%`）未过 `-10%` 门限，`G10` 保持 `open`。[预注册](../docs/graduation/front_zero_r1_prereg.md) · [报告](../docs/graduation/front_zero_r1_report.md) · [复核](../docs/graduation/front_zero_r1_review.md) · [档案](experiments/closed/FRONT-ZERO-R1/meta.md)
+
 G10 · FRONT-BASE-R1：closed（零语义双向闭环 Round 1；`18/18` 隔离回放 `exit=0`，`0` 核心 SLAM 修改）。发现 M3DGR 室内约 `20 cm` VRPN 杆臂效应并完整测清 `Dynamic01/02/03` + `Oxford_keble_04`（`300 s`）真实 `ATE`/`RPE` 与 LIO/VIO 零语义残差分布（室内瓶颈在 VIO 外点、室外 `640×480+th150` 最优且 LiDAR 重尾 10×、`G10` 保持 `open` 待 Round 2 `FRONT-ZERO-R1`）。[预注册](../docs/graduation/front_base_r1_prereg.md) · [报告](../docs/graduation/front_base_r1_report.md) · [复核](../docs/graduation/front_base_r1_review.md) · [档案](experiments/closed/FRONT-BASE-R1/meta.md)
 
 G10 · FRONT-MOTION-R4：closed_limited（纯 CPU 离线前端观测门验证，0 核心 SLAM 修改，无新 ATE；未过 `D03-val4` Gate 2/4a，阻断 `FRONT-DYN-R2`）。`192` 已知点 100% 复现 `R3_new` 且联合检出升至 `119/138`（`46/53` 区）、救回 `D02 P25`；盲锁验证窗 `D01-val4`（静态 `11/11`、运动 `30/30`、`+7` 区）与 `D02-val4`（静态 `3/3`、运动 `44/44`）达标，但室外 `D03-val4` 运动 `24/41 < 2/3` 且因远距双目 `z²` 噪声底丢 `F26-R3`（`G10` 保持 `open`）。[预注册](../docs/graduation/front_motion_r4_prereg.md) · [报告](../docs/graduation/front_motion_r4_report.md) · [复核](../docs/graduation/front_motion_r4_review.md) · [档案](experiments/closed/FRONT-MOTION-R4/meta.md)

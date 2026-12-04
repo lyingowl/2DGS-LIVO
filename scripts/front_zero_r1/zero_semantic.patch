@@ -1,0 +1,662 @@
+diff -ruN output/graduation/front_base_r1/ws/src/fast_livo/include/LIVMapper.h output/graduation/front_zero_r1/ws/src/fast_livo/include/LIVMapper.h
+--- output/graduation/front_base_r1/ws/src/fast_livo/include/LIVMapper.h	2026-12-02 23:26:12.001232682 -0800
++++ output/graduation/front_zero_r1/ws/src/fast_livo/include/LIVMapper.h	2026-12-03 22:27:59.029258591 -0800
+@@ -51,6 +51,18 @@
+   bool front_publish = false, front_visual = false, front_laser = false;
+   uint64_t front_stamp = 0;
+   int front_removed = 0;
++  bool zero_vio_robust = false, zero_lio_robust = false, zero_lio_map_protect = false;
++  double zero_vio_delta = 10.0, zero_vio_ncc_thre = 0.5;
++  double zero_lio_cauchy_c = 2.0, zero_lio_map_res_m = 0.10;
++  std::string zero_2dgs_socket;
++  double zero_gs_alpha_thr = 0.85, zero_gs_depth_gap = 0.25, zero_gs_edge_thr = 0.25;
++  int zero_gs_sock_fd = -1;
++  uint64_t zero_last_epoch_ns = 0;
++  uint64_t zero_cur_epoch_ns = 0;
++  bool zero_gs_epoch_pending = false;
++  double zero_last_gs_query_ms = 0.0, zero_last_gs_update_ms = 0.0;
++  void zeroQueryPrior();
++  void zeroSendUpdate();
+   void frontGate();
+   void frontRecord(char mode, int count, int removed, double ms);
+   LIVMapper(ros::NodeHandle &nh);
+diff -ruN output/graduation/front_base_r1/ws/src/fast_livo/include/vio.h output/graduation/front_zero_r1/ws/src/fast_livo/include/vio.h
+--- output/graduation/front_base_r1/ws/src/fast_livo/include/vio.h	2026-12-02 23:26:12.001232682 -0800
++++ output/graduation/front_zero_r1/ws/src/fast_livo/include/vio.h	2026-12-03 22:27:53.465256682 -0800
+@@ -90,6 +90,21 @@
+   std::vector<float> front_patch_errs;
+   int front_cand_checked = 0;
+   int front_rej_outlier = 0;
++  bool zero_vio_robust = false;
++  double zero_vio_delta = 10.0;
++  double zero_vio_ncc_thre = 0.5;
++  int zero_ncc_rej = 0;
++  int zero_prior_rej = 0;
++  int zero_map_skip = 0;
++  int zero_rollback_cnt = 0;
++  double zero_eff_weight_sum = 0.0;
++  std::vector<double> zero_prior_weights;
++  bool zero_gs_valid = false;
++  int zero_gs_w = 0, zero_gs_h = 0;
++  double zero_gs_fx = 0.0, zero_gs_fy = 0.0, zero_gs_cx = 0.0, zero_gs_cy = 0.0;
++  double zero_gs_alpha_thr = 0.85, zero_gs_depth_gap = 0.25, zero_gs_edge_thr = 0.25;
++  std::vector<float> zero_gs_depth, zero_gs_alpha;
++  bool queryPriorConflict3D(const V3D &p_c) const;
+   vk::AbstractCamera *cam;
+   vk::PinholeCamera *pinhole_cam;
+   StatesGroup *state;
+diff -ruN output/graduation/front_base_r1/ws/src/fast_livo/include/voxel_map.h output/graduation/front_zero_r1/ws/src/fast_livo/include/voxel_map.h
+--- output/graduation/front_base_r1/ws/src/fast_livo/include/voxel_map.h	2026-10-25 23:41:14.000000000 -0700
++++ output/graduation/front_zero_r1/ws/src/fast_livo/include/voxel_map.h	2026-12-03 22:27:56.905257860 -0800
+@@ -64,6 +64,7 @@
+   double eigen_value_;
+   bool is_valid_;
+   float dis_to_plane_;
++  int pv_idx_ = -1;
+ } PointToPlane;
+ 
+ typedef struct VoxelPlane
+@@ -221,6 +222,15 @@
+   std::vector<M3D> body_cov_list_;
+   std::vector<pointWithVar> pv_list_;
+   std::vector<PointToPlane> ptpl_list_;
++  bool zero_lio_robust = false;
++  double zero_lio_cauchy_c = 2.0;
++  bool zero_lio_map_protect = false;
++  double zero_lio_map_res_m = 0.10;
++  int zero_lio_prior_veto_cnt = 0;
++  int zero_lio_map_skip_cnt = 0;
++  double zero_lio_eff_weight_sum = 0.0;
++  std::vector<uint8_t> pv_prior_veto_;
++  std::vector<uint8_t> pv_dynamic_mask_;
+ 
+   VoxelMapManager(VoxelMapConfig &config_setting, std::unordered_map<VOXEL_LOCATION, VoxelOctoTree *> &voxel_map)
+       : config_setting_(config_setting), voxel_map_(voxel_map)
+diff -ruN output/graduation/front_base_r1/ws/src/fast_livo/src/LIVMapper.cpp output/graduation/front_zero_r1/ws/src/fast_livo/src/LIVMapper.cpp
+--- output/graduation/front_base_r1/ws/src/fast_livo/src/LIVMapper.cpp	2026-12-02 23:26:12.005232102 -0800
++++ output/graduation/front_zero_r1/ws/src/fast_livo/src/LIVMapper.cpp	2026-12-03 22:30:29.409315456 -0800
+@@ -11,8 +11,13 @@
+ */
+ 
+ #include "LIVMapper.h"
++#include <chrono>
++#include <cstring>
+ #include <pcl/filters/impl/voxel_grid.hpp>
+ #include <pcl/impl/pcl_base.hpp>
++#include <sys/socket.h>
++#include <sys/un.h>
++#include <unistd.h>
+ 
+ template class pcl::PCLBase<PointXYZRGBWithNormal>;
+ template class pcl::VoxelGrid<PointXYZRGBWithNormal>;
+@@ -46,6 +51,17 @@
+     front_diag_log.open(diag_path);
+     if (!front_diag_log) throw std::runtime_error("cannot open front diag log");
+   }
++  nh.param("front/zero_vio_robust", zero_vio_robust, false);
++  nh.param("front/zero_vio_delta", zero_vio_delta, 10.0);
++  nh.param("front/zero_vio_ncc_thre", zero_vio_ncc_thre, 0.5);
++  nh.param("front/zero_lio_robust", zero_lio_robust, false);
++  nh.param("front/zero_lio_cauchy_c", zero_lio_cauchy_c, 2.0);
++  nh.param("front/zero_lio_map_protect", zero_lio_map_protect, false);
++  nh.param("front/zero_lio_map_res_m", zero_lio_map_res_m, 0.10);
++  nh.param<std::string>("front/zero_2dgs_socket", zero_2dgs_socket, "");
++  nh.param("front/zero_gs_alpha_thr", zero_gs_alpha_thr, 0.85);
++  nh.param("front/zero_gs_depth_gap", zero_gs_depth_gap, 0.25);
++  nh.param("front/zero_gs_edge_thr", zero_gs_edge_thr, 0.25);
+   if (front_visual || front_laser) {
+     std::ifstream input(regions);
+     uint64_t stamp;
+@@ -82,7 +98,12 @@
+   path.header.frame_id = "camera_init";
+ }
+ 
+-LIVMapper::~LIVMapper() {}
++LIVMapper::~LIVMapper() {
++  if (zero_gs_sock_fd >= 0) {
++    ::close(zero_gs_sock_fd);
++    zero_gs_sock_fd = -1;
++  }
++}
+ 
+ void LIVMapper::readParameters(ros::NodeHandle &nh)
+ {
+@@ -189,7 +210,17 @@
+   vio_manager->colmap_output_en = colmap_output_en;
+   vio_manager->feat_map_max_frame_age = feat_map_max_frame_age;
+   vio_manager->feat_map_prune_interval = feat_map_prune_interval;
++  vio_manager->zero_vio_robust = zero_vio_robust;
++  vio_manager->zero_vio_delta = zero_vio_delta;
++  vio_manager->zero_vio_ncc_thre = zero_vio_ncc_thre;
++  vio_manager->zero_gs_alpha_thr = zero_gs_alpha_thr;
++  vio_manager->zero_gs_depth_gap = zero_gs_depth_gap;
++  vio_manager->zero_gs_edge_thr = zero_gs_edge_thr;
+   vio_manager->initializeVIO();
++  voxelmap_manager->zero_lio_robust = zero_lio_robust;
++  voxelmap_manager->zero_lio_cauchy_c = zero_lio_cauchy_c;
++  voxelmap_manager->zero_lio_map_protect = zero_lio_map_protect;
++  voxelmap_manager->zero_lio_map_res_m = zero_lio_map_res_m;
+ 
+   p_imu->set_extrinsic(extT, extR);
+   p_imu->set_gyr_cov_scale(V3D(gyr_cov, gyr_cov, gyr_cov));
+@@ -343,6 +374,7 @@
+     
+   if (pcl_w_wait_pub->empty() || (pcl_w_wait_pub == nullptr)) 
+   {
++    zero_gs_epoch_pending = false;
+     std::cout << "[ VIO ] No point!!!" << std::endl;
+     return;
+   }
+@@ -359,6 +391,9 @@
+   }
+ 
+   vio_manager->processFrame(LidarMeasures.measures.back().img, _pv_list, voxelmap_manager->voxel_map_, LidarMeasures.last_lio_update_time - _first_lidar_time);
++  if (!zero_2dgs_socket.empty() && zero_gs_epoch_pending) {
++    zeroSendUpdate();
++  }
+   frontRecord('V', vio_manager->total_points, vio_manager->front_removed, vio_manager->front_filter_ms);
+   if (front_publish) {
+     Eigen::Quaterniond q(_state.rot_end);
+@@ -436,6 +471,11 @@
+   }
+ 
+   double t1 = omp_get_wtime();
++  voxelmap_manager->pv_prior_veto_.clear();
++  voxelmap_manager->zero_lio_prior_veto_cnt = 0;
++  if (!zero_2dgs_socket.empty()) {
++    zeroQueryPrior();
++  }
+ 
+   voxelmap_manager->StateEstimation(state_propagat);
+   _state = voxelmap_manager->state_;
+@@ -494,9 +534,21 @@
+           (-point_crossmat) * _state.cov.block<3, 3>(0, 0) * (-point_crossmat).transpose() + _state.cov.block<3, 3>(3, 3);
+     voxelmap_manager->pv_list_[i].var = var;
+   }
+-  voxelmap_manager->UpdateVoxelMap(voxelmap_manager->pv_list_);
+-  std::cout << "[ LIO ] Update Voxel Map" << std::endl;
+-  _pv_list = voxelmap_manager->pv_list_;
++  if (zero_lio_map_protect || !zero_2dgs_socket.empty()) {
++    std::vector<pointWithVar> pv_clean;
++    pv_clean.reserve(voxelmap_manager->pv_list_.size());
++    for (size_t i = 0; i < voxelmap_manager->pv_list_.size(); ++i) {
++      if (i < voxelmap_manager->pv_dynamic_mask_.size() && voxelmap_manager->pv_dynamic_mask_[i]) continue;
++      pv_clean.push_back(voxelmap_manager->pv_list_[i]);
++    }
++    voxelmap_manager->UpdateVoxelMap(pv_clean);
++    std::cout << "[ LIO ] Update Voxel Map (filtered " << pv_clean.size() << "/" << voxelmap_manager->pv_list_.size() << ")" << std::endl;
++    _pv_list.swap(pv_clean);
++  } else {
++    voxelmap_manager->UpdateVoxelMap(voxelmap_manager->pv_list_);
++    std::cout << "[ LIO ] Update Voxel Map" << std::endl;
++    _pv_list = voxelmap_manager->pv_list_;
++  }
+   
+   double t4 = omp_get_wtime();
+ 
+@@ -1725,9 +1777,161 @@
+                    << ' ' << vio_manager->front_cand_checked << ' ' << count << ' ' << vio_manager->front_rej_outlier
+                    << ' ' << std::setprecision(4) << mean << ' ' << p90 << ' ' << p99
+                    << ' ' << c78 << ' ' << c150 << ' ' << c300 << ' ' << c1000 << '\n';
++    if (zero_vio_robust || zero_lio_robust || !zero_2dgs_socket.empty()) {
++      int lio_veto = voxelmap_manager ? voxelmap_manager->zero_lio_prior_veto_cnt : 0;
++      int lio_skip = voxelmap_manager ? voxelmap_manager->zero_lio_map_skip_cnt : 0;
++      double lio_w = voxelmap_manager ? voxelmap_manager->zero_lio_eff_weight_sum : 0.0;
++      front_diag_log << std::fixed << std::setprecision(9) << 'Z' << ' ' << LidarMeasures.last_lio_update_time
++                     << ' ' << vio_manager->zero_ncc_rej << ' ' << vio_manager->zero_prior_rej
++                     << ' ' << vio_manager->zero_rollback_cnt << ' ' << vio_manager->zero_map_skip
++                     << ' ' << std::setprecision(4) << vio_manager->zero_eff_weight_sum
++                     << ' ' << lio_veto << ' ' << lio_skip << ' ' << lio_w
++                     << ' ' << zero_last_gs_query_ms << ' ' << zero_last_gs_update_ms << '\n';
++    }
++  }
++}
++
++namespace {
++#pragma pack(push, 1)
++struct ZeroQueryReq { uint8_t op; uint64_t stamp_ns; double Rcw[9]; double Pcw[3]; };
++struct ZeroQueryResp { uint8_t valid; int32_t w; int32_t h; double fx; double fy; double cx; double cy; };
++struct ZeroUpdateReq {
++  uint8_t op; uint64_t stamp_ns; double Rcw[9]; double Pcw[3];
++  uint32_t n_pts; int32_t w; int32_t h; int32_t c;
++};
++#pragma pack(pop)
++
++void zeroWriteAll(int fd, const void *buf, size_t n) {
++  const uint8_t *p = static_cast<const uint8_t *>(buf);
++  size_t off = 0;
++  while (off < n) {
++    ssize_t w = ::send(fd, p + off, n - off, 0);
++    if (w <= 0) throw std::runtime_error("zero_2dgs_socket send failed");
++    off += static_cast<size_t>(w);
++  }
++}
++
++void zeroReadAll(int fd, void *buf, size_t n) {
++  uint8_t *p = static_cast<uint8_t *>(buf);
++  size_t off = 0;
++  while (off < n) {
++    ssize_t r = ::recv(fd, p + off, n - off, 0);
++    if (r <= 0) throw std::runtime_error("zero_2dgs_socket recv failed");
++    off += static_cast<size_t>(r);
++  }
++}
++
++int zeroConnectSocket(const std::string &path) {
++  int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
++  if (fd < 0) throw std::runtime_error("cannot create AF_UNIX socket");
++  sockaddr_un addr;
++  std::memset(&addr, 0, sizeof(addr));
++  addr.sun_family = AF_UNIX;
++  if (path.size() >= sizeof(addr.sun_path)) {
++    ::close(fd);
++    throw std::runtime_error("zero_2dgs_socket path too long");
++  }
++  std::strncpy(addr.sun_path, path.c_str(), sizeof(addr.sun_path) - 1);
++  if (::connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) != 0) {
++    ::close(fd);
++    throw std::runtime_error("cannot connect to zero_2dgs_socket: " + path);
++  }
++  return fd;
++}
++}  // namespace
++
++void LIVMapper::zeroQueryPrior()
++{
++  auto t0 = std::chrono::steady_clock::now();
++  if (zero_gs_sock_fd < 0) zero_gs_sock_fd = zeroConnectSocket(zero_2dgs_socket);
++  uint64_t epoch_ns = (front_stamp > 0)
++      ? front_stamp
++      : static_cast<uint64_t>(std::llround(LidarMeasures.last_lio_update_time * 1e9));
++  M3D Rcw_p = vio_manager->Rci * state_propagat.rot_end.transpose();
++  V3D Pcw_p = -Rcw_p * state_propagat.pos_end + vio_manager->Pci;
++  ZeroQueryReq req;
++  req.op = 'Q';
++  req.stamp_ns = epoch_ns;
++  for (int r = 0; r < 3; ++r)
++    for (int c = 0; c < 3; ++c)
++      req.Rcw[r * 3 + c] = Rcw_p(r, c);
++  for (int i = 0; i < 3; ++i) req.Pcw[i] = Pcw_p(i);
++  zeroWriteAll(zero_gs_sock_fd, &req, sizeof(req));
++  ZeroQueryResp resp;
++  zeroReadAll(zero_gs_sock_fd, &resp, sizeof(resp));
++  if (resp.valid != 0 && resp.w > 0 && resp.h > 0) {
++    size_t n_pix = static_cast<size_t>(resp.w) * static_cast<size_t>(resp.h);
++    vio_manager->zero_gs_depth.resize(n_pix);
++    vio_manager->zero_gs_alpha.resize(n_pix);
++    zeroReadAll(zero_gs_sock_fd, vio_manager->zero_gs_depth.data(), n_pix * sizeof(float));
++    zeroReadAll(zero_gs_sock_fd, vio_manager->zero_gs_alpha.data(), n_pix * sizeof(float));
++    vio_manager->zero_gs_w = resp.w;
++    vio_manager->zero_gs_h = resp.h;
++    vio_manager->zero_gs_fx = resp.fx;
++    vio_manager->zero_gs_fy = resp.fy;
++    vio_manager->zero_gs_cx = resp.cx;
++    vio_manager->zero_gs_cy = resp.cy;
++    vio_manager->zero_gs_valid = true;
++  } else {
++    vio_manager->zero_gs_valid = false;
++  }
++  zero_cur_epoch_ns = epoch_ns;
++  zero_gs_epoch_pending = true;
++  zero_last_gs_query_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
++  if (vio_manager->zero_gs_valid && feats_down_body) {
++    voxelmap_manager->pv_prior_veto_.assign(feats_down_body->size(), 0);
++    int veto_cnt = 0;
++    for (size_t i = 0; i < feats_down_body->size(); ++i) {
++      const auto &p = feats_down_body->points[i];
++      V3D c = vio_manager->Rcl * V3D(p.x, p.y, p.z) + vio_manager->Pcl;
++      if (vio_manager->queryPriorConflict3D(c)) {
++        voxelmap_manager->pv_prior_veto_[i] = 1;
++        ++veto_cnt;
++      }
++    }
++    voxelmap_manager->zero_lio_prior_veto_cnt = veto_cnt;
+   }
+ }
+ 
++void LIVMapper::zeroSendUpdate()
++{
++  auto t0 = std::chrono::steady_clock::now();
++  if (zero_gs_sock_fd < 0) zero_gs_sock_fd = zeroConnectSocket(zero_2dgs_socket);
++  M3D Rcw_post = vio_manager->Rci * _state.rot_end.transpose();
++  V3D Pcw_post = -Rcw_post * _state.pos_end + vio_manager->Pci;
++  cv::Mat img_bgr = vio_manager->img_rgb;
++  if (img_bgr.channels() == 1) cv::cvtColor(img_bgr, img_bgr, cv::COLOR_GRAY2BGR);
++  if (!img_bgr.isContinuous()) img_bgr = img_bgr.clone();
++  std::vector<float> pts_xyz;
++  pts_xyz.reserve(_pv_list.size() * 3);
++  for (const auto &pv : _pv_list) {
++    pts_xyz.push_back(static_cast<float>(pv.point_w(0)));
++    pts_xyz.push_back(static_cast<float>(pv.point_w(1)));
++    pts_xyz.push_back(static_cast<float>(pv.point_w(2)));
++  }
++  ZeroUpdateReq req;
++  req.op = 'U';
++  req.stamp_ns = zero_cur_epoch_ns;
++  for (int r = 0; r < 3; ++r)
++    for (int c = 0; c < 3; ++c)
++      req.Rcw[r * 3 + c] = Rcw_post(r, c);
++  for (int i = 0; i < 3; ++i) req.Pcw[i] = Pcw_post(i);
++  req.n_pts = static_cast<uint32_t>(_pv_list.size());
++  req.w = img_bgr.cols;
++  req.h = img_bgr.rows;
++  req.c = img_bgr.channels();
++  zeroWriteAll(zero_gs_sock_fd, &req, sizeof(req));
++  if (!pts_xyz.empty()) zeroWriteAll(zero_gs_sock_fd, pts_xyz.data(), pts_xyz.size() * sizeof(float));
++  size_t img_bytes = static_cast<size_t>(req.w) * static_cast<size_t>(req.h) * static_cast<size_t>(req.c);
++  if (img_bytes > 0) zeroWriteAll(zero_gs_sock_fd, img_bgr.data, img_bytes);
++  uint8_t ack = 0;
++  zeroReadAll(zero_gs_sock_fd, &ack, 1);
++  if (ack != 'K') throw std::runtime_error("unexpected 2dgs update ack");
++  zero_gs_epoch_pending = false;
++  zero_last_epoch_ns = zero_cur_epoch_ns;
++  zero_last_gs_update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
++}
++
+ void LIVMapper::frontGate()
+ {
+   const auto it = front_regions.find(front_stamp);
+diff -ruN output/graduation/front_base_r1/ws/src/fast_livo/src/vio.cpp output/graduation/front_zero_r1/ws/src/fast_livo/src/vio.cpp
+--- output/graduation/front_base_r1/ws/src/fast_livo/src/vio.cpp	2026-12-02 23:26:12.005232102 -0800
++++ output/graduation/front_zero_r1/ws/src/fast_livo/src/vio.cpp	2026-12-03 22:28:45.201275017 -0800
+@@ -20,6 +20,34 @@
+   // downSizeFilter.setLeafSize(0.2, 0.2, 0.2);
+ }
+ 
++bool VIOManager::queryPriorConflict3D(const V3D &p_c) const
++{
++  if (!zero_gs_valid || zero_gs_w <= 2 || zero_gs_h <= 2 || p_c.z() <= 0.3) return false;
++  const double u = zero_gs_fx * p_c.x() / p_c.z() + zero_gs_cx;
++  const double v = zero_gs_fy * p_c.y() / p_c.z() + zero_gs_cy;
++  const int ix = static_cast<int>(std::lround(u));
++  const int iy = static_cast<int>(std::lround(v));
++  if (ix < 1 || ix > zero_gs_w - 2 || iy < 1 || iy > zero_gs_h - 2) return false;
++  const size_t idx = static_cast<size_t>(iy) * static_cast<size_t>(zero_gs_w) + static_cast<size_t>(ix);
++  if (idx >= zero_gs_depth.size() || idx >= zero_gs_alpha.size()) return false;
++  const float d0 = zero_gs_depth[idx];
++  const float a0 = zero_gs_alpha[idx];
++  if (a0 < zero_gs_alpha_thr || d0 <= 0.3f) return false;
++  float d_min = d0, d_max = d0;
++  for (int dy = -1; dy <= 1; ++dy) {
++    for (int dx = -1; dx <= 1; ++dx) {
++      const size_t k = static_cast<size_t>(iy + dy) * static_cast<size_t>(zero_gs_w) + static_cast<size_t>(ix + dx);
++      const float ak = zero_gs_alpha[k];
++      const float dk = zero_gs_depth[k];
++      if (ak < zero_gs_alpha_thr || dk <= 0.3f) return false;
++      if (dk < d_min) d_min = dk;
++      if (dk > d_max) d_max = dk;
++    }
++  }
++  if ((d_max - d_min) > zero_gs_edge_thr) return false;
++  return (static_cast<double>(d0) - p_c.z()) > zero_gs_depth_gap;
++}
++
+ VIOManager::~VIOManager()
+ {
+   delete visual_submap;
+@@ -447,6 +475,12 @@
+   front_patch_errs.clear();
+   front_cand_checked = 0;
+   front_rej_outlier = 0;
++  zero_prior_weights.clear();
++  zero_ncc_rej = 0;
++  zero_prior_rej = 0;
++  zero_map_skip = 0;
++  zero_rollback_cnt = 0;
++  zero_eff_weight_sum = 0.0;
+ 
+   // Controls whether to include the visual submap from the previous frame.
+   sub_feat_map.clear();
+@@ -850,6 +884,15 @@
+           continue;
+         }
+       }
++      if (zero_vio_robust && !ncc_en && zero_vio_ncc_thre > -1.0)
++      {
++        double ncc = calculateNCC(patch_wrap.data(), patch_buffer.data(), patch_size_total);
++        if (ncc < zero_vio_ncc_thre)
++        {
++          ++zero_ncc_rej;
++          continue;
++        }
++      }
+ 
+       front_patch_errs.push_back(error / static_cast<float>(patch_size_total));
+       ++front_cand_checked;
+@@ -861,6 +904,15 @@
+         ++front_removed;
+         continue;
+       }
++      double wp = 1.0;
++      if (zero_gs_valid) {
++        V3D pf_cur = new_frame_->T_f_w_ * pt->pos_;
++        if (queryPriorConflict3D(pf_cur)) {
++          wp = 0.05;
++          ++zero_prior_rej;
++        }
++      }
++      zero_prior_weights.push_back(wp);
+       visual_submap->voxel_points.push_back(pt);
+       visual_submap->propa_errors.push_back(error);
+       visual_submap->search_levels.push_back(search_level);
+@@ -1052,6 +1104,24 @@
+     {
+       float *patch_temp = new float[patch_size_total];
+       getImagePatch(img, pc, patch_temp, 0);
++      if (zero_vio_robust) {
++        bool prior_bad = (i < (int)zero_prior_weights.size() && zero_prior_weights[i] < 0.5);
++        double final_mse = 0.0;
++        if (i < (int)visual_submap->warp_patch.size() && i < (int)visual_submap->inv_expo_list.size()) {
++          const auto &wp = visual_submap->warp_patch[i];
++          double ire = visual_submap->inv_expo_list[i];
++          for (int k = 0; k < patch_size_total; ++k) {
++            double diff = state->inv_expo_time * patch_temp[k] - ire * wp[k];
++            final_mse += diff * diff;
++          }
++          final_mse /= static_cast<double>(patch_size_total);
++        }
++        if (prior_bad || final_mse > 2.0 * zero_vio_delta * zero_vio_delta) {
++          delete[] patch_temp;
++          ++zero_map_skip;
++          continue;
++        }
++      }
+       update_num += 1;
+       update_flag[i] = 1;
+       Vector3d f = cam->cam2world(pc);
+@@ -1644,13 +1714,15 @@
+     
+     float error = 0.0;
+     int n_meas = 0;
++    double w_sum = 0.0;
++    double robust_loss = 0.0;
+     // int max_threads = omp_get_max_threads();
+     // int desired_threads = std::min(max_threads, total_points);
+     // omp_set_num_threads(desired_threads);
+   
+     #ifdef MP_EN
+       omp_set_num_threads(MP_PROC_NUM);
+-      #pragma omp parallel for reduction(+:error, n_meas)
++      #pragma omp parallel for reduction(+:error, n_meas, w_sum, robust_loss)
+     #endif
+     for (int i = 0; i < total_points; i++)
+     {
+@@ -1730,9 +1802,25 @@
+       }
+       visual_submap->errors[i] = patch_error;
+       error += patch_error;
++      if (zero_vio_robust) {
++        double pmse = static_cast<double>(patch_error) / static_cast<double>(patch_size_total);
++        double w_prior = (i < (int)zero_prior_weights.size()) ? zero_prior_weights[i] : 1.0;
++        double d2 = zero_vio_delta * zero_vio_delta;
++        double w_i = w_prior / (1.0 + pmse / d2);
++        double sw = std::sqrt(w_i);
++        int row0 = i * patch_size_total;
++        H_sub.block(row0, 0, patch_size_total, exposure_estimate_en ? 7 : 6) *= sw;
++        z.segment(row0, patch_size_total) *= sw;
++        w_sum += w_i;
++        robust_loss += w_prior * d2 * std::log(1.0 + pmse / d2);
++      }
+     }
+ 
+-    error = error / n_meas;
++    if (zero_vio_robust) {
++      error = (total_points > 0) ? static_cast<float>(robust_loss / total_points) : 0.0f;
++    } else {
++      error = error / n_meas;
++    }
+     
+     compute_jacobian_time += omp_get_wtime() - t1;
+ 
+@@ -1744,10 +1832,16 @@
+ 
+     double t3 = omp_get_wtime();
+ 
+-    if (error <= last_error)
++    if (zero_vio_robust && w_sum < 1e-6)
++    {
++      if (iteration == 0 && level == patch_pyrimid_level - 1) G.setZero();
++      EKF_end = true;
++    }
++    else if (error <= last_error)
+     {
+       old_state = (*state);
+       last_error = error;
++      if (zero_vio_robust && level == 0) zero_eff_weight_sum = w_sum;
+ 
+       // K = (H.transpose() / img_point_cov * H + state->cov.inverse()).inverse() * H.transpose() / img_point_cov; auto
+       // vec = (*state_propagat) - (*state); G = K*H;
+@@ -1776,6 +1870,7 @@
+     else
+     {
+       (*state) = old_state;
++      if (zero_vio_robust) ++zero_rollback_cnt;
+       EKF_end = true;
+     }
+ 
+diff -ruN output/graduation/front_base_r1/ws/src/fast_livo/src/voxel_map.cpp output/graduation/front_zero_r1/ws/src/fast_livo/src/voxel_map.cpp
+--- output/graduation/front_base_r1/ws/src/fast_livo/src/voxel_map.cpp	2026-10-26 00:31:28.000000000 -0700
++++ output/graduation/front_zero_r1/ws/src/fast_livo/src/voxel_map.cpp	2026-12-03 22:29:15.009286130 -0800
+@@ -405,6 +405,7 @@
+       total_residual += fabs(ptpl_list_[i].dis_to_plane_);
+     }
+     effct_feat_num_ = ptpl_list_.size();
++    if (effct_feat_num_ == 0) break;
+     cout << "[ LIO ] Raw feature num: " << feats_undistort_->size() << ", downsampled feature num:" << feats_down_size_ 
+          << " effective feature num: " << effct_feat_num_ << " average residual: " << total_residual / effct_feat_num_ << endl;
+ 
+@@ -415,6 +416,7 @@
+     VectorXd R_inv(effct_feat_num_);
+     VectorXd meas_vec(effct_feat_num_);
+     meas_vec.setZero();
++    double eff_w_sum = 0.0;
+     for (int i = 0; i < effct_feat_num_; i++)
+     {
+       auto &ptpl = ptpl_list_[i];
+@@ -432,26 +434,24 @@
+       J_nq.block<1, 3>(0, 3) = -ptpl_list_[i].normal_;
+ 
+       M3D var;
+-      // V3D normal_b = state_.rot_end.inverse() * ptpl_list_[i].normal_;
+-      // V3D point_b = ptpl_list_[i].point_b_;
+-      // double cos_theta = fabs(normal_b.dot(point_b) / point_b.norm());
+-      // ptpl_list_[i].body_cov_ = ptpl_list_[i].body_cov_ * (1.0 / cos_theta) * (1.0 / cos_theta);
+-
+-      // point_w cov
+-      // var = state_propagat.rot_end * extR_ * ptpl_list_[i].body_cov_ * (state_propagat.rot_end * extR_).transpose() +
+-      //       state_propagat.cov.block<3, 3>(3, 3) + (-point_crossmat) * state_propagat.cov.block<3, 3>(0, 0) * (-point_crossmat).transpose();
+-
+-      // point_w cov (another_version)
+-      // var = state_propagat.rot_end * extR_ * ptpl_list_[i].body_cov_ * (state_propagat.rot_end * extR_).transpose() +
+-      //       state_propagat.cov.block<3, 3>(3, 3) - point_crossmat * state_propagat.cov.block<3, 3>(0, 0) * point_crossmat;
+-
+-      // point_body cov
+       var = state_propagat.rot_end * extR_ * ptpl_list_[i].body_cov_ * (state_propagat.rot_end * extR_).transpose();
+ 
+       double sigma_l = J_nq * ptpl_list_[i].plane_var_ * J_nq.transpose();
+-
+-      R_inv(i) = 1.0 / (0.001 + sigma_l + ptpl_list_[i].normal_.transpose() * var * ptpl_list_[i].normal_);
+-      // R_inv(i) = 1.0 / (sigma_l + ptpl_list_[i].normal_.transpose() * var * ptpl_list_[i].normal_);
++      double var_tot = 0.001 + sigma_l + ptpl_list_[i].normal_.transpose() * var * ptpl_list_[i].normal_;
++      double base_r_inv = 1.0 / var_tot;
++      int pid = ptpl_list_[i].pv_idx_;
++      if (pid >= 0 && pid < (int)pv_prior_veto_.size() && pv_prior_veto_[pid]) {
++        R_inv(i) = 0.0;
++      } else if (zero_lio_robust) {
++        double m = std::fabs(ptpl_list_[i].dis_to_plane_) * std::sqrt(base_r_inv);
++        double c = zero_lio_cauchy_c;
++        double w_l = std::max(1e-4, 1.0 / (1.0 + (m / c) * (m / c)));
++        R_inv(i) = base_r_inv * w_l;
++        eff_w_sum += w_l;
++      } else {
++        R_inv(i) = base_r_inv;
++        eff_w_sum += 1.0;
++      }
+ 
+       /*** calculate the Measuremnt Jacobian matrix H ***/
+       V3D A(point_crossmat * state_.rot_end.transpose() * ptpl_list_[i].normal_);
+@@ -460,6 +460,7 @@
+           ptpl_list_[i].normal_[1] * R_inv(i), ptpl_list_[i].normal_[2] * R_inv(i);
+       meas_vec(i) = -ptpl_list_[i].dis_to_plane_;
+     }
++    zero_lio_eff_weight_sum = eff_w_sum;
+     EKF_stop_flg = false;
+     flg_EKF_converged = false;
+     /*** Iterative Kalman Filter Update ***/
+@@ -503,6 +504,40 @@
+     if (EKF_stop_flg) break;
+   }
+ 
++  pv_dynamic_mask_.assign(pv_list_.size(), 0);
++  for (size_t k = 0; k < pv_prior_veto_.size() && k < pv_dynamic_mask_.size(); ++k) {
++    if (pv_prior_veto_[k]) pv_dynamic_mask_[k] = 1;
++  }
++  if (zero_lio_map_protect) {
++    std::vector<uint8_t> matched(pv_list_.size(), 0);
++    for (const auto &ptpl : ptpl_list_) {
++      if (ptpl.pv_idx_ >= 0 && ptpl.pv_idx_ < (int)pv_list_.size()) {
++        matched[ptpl.pv_idx_] = 1;
++        if (std::fabs(ptpl.dis_to_plane_) > zero_lio_map_res_m) {
++          pv_dynamic_mask_[ptpl.pv_idx_] = 1;
++        }
++      }
++    }
++    double voxel_size = config_setting_.max_voxel_size_;
++    for (size_t k = 0; k < pv_list_.size(); ++k) {
++      if (matched[k] || pv_dynamic_mask_[k]) continue;
++      float loc_xyz[3];
++      for (int j = 0; j < 3; ++j) {
++        loc_xyz[j] = pv_list_[k].point_w[j] / voxel_size;
++        if (loc_xyz[j] < 0) loc_xyz[j] -= 1.0f;
++      }
++      VOXEL_LOCATION pos((int64_t)loc_xyz[0], (int64_t)loc_xyz[1], (int64_t)loc_xyz[2]);
++      auto it = voxel_map_.find(pos);
++      if (it != voxel_map_.end() && it->second->plane_ptr_ != nullptr &&
++          it->second->plane_ptr_->is_plane_ && it->second->plane_ptr_->points_size_ >= 15) {
++        pv_dynamic_mask_[k] = 1;
++      }
++    }
++  }
++  int skip_cnt = 0;
++  for (uint8_t flag : pv_dynamic_mask_) if (flag) ++skip_cnt;
++  zero_lio_map_skip_cnt = skip_cnt;
++
+   // double t2 = omp_get_wtime();
+   // scan_count++;
+   // ekf_time = t2 - t0 - build_residual_time;
+@@ -665,6 +700,7 @@
+   #endif
+   for (int i = 0; i < index.size(); i++)
+   {
++    if (i < (int)pv_prior_veto_.size() && pv_prior_veto_[i]) { continue; }
+     pointWithVar &pv = pv_list[i];
+     float loc_xyz[3];
+     for (int j = 0; j < 3; j++)
+@@ -695,6 +731,7 @@
+       }
+       if (is_sucess)
+       {
++        single_ptpl.pv_idx_ = i;
+         mylock.lock();
+         useful_ptpl[i] = true;
+         all_ptpl_list[i] = single_ptpl;

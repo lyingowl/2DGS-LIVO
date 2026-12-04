@@ -1,5 +1,7 @@
 # 当前研究状态（Current State）
 
+FRONT-ZERO-R1 结案（`closed`，`13/13` 隔离臂 `exit=0`，`0` 核心 SLAM 改动，Codex `PASS WITH ERRATA`）。零语义 VIO Cauchy/NCC (`Z1`) 与因果 2DGS 先验反哺 (`Z3_2dgs_prior`) 在跨序列去杆臂口径下将 `Dynamic01/02` 真实 ATE 降至 **`0.596–0.598 / 0.599–0.600 cm`（`-61.1% / -55.1%` vs `A_raw`）**，静态 `Oxford_keble_04` 为 **`3.5789 cm`（`-0.50% <= +3.0%`）** 且 0 误剔、`peak VRAM 103.6–137.6 MiB <= 6144 MiB`、`0` 因果违例；`Z2`（盲删成熟根体素未匹配点+紧密 Cauchy）触发 `Oxford +17.36%` 失败并完整留档；未去杆臂全序列原始 ATE（`-3.38% / -2.41% / -0.55%~-1.94%`）尚未突破 `-10%` 门限。下一步待用户审批：室外 `Dynamic03` 轻量化 LIO 长尾与放宽 NCC 消融，或推进 `B/D/G` 多种子闭环。[报告](../docs/graduation/front_zero_r1_report.md) · [复核](../docs/graduation/front_zero_r1_review.md)
+
 FRONT-BASE-R1 结案（`closed`，`18/18` 臂 `exit=0`，`0` 核心 SLAM 改动）。完成 `Dynamic01/02/03` + `Oxford_keble_04`（`300 s`）全量基线与零语义残差摸底，并定位交叉杆臂偏置根因：`Dynamic01/02` 去杆臂后纯 `B_lio` 达 `0.556 / 0.563 cm`（未过滤 VIO `A_raw` 为 `1.534 / 1.334 cm`、原生 `640×480` 为 `2.606 / 2.427 cm`），室外 `Dynamic03` 原生 `640×480+th150` 最优（`17.329 cm`，LiDAR `>10 cm` 为室内 10×），静态 `Oxford` `3.597 / 3.504 / 3.681 cm`。下一步待批 Round 2 零语义 2DGS 先验反哺 ESIKF。[报告](../docs/graduation/front_base_r1_report.md) · [复核](../docs/graduation/front_base_r1_review.md)
 
 FRONT-MOTION-R4 结案（`closed_limited`，`0` 核心 SLAM 改动）。无压制二维 + 自适应背景参照 + 双目 `z²` 噪声缩放 + 双时间窗（`dk=3, 9`）在已知集（`192` 点）将运动检出推至 `119/138`（`46/53` 区）并救回 `D02 P25`；盲锁独立窗 `D01-val4`（运动 `30/30`、静态 `11/11`、`+7` 区）与 `D02-val4`（运动 `44/44`、静态 `3/3`）全过，但室外 `D03-val4` 运动 `24/41 < 2/3` 且因远距双目 `z²` 噪声底丢失 `F26-R3`。阻断 `FRONT-DYN-R2`，确认单靠半分辨率 RGB-D 配对深度无法突破室外远距上限。[报告](../docs/graduation/front_motion_r4_report.md) · [复核](../docs/graduation/front_motion_r4_review.md)
@@ -41,7 +43,9 @@ VIEW-AUDIT-R1 已有限结案。两场景在终点多数留出视角有近邻，
 
 ## In flight（运行中任务）
 
-- none。FRONT-BASE-R1、FRONT-MOTION-R4 取证及复核均已结束，残留 ROS/前端进程为 0。
+- **FRONT-ZERO-R2（`planned / starting`）**：隔离工作副本 `output/graduation/front_zero_r2/ws`（端口 `17355`，`0` 核心 SLAM 编辑），正在建立补丁、单测与 13 臂零语义室外去长尾与 2DGS 先验细化验证；前置已结案基线见上。
+
+- FRONT-ZERO-R1、FRONT-BASE-R1、FRONT-MOTION-R4 取证及复核均已结束，残留 ROS/前端/2DGS 进程为 0。
 
 - 前轮 FRONT-MOTION-R2、FRONT-MASK-R2、FRONT-MASK-R1、FRONT-DYN-R1 均已关闭，宿主机清点残留进程为 0。
 
