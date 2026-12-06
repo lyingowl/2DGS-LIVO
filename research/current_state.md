@@ -1,5 +1,7 @@
 # 当前研究状态（Current State）
 
+BACKEND-ZERO-R1 结案（`closed`，`12/12` 臂训练与加固评测均 `exit=0`，`0` 核心 SLAM 改动、`train_slam.py=7544`/`training()=3059`/`flags=278`，Codex Round 4 `PASS WITH ERRATA`）。Stage 0 改用确定性锁步 `front_replay` 重建 `F_zero` 派生包（`2,992` 对 `0 ns` RGB/Odom、`5,984` 点云、`149.525 s`、`ATE diff 0.0057 <= 0.15 cm`、`MAD = 0.0/255`、`196` 未匹配帧隔离归 `test`），于桌面 RTX 3060（`170 W / 2100 MHz` + `6,144 MiB` 上限）完成 `D02` `{F0, F_zero} × {B0, BDG} × {seed=1..3}` 反平衡实测：`F_zero` 提升 `B0/BDG` 框外 `outside_box_psnr` `+0.142 / +0.212 dB`（`18.5053 / 18.3757 dB`）、视觉清理前景人影鬼影（`fixed_11`/`fixed_17`）、保留全部 `84` 训练帧与 `0.000 ms` 同步差（校准 `+0.100 s` 交叉杆臂 `ATE 0.665 cm`）；等终点高斯上限下 `F_zero+BDG` 压降 $\Delta_{\mathrm{forget}}$ 至 **`-0.1400 dB`**、`3/3` 种子离窗零重放率 **`0.00%`**（`0/52`）、更新率 `+1.88 iter/s`（`23.95 iter/s`, `CRED P95 11.94–14.43 ms`），伴随全图 `PSNR -0.146 dB` 微退；`fixed40 PSNR`（`16.728–16.989 dB`）距 `DEC-014` `22.0 dB` 线差 `-5.011 to -5.272 dB`，`G8/G10/G14/G15/G16/G17` 如实维持 `open`。[报告](../docs/graduation/backend_zero_r1_report.md) · [复核](../docs/graduation/backend_zero_r1_review.md)
+
 FRONT-ZERO-R2 结案（`closed`，`13/13` 隔离臂 `exit=0`，`0` 核心 SLAM 改动，Codex `PASS WITH ERRATA`）。修复全部 4 项 `FRONT-ZERO-R1` 勘误并经编译 C++/CUDA 单测验证；Stage 1 证实室外 LIO 长尾降权（`R2_lio_tail` / `R2_lio_tail_mprot` 虽降 `Dynamic03` 至 `17.3724 / 17.3052 cm`，但在 `Oxford` 使 Z 轴漂移拉高、退化 **`+7.42% / +6.89% > +3.0%`** 失败）与纯 `ncc=0.25`（未胜 `R1_Z1`）触发 **`no CPU winner`**，回退 `R2_z1_fix`（`ncc=0.5`）；Stage 2 `R2_gs_relaxed`（`alpha >= 0.65`, `d_min - z > 0.25 m`, `<= 25 m`, 精确查询位姿）使 `Dynamic01/02` 交叉杆臂 ATE 保持 **`0.6005 / 0.5976 cm`（`-60.86% / -55.20%` vs `A_raw`）**、`Dynamic03` `17.4387 cm (-0.55%)`、`Oxford` **`3.5573 cm (-1.10% <= +3.0%)`** 且零误剔（峰显存 `105.6–137.6 MiB`、`0` 因果违例），并由漏斗遥测（`Dynamic03 lio_c_alpha=0.66%`、`alpha_p50=p90=0.0`）确立室外稀疏 2DGS 覆盖天花板。下一步按计划转向 **Option B（`BACKEND-ZERO-R1`，多种子后端 `B/D/G` 闭环建图）**。[报告](../docs/graduation/front_zero_r2_report.md) · [复核](../docs/graduation/front_zero_r2_review.md)
 
 FRONT-ZERO-R1 结案（`closed`，`13/13` 隔离臂 `exit=0`，`0` 核心 SLAM 改动，Codex `PASS WITH ERRATA`）。零语义 VIO Cauchy/NCC (`Z1`) 与因果 2DGS 先验反哺 (`Z3_2dgs_prior`) 在跨序列去杆臂口径下将 `Dynamic01/02` 真实 ATE 降至 **`0.596–0.598 / 0.599–0.600 cm`（`-61.1% / -55.1%` vs `A_raw`）**，静态 `Oxford_keble_04` 为 **`3.5789 cm`（`-0.50% <= +3.0%`）** 且 0 误剔、`peak VRAM 103.6–137.6 MiB <= 6144 MiB`、`0` 因果违例；`Z2`（盲删成熟根体素未匹配点+紧密 Cauchy）触发 `Oxford +17.36%` 失败并完整留档；未去杆臂全序列原始 ATE（`-3.38% / -2.41% / -0.55%~-1.94%`）尚未突破 `-10%` 门限。下一步待用户审批：室外 `Dynamic03` 轻量化 LIO 长尾与放宽 NCC 消融，或推进 `B/D/G` 多种子闭环。[报告](../docs/graduation/front_zero_r1_report.md) · [复核](../docs/graduation/front_zero_r1_review.md)
@@ -45,7 +47,8 @@ VIEW-AUDIT-R1 已有限结案。两场景在终点多数留出视角有近邻，
 
 ## In flight（运行中任务）
 
-- none。FRONT-ZERO-R2、FRONT-ZERO-R1、FRONT-BASE-R1、FRONT-MOTION-R4 取证及复核均已结束，残留 ROS/前端/2DGS 进程为 0。
+- none（上一轮 `BACKEND-ZERO-R1` 已于 2026-12-06 UTC 完整结案，`research/experiments/active/BACKEND-ZERO-R1/` 已迁入 `closed/BACKEND-ZERO-R1/`）。
+- 宿主机清点：当前无运行中 ROS/前端/2DGS 进程；GPU 0 为桌面 `170 W / 2100 MHz`（存在外部桌面进程占用 `~4.4 GiB`），实验过程强制 `6144 MiB` 进程级上限并单独采样本进程显存。
 
 - 前轮 FRONT-MOTION-R2、FRONT-MASK-R2、FRONT-MASK-R1、FRONT-DYN-R1 均已关闭，宿主机清点残留进程为 0。
 
