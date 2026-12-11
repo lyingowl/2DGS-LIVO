@@ -13,3 +13,7 @@
 - **核心档案与产物**：
   - [seed_oxf_r1_prereg.md](../../../../docs/graduation/seed_oxf_r1_prereg.md) · [seed_oxf_r1_landing.md](../../../../docs/arch/seed_oxf_r1_landing.md) · [seed_oxf_r1_report.md](../../../../docs/graduation/seed_oxf_r1_report.md) · [seed_oxf_r1_review.md](../../../../docs/graduation/seed_oxf_r1_review.md)
   - [summary_table.csv](summary_table.csv) · [summary.json](summary.json) · `output/graduation/seed_oxf_r1/analysis.json`
+
+## 2026-12-09 独立审计补正索引
+
+- 经 [DEC-062](../../../decisions.md#dec-062-2026-12-09-独立全链条审计纠偏与台账统一裁决) 与 [audit_reconcile_20261209_errata.md](../../../../docs/graduation/audit_reconcile_20261209_errata.md) 登记：原 `PASS` 裁定保留；已同步 `all128/in23` 低于 `DEC-014` `22.0 dB` 线、吞吐 `14.24/15.03 < 20 iter/s` 及 `BDG < B0` 边界至总台账，后续需先修复因果深度与提前法向。

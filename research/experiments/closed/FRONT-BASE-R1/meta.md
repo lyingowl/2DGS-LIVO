@@ -16,3 +16,7 @@
 | 2 | 2026-12-03 | Isolated `diag.patch` build + M3DGR 15/15 arms (`exit=0`); Oxford `A_raw`/`C_th150` `540s` `exit=124`, `B_lio` `exit=0` | `partial` |
 | 3 | 2026-12-03 | Oxford `A_raw` & `C_th150` rerun with `900s` timeout (`exit=0`); all `18/18` arms complete | `exit 0` (`0` procs) |
 | 4 | 2026-12-03 | `test_base.py` (`5/5 OK`), `Dynamic02` parity `<= 0.008 cm <= 0.05`, cross-lever & residual evaluation | `closed` |
+
+## 2026-12-09 独立审计补正索引
+
+- 经 [DEC-062](../../../decisions.md#dec-062-2026-12-09-独立全链条审计纠偏与台账统一裁决) 与 [audit_reconcile_20261209_errata.md](../../../../docs/graduation/audit_reconcile_20261209_errata.md) 登记：原结案记录保留；本轮结案时外部独立审查因 429 缺席且 M3DGR CAD 物理杆臂未核验，作后续引用须附该边界说明。

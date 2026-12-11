@@ -1,19 +1,8 @@
 # 当前进展
 
-FRONT-BASE-R1 结案（`closed`，`18/18` 臂隔离回放 `exit=0`，`0` 核心 SLAM 改动）。定位出 M3DGR 室内约 `20 cm` VRPN 杆臂根因（交叉去杆臂后 `Dynamic01/02` `B_lio` 达 `0.556 / 0.563 cm`，未过滤 VIO `A_raw` 拉升至 `1.534 / 1.334 cm`、`640×480` 达 `2.606 / 2.427 cm`）；室外 `Dynamic03` `640×480+th150` 降至 `17.329 cm` 且 LiDAR `>10 cm` 残差为室内 10×；静态 `Oxford` `3.597/3.504/3.681 cm`。待批 Round 2 零语义双向闭环。[报告](docs/graduation/front_base_r1_report.md) · [复核](docs/graduation/front_base_r1_review.md)
-
-FRONT-MOTION-R4 结案（`closed_limited`，`0` 核心 SLAM 改动）。协同引入 `(U,A,Z,H)` 后，已知集（`192` 点）运动检出升至 `119/138`（`46/53` 区）并救回 `D02 P25`；盲锁验证窗 `D01-val4` 达 `30/30` 运动、`11/11` 静态（全过），`D02-val4` 达 `44/44` 运动、`3/3` 静态（安全门通过），但室外 `D03-val4` 为 `24/41 < 2/3` 且因双目 `z²` 远距噪声底丢失 `F26-R3`。阻断 `FRONT-DYN-R2`，建议转向基于三维激光/地图残差的动态紧耦合路线。[报告](docs/graduation/front_motion_r4_report.md) · [复核](docs/graduation/front_motion_r4_review.md)
-
-FRONT-MOTION-R3 结案。背景参照在 D03-diag/D03-new 显著改善（`F14` 补回 9 点、轴向 `6/41→16/41`），但 D03-new 联合门因 `F42 P46` 被 `bg_pairs=9<15` 回退阻断而少检 1 区域（`13/19` vs `14/19`），D01-new 轴向 `0/29`（联合 `19/29 < 2/3`），D02 `P25` 仍误剔。未晋级定位试跑。[报告](docs/graduation/front_motion_r3_report.md) · [复核](docs/graduation/front_motion_r3_review.md)
-
-FRONT-MOTION-R2 结案。配对深度在 D03 补回 2 个运动点（同一区域），D02 新时段未增加运动区域，反而误剔 1 个站定者点。未晋级定位试跑。 [报告](docs/graduation/front_motion_r2_report.md) · [独审](docs/graduation/front_motion_r2_review.md)
-
-FRONT-MOTION-R1 已结案。D03 补偿位移救回 7/7 静态点、继续剔除 11/32 运动点，风险 1/12。联合门未过，未启动定位试跑。 [报告](docs/graduation/front_motion_r1_report.md) · [独审](docs/graduation/front_motion_r1_review.md)
-
-FRONT-MASK-R2 已结案。D01 截断运动行人 1/14 → 13/14，静态点救回 14/15；新增剔点中静态或未知 13/24 超标，旧池运动样本仅 1 个。不晋级定位试跑。 [报告](docs/graduation/front_mask_r2_report.md) · [复核](docs/graduation/front_mask_r2_review.md)
-
-FRONT-MASK-R1 D02 抽查完成。16 帧中运动行人漏 4/6；32 个剔除点中 12 静态、8 运动、12 不确定。 [报告](docs/graduation/front_mask_r1_report.md) · [独审](docs/graduation/front_mask_r1_review.md)
-
-FRONT-DYN-R1 已结案。D02 1,497 个共同时间点，A / B / C150 / D 双剔除 ATE 为 14.1473 / 13.7367 / 13.8820 / 13.8841 cm。D 相对 A 改善 1.86%，低于 10%；静态未测，停止扩展。 [报告](docs/graduation/front_dyn_r1_report.md) · [独审](docs/graduation/front_dyn_r1_review.md)
-
-DIAG-CEILING-R1（`0` 核心 SLAM 源码改动）已完成并结案（`PASS WITH ERRATA — PIVOT RULE MET`）：纯 CPU 根因拆解定位 `SEED-D02-R1` 框内行人占 `12.98%` 像素却贡献 `34.97%–36.82%` RGB 误差，且 `BDG` 离窗画质低 `B0` `1.17 dB`、`FAST-LIVO2` `handleVIO` 未发布 `VIO` 位姿且 `outlier_threshold=1000`、`scale=0.5`；离线 15k 续训验证 `10k→15k` 框外仅 `+0.0791 dB`、总提升 `+0.5986 dB`（`17.5336 vs 16.9351 dB`），`ATE` 零改善（`12.83–12.98 cm`）。Pivot 判据触发，下一步待批：在原生 `640×480` 原始包上先做约 5 分钟前端 `FAST-LIVO2` 同步动态门控定位诊断。[结果](docs/graduation/diag_ceiling_r1_report.md) · [前轮](research/archive/legacy/progress_before_diag_ceiling_r1_close_20261202.md)
+- **最新核查与台账统一（`AUDIT-RECONCILE-20261209` / [`DEC-062`](research/decisions.md#dec-062-2026-12-09-独立全链条审计纠偏与台账统一裁决)）**：完成 `c1d2f07..9197d27`（27 提交）及 2026-12-07 CPU 诊断草案的独立只读核查（0 GPU、0 核心源码改动），补全先前漏记的 `FRONT-ZERO-R1/R2`、`BACKEND-ZERO-R1` 与 `SEED-OXF-R1` 进展，并以 [verify_errata.py](scripts/audit_reconcile_20261209/verify_errata.py) 锁定 `E1`–`E3` 与 `P1`–`P5` 勘误边界。[勘误总表](docs/graduation/audit_reconcile_20261209_errata.md) · [升级草案](docs/graduation/next_round_upgrade_proposal_draft.md)
+- **最新多种子实验（`SEED-OXF-R1` · `closed`）**：Oxford `keble_04`（`360 s @ 1.0x`, `--white_background --pose_refine_mode off`, `100.00 W / 1455 MHz` + `6,144 MiB`）3 种子 `B0` 对 `BDG` 完成训练与 `360 s` TLS 评测（`6/6 exit=0`、`0` 泄漏、`0` 核心改动）；`BDG` 压降零重放（`54.94% → 8.95%`）并守住等规模上限（`-8.0%`），但未超越 `B0`（`in23 16.855` vs `16.968 dB < 22 dB`、`Δ_forget 1.602` vs `1.544 dB`、`TLS chamfer 0.509` vs `0.470 m`、`14.24 < 20 iter/s`）。[报告](docs/graduation/seed_oxf_r1_report.md)
+- **补记中间闭环轮次**：
+  - `BACKEND-ZERO-R1`（桌面 `170 W / --no-hw-lock`）：`F_zero` 提 `outside_box +0.142/+0.212 dB` 并消除前景鬼影，`F_zero+BDG` 零重放 `0.00%`（`Δ_forget -0.140 dB`），全图 `16.728–16.989 dB < 22 dB`；对称时移校准下 `F0` 交叉杆臂 `0.838–1.478 cm` vs `F_zero 0.596–0.665 cm`（`E2`）。[报告](docs/graduation/backend_zero_r1_report.md)
+  - `FRONT-ZERO-R1 / R2`（仅隔离补丁，`0` 核心 / `FAST-LIVO2` 改动）：`Dynamic01/02` 交叉杆臂 `0.596–0.601 cm`（仍高于 `B_lio`），全序列原始 ATE 未过 `-10%`；`D03 0.66%`（`71.28%` 零尾）与 `Oxford 0` 命中测于 `>120k` 裁剪失效与 `normals=0` 退化下且缺 `R2_z1_fix` 室外对照（`E1`）。[R1 报告](docs/graduation/front_zero_r1_report.md) · [R2 报告](docs/graduation/front_zero_r2_report.md)
+- **历史归档**：[progress_before_audit_reconcile_20261209.md](research/archive/legacy/progress_before_audit_reconcile_20261209.md) · [MOVES_20261209.md](research/archive/MOVES_20261209.md)

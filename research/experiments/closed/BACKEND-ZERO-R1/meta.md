@@ -22,3 +22,7 @@
 | 3 | 2026-12-05 | Failed attempt `attempts_failed/f0_b0_s1_attempt1` (`rc=1`, 0 optimizer steps due to `_build_r3_manifest` missing `frozen_train_md5s`); fixed via `build_r3_manifest("d02_b0", ...)` and archived | `archived` |
 | 4 | 2026-12-05 | Counterbalanced 12-arm GPU training (`2 × 2 × 3`, `140 s @ 1.0x`, `6,144 MiB` cap) + hardened re-evaluation (`12/12` `exit=0`, `leaks=0`, `unresolved_count=0`, `untimed_probe_events=0`, `recv_monotonic=True`, `hard_stops_count=0`, `F_zero` `max_abs_sync_delta_ms=0.0`) | `passed` |
 | 5 | 2026-12-05 | Visual strip inspection (`fixed_11`, `fixed_17`) + 4-round Codex closure review (`FAIL` x3 -> **`PASS WITH ERRATA`**, final CPU suite `ALL_BACKEND_ZERO_R1_CPU_TESTS_PASSED` & `12/12` `clean`) | `closed` |
+
+## 2026-12-09 独立审计补正索引
+
+- 经 [DEC-062](../../../decisions.md#dec-062-2026-12-09-独立全链条审计纠偏与台账统一裁决) 与 [audit_reconcile_20261209_errata.md](../../../../docs/graduation/audit_reconcile_20261209_errata.md) 登记：原复核裁定保留；本轮跑于桌面 `170 W / --no-hw-lock`（非 Laptop `100 W`），且对称时移校准后 `F0` 最优交叉杆臂 ATE 为 `0.838–1.478 cm` vs `F_zero` `0.596–0.665 cm`（不引用单边 `+0.100 s` `-87.7%/-89.4%` 降幅）。

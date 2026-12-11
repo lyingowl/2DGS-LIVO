@@ -1,52 +1,6 @@
 # 2DGS—FAST-LIVO2 毕业计划
 
-> SEED-OXF-R1 · **closed**（`G8 / G5 / G14 / G15 / G16`，Oxford Spires `keble_04` `360 s @ 1.0x` `--white_background --pose_refine_mode off` 零语义 `3 × 2 = 6` 臂：`0` 核心 SLAM 修改 [`7544 / 3059 / 278`]，`6/6` 训练 [`3,035.3 s`] 与加固评测 [`417.5 s`，含纯 CPU `360 s` TLS] 全部 `exit=0`、`0` 泄漏/`hard_stops=[]`、`100.00 W / 1455 MHz`、训练/评测 `torch_reserved 1,862–2,062 / 612–732 MiB <= 6,144 MiB`，Codex Round 4 **`PASS`**，2 失败尝试原样留档）。`3/3` 种子通过等规模 `terminal_N`（`586,758 <= 637,750`, `-8.0%`）、离窗零重放 **`54.94% → 8.95%`（`-45.99 ± 3.08 pp`, `6.1×`）**与静态可信度（`q_mean 0.8818`, `dyn_ratio 4.21%`, `CRED P95 15.07 ms <= 20 ms`）；但在无动态且关闭位姿精修的静态室外场景下，`BDG` 未超越 `B0` 于 $\Delta_{\mathrm{forget}}$（`1.6015` vs `1.5442 dB`）、`all128 PSNR`（`17.2883` vs `17.4667 dB`, `in23` `16.8546 / 16.9679 < 22.0 dB`）、`raw_virtual_all_psnr`（`20.3251` vs `21.0800 dB`）与 TLS 几何（`chamfer 0.5092` vs `0.4698 m`, `F1@0.10 0.3381` vs `0.4389`）。`G8 / G14 / G15 / G16` 维持 `open`、`G5` 维持 `closed_limited`。[预注册](docs/graduation/seed_oxf_r1_prereg.md) · [落点](docs/arch/seed_oxf_r1_landing.md) · [报告](docs/graduation/seed_oxf_r1_report.md) · [复核](docs/graduation/seed_oxf_r1_review.md) · [档案](research/experiments/closed/SEED-OXF-R1/meta.md)
-
-> BACKEND-ZERO-R1 · **closed**（`G8 / G10 / G14 / G15 / G16 / G17`，`M3DGR Dynamic02` `140 s @ 1.0x` 反平衡 `2 × 2 × 3 = 12` 组：`0` 核心 SLAM 修改，Stage 0 锁步 `front_replay` 导出 `2,992` 对精确 `0 ns` RGB/Odom 与 `5,984` 帧点云 [`149.525 s`, `ATE diff = 0.0057 <= 0.15 cm`, `MAD = 0.0 / 255`, `196` 未匹配帧隔离 `test`]，`12/12` 组训练与加固评测均 `exit=0`、`0` 泄漏/`0` 未解析/`0` OOM，Codex Round 4 `PASS WITH ERRATA`）。接入 `F_zero`（`R2_gs_relaxed`）后 `B0/BDG` 框外静态 `outside_box_psnr` 分别由 `18.3634 / 18.1638` 提至 **`18.5053 / 18.3757 dB`**（配对 `+0.142 / +0.212 dB`），`fixed_11` / `fixed_17` 视觉消除前景重影，`F_zero+BDG` 将 $\Delta_{\mathrm{forget}}$ 压降至 **`-0.1400 dB`**（`3/3` 种子离窗零重放 **`0.00%`** `0/52`）、更新率 **`+1.88 iter/s`**（`22.07 → 23.95`, `CRED P95 <= 14.43 ms`），但全图 `fixed40 PSNR` (`16.728–16.989 dB`) 仍低于 `DEC-014` `22.0 dB` 线 `−5.011 to −5.272 dB` 且 `F_zero+BDG` 较 `F_zero+B0` 画质微退（`PSNR -0.146 dB`）；`100%` 准入关键帧保持 `0.000 ms` 配对差与 `100%` LiDAR 深度绑定，校准 `+0.100 s` 交叉杆臂 `ATE` 降至 **`0.665 cm`**。`G8/G10/G14/G15/G16/G17` 维持 `open`。[报告](docs/graduation/backend_zero_r1_report.md) · [复核](docs/graduation/backend_zero_r1_review.md) · [档案](research/experiments/closed/BACKEND-ZERO-R1/meta.md)
-
-> FRONT-ZERO-R2 · **closed**（`G10` 对齐 `G15`，零语义双向闭环 Round 3：`0` 核心 SLAM 修改，隔离 `13/13` 臂 `exit=0`，Codex `PASS WITH ERRATA`）。修复全部 4 项勘误并通过编译 C++/Python/CUDA 单测（`Z0_parity 0.0187 cm`）；Stage 1 实证室外全球 LIO 长尾降权（`R2_lio_tail` / `R2_lio_tail_mprot` 虽降 `Dynamic03` 至 `17.3724 / 17.3052 cm`）在 `Oxford` 因 Z 轴漂移扩大退化 **`+7.42% / +6.89% > +3.0%`**、`R2_ncc25` 未在 `D03` 胜过 `R1_Z1` 而触发 `no CPU winner` 回退 `R2_z1_fix`（`ncc=0.5`）；Stage 2 `R2_gs_relaxed` 使 `Dynamic01/02` 交叉杆臂保持 **`0.6005 / 0.5976 cm`（`-60.86% / -55.20%`）**、`Oxford` **`3.5573 cm (-1.10% PASS)`** 且零误剔、`Dynamic03` `17.4387 cm`（`lio_c_alpha=0.66%`、`alpha_p50=p90=0.0`），全序列未去杆臂原始 ATE 仍未过 `-10%`，停止前端微调并转向 **Option B（`BACKEND-ZERO-R1`）**。[报告](docs/graduation/front_zero_r2_report.md) · [复核](docs/graduation/front_zero_r2_review.md) · [档案](research/experiments/closed/FRONT-ZERO-R2/meta.md)
-
-> FRONT-ZERO-R1 · **closed**（`G10` 对齐 `G15`，零语义双向闭环 Round 2：`0` 核心 SLAM 修改，隔离 `13/13` 臂 `exit=0`，Codex `PASS WITH ERRATA`）。零语义 `Z1`（原生分辨率+VIO Cauchy/NCC）与因果 2DGS 先验 `Z3_2dgs_prior` 将去杆臂室内真实 ATE 从 `1.534 / 1.334 cm` 压低至 **`0.596–0.598 / 0.599–0.600 cm`（`-61.1% / -55.1%`）**（`Vw=9.3–10.4` 保持视觉激活），静态护栏 `Oxford_keble_04` 降为 **`3.5789 cm`（`-0.50% <= +3.0%`）** 且零误剔（`peak VRAM 103.6–137.6 MiB`、`query P50=2.8–3.3 ms`、`0` 因果违例）；未区分遮挡的 `Z2` 在静态 `Oxford` 跳过 `1.52M` 点退化 `+17.36%`（负结果留档）；未去杆臂全序列原始 ATE（`D01 -3.38%`、`D02 -2.41%`、`D03 -0.55%~-1.94%`）未过 `-10%` 总门限。[报告](docs/graduation/front_zero_r1_report.md) · [复核](docs/graduation/front_zero_r1_review.md) · [档案](research/experiments/closed/FRONT-ZERO-R1/meta.md)
-
-> FRONT-BASE-R1 · **closed**（`G10`，零语义双向闭环 Round 1：纯 CPU 隔离回放 `18/18` 臂 `exit=0`，`0` 核心 SLAM 修改）。测清全序列基线并发现 M3DGR 室内真值约 `20 cm` 刚体杆臂偏置（`Dynamic01/02` 交叉杆臂下纯 `B_lio` 为 `0.556 / 0.563 cm`，原始 VIO `A_raw` 拉升至 `1.534 / 1.334 cm`、原生 `640×480` 未门控达 `2.606 / 2.427 cm`；室外 `Dynamic03` 原生 `640×480+th150` 最优 `17.329 cm` 且 LiDAR `>10 cm` 残差为室内 10×；静态 `Oxford_keble_04` `3.597/3.504/3.681 cm`）。[预注册](docs/graduation/front_base_r1_prereg.md) · [报告](docs/graduation/front_base_r1_report.md) · [复核](docs/graduation/front_base_r1_review.md)
-
-> FRONT-MOTION-R4 · **closed_limited**（`G10`，纯 CPU 离线前端观测门验证，0 核心 SLAM 修改，无新 ATE）。协同实施 `(U,A,Z,H)` 后：`192` 已知样本 100% 复现 `R3_new` 且运动检出 `102/138 → 119/138`（`35/53 → 46/53` 区）、救回 `D02 P25`；互斥盲标验证中 `D01-val4`（静态 `11/11`、运动 `17/30 → 30/30`、`+7` 区）与 `D02-val4`（静态 `2/3 → 3/3`、运动 `44/44`）全过，但室外 `D03-val4` 运动 `15/41 → 24/41`（`58.5% < 2/3`）且丢 `F26-R3`（远距径向位移被双目 `z²` 噪声底淹没）。阻断 `FRONT-DYN-R2`，建议转向 LiDAR 三维地图残差 / 原生分辨率紧耦合动态降权路线。[预注册](docs/graduation/front_motion_r4_prereg.md) · [报告](docs/graduation/front_motion_r4_report.md) · [复核](docs/graduation/front_motion_r4_review.md)
-
-FRONT-MOTION-R3 结案。背景参照改善（D03-diag `F14` 补回 9 运动点、D03-new 轴向 `6/41→16/41`），但 D03-new 联合门因 `F42 P46` 回退阻断少检 1 区域（`13/19` vs `14/19`）、D01-new 轴向 `0/29`（联合 `19/29 < 2/3`）、D02 `P25` 仍误剔。未晋级定位试跑。[报告](docs/graduation/front_motion_r3_report.md) · [复核](docs/graduation/front_motion_r3_review.md)
-
-FRONT-MOTION-R2 结案。配对深度在 D03 补回 2 个运动点（同一区域），D02 新时段未增加运动区域，反而误剔 1 个站定者点。未晋级定位试跑。 [报告](docs/graduation/front_motion_r2_report.md)
-
-FRONT-MOTION-R1 已结案。D03 补偿位移救回 7/7 静态点、继续剔除 11/32 运动点，风险 1/12。联合门未过，未启动定位试跑。 [报告](docs/graduation/front_motion_r1_report.md)
-
-FRONT-MASK-R2 已结案。D01 截断运动行人 1/14 → 13/14，静态点救回 14/15；新增剔点中静态或未知 13/24 超标，旧池运动样本仅 1 个。不晋级定位试跑。 [报告](docs/graduation/front_mask_r2_report.md)
-
-FRONT-MASK-R1 D02 抽查完成。16 帧中运动行人漏 4/6；32 个剔除点中 12 静态、8 运动、12 不确定。 [报告](docs/graduation/front_mask_r1_report.md)
-
-> FRONT-DYN-R1 已结案。D02 1,497 个共同时间点，A / B / C150 / D 双剔除 ATE 为 14.1473 / 13.7367 / 13.8820 / 13.8841 cm。D 相对 A 改善 1.86%，低于 10%；静态未测，停止扩展。 [报告](docs/graduation/front_dyn_r1_report.md)
-
-> DIAG-CEILING-R1 · **closed (`PASS WITH ERRATA — PIVOT RULE MET`, `0` 核心 SLAM 改动)**。CPU 归因确认框内行人（`12.98%` 像素）贡献 `34.97%–36.82%` SSE、`BDG` 离窗弱于 `B0` `1.17 dB`、`FAST-LIVO2` `handleVIO` 未发布 `VIO` 位姿且 `outlier_threshold=1000`/`scale=0.5`、`dt=0.00 s` 为真实漂移最小点；Track A `d02_dg_ssim_s1`（`51` 帧、遇首步 `34 s` 停顿混淆）得 `16.315 dB`（`12.92 cm`）；Track B 离线续训 `d02_plateau_s1`（基于 `d02_b0_s1` 终端 `224,706` surfels，`82` 训练帧 `0` 泄漏，0 步误差 `4.77e-5 dB`）`3,898 → 10k → 15k` 仅得 `16.9351 → 17.4309 → 17.5336 dB`（框外 `10k→15k +0.0791 dB < 0.30`，总增 `+0.5986 dB <= 2.50`），触发 `pivot_rule_met = true`。[预注册](docs/graduation/diag_ceiling_r1_prereg.md) · [报告](docs/graduation/diag_ceiling_r1_report.md) · [复核](docs/graduation/diag_ceiling_r1_review.md)
-
-> SEED-D02-R1 · D02 三种子（`seed=1,2,3`）B0 对 BDG（等高斯上限、500 点、FAST-LIVO2 原始定位）已有限结案（PASS WITH ERRATA，GPU `1,155.793 s`）。点云抽样种子已由 `slam_args.seed` 绑定；BDG 将 `Δ_forget` 从 `1.332 ± 0.334 dB` 压至 `0.058 ± 0.083 dB`（配对 `−1.275 ± 0.360 dB`）、零重放率从 `8.38%` 降至 `0.72%`、有效更新率 `+6.71% ± 4.45%`，`fixed40 PSNR` `16.573 vs 16.853 dB`（配对 `−0.281 ± 0.155 dB`，距 `DEC-014` 22 dB 线差 `−5.427 / −5.147 dB`）。待批下一轮：`SEED-OXF-R1`。[预注册](docs/graduation/seed_d02_r1_prereg.md) · [报告](docs/graduation/seed_d02_r1_report.md) · [复核](docs/graduation/seed_d02_r1_review.md)
-
-> SLAM-POSE-R6 · D02 地图辅助旁路定位全部 78/78 帧安全回退（0/78 接受），68 共同帧 ATE RMSE 均 12.670 cm（未达 −5%），fixed40 平均 PSNR 16.642 vs 16.875 dB（−0.233 dB）。不晋级 `--map_loc_sidecar`（标为 `rejected`），保留 FAST-LIVO2 原始定位与 500 点默认配置。[报告](docs/graduation/slam_pose_r6_report.md) · [复核](docs/graduation/slam_pose_r6_review.md)
-
-> CLOUD-BATCH-R1 · D02 1,000 点组少写入 20.8%，有效更新率仅 +2.98%，全图 +0.096 dB，未达到晋级条件。默认保留 500 点。 下一项建议测试地图辅助定位，待批准。[报告](docs/graduation/cloud_batch_r1_report.md)
-
-> SLAM-TIMING-R1 · D02 在线更新计时通过：3,368 / 3,300 次有效更新，计时组差 −2.02%，共享地图锁请求到取得平均 14.15 ms。 批量对照已实测。[报告](docs/graduation/slam_timing_r1_report.md)
-
-> VIEW-AUDIT-R1 · CPU 诊断完成。下一轮建议在 D02 区分在线更新的渲染、反传及主机等待，已由 SLAM-TIMING-R1 完成。[报告](docs/graduation/view_audit_r1_report.md)
-
-> [EDGE-MAP-R1] D02 单种子两项门槛通过，默认关闭，多种子复验搁置。[报告](docs/graduation/edge_map_r1_report.md)
-
-> [SLAM-POSE-R5] D02 已存地图评测完成。关闭精修平均 16.70 dB，优于两种开启配置。[报告](docs/graduation/slam_pose_r5_report.md)
-
-> [SLAM-POSE-R4] D02 单臂补测已结案。深度项使重复精修误差降低 1.32 cm，前端仍最佳。[结案档案](research/experiments/closed/SLAM-POSE-R4/meta.md)
-
-> [SLAM-POSE-R3] D02 两臂已完成，数值错误修复，定位误差增加，保持实验性位姿配置。[结案档案](research/experiments/closed/SLAM-POSE-R3/meta.md)
-
-> [SLAM-POSE-R2] 候选 A 有限结案。D02 重复调整未改善定位；Oxford 对照在 480 秒硬截止时退出，5 步收益待测。[结案档案](research/experiments/closed/SLAM-POSE-R2/meta.md)
-
-> 2026-11-30 UTC 交接复核：`SLAM-QUAL-R1` 已有单种子运行及 TLS 补算，独审接受配置偏离、几何退化和显存超限的负结果，已有限结案。[运行档案](research/experiments/closed/SLAM-QUAL-R1/meta.md)
+> 2026-12-09 UTC `AUDIT-RECONCILE-20261209` · **closed**（[`DEC-062`](research/decisions.md#dec-062-2026-12-09-独立全链条审计纠偏与台账统一裁决)：独立全链条只读审计与台账纠偏，`0` GPU、`0` 核心 SLAM 改动，Codex `effort="high"` M1/M2/M3 全部 **`PASS`**）。前续对话 `2DGS Research Branch Handoff` 经纯 CPU 复算（[verify_errata.py](scripts/audit_reconcile_20261209/verify_errata.py) · [evidence JSON](research/evidence/audit_reconcile_20261209.json)）确认磁盘产物与负面披露真实，同时登记三项硬勘误（`E1`：`causal_2dgs_server.py` `>120k` 裁剪死锁 + `normals=0` 失效与未修 `ERRATA-R2-1`；`E2`：`BACKEND-ZERO-R1` 单边 `+0.100 s` 时移夸大，对称扫描下 `F0` 最优 `-0.125/-0.145 s` 得 `1.478/0.838 cm`；`E3`：2026-12-07 CPU 草案 `+0.5 px` 误诊实为 `raw_virtual` `1.0–1.5 px` 错位）及流程/主干边界（`P1–P5`）。完整勘误与影响矩阵见 [audit_reconcile_20261209_errata.md](docs/graduation/audit_reconcile_20261209_errata.md) 与 [audit_reconcile_20261209_review.md](docs/graduation/audit_reconcile_20261209_review.md)；`plan.md` 历轮顶部摘要原件已归档至 [plan_history_audit_reconcile_before_20261209.md](research/archive/plan_history/plan_history_audit_reconcile_before_20261209.md)。
 
 > 导航：流程规范 [research/protocol.md](research/protocol.md)｜目标树 [goal_tree.md](research/goal_tree.md)｜主张账本 [claim_ledger.md](research/claims/claim_ledger.md)｜讨论基线 [thesis_innovation_and_targets_20261122.md](dissertation/thesis_innovation_and_targets_20261122.md)｜实验索引 [INDEX.md](research/experiments/INDEX.md)｜时间线 [timeline.md](research/timeline.md)｜历史快照 [plan_history/](research/archive/plan_history/)｜文档地图 [docs/README.md](docs/README.md)。
 

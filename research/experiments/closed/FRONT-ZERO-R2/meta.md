@@ -19,3 +19,7 @@
 | 5 | 2026-12-04 | Indoor stop-rule (`2/2` `R2_z1_fix` `exit=0`): `Dynamic01 lev=0.5986 cm <= 0.6464` (`-60.98%`), `Dynamic02 lev=0.5985 cm <= 0.6495` (`-55.13%`) | `passed` |
 | 6 | 2026-12-04 | Stage 2 GPU `R2_gs_relaxed` (`4/4` `exit=0`, `0` causal violations, `105.6–137.6 MiB`): `D01 lev=0.6005 (-60.86%)`, `D02 lev=0.5976 (-55.20%)`, `D03=17.4387 (-0.55%, lio_c_alpha=0.66%)`, `Oxford=3.5573 (-1.10% PASS, 0 false vetoes)` | `exit 0` (`0` procs) |
 | 7 | 2026-12-04 | Unified 10 Hz eval + Codex independent read-only review + closure ledgers & local commit -> handoff to Option B (`BACKEND-ZERO-R1`) | `closed` |
+
+## 2026-12-09 独立审计补正索引
+
+- 经 [DEC-062](../../../decisions.md#dec-062-2026-12-09-独立全链条审计纠偏与台账统一裁决) 与 [audit_reconcile_20261209_errata.md](../../../../docs/graduation/audit_reconcile_20261209_errata.md) 登记：原复核裁定保留；`D03` 71.3% 死尾与 `Oxford` 0 命中测于 `>120k` 裁剪失效/封锁与 `normals=0` 水平盘面退化及缺少 `R2_z1_fix` 对照条件下，不代表室外 2DGS 天花板或先验零误剔；`ERRATA-R2-1` UB 仍未修复。

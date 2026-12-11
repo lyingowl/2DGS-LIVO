@@ -493,3 +493,43 @@ Neon首次rur6lf 300s超时无稿；定点54qc6a exit0/91s，会话a9d40f3b-fe3e
      - **阴天天空黑洞修复 + 同域真 RGB**：`--white_background` 将近黑像素压至 `0.0022%–0.0049%`，官方 NVS-128 **`all128` 跃升 `+4.490 dB`**（`12.915 -> 17.4053 dB`）且 **`out105` 跃升 `+5.003 dB`**（`12.519 -> 17.5216 dB`，`oxf_fix_bdg_pose` 亦较 `bdg_r2` 跃升 `+4.148 dB` 至 `16.5579 dB`）；同域 `raw_virtual_rgb`（`bgr_to_rgb=True`，实证训练零 BGR 反转）达 **`20.3887 dB`**（`oxf_fix_b0`）与 **`20.4729 dB (in) / 19.7430 dB (all)`**（`oxf_fix_bdg_pose`），视觉面板证实砖墙锐利、天空纯净无黑洞/雾气。
      - **消除遗忘 + 密集静态位姿精修生效**：`oxf_fix_bdg_pose` 彻底消除离窗遗忘（**`+2.5080 -> -0.2026 dB`**，`216/216` 离窗帧）并实现 **`PoseRefiner` `247/248 (99.60%)` 接受率**（均值 `Δt=28.1 mm, ΔR=0.511°`, 光度损失 `-17.2%`, `CRED P95=14.63 ms`, `4,380 MiB`），对照 `gt-tum.txt`（`248/248` 匹配）改善 `ATE mean`（`0.0350 -> 0.0343 m [-2.2%]`）、`median`（`0.0349 -> 0.0327 m [-6.1%]`）与 `RPE trans`（`2.3762 -> 2.3700 m`），而 `ATE RMSE` 微增 `+1.5 mm`（`0.0366 -> 0.0381 m`）；本轮 `tls_360s: not_run`（Phase A TLS 已冻结于 `DEC-056`）。
   5. **5 项非阻塞勘误（`PR1-E1..PR1-E5`）与 Phase D 原始数据盘点**：`PR1-E1`（`oxf_fix_bdg_pose` `cred_d2_log.csv` `n=247` `q=0.8820/4.19%` vs 严格计时 `n=243` `q=0.8801/4.26%`）；`PR1-E2`（报告 §2.1 L55 Stage 2 参考 `d02_bdg3` med/pooled `15.69/15.48` vs 原始 `15.6006/15.4315`）；`PR1-E3`（透明 `D02` 日程回调、`tls_360s: not_run` 及 `eval_oxf_pose_r1.py` `_parse_fps` 列名 `"fps"` vs `"iter_per_sec"` 待修）；`PR1-E4`（`550k` 室外高斯下 `PoseRefiner` `10` 步均值 `268.7 ms/次`，后续室外测 `steps=4–5`、室内动态测 `--pose_refine_mode window` 连续 BA）；`PR1-E5`（`oxf_fix_b0` `torch_reserved=4,592 MiB` 距 `4,608` 上限余 `16 MiB`，`bdg_pose` 降至 `4,380 MiB`）。已核 `/home/zcyf/dataset_search` Phase D 原始传感器盘点：`M2DGR`（`door_01.bag` `5.7 GiB`, `street_01.bag` `5.9 GiB`, `walk_01.bag.partial` `6.9 GiB` 未完待续 + GT/calib）与 `UrbanNav`（`Medium-Urban-1.bag` `30 GiB` + `Deep`/`Harsh` + GT），在 FAST-LIVO2 前端回放前均记 `not_measured`。**`G4`/`G8`/`G10`/`G14`/`G15`/`G16`/`G17` 均如实维持 `open`**。
+
+
+## DEC-059: SLAM-QUAL-R1、SLAM-POSE-R2..R6 与 D02 工程消融结案补记
+
+- **日期 / 状态**：2026-12-09 UTC 补记（覆盖 2026-11-30..2026-12-01 期间已结案轮次：`SLAM-QUAL-R1`、`SLAM-POSE-R2..R6`、`EDGE-MAP-R1`、`VIEW-AUDIT-R1`、`SLAM-TIMING-R1`、`CLOUD-BATCH-R1`）
+- **裁决**：
+  1. **`SLAM-QUAL-R1` & `SLAM-POSE-R2..R5`**：`SLAM-QUAL-R1` 单种子负结果（配置偏离、显存超限与 TLS 退化）已有限结案；`SLAM-POSE-R2..R5` 在 `D02` 验证每帧重复精修与稀疏深度损失修复（消除 NaN/Inf）均未超越 `FAST-LIVO2` 原始定位（`13.04–13.26 cm` vs 精修 `13.28–17.03 cm`），且关闭精修在 `fixed40` 上画质最高（`16.70 dB`），继续保持 `--pose_refine_mode off` 为默认配置。
+  2. **`EDGE-MAP-R1` / `VIEW-AUDIT-R1` / `SLAM-TIMING-R1` / `CLOUD-BATCH-R1`**：边缘加权（`+0.118 dB` 框外但 LPIPS 略差）保持默认关闭；`VIEW-AUDIT-R1` 与 `SLAM-TIMING-R1`（`3,368/3,300` 更新、写锁均值 `14.15 ms`）定位未见视角距离负相关；`CLOUD-BATCH-R1` 1,000 点批量少写 `20.8%`，默认保留 `500` 点写入门槛。
+  3. **`SLAM-POSE-R6`（`ACCEPT NEGATIVE RESULT`）**：`--map_loc_sidecar` 在 `D02` 上 `78/78` 帧因路标不足（`<= 3 < 16`）全部安全回退，ATE RMSE `12.670 cm`（未达 `-5%`）、`fixed40` `-0.233 dB`（`16.642` vs `16.875 dB`）。该 flag 正式标记 `rejected`，但其对应的 **1,111 行**主干代码（[utils/map_sidecar_loc.py](../utils/map_sidecar_loc.py) +1,063 行、[utils/slam_health.py](../utils/slam_health.py)、[scene/\_\_init\_\_.py](../scene/__init__.py) 与 [train_slam.py](../train_slam.py)）仍在仓库主干中，待后续专门清理轮次摘除。
+
+
+## DEC-060: SEED-D02-R1、DIAG-CEILING-R1 结案与前端规则法终止补记
+
+- **日期 / 状态**：2026-12-09 UTC 补记（覆盖 2026-12-01..2026-12-03 期间已结案轮次：`SEED-D02-R1`、`DIAG-CEILING-R1`、`FRONT-DYN-R1`、`FRONT-MASK-R1/R2`、`FRONT-MOTION-R1..R4`）
+- **裁决**：
+  1. **`SEED-D02-R1`（`closed_limited / PASS WITH ERRATA`）**：在主干 [scene/\_\_init\_\_.py](../scene/__init__.py#L1273) 落地 `PointCloudProvider._sample_rng` 种子绑定（注意**未同步**至冻结 Oxford 母仓 `output/cross_dataset/oxford_spires/integration/source/repo`）。`D02` 3 种子（`100 W / 1455 MHz`）下 `BDG` 压低 $\Delta_{\mathrm{forget}}$（`1.332 -> 0.058 dB`）与零重放率（`8.38% -> 0.72%`），更新率 `+6.71%`，但 `fixed40 PSNR` `16.573 vs 16.853 dB`（`-0.281 dB`），均低于 `DEC-014` `22.0 dB` 门限。
+  2. **`DIAG-CEILING-R1`（`closed / PASS WITH ERRATA — PIVOT RULE MET`）**：CPU 拆解确认框内行人（`12.98%` 像素）占 `34.97%–36.82%` RGB SSE；Attempt #3（`d02_plateau_s1`）将 `d02_b0_s1`（固定 `224,706` surfels）离线续训至 `15,000` 步，`10k->15k` 框外仅增 `+0.0791 dB`、总增 `+0.5986 dB`（`16.9351 -> 17.5336 dB`），触发向原生分辨率前端转向的 Pivot 规则（预注册偏离见 [DEC-062](#dec-062-2026-12-09-独立全链条审计纠偏与台账统一裁决)）。
+  3. **前端语义/双目规则线终止（`FRONT-DYN-R1`、`FRONT-MASK-R1/R2`、`FRONT-MOTION-R1..R4`）**：`FRONT-DYN-R1` 在 `D02` 仅降 ATE `1.86% < 10%`；`FRONT-MOTION-R4` 虽过室内 `D01-val4`/`D02-val4`，但室外 `D03-val4` 运动检出 `24/41 < 2/3` 且受双目远距 $z^2$ 噪声限制，正式阻断 `FRONT-DYN-R2` 并停止纯图像/双目规则路线，转向零语义双向闭环尝试。
+
+
+## DEC-061: 零语义前端试探与多种子后端闭环（FRONT-BASE/ZERO-R1/R2、BACKEND-ZERO-R1、SEED-OXF-R1）结案补记
+
+- **日期 / 状态**：2026-12-09 UTC 补记（覆盖 2026-12-03..2026-12-06 期间已结案轮次）
+- **裁决**：
+  1. **`FRONT-BASE-R1` / `FRONT-ZERO-R1` / `FRONT-ZERO-R2`**：全部 44 隔离臂（`18 + 13 + 13`）`exit=0`，`0` 行核心 2DGS SLAM 改动，且检查 `/home/zcyf/Project/FAST_LIVO2_ws/src/FAST-LIVO2/` 头文件与 `vio.cpp` 含 `0` `front_*`/`zero_*` 符号（改动仅存于 `scripts/front_*/` 补丁与隔离工作副本）。室内 `Dynamic01/02` 发现约 `20 cm` 刚体杆臂偏置，VIO Cauchy/NCC 将交叉杆臂 ATE 降至 `0.596–0.601 cm`（仍高于纯激光 `B_lio` `0.556/0.563 cm`），但全序列未去杆臂原始 ATE（`-3.35% / -2.43% / -0.55%`）未达 `-10%` 门限，Phase 2 异步实时闭环未启动；室外 2DGS 先验实效与勘误边界受 `DEC-062` 限制。
+  2. **`BACKEND-ZERO-R1`（`closed / Codex Round 4 PASS WITH ERRATA`）**：于桌面 RTX 3060 `170 W / 2100 MHz`（`--no-hw-lock`，`0` 核心 SLAM 改动）完成 `{F0, F_zero} × {B0, BDG} × {seed=1..3}` 12 臂闭环：`F_zero` 清除 `fixed_11`/`fixed_17` 前景重影、提升 `outside_box_psnr` `+0.142/+0.212 dB`，`F_zero+BDG` 压降 $\Delta_{\mathrm{forget}}$ 至 `-0.1400 dB` 且 3/3 种子离窗零重放 `0.00%`，但全图 `fixed40 PSNR`（`16.728–16.989 dB`）仍低于 `DEC-014` `22.0 dB` 线且 `F_zero+BDG` 较 `F_zero+B0` 微退 `-0.146 dB`。硬件与时移口径边界见 `DEC-062`。
+  3. **`SEED-OXF-R1`（`closed / Codex Round 4 PASS`）**：在冻结 Oxford `keble_04`（`360 s @ 1.0x`, `--white_background --pose_refine_mode off`, `100.00 W / 1455 MHz` + `6,144 MiB`, `0` 核心 SLAM 改动、隔离工作副本绑定 `_sample_rng`）下完成 `3 × 2 = 6` 臂训练与 360 s TLS 评测（`6/6` `exit=0`、`0` 泄漏）。`3/3` 种子通过等规模上限（`-8.0%`）、零重放降幅（`54.94% -> 8.95%`）与静态可信度（`q_mean=0.8818, CRED P95=15.07 ms`），但在关闭位姿精修且缺乏因果深度/提前法向的纯静态大场景上，`BDG` 全面弱于 `B0`（$\Delta_{\mathrm{forget}}$ `1.6015` vs `1.5442 dB`、`in23` `16.8546` vs `16.9679 dB`、`all128` `17.2883` vs `17.4667 dB`、`raw_virtual` `20.3251` vs `21.0800 dB`、吞吐 `14.24` vs `15.03 < 20 iter/s`、`360 s` TLS `chamfer 0.5092` vs `0.4698 m`）。**`G5` 维持 `closed_limited`，`G8 / G10 / G14 / G15 / G16 / G17` 均维持 `open`。**
+
+
+## DEC-062: 2026-12-09 独立全链条审计纠偏与台账统一裁决
+
+- **日期 / 状态**：2026-12-09 UTC · `closed`（纯 CPU 只读核查与台账对齐，0 GPU、0 核心 SLAM 源码改动）
+- **依据文档**：[audit_reconcile_20261209_errata.md](../docs/graduation/audit_reconcile_20261209_errata.md) · [audit_reconcile_20261209.json](evidence/audit_reconcile_20261209.json) · [verify_errata.py](../scripts/audit_reconcile_20261209/verify_errata.py)
+- **裁决（保留各轮历史复核档案文本，统一纠偏有效结论边界并设定下一轮前置门禁）**：
+  1. **三条实证/方法学硬勘误正式生效（`E1`–`E3`）**：
+     - **`E1`（`FRONT-ZERO-R1/R2` 室外 2DGS 无效归因失实）**：`causal_2dgs_server.py` 将扩展高斯设 `opacity=0.40`（`gaussian_model.py` bootstrap 为 `0.1`）且未解决 `>120,000` 裁剪失效（`Dynamic03=121,441`、`Oxford=120,896`，存在 `kthvalue` 平局跳过裁剪与 `<120k` 插点封锁缺陷）并传入 `normals=0`（水平盘面侧看 `Rcl[2,2]=-0.0076`）。`Dynamic03` 第 `1626/5666` 帧后 `71.28%` 行程 `c_alpha=0`（总命中率 `0.66%`）与 `Oxford` 全程 `0` 命中均不可解释为室外 2DGS 理论天花板或有效先验零误剔；`D03`/`Oxford` 缺少 `R2_z1_fix` 对照，且 `ERRATA-R2-1` C++ UB 仍未修复。
+     - **`E2`（`BACKEND-ZERO-R1` 单边时移夸大）**：`analyze_backend_zero_r1.py:83` 仅对 `F_zero` 施加未预注册 `+0.100 s` 时移而将 `F0` 留于 `0.0 s`。经对称 `dt ∈ [-0.30, +0.30] s` 扫描，`F0+B0` 最优在 `dt=-0.125 s` 降至 `1.4780 ± 0.0146 cm`，`F0+BDG` 在 `dt=-0.145 s` 降至 `0.8377 ± 0.0055 cm`（对比 `F_zero` `0.5959–0.6652 cm`），消除 `-87.7%/-89.4%` 单边夸大并区分时钟偏移校准与估计精度本身提升。
+     - **`E3`（2026-12-07 CPU 诊断草案误诊纠偏）**：`raw_ccm -> off_gt` 峰值在纯垂直 `(0.0, -1.0) = 30.2536 dB`，`oxf_b0_s1 -> raw_virtual` 峰值在 `(+1.5, +1.5) = 23.0893 dB`（含被初稿省略的 `(0.0, +1.0) = 22.0392 dB`），`oxf_b0_s1 -> off_gt` 峰值在 `(+1.5, 0.0) = 17.8200 dB`。推翻 `+0.5 px` 像素中心约定归因，定性为 `raw_virtual` 自身 `1.0–1.5 px` 错位；同步明确 `in23` 为 `DEC-014` 主测试集，不得用作常规校准集消耗。
+  2. **流程与工程落地红线登记（`P1`–`P5`）**：记录 `BACKEND-ZERO-R1` `170 W` 非 Laptop 协议边界、不对称线程控制、`76` 次非单调点云头与彩色点云；记录 `DIAG-CEILING-R1` Attempt #3 预注册偏离；记录 `FRONT-BASE-R1` 零外部复核与 `FRONT-ZERO-R1` `bf27aee -> 481be7d` 历史混入；核实 `5c89791..HEAD`（`23` 个提交）核心 2DGS SLAM 与 `FAST-LIVO2` 生产源码落地为 `0` 行，主干遗留 `1,111` 行被否决的 `SLAM-POSE-R6` 死代码。
+  3. **下一轮 GPU 前置条件**：① 在不引用 `E1/E2/E3` 错误口径的前提下规划后续轮次；② 若重启前端 2DGS 先验，**必须**先修复 `causal_2dgs_server.py` 裁剪预算逻辑、`normals=0`、`ERRATA-R2-1` 并补齐 `D03`/`Oxford` 无地图 `R2_z1_fix` 对照；③ 若继续后端优化，先解决 Oxford 因果深度与提前法向消融（见[升级草案](../docs/graduation/next_round_upgrade_proposal_draft.md)优先级 `P1`，区别于本裁决审计发现编号 `P1–P5`）并择机清理 `SLAM-POSE-R6` 死代码。
