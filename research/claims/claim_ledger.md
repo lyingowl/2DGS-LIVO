@@ -78,9 +78,9 @@
 
 ---
 
-## Section C — 建议研究目标与领先性表述边界（Category C: Proposed Targets & Claim Templates）
+## Section C — 已冻结研究目标与表述边界（Category C: Frozen Targets & Claim Boundaries）
 
-> **状态**：除用户已批准并登记在 [decisions.md](../decisions.md)（如 DEC-005 G4/G9、DEC-006 G9/G13、DEC-014 主口径 22 dB）的条款外，下述 2026-11-22 讨论目标（`§5` 四维三级表）均为**待冻结候选目标**，须在 Phase 3 正式评测前锁定，禁止看测试结果反选场景或阈值。
+> **状态**：**2026-12-10 UTC 已由用户通过 [`DEC-063`](../decisions.md#dec-063-批准外部基线校准最终实验目标体系与路径-a-启动-oxf-geom-r1) 正式冻结**（详见 [final_experiment_targets_20261210.md](../../docs/graduation/final_experiment_targets_20261210.md) 第 1–7 节）。`DEC-063` 替代 [DEC-014](../decisions.md#dec-014-批准oxf-hole与六条主口径) 的跨场景单一 `22.0 dB` 绝对硬门（同时保留 `DEC-014` `official_v320 in23` 主口径、`out105` 单列、禁回放后离线优化与 `3`-seed 汇报铁律），将下述 2026-11-22 讨论草案目标（`§5`）按外部基线实测校准为 **核心拟设最低/冲刺目标 + 7 类对比对齐锁 + Phase 0 前置门禁（`G0-1..G0-8`） + 暂定试飞依赖表**，Track B 显式记为 `conditional / not_measured`（未自采前不宣称未知类别泛化）。下方保留 2026-11-22 原讨论条目历史备查：
 
 1. **五项原开题口径修订**：① 拆分“30 FPS”为状态/采集/迭代/预览/首次可用延迟五口径；② `30 iter/s` 不等于 20–30 Hz 逐帧独立收敛；③ PSNR 依赖场景/分辨率/留出集/曝光/时长，禁止跨论文直接横比 30 dB；④ SSIM 非几何误差，几何用深度误差/F1/Chamfer/Accuracy/Completeness；⑤ 无前端改动不宣称 ATE<5 cm 收益。
 2. **四维三级候选目标摘要**（固定硬件协议：RTX 3060 Laptop 6 GB, 320×240, ROS 1× ~20 Hz）：

@@ -88,3 +88,12 @@ $$\Delta_{\mathrm{forget}} = \mathrm{PSNR}_{\mathrm{leave}} - \mathrm{PSNR}_{\ma
 
 - **基准名称**：*Resource-Constrained Dynamic LIVO-GS Online Mapping Benchmark*（Track A 受限建图质量–效率 / Track B 未知运动类别鲁棒性 / Track C 长期地图一致性）。
 - **$2^3$ 全因子矩阵**：`Baseline / D / B / G / D+B / D+G / B+G / Full` 须在完全相同的冻结序列、留出集、GT 掩膜与固定在线时间预算下运行多随机种子，按**独立序列**报告差异均值与置信区间，禁止看测试结果后挑序列或改超参。
+
+---
+
+## 8. 外部基线校准后的最终实验目标冻结（`DEC-063`，2026-12-10 UTC）
+
+依据 [`DEC-063`](../research/decisions.md#dec-063-批准外部基线校准最终实验目标体系与路径-a-启动-oxf-geom-r1) 与已冻结规范 [`final_experiment_targets_20261210.md`](graduation/final_experiment_targets_20261210.md)（保持第 1–7 节历史条款与既有数值不变）：
+1. **替代单一 `22.0 dB` 绝对硬门**：改为分协议的“核心拟设最低目标（Candidate Minimum）/ 冲刺目标（Stretch）”体系（`320×240`, `100.00 W / 210–1455 MHz / MPS 6144 MiB / 1.0x`, `n=3`）：Oxford `official_v320 in23 >= 17.5 / 18.0 dB`（`raw_virtual` 仅诊断）与 `360 s TLS Chamfer <= 0.44 / 0.4228 m`；D02 `140 s (100 W 重测)` `fixed40 >= 17.5 / 18.0 dB`（`30 s` 共同位姿跨系统超越 `GS-LIVM`）。
+2. **保留的公正铁律**：Oxford 保持未校正 `official_v320 in23` 主口径（禁消耗 `in23` 校准）、`out105` 单列、`all128` 汇总；动态框外作辅助列；严禁回放结束后离线追加训练；严格执行 7 类对比对齐锁（区分 `170 W/100 W`、`30 s/140 s`、`0.25x/0.5x/1.0x`、原生/共同位姿与线程环境）。
+3. **Phase 0 前置门禁与条件收缩**：未过 [`G0-1..G0-8`](graduation/final_experiment_targets_20261210.md#四phase-0-配对就绪前置门禁表blocking-prerequisites) 的扩展项（M2DGR、`640×480`、`D03` 反向闭环）统一记 **`NOT MEASURED`**；Track B 保持 `conditional / not_measured` 直至安排真机自采。
